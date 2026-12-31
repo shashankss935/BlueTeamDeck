@@ -21,6 +21,7 @@ import { ArrowUp, GraduationCap, Loader2, Mic, Sparkles, Users, X } from 'lucide
 import { cn } from '@/lib/utils'
 import { useSoc, type SocView } from '@/store/soc-client'
 import { GLOBAL_KEYBINDS } from '@/lib/soc/shared/shortcuts'
+import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 import { callAi } from './ai-kit'
 import { ASSISTANT_SUGGESTIONS, routeAssistant } from '@/lib/soc/assistant-router'
 import { readAssistantHistory, appendAssistantTurn, readAssistantDialogueState, writeAssistantDialogueState } from '@/lib/soc/assistant-session'
@@ -31,6 +32,30 @@ const COPILOT_TOGGLE = 'soc:copilot-toggle'
 
 export function toggleCopilot(): void {
   window.dispatchEvent(new CustomEvent(COPILOT_TOGGLE))
+}
+
+type CopilotProvider = 'auto' | 'kimi' | 'minimax' | 'glm'
+
+const PROVIDER_OPTIONS: ReadonlyArray<{ id: CopilotProvider; label: string; hint: string }> = [
+  { id: 'auto', label: 'Auto', hint: 'Live Nemotron primary with GLM/Kimi/MiniMax fallback' },
+  { id: 'kimi', label: 'Kimi', hint: 'Moonshot Kimi K3.1 Pro second-opinion review' },
+  { id: 'minimax', label: 'MiniMax', hint: 'MiniMax M3.1 Flash second-opinion review' },
+  { id: 'glm', label: 'GLM', hint: 'GLM / ZAI route with honest fallback' },
+]
+
+function formatProviderBadge(provider?: string, model?: string): string {
+  const shortModel = model ? model.split('/').pop() ?? '' : ''
+  const label =
+    provider === 'nvidia' ? 'Nemotron'
+    : provider === 'kimi' ? 'Kimi'
+    : provider === 'minimax' ? 'MiniMax'
+    : provider === 'glm' || provider === 'zai' ? 'GLM'
+    : provider === 'cache' ? 'cached AI'
+    : provider === 'deterministic' ? 'offline rules'
+    : provider === 'guide-off' ? 'guide off'
+    : provider ?? 'AI'
+  const showModel = Boolean(shortModel) && shortModel.toLowerCase() !== label.toLowerCase() && provider !== 'deterministic' && provider !== 'guide-off'
+  return showModel ? `${label} · ${shortModel}` : label
 }
 
 /** Per-view suggested prompts — the chips make the copilot feel
@@ -54,7 +79,7 @@ const SUGGESTIONS: Partial<Record<SocView, string[]>> = {
   frameworks: ['Explain lateral movement like an L1', 'How do Kill Chain and ATT&CK relate?'],
 }
 
-interface Msg { role: 'user' | 'assistant'; content: string; provider?: string }
+interface Msg { role: 'user' | 'assistant'; content: string; provider?: string; model?: string }
 
 export function CopilotDrawer() {
   // v211 PERF: selective subscription — the drawer re-rendered on every
@@ -72,6 +97,7 @@ export function CopilotDrawer() {
   const [open, setOpen] = useState(false)
   const [msgs, setMsgs] = useState<Msg[]>(() => typeof window === 'undefined' ? [] : readAssistantHistory())
   const [input, setInput] = useState('')
+  const [provider, setProvider] = useState<CopilotProvider>('auto')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -131,6 +157,30 @@ export function CopilotDrawer() {
         setMsgs((m) => [...m, { role: 'assistant', content: route.ack, provider: 'deterministic' }])
         return
       }
+      if (provider !== 'auto') {
+        const res = await fetch('/api/soc/reason', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: guideMode },
+          body: JSON.stringify({
+            prompt: `[view:${view}${selectedAlertId ? ` alert:${selectedAlertId}` : ''} seat:${seatMode}] ${q}`,
+            kind: 'guide',
+            mode: guideMode,
+            provider,
+          }),
+        })
+        const data = (await res.json()) as { ok?: boolean; text?: string; provider?: string; model?: string; code?: string; error?: string }
+        if (data.ok && data.text) {
+          appendAssistantTurn({ role: 'assistant', content: data.text, provider: data.provider, model: data.model })
+          setMsgs((m) => [...m, { role: 'assistant', content: data.text!, provider: data.provider, model: data.model }])
+        } else if (data.code === 'guide-off') {
+          const msg = data.error ?? 'Guide is off — zero AI coaching before verdict submission.'
+          appendAssistantTurn({ role: 'assistant', content: msg, provider: 'guide-off' })
+          setMsgs((m) => [...m, { role: 'assistant', content: msg, provider: 'guide-off' }])
+        } else {
+          setError(data.error ?? `${provider} is unavailable right now — try Auto.`)
+        }
+        return
+      }
       const out = await callAi<{ reply: string; provider?: string; navigate?: string; model?: string; dialogueState?: AssistantDialogueState }>('copilot', {
         view,
         question: q,
@@ -142,9 +192,9 @@ export function CopilotDrawer() {
       })
       if (out.ok && out.data?.reply) {
         if (out.data.navigate) { stopAllSpeech(); useSoc.getState().setView(out.data.navigate as SocView); window.scrollTo({ top: 0 }) }
-        appendAssistantTurn({ role: 'assistant', content: out.data.reply, provider: out.data.provider })
+        appendAssistantTurn({ role: 'assistant', content: out.data.reply, provider: out.data.provider, model: out.data.model })
         writeAssistantDialogueState(out.data.dialogueState)
-        setMsgs((m) => [...m, { role: 'assistant', content: out.data!.reply, provider: out.data!.provider }])
+        setMsgs((m) => [...m, { role: 'assistant', content: out.data!.reply, provider: out.data!.provider, model: out.data!.model }])
       } else {
         setError(out.error ?? 'The copilot could not answer — try again in a moment.')
       }
@@ -153,7 +203,7 @@ export function CopilotDrawer() {
       setBusy(false)
       inputRef.current?.focus()
     }
-  }, [view, selectedAlertId, seatMode, guideMode])
+  }, [view, selectedAlertId, seatMode, guideMode, provider])
 
   if (!open) {
     return (
@@ -180,18 +230,18 @@ export function CopilotDrawer() {
 
   return (
     <aside
-      className="glass fixed bottom-0 right-0 top-0 z-40 flex w-full max-w-[420px] flex-col border-l"
+      className="fixed bottom-0 right-0 top-0 z-40 flex w-full max-w-[420px] flex-col border-l border-sd-line bg-sd-base"
       role="dialog"
       aria-label="AI Copilot"
     >
       {/* header */}
       <div className="flex items-center gap-2 border-b border-sd-line px-4 py-3">
-        <Sparkles className="h-4 w-4 text-sd-cobalt-text" />
+        <Sparkles className="h-4 w-4 text-sd-ink" />
         <div className="flex-1 leading-tight">
-          <div className="text-[13px] font-bold text-sd-ink">BlueTeamDeck Assistant — one brain, voice + text</div>
-          <div className="text-[10px] text-sd-sec-mid">context: {view} {view === 'triage' && selectedAlertId ? `· alert ${selectedAlertId}` : ''}</div>
+          <div className="font-display text-[13px] font-semibold text-sd-ink">BlueTeamDeck Assistant</div>
+          <div className="text-[10.5px] text-sd-sec-dim">context: {view}{view === 'triage' && selectedAlertId ? ` · ${selectedAlertId}` : ''} · {guideMode === 'off' ? 'guide off' : `guide ${guideMode}`}</div>
         </div>
-        <button onClick={() => setOpen(false)} className="press rounded p-1.5 text-sd-sec-mid hover:text-sd-ink-2" aria-label="Close copilot (Esc)">
+        <button onClick={() => setOpen(false)} className="press rounded-md p-1.5 text-sd-sec-mid hover:bg-sd-surface2 hover:text-sd-ink" aria-label="Close copilot (Esc)">
           <X className="h-4 w-4" />
         </button>
       </div>
@@ -199,27 +249,26 @@ export function CopilotDrawer() {
       {/* messages */}
       <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
         {msgs.length === 0 ? (
-          <div className="pt-6 text-center">
-            <Sparkles className="mx-auto h-7 w-7 text-sd-cobalt-text/60" />
-            <p className="mt-2 text-[13px] font-semibold text-sd-ink-2">Your SOC copilot is on shift</p>
+          <div className="pt-8 text-center">
+            <Sparkles className="mx-auto h-5 w-5 text-sd-sec-dim" />
+            <p className="mt-2.5 text-[13px] font-semibold text-sd-ink">Your SOC copilot is on shift</p>
             <p className="mx-auto mt-1 max-w-[300px] text-[11.5px] leading-relaxed text-sd-sec-mid">
-              I can see the live queue ({metrics?.openAlerts ?? 0} open), your progress ({progress?.xp ?? 0} XP) and the alert you are triaging.
-              Ask anything, or say open Academy / open Alert Triage — I answer and open every module. I teach, I never spoil a graded verdict.
+              Live queue ({metrics?.openAlerts ?? 0} open) · {progress?.xp ?? 0} XP. Ask a question, switch models below for a second opinion, or say open Academy / open Alert Triage. Never spoils a graded verdict.
             </p>
           </div>
         ) : (
           msgs.map((m, i) => (
             <div key={i} className={cn('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
               <div className={cn(
-                'max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2 text-[12.5px] leading-relaxed',
+                'max-w-[92%] whitespace-pre-wrap rounded-lg px-3 py-2 text-[12.5px] leading-relaxed',
                 m.role === 'user'
-                  ? 'bg-sd-cobalt/15 text-sd-ink-2'
-                  : 'border border-sd-line bg-sd-surface/80 text-sd-ink-2',
+                  ? 'bg-sd-surface2 text-sd-ink'
+                  : 'border border-sd-line bg-sd-surface text-sd-ink-2',
               )}>
                 {m.content}
                 {m.role === 'assistant' && m.provider ? (
-                  <div className="mt-1 font-mono text-[9px] uppercase text-sd-sec-dim">
-                    {m.provider === 'nvidia' ? 'AI enrichment · Nemotron' : m.provider === 'deterministic' ? 'offline answer' : m.provider === 'guide-off' ? 'guide off' : 'AI enrichment'}
+                  <div className="mt-1.5 border-t border-sd-line/70 pt-1 font-mono text-[9.5px] uppercase tracking-wider text-sd-sec-dim">
+                    {formatProviderBadge(m.provider, m.model)}
                   </div>
                 ) : null}
               </div>
@@ -228,7 +277,7 @@ export function CopilotDrawer() {
         )}
         {busy ? (
           <div className="flex items-center gap-2 text-[11px] text-sd-sec-mid">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-sd-cobalt-text" /> thinking — reading the live simulation state…
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-sd-ink" /> thinking via {PROVIDER_OPTIONS.find((o) => o.id === provider)?.label ?? 'Auto'}…
           </div>
         ) : null}
         {error ? (
@@ -239,30 +288,28 @@ export function CopilotDrawer() {
         ) : null}
       </div>
 
-      {/* v222 P1-5: ONE drawer, every AI surface reachable from it — the
-          copilot is the unified entry point; the module-bound assistants
-          open in their modules, the voice practice hub opens in place. */}
+      {/* v222 P1-5: ONE drawer, every AI surface reachable from it */}
       {msgs.length === 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-sd-line/70 px-4 py-2">
-          <span className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">AI surfaces</span>
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-sd-line px-4 py-2">
+          <span className="text-[9.5px] font-semibold uppercase tracking-wider text-sd-sec-dim">Surfaces</span>
           <button
             onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent('soc:voice-open')) }}
             title="Voice practice hub — answer out loud, rehearse interviews and drills"
-            className="press rounded-md border border-sd-line bg-sd-surface/70 px-2 py-1 text-[10.5px] font-semibold text-sd-sec-strong transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-cobalt-text"
+            className="press rounded-md border border-sd-line bg-sd-surface px-2 py-1 text-[10.5px] font-medium text-sd-sec-strong transition-colors hover:border-sd-soft hover:text-sd-ink"
           >
             <Mic className="mr-1 inline h-3 w-3" /> Voice practice
           </button>
           <button
             onClick={() => { setOpen(false); useSoc.getState().setView('interview') }}
             title="Interview Room — the panel coach with rubric feedback"
-            className="press rounded-md border border-sd-line bg-sd-surface/70 px-2 py-1 text-[10.5px] font-semibold text-sd-sec-strong transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-cobalt-text"
+            className="press rounded-md border border-sd-line bg-sd-surface px-2 py-1 text-[10.5px] font-medium text-sd-sec-strong transition-colors hover:border-sd-soft hover:text-sd-ink"
           >
             <Users className="mr-1 inline h-3 w-3" /> Interview coach
           </button>
           <button
             onClick={() => { setOpen(false); useSoc.getState().setView('academy') }}
             title="Academy — lesson checkpoint tutor and exam prep"
-            className="press rounded-md border border-sd-line bg-sd-surface/70 px-2 py-1 text-[10.5px] font-semibold text-sd-sec-strong transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-cobalt-text"
+            className="press rounded-md border border-sd-line bg-sd-surface px-2 py-1 text-[10.5px] font-medium text-sd-sec-strong transition-colors hover:border-sd-soft hover:text-sd-ink"
           >
             <GraduationCap className="mr-1 inline h-3 w-3" /> Academy tutor
           </button>
@@ -271,12 +318,12 @@ export function CopilotDrawer() {
 
       {/* suggestion chips */}
       {msgs.length === 0 ? (
-        <div className="flex flex-wrap gap-1.5 border-t border-sd-line/70 px-4 py-2.5">
+        <div className="flex flex-wrap gap-1.5 border-t border-sd-line px-4 py-2.5">
           {chips.map((c) => (
             <button
               key={c}
               onClick={() => void send(c)}
-              className="press rounded-md border border-sd-line bg-sd-surface/70 px-2.5 py-1.5 text-[11px] text-sd-sec-strong transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-cobalt-pale"
+              className="press rounded-md border border-sd-line bg-sd-surface px-2.5 py-1.5 text-[11px] text-sd-sec-strong transition-colors hover:border-sd-soft hover:text-sd-ink"
             >
               {c}
             </button>
@@ -286,6 +333,27 @@ export function CopilotDrawer() {
 
       {/* input */}
       <div className="border-t border-sd-line p-3">
+        <div className="mb-2 flex items-center gap-1" role="radiogroup" aria-label="AI model provider">
+          <span className="mr-1 text-[9.5px] font-semibold uppercase tracking-wider text-sd-sec-dim">Model</span>
+          {PROVIDER_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              role="radio"
+              aria-checked={provider === opt.id}
+              title={opt.hint}
+              onClick={() => setProvider(opt.id)}
+              className={cn(
+                'press rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-colors',
+                provider === opt.id
+                  ? 'border-sd-orange-btn bg-sd-orange-btn text-sd-on-orange'
+                  : 'border-sd-line bg-sd-surface text-sd-sec-mid hover:border-sd-soft hover:text-sd-ink',
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
         <form
           className="flex items-center gap-2"
           onSubmit={(e) => { e.preventDefault(); void send(input) }}
@@ -295,20 +363,20 @@ export function CopilotDrawer() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask anything, or type: open Academy…"
-            className="h-9 flex-1 rounded-lg border border-sd-line bg-sd-surface/70 px-3 text-[12.5px] text-sd-ink outline-none placeholder:text-sd-sec-dim focus:border-sd-cobalt-deep/50"
+            className="h-9 flex-1 rounded-md border border-sd-line bg-sd-surface px-3 text-[12.5px] text-sd-ink outline-none placeholder:text-sd-sec-dim focus:border-sd-cobalt"
             maxLength={1000}
           />
           <button
             type="submit"
             disabled={busy || !input.trim()}
-            className="press flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sd-cobalt text-sd-base transition-opacity hover:bg-sd-cobalt-deep disabled:opacity-40"
+            className="press flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-sd-orange-btn text-sd-on-orange transition-opacity hover:opacity-90 disabled:opacity-40"
             aria-label="Send"
           >
             <ArrowUp className="h-4 w-4" />
           </button>
         </form>
         <div className="mt-1.5 text-[10px] text-sd-sec-dim">
-          Grounded in live simulation data · never reveals graded verdicts · <kbd className="rounded border border-sd-line-soft bg-sd-line/70 px-1 font-mono text-[9px]">Esc</kbd> to close
+          Grounded in live state · never reveals graded verdicts · <kbd className="rounded border border-sd-line bg-sd-surface2 px-1 font-mono text-[9px]">Esc</kbd> to close
         </div>
       </div>
     </aside>

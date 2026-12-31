@@ -24,20 +24,18 @@ export function ModuleHeader({ kicker, icon, title, sub, actions, badge, classNa
   icon?: ReactNode
   title: string
   sub?: ReactNode
-  /** right-aligned controls (filters, buttons) — stays on the title row */
   actions?: ReactNode
-  /** small inline chip after the title (e.g. TaHiTI on Threat Hunt) */
   badge?: ReactNode
   className?: string
 }) {
   return (
-    <header className={cn('mod-head mb-4 pl-3 border-l-2 border-sd-cobalt/60', className)}>
+    <header className={cn('mb-5 border-b border-sd-line pb-4', className)}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          {icon ? <span aria-hidden className="icon-chip bevel bevel-sm flex h-9 w-9 shrink-0 items-center justify-center">{icon}</span> : null}
+          {icon ? <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center text-sd-sec-mid">{icon}</span> : null}
           <div className="min-w-0">
-            <div className="plate reader-kicker text-sd-sec-mid">{kicker}</div>
-            <h1 className="mt-0.5 flex flex-wrap items-center text-balance text-[19px] font-bold leading-tight tracking-[-0.02em] text-sd-ink">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-sd-sec-dim">{kicker}</div>
+            <h1 className="mt-0.5 flex flex-wrap items-center font-display text-balance text-[21px] font-bold leading-tight tracking-[-0.025em] text-sd-ink">
               {title}
               {badge ? <span className="ml-2 align-middle">{badge}</span> : null}
             </h1>
@@ -45,11 +43,7 @@ export function ModuleHeader({ kicker, icon, title, sub, actions, badge, classNa
         </div>
         {actions ? <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:shrink-0">{actions}</div> : null}
       </div>
-      {sub ? <p className="mt-2 max-w-[76ch] text-[13px] leading-relaxed text-sd-sec-mid">{sub}</p> : null}
-      <div aria-hidden className="mt-3 flex h-px w-full items-center">
-        <span className="h-px w-[calc(100%-14px)] bg-sd-line/80" />
-        <span className="ml-auto h-[3px] w-[10px] rounded-[1px] bg-sd-orange-btn" />
-      </div>
+      {sub ? <p className="mt-1.5 max-w-[74ch] text-[12.5px] leading-relaxed text-sd-sec-mid">{sub}</p> : null}
     </header>
   )
 }
@@ -60,13 +54,13 @@ export function ModuleStats({ items, className, cellClassName }: {
   cellClassName?: string
 }) {
   return (
-    <div className={cn('grid grid-cols-2 sm:grid-cols-4 lg:grid-flow-col lg:grid-cols-none lg:auto-cols-fr', className)}>
+    <div className={cn('grid grid-cols-2 divide-y divide-sd-line overflow-hidden rounded-lg border border-sd-line bg-sd-surface sm:grid-cols-4 sm:divide-x lg:grid-flow-col lg:grid-cols-none lg:auto-cols-fr lg:divide-y-0', className)}>
       {items.map((s) => (
-        <div key={s.label} className={cn('statcell flex flex-col justify-between gap-1', cellClassName)} title={s.hint}>
-          <div className={cn('font-mono text-[20px] font-bold leading-none tabular-nums text-sd-ink', s.tone)}>
+        <div key={s.label} className={cn('flex flex-col justify-between gap-1 px-3.5 py-2.5', cellClassName)} title={s.hint}>
+          <div className="line-clamp-1 text-[10px] font-medium uppercase leading-tight tracking-[0.08em] text-sd-sec-dim">{s.label}</div>
+          <div className={cn('font-display text-[20px] font-bold leading-none tabular-nums text-sd-ink', s.tone)}>
             {s.value}
           </div>
-          <div className="line-clamp-2 font-mono text-[10.5px] font-semibold uppercase leading-tight tracking-[0.08em] text-sd-sec-mid">{s.label}</div>
         </div>
       ))}
     </div>

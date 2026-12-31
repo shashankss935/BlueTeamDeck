@@ -2,7 +2,7 @@
 // Shared conversation memory for the ONE assistant: voice hub and
 // Copilot text read/write the same history, so a question asked by
 // voice can be followed up by typing (and vice versa).
-export interface AssistantTurn { role: 'user' | 'assistant'; content: string; provider?: string }
+export interface AssistantTurn { role: 'user' | 'assistant'; content: string; provider?: string; model?: string }
 import { accountScopedKey } from './account-scope'
 import type { AssistantDialogueState } from './assistant-dialogue'
 const BASE_KEY = 'btd-assistant-history-v1'

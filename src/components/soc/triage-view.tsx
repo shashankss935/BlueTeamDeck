@@ -950,33 +950,21 @@ function PracticeButton({ alertId }: { alertId: string }) {
     }
   }
   return (
-    <div className="rounded-lg border border-sd-mint/25 bg-sd-mint/5 p-3">
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sd-mint-text">
-        <GraduationCap className="h-3.5 w-3.5" /> Practice this alert — pick your level
+    <div className="flex items-center gap-2 rounded-lg border border-sd-line bg-sd-surface2/45 px-2.5 py-2" title="Launch this alert as a server-graded L1 triage, L2 scoping, or L3 hunting lab">
+      <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-sd-sec-strong">
+        <GraduationCap className="h-3.5 w-3.5 shrink-0 text-sd-cobalt-text" />
+        <span className="truncate">Practice</span>
       </div>
-      <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-mid">
-        Same alert, three different graded investigations: <span className="text-sd-mint">L1</span> runs the triage script (evidence → disposition → escalation), <span className="text-sd-sevhigh">L2</span> adds intermediate difficulty with correlation, timeline and scoping decisions, <span className="text-sd-cobalt-mid">L3</span> runs advanced hunting (hypothesis → staged queries → findings → rule tuning). Grading is server-side; wrong answers teach.
-      </p>
-      <div className="mt-2 grid grid-cols-3 gap-1.5">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
         {(['L1', 'L2', 'L3'] as AnalystLevel[]).map((lvl) => (
           <Button
             key={lvl} size="sm" variant="outline" disabled={busy !== null}
             onClick={() => void start(lvl)}
-            className={cn(
-              'h-8 border-sd-line-soft bg-sd-surface text-xs font-bold',
-              lvl === 'L1' && 'hover:border-sd-mint/60 hover:text-sd-mint-text',
-              lvl === 'L2' && 'hover:border-sd-sevhigh-btn/60 hover:text-sd-sevhigh',
-              lvl === 'L3' && 'hover:border-sd-cobalt/60 hover:text-sd-cobalt-fixed-text',
-            )}
+            className="h-6 border-sd-line bg-sd-surface px-2.5 text-[11px] font-semibold text-sd-ink hover:border-sd-soft hover:bg-sd-surface3"
           >
             {busy === lvl ? '…' : lvl}
           </Button>
         ))}
-      </div>
-      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[9px] text-sd-sec-dim">
-        <span><span className="text-sd-mint">L1</span> guided triage</span>
-        <span><span className="text-sd-sevhigh">L2</span> correlation & scoping</span>
-        <span><span className="text-sd-cobalt-mid">L3</span> hunting & detection</span>
       </div>
     </div>
   )
@@ -1336,146 +1324,110 @@ export function TriageView() {
   )
 
   return (
-    <div className="space-y-2.5">
-      {/* Unified compact workspace bar — frees ~200px vertically over the old 8-bar stack */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-sd-line bg-sd-surface/80 px-3.5 py-2.5 shadow-[var(--glass-shadow)]">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[17px] font-bold tracking-tight text-sd-ink">Alert Triage</h1>
-            <span className="rounded-full border border-sd-line bg-sd-surface2 px-2 py-0.5 font-mono text-[10px] font-semibold text-sd-cobalt-text" title="Active lane — change Seat or Estate in the bar above">
-              {(seatMode ?? 'MIXED') === 'MIXED' ? 'Mixed' : seatMode === 'L1_60_40' ? 'L1 · 60/40' : seatMode === 'L2_50_50' ? 'L2 · 50/50' : 'L3 · 20/80'}
-              {' · '}
-              {(estateMode ?? 'all_rotating') === 'all_rotating' ? 'all estates' : estateMode}
-            </span>
+    <div className="space-y-2">
+      {/* Single unified compact toolbar — frees max vertical space for evidence */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-sd-line bg-sd-surface px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 className="font-display text-[15px] font-bold tracking-[-0.02em] text-sd-ink">Alert Triage</h1>
+          <span className="hidden h-3.5 w-px bg-sd-line sm:inline-block" aria-hidden />
+          <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface2/80 p-0.5" role="group" aria-label="Analyst level">
+            {LEVEL_FOCUS.map((l) => (
+              <button
+                key={l}
+                onClick={() => changeLevel(l)}
+                title={l === 'all' ? 'Show the full live queue' : LEVEL_HINTS[l]}
+                className={cn(
+                  'rounded px-2 min-h-[22px] text-[10.5px] font-semibold tracking-wide transition-colors',
+                  level === l ? 'bg-sd-orange-btn text-sd-on-orange' : 'text-sd-sec-mid hover:text-sd-ink',
+                )}
+              >
+                {l === 'all' ? 'All' : (
+                  <>
+                    {l}
+                    <span className="ml-1 font-mono opacity-75" aria-label={`${levelCounts[l] ?? 0} alerts fit ${l}`}>{levelCounts[l] ?? 0}</span>
+                  </>
+                )}
+              </button>
+            ))}
+          </div>
+          <span className="hidden h-3.5 w-px bg-sd-line md:inline-block" aria-hidden />
+          <div className="hidden md:block">
+            <TierSwitcher seat={seat} onChange={changeSeat} />
           </div>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <GuideModeSwitcher compact />
           <Button
             variant="outline" size="sm"
             onClick={() => { void act({ type: 'new-shift-queue' }).then(() => refresh()) }}
-            className="h-8 rounded-lg border-sd-line bg-sd-surface2 text-[11.5px] font-semibold hover:border-sd-cobalt/60 hover:text-sd-cobalt-text"
+            className="h-7 rounded-md border-sd-line bg-sd-surface2/70 px-2.5 text-[11px] font-medium text-sd-ink hover:border-sd-soft"
             title="Clear every unclassified alert and start a fresh queue (classified history, incidents and XP are kept)"
           >
-            <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> New Shift
+            <RotateCcw className="mr-1 h-3 w-3" /> New Shift
           </Button>
+        </div>
+        <div className="w-full md:hidden">
+          <TierSwitcher seat={seat} onChange={changeSeat} />
         </div>
       </div>
 
       {autoFeed && ((autoFeed.seat && autoFeed.seat !== (seatMode || 'MIXED')) || (autoFeed.estate && autoFeed.estate !== (estateMode || 'all_rotating'))) ? (
-        <p className="rounded-lg border border-sd-line bg-sd-surface/60 px-3 py-1.5 text-[11px] text-sd-sec-mid">
+        <p className="rounded-md border border-sd-line bg-sd-surface px-3 py-1 text-[11px] text-sd-sec-mid">
           Lane switching… serving <span className="font-mono text-sd-ink-2">{autoFeed.seat ?? 'MIXED'}</span> / <span className="font-mono text-sd-ink-2">{autoFeed.estate ?? 'all_rotating'}</span> until the next tick.
         </p>
       ) : null}
 
-      {/* Single combined scope bar: Train-at-level filter + Operational Seat switcher */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sd-line/80 bg-sd-surface/55 px-3 py-1.5">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sd-sec-mid">
-          <GraduationCap className="h-3.5 w-3.5 text-sd-mint" />
-          <span className="text-[10.5px] uppercase tracking-wider">Level</span>
-        </div>
-        <div className="flex items-center gap-0.5 rounded-lg border border-sd-line bg-sd-surface2/70 p-0.5" role="group" aria-label="Analyst level">
-          {LEVEL_FOCUS.map((l) => (
-            <button
-              key={l}
-              onClick={() => changeLevel(l)}
-              title={l === 'all' ? 'Show the full live queue' : LEVEL_HINTS[l]}
-              className={cn(
-                'rounded-md px-2 min-h-[24px] text-[10.5px] font-semibold uppercase tracking-wide transition-colors',
-                level === l ? 'bg-sd-mint text-sd-on-mint shadow-sm' : 'text-sd-sec-mid hover:text-sd-ink',
-              )}
-            >
-              {l === 'all' ? 'All' : (
-                <>
-                  {l}
-                  <span className="ml-1 font-mono opacity-75" aria-label={`${levelCounts[l] ?? 0} alerts fit ${l}`}>{levelCounts[l] ?? 0}</span>
-                </>
-              )}
-            </button>
-          ))}
-        </div>
-        <span className="hidden h-4 w-px bg-sd-line md:inline-block" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <TierSwitcher seat={seat} onChange={changeSeat} />
-        </div>
-        <span className="hidden font-mono text-[10px] text-sd-sec-dim 2xl:inline">j/k · 1/2/3 · e · ?</span>
-      </div>
-
-      {/* Desktop 3-pane — widened center pane + container query context */}
-      <div className="hidden gap-3 xl:grid xl:grid-cols-[270px_minmax(0,1fr)_310px] 2xl:grid-cols-[300px_minmax(0,1fr)_340px]">
-        <div className="flex max-h-[calc(100vh-170px)] flex-col overflow-hidden rounded-lg border border-sd-line bg-sd-surface">
-          <div className="space-y-2 border-b border-sd-line bg-sd-surface2/60 p-2.5">{filterBar}</div>
+      {/* Desktop 3-pane — maximized height for real analyst work */}
+      <div className="hidden gap-3 xl:grid xl:grid-cols-[276px_minmax(0,1fr)_308px] 2xl:grid-cols-[300px_minmax(0,1fr)_336px]">
+        <div className="flex max-h-[calc(100vh-146px)] flex-col overflow-hidden rounded-lg border border-sd-line bg-sd-surface">
+          <div className="space-y-2 border-b border-sd-line bg-sd-surface2/40 p-2.5">{filterBar}</div>
           <ScrollArea className="min-h-0 flex-1">{queueList}</ScrollArea>
-          <div className="border-t border-sd-line bg-sd-surface2/50 px-3 py-1.5 font-mono text-[10.5px] text-sd-sec-mid">{filtered.length} shown · {alerts.length} active</div>
+          <div className="border-t border-sd-line bg-sd-surface2/30 px-3 py-1.5 font-mono text-[10px] text-sd-sec-dim">{filtered.length} shown · {alerts.length} active</div>
         </div>
 
-        <div className="@container max-h-[calc(100vh-170px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface p-4 sm:p-5">
+        <div className="@container max-h-[calc(100vh-146px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface p-4 sm:p-5">
           {selected ? (
             <div key={selected.id} className="animate-panel-in">
-              {/* headline + breadcrumb for peer navigation */}
-              <div className="mb-4 space-y-2 border-b border-sd-line/80 pb-3.5">
+              {/* clean editorial alert header — minimal chips, zero pill soup */}
+              <div className="mb-3.5 space-y-2 border-b border-sd-line pb-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded bg-sd-surface2 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-sd-sec">{selected.id}</span>
                   <SeverityBadge s={selected.severity} />
                   <StatusBadge s={selected.status} />
-                  <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[10.5px] font-bold tabular-nums', riskTone(riskOf(selected)))} title="Risk score (Splunk RBA-style)">risk {riskOf(selected)}</span>
-                  <span className={cn('font-mono text-[11px] font-medium', sourceColor(selected.source))}>{selected.productVendor ?? ''}{selected.productVendor ? ' · ' : ''}{selected.source} · {selected.type}</span>
+                  <span className={cn('font-mono text-[10.5px] font-semibold tabular-nums', riskTone(riskOf(selected)))} title="Risk score (Splunk RBA-style)">Risk {riskOf(selected)}</span>
+                  <span className="font-mono text-[10.5px] text-sd-sec-dim">{selected.id}</span>
                   {selected.chainId ? (
-                    <span className="inline-flex items-center gap-1 rounded border border-sd-cobalt/35 bg-sd-cobalt-wash px-1.5 py-0.5 text-[10.5px] font-semibold text-sd-cobalt-text">
+                    <span className="inline-flex items-center gap-1 rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 text-[10px] font-medium text-sd-cobalt-text">
                       <Link2 className="h-3 w-3" /> {selected.chainLabel}
                     </span>
                   ) : null}
-                  <span className="ml-auto font-mono text-[10.5px] tabular-nums text-sd-sec-mid">{fmtClock(selected.createdAt)}</span>
+                  <span className="ml-auto font-mono text-[10.5px] tabular-nums text-sd-sec-dim">{fmtClock(selected.createdAt)}</span>
                 </div>
-                <h2 className="text-[17px] font-extrabold leading-snug tracking-[-0.015em] text-sd-ink">{selected.title}</h2>
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-sd-sec-mid">
-                  <span className="font-semibold text-sd-ink-2">{selected.productName ?? 'Detection product unavailable'}</span>
-                  {selected.detectionRule ? <><span className="text-sd-sec-dim">·</span><span className="font-mono">rule {selected.detectionRule}</span></> : null}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                  {selected.companyEstate ? (
-                    <span className="rounded border border-sd-sevhigh/30 bg-sd-sevhigh/10 px-1.5 py-0.5 font-semibold text-sd-sevhigh" title="Company estate this alert was generated against">
-                      {selected.packet?.intake.estate ?? selected.companyEstate}
-                    </span>
-                  ) : null}
-                  {selected.packet?.intake.criticality ? (
-                    <span className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 font-mono text-sd-sec" title="Asset criticality tier (CMDB)">
-                      {selected.packet.intake.criticality}
-                    </span>
-                  ) : null}
-                  {selected.assetRole ? (
-                    <span className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 text-sd-sec" title="CMDB asset role">
-                      {selected.assetRole}
-                    </span>
-                  ) : null}
-                  {selected.networkZone ? (
-                    <span className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 text-sd-sec" title="Network zone">
-                      {selected.networkZone}
-                    </span>
-                  ) : null}
-                  {selected.tierBand ? (
-                    <span className="rounded border border-sd-cobalt/30 bg-sd-cobalt-wash px-1.5 py-0.5 font-mono font-bold text-sd-cobalt-text" title="Seat-sampling difficulty band (never a verdict)">
-                      band {selected.tierBand}
-                    </span>
-                  ) : null}
+                <h2 className="font-display text-[18px] font-bold leading-snug tracking-[-0.02em] text-sd-ink">{selected.title}</h2>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-sd-sec-mid">
+                  <span className={cn('font-medium', sourceColor(selected.source))}>{selected.productName ?? selected.source}</span>
+                  {selected.detectionRule ? <><span className="text-sd-line-soft">·</span><span className="font-mono text-[10.5px]">{selected.detectionRule}</span></> : null}
+                  {selected.companyEstate ? <><span className="text-sd-line-soft">·</span><span>{selected.packet?.intake.estate ?? selected.companyEstate}</span></> : null}
+                  {selected.assetRole ? <><span className="text-sd-line-soft">·</span><span>{selected.assetRole}</span></> : null}
+                  {selected.networkZone ? <><span className="text-sd-line-soft">·</span><span>{selected.networkZone}</span></> : null}
+                  {selected.tierBand ? <><span className="text-sd-line-soft">·</span><span className="font-mono text-[10.5px] font-medium text-sd-sec-strong">Band {selected.tierBand}</span></> : null}
                 </div>
                 {selectedEntities.length ? (
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Pivot:</span>
+                    <span className="text-[10px] font-medium uppercase tracking-wider text-sd-sec-dim">Pivot</span>
                     {selectedEntities.slice(0, 6).map((e) => (
                       <button
                         key={`${e.type}:${e.value}`}
                         type="button"
                         onClick={() => pivot(e.value)}
-                        className="rounded border border-sd-line bg-sd-surface2 px-2 py-0.5 font-mono text-[10.5px] font-medium text-sd-ink transition-colors hover:border-sd-cobalt hover:text-sd-cobalt-text"
+                        className="rounded border border-sd-line bg-sd-surface2/70 px-1.5 py-0.5 font-mono text-[10.5px] text-sd-sec-strong transition-colors hover:border-sd-soft hover:text-sd-ink"
                         title={`Pivot the queue on this ${e.type}`}
-                      >{e.type === 'account' ? 'user:' : e.type === 'host' ? 'host:' : `${e.type.slice(0, 3)}:`} {e.value}</button>
+                      >{e.value}</button>
                     ))}
                   </div>
                 ) : null}
                 {triageNavStack.length ? (
-                  <button type="button" onClick={back} className="inline-flex items-center gap-1 rounded border border-sd-line bg-sd-surface2 px-2.5 py-1 text-[11px] font-medium text-sd-sec hover:border-sd-cobalt hover:text-sd-cobalt-text">
-                    <ChevronLeft className="h-3.5 w-3.5" /> Back to investigation of {triageNavStack[triageNavStack.length - 1]}
+                  <button type="button" onClick={back} className="inline-flex items-center gap-1 rounded-md border border-sd-line bg-sd-surface2 px-2.5 py-1 text-[11px] font-medium text-sd-sec hover:border-sd-soft hover:text-sd-ink">
+                    <ChevronLeft className="h-3.5 w-3.5" /> Back to {triageNavStack[triageNavStack.length - 1]}
                   </button>
                 ) : null}
               </div>
@@ -1490,7 +1442,7 @@ export function TriageView() {
           )}
         </div>
 
-        <div className="max-h-[calc(100vh-170px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface p-3.5">
+        <div className="max-h-[calc(100vh-146px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface p-3.5">
           {selected ? <ActionsPane key={selected.id} alert={selected} /> : <EmptyState title="Actions appear here" hint="Investigate → classify → contain → escalate/resolve." />}
         </div>
       </div>

@@ -389,21 +389,20 @@ export function GraphCanvas({
       .map((n, i) => ({ n, i }))
       .filter((x) => x.n.kind === 'entity')
       .sort((a, b) => b.n.degree - a.n.degree)
-      .slice(0, 10)
+      .slice(0, 6)
       .forEach((x) => topEnt.add(x.i))
     const lit = (i: number) => hover?.id === nodes[i]!.id || nodes[i]!.id === selNodeId || nodeInPath(i)
     const lodOk = (n: GraphNode, i: number, isLit: boolean) => {
       if (isLit) return true
       if (mode === 'investigate') {
-        if (n.kind === 'entity') return true // small graph — always labeled
-        return k >= 0.9
+        if (n.kind === 'entity') return true
+        return k >= 1.1
       }
-      if (n.kind === 'alert') return k >= 1.25
-      if (topEnt.has(i)) return true // the hubs are the story
-      if (k >= 1) return true
-      if (k >= 0.7) return n.degree >= 3
-      if (k >= 0.5) return n.degree >= 4
-      return n.degree >= 5
+      if (n.kind === 'alert') return k >= 1.5
+      if (topEnt.has(i)) return true
+      if (k >= 1.25) return n.degree >= 2
+      if (k >= 0.9) return n.degree >= 4
+      return false
     }
     const rects: Array<[number, number, number, number]> = []
     const order = nodes.map((_, i) => i).sort((a, b) => {
@@ -418,21 +417,19 @@ export function GraphCanvas({
       if (!lodOk(n, i, isLit)) continue
       const font = n.kind === 'entity' ? ENTITY_FONT : ALERT_FONT
       const text = n.kind === 'entity'
-        ? (n.label.length > 24 ? `${n.label.slice(0, 23)}…` : n.label)
+        ? (n.label.length > 22 ? `${n.label.slice(0, 21)}…` : n.label)
         : (n.label.split('-').pop() ?? n.label)
       const badgeW = n.kind === 'entity' && n.degree >= 2 ? (` ×${n.degree}`.length * font * CHAR_W) : 0
       const r = n.kind === 'entity' ? entityR(n) : 4.5
-      const sx = (n.x + r + 5) * k + cam.x
+      const sx = (n.x + r + 6) * k + cam.x
       const sy = n.y * k + cam.y
-      const w = text.length * font * CHAR_W + 4 + badgeW
-      // near the right edge → flip the label to the left of the node
-      const flip = sx + w > size.w - 6
+      const w = text.length * font * CHAR_W + 10 + badgeW
+      const flip = sx + w > size.w - 8
       const rect: [number, number, number, number] = flip
-        ? [sx - w - (r * 2 + 10) * k - 2, sy - font / 2 - 1, sx - (r * 2 + 10) * k + 2, sy + font / 2 + 1]
-        : [sx - 2, sy - font / 2 - 1, sx + w + 2, sy + font / 2 + 1]
+        ? [sx - w - (r * 2 + 12) * k - 6, sy - font / 2 - 4, sx - (r * 2 + 12) * k + 6, sy + font / 2 + 4]
+        : [sx - 6, sy - font / 2 - 4, sx + w + 6, sy + font / 2 + 4]
       if (!isLit) {
-        // clipped at the canvas edge → drop (lit labels may overflow visually)
-        if (rect[0] < 2 || rect[2] > size.w - 2 || rect[1] < 2 || rect[3] > size.h - 2) continue
+        if (rect[0] < 4 || rect[2] > size.w - 4 || rect[1] < 4 || rect[3] > size.h - 4) continue
         let blocked = false
         for (const rr of rects) {
           if (rect[0] < rr[2] && rect[2] > rr[0] && rect[1] < rr[3] && rect[3] > rr[1]) { blocked = true; break }
@@ -446,7 +443,7 @@ export function GraphCanvas({
   }
 
   return (
-    <div ref={wrapRef} className="relative h-full w-full overflow-hidden bg-sd-base/70" data-link-graph>
+    <div ref={wrapRef} className="relative h-full w-full overflow-hidden" style={{ background: 'var(--la-bg)' }} data-link-graph>
       <svg
         ref={svgRef}
         className="h-full w-full touch-none select-none"
@@ -457,12 +454,6 @@ export function GraphCanvas({
         onPointerLeave={() => { dragRef.current.mode = null; setPanning(false); setHover(null) }}
         onDoubleClick={onDoubleClick}
       >
-        <defs>
-          <pattern id="la-dots" width="22" height="22" patternUnits="userSpaceOnUse">
-            <circle cx="1.2" cy="1.2" r="1" fill="var(--la-dot)" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#la-dots)" />
         <g transform={`translate(${cam.x} ${cam.y}) scale(${k})`}>
           {/* ---- edges ---- */}
           {edges.map((e, i) => {

@@ -45,34 +45,38 @@ export async function POST(req: Request) {
       const question = (body.question ?? '').trim()
       if (!question) return NextResponse.json({ error: 'question required' }, { status: 400 })
 
-      const zai = await getZai()
-      // two targeted searches: the question as asked + a SOC-lens variant
-      const searchPlan = [
-        { query: question.slice(0, 180), num: 6 },
-        { query: `${question.slice(0, 120)} latest this week SOC`, num: 5 },
-      ]
-      const settled = await Promise.allSettled(
-        searchPlan.map((s) => zai.functions.invoke('web_search', { ...s, recency_days: 21 })),
-      )
       interface WebSrc { title: string; url: string; host: string; date: string; snippet: string }
       const sources: WebSrc[] = []
-      const seen = new Set<string>()
-      for (const r of settled) {
-        if (r.status !== 'fulfilled' || !Array.isArray(r.value)) continue
-        for (const item of r.value as Array<{ url?: string; name?: string; snippet?: string; host_name?: string; date?: string }>) {
-          const url = item.url ?? ''
-          if (!url || seen.has(url)) continue
-          seen.add(url)
-          let host = item.host_name ?? ''
-          if (!host) { try { host = new URL(url).hostname.replace(/^www\./, '') } catch { host = 'web' } }
-          sources.push({
-            title: (item.name ?? '').slice(0, 200),
-            url,
-            host,
-            date: item.date ?? '',
-            snippet: (item.snippet ?? '').slice(0, 350),
-          })
+      try {
+        const zai = await getZai()
+        // two targeted searches: the question as asked + a SOC-lens variant
+        const searchPlan = [
+          { query: question.slice(0, 180), num: 6 },
+          { query: `${question.slice(0, 120)} latest this week SOC`, num: 5 },
+        ]
+        const settled = await Promise.allSettled(
+          searchPlan.map((s) => zai.functions.invoke('web_search', { ...s, recency_days: 21 })),
+        )
+        const seen = new Set<string>()
+        for (const r of settled) {
+          if (r.status !== 'fulfilled' || !Array.isArray(r.value)) continue
+          for (const item of r.value as Array<{ url?: string; name?: string; snippet?: string; host_name?: string; date?: string }>) {
+            const url = item.url ?? ''
+            if (!url || seen.has(url)) continue
+            seen.add(url)
+            let host = item.host_name ?? ''
+            if (!host) { try { host = new URL(url).hostname.replace(/^www\./, '') } catch { host = 'web' } }
+            sources.push({
+              title: (item.name ?? '').slice(0, 200),
+              url,
+              host,
+              date: item.date ?? '',
+              snippet: (item.snippet ?? '').slice(0, 350),
+            })
+          }
         }
+      } catch {
+        // ZAI web search unavailable (e.g. ZAI_BASE_URL unset); continue ungrounded via AI ladder.
       }
       const grounded = sources.length > 0
       const digest = sources.slice(0, 10).map((s, i) =>
@@ -91,13 +95,13 @@ Rules:
         ? `Trainee question: ${question}\n\nLive search results (fetched just now):\n\n${digest}`
         : `Trainee question: ${question}`
 
-      // Synthesis is Nemotron-first (aiChat ladder); ZAI remains only
-      // for the web_search function above + bounded fallback.
-      const { text: reply, provider } = await aiChatDetailed({ system, user, prefer: 'nvidia', timeoutMs: 45_000 })
+      // Synthesis is Nemotron-first (aiChat ladder); falls through GLM/Kimi/MiniMax when configured.
+      const { text: reply, provider, model } = await aiChatDetailed({ system, user, prefer: 'nvidia', timeoutMs: 45_000 })
       if (!reply) return NextResponse.json({ error: 'empty AI response' }, { status: 502 })
       return NextResponse.json({
         reply,
         provider: provider ?? 'deterministic',
+        model: model ?? undefined,
         webGrounded: grounded,
         sources: sources.slice(0, 8).map((s) => ({ title: s.title, url: s.url, host: s.host, date: s.date })),
       })

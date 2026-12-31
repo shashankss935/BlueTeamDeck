@@ -103,6 +103,18 @@ export function OnboardingTour() {
     try { localStorage.setItem(TOUR_DONE_KEY, '1') } catch { /* ignore */ }
   }
 
+  useEffect(() => {
+    if (step === null) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setStep(null)
+        try { localStorage.setItem(TOUR_DONE_KEY, '1') } catch { /* ignore */ }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [step])
+
   if (step === null) return null
   const s = STEPS[step]
   const last = step === STEPS.length - 1
@@ -120,31 +132,33 @@ export function OnboardingTour() {
       {spotRect ? (
         <span
           aria-hidden
-          className="pointer-events-none fixed z-[95] rounded-lg ring-2 ring-sd-cobalt-deep/90 shadow-[0_0_0_4px_rgba(129,140,248,0.15)] transition-all duration-300"
+          className="pointer-events-none fixed z-[34] rounded-lg ring-2 ring-sd-cobalt transition-all duration-300"
           style={{ top: spotRect.top - 4, left: spotRect.left - 4, width: spotRect.width + 8, height: spotRect.height + 8 }}
         />
       ) : null}
-      {/* card */}
-      <div role="dialog" aria-label="Onboarding tour" className="fixed z-[96] w-[360px] max-w-[calc(100vw-24px)] rounded-xl border border-sd-cobalt/40 bg-sd-surface/95 p-4 shadow-[0_8px_40px_rgba(0,0,0,0.5)] backdrop-blur" style={cardStyle}>
+      {/* card — z-[35] stays below Copilot (z-40), dialogs, and command palette */}
+      <div role="dialog" aria-label="Onboarding tour" className="fixed z-[35] w-[360px] max-w-[calc(100vw-24px)] rounded-lg border border-sd-line bg-sd-surface p-4 shadow-xl" style={cardStyle}>
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-sd-cobalt-mid">
+          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-sd-sec-mid">
             <Compass className="h-3 w-3" /> tour · {step + 1}/{STEPS.length}
           </div>
-          <button aria-label="Skip tour" onClick={finish} className="text-sd-sec-mid transition-colors hover:text-sd-sec-strong"><X className="h-3.5 w-3.5" /></button>
+          <button type="button" aria-label="Skip tour" onClick={finish} className="-mr-1 -mt-1 rounded p-1.5 text-sd-sec-mid transition-colors hover:bg-sd-surface2 hover:text-sd-ink">
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
-        <h3 className="mt-1.5 text-sm font-bold text-sd-ink">{s.title}</h3>
-        <p className="mt-1 text-[11.5px] leading-relaxed text-sd-sec">{s.text}</p>
+        <h3 className="font-display mt-1.5 text-sm font-semibold text-sd-ink">{s.title}</h3>
+        <p className="mt-1 text-[11.5px] leading-relaxed text-sd-sec-mid">{s.text}</p>
         <div className="mt-3 flex items-center justify-between">
           <div className="flex gap-1">
             {STEPS.map((_, i) => (
-              <span key={i} className={cn('h-1.5 w-1.5 rounded-full transition-colors', i === step ? 'bg-sd-cobalt-mid' : i < step ? 'bg-sd-cobalt-mid/50' : 'bg-sd-line-soft')} />
+              <span key={i} className={cn('h-1.5 w-1.5 rounded-full transition-colors', i === step ? 'bg-sd-ink' : i < step ? 'bg-sd-sec-dim' : 'bg-sd-line-soft')} />
             ))}
           </div>
           <div className="flex gap-1.5">
             {step > 0 ? (
-              <Button size="sm" variant="outline" className="h-7 px-2.5 text-[10px]" onClick={() => setStep(step - 1)}>Back</Button>
+              <Button type="button" size="sm" variant="outline" className="h-7 border-sd-line px-2.5 text-[10.5px]" onClick={() => setStep(step - 1)}>Back</Button>
             ) : null}
-            <Button size="sm" className="h-7 bg-sd-cobalt-btn-deep px-3 text-[10px] font-bold text-sd-on-cobalt hover:bg-sd-cobalt-btn" onClick={() => (last ? finish() : setStep(step + 1))}>
+            <Button type="button" size="sm" className="h-7 bg-sd-orange-btn px-3 text-[10.5px] font-semibold text-sd-on-orange hover:bg-sd-orange-btn-deep" onClick={() => (last ? finish() : setStep(step + 1))}>
               {last ? 'Start working' : 'Next'}
             </Button>
           </div>

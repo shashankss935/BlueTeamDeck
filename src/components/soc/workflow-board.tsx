@@ -300,19 +300,23 @@ export function WorkflowBoard() {
   return (
     <div className="min-h-screen bg-sd-base text-sd-ink">
       <div className="mx-auto max-w-6xl px-4 py-6">
-        <header className="mb-4 flex flex-wrap items-center gap-3">
-          <h1 className="text-lg font-bold tracking-tight text-sd-ink">L1 → L2 → L3 Workflow Desk</h1>
-          <nav className="flex flex-wrap gap-1 rounded-lg border border-sd-line-soft bg-sd-surface p-1" aria-label="workflow desks">
-            {([['l1', 'L1 Desk · Triage & Raise'], ['l2', 'L2/L3 Desk · Validate & Respond'], ['flow', 'Handover & QA']] as Array<[Tab, string]>).map(([id, label]) => (
-              <button key={id} onClick={() => { setTab(id); setActive(null); setBundle(null) }}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${tab === id ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:bg-sd-line/40 hover:text-sd-ink'}`}
-                aria-current={tab === id ? 'page' : undefined}>{label}</button>
-            ))}
-          </nav>
-          <button onClick={() => void refresh()} className={btnGhost} disabled={busy === 'refresh'}>
-            {busy === 'refresh' ? 'refreshing…' : 'Refresh queue'}
-          </button>
-          <Link href="/" className="ml-auto text-xs text-sd-sec-dim underline decoration-dotted hover:text-sd-sec">← back to the workspace</Link>
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-lg font-semibold tracking-tight text-sd-ink">L1 → L2 → L3 Workflow Desk</h1>
+            <nav className="flex flex-wrap gap-1 rounded-md border border-sd-line bg-sd-surface p-0.5" aria-label="workflow desks">
+              {([['l1', 'L1 Desk · Triage & Raise'], ['l2', 'L2/L3 Desk · Validate & Respond'], ['flow', 'Handover & QA']] as Array<[Tab, string]>).map(([id, label]) => (
+                <button key={id} onClick={() => { setTab(id); setActive(null); setBundle(null) }}
+                  className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${tab === id ? 'bg-sd-orange-btn text-sd-on-orange' : 'text-sd-sec-mid hover:bg-sd-surface2 hover:text-sd-ink'}`}
+                  aria-current={tab === id ? 'page' : undefined}>{label}</button>
+              ))}
+            </nav>
+          </div>
+          <div className="flex items-center gap-3">
+            <button onClick={() => void refresh()} className={btnGhost} disabled={busy === 'refresh'}>
+              {busy === 'refresh' ? 'refreshing…' : 'Refresh queue'}
+            </button>
+            <Link href="/" className="whitespace-nowrap text-xs text-sd-sec-mid underline decoration-dotted hover:text-sd-ink">← back to workspace</Link>
+          </div>
         </header>
 
         {/* the 8-stage loop — the workflow contract, always visible */}

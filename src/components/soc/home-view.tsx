@@ -311,22 +311,22 @@ export function HomeView() {
 
       {/* ---------------- Ranked Do-Now Focus Card ---------------- */}
       {firstAction ? (
-        <section data-testid="do-now-panel" className="glass-card overflow-hidden rounded-lg border-l-[3px] border-l-sd-orange-btn p-4 sm:p-5">
+        <section data-testid="do-now-panel" className="rounded-lg border border-sd-line bg-sd-surface p-4 sm:p-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <Zap className="h-3.5 w-3.5 text-sd-orange-text" />
-                <span className="eyebrow text-sd-orange-text">Recommended next</span>
+                <Zap className="h-3.5 w-3.5 text-sd-sec-mid" />
+                <span className="eyebrow">Recommended next</span>
                 <span className="font-mono text-[11px] text-sd-sec-dim">· {nextActions.length} ranked</span>
               </div>
-              <h2 className="mt-1.5 text-lg font-extrabold tracking-[-0.015em] text-sd-ink">{firstAction.title}</h2>
+              <h2 className="font-display mt-1.5 text-lg font-semibold tracking-[-0.02em] text-sd-ink">{firstAction.title}</h2>
               <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-sd-sec-mid">{firstAction.why}</p>
             </div>
             <div className="flex flex-wrap gap-2 lg:shrink-0">
-              <Button className="h-9 bg-sd-cobalt-btn px-4 text-[12.5px] font-bold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep" onClick={() => setView(firstAction.view)}>
+              <Button className="h-9 bg-sd-orange-btn px-4 text-[12.5px] font-semibold text-sd-on-orange hover:bg-sd-orange-btn-deep" onClick={() => setView(firstAction.view)}>
                 {VIEW_CTA[firstAction.view] ?? 'Open workspace'} <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
               </Button>
-              <Button variant="outline" className="h-9 border-sd-line bg-sd-surface text-[12.5px] font-semibold text-sd-ink hover:border-sd-cobalt" onClick={() => setView('academy')}>
+              <Button variant="outline" className="h-9 border-sd-line bg-sd-surface2/40 text-[12.5px] font-medium text-sd-ink hover:border-sd-soft" onClick={() => setView('academy')}>
                 Academy
               </Button>
             </div>

@@ -128,9 +128,8 @@ export function CommandPalette({ open, setOpen, items }: {
         className="absolute inset-0 cursor-default bg-sd-base/65 backdrop-blur-md"
         onClick={() => setOpen(false)}
       />
-      <div className="glass-pop animate-palette-in relative mx-auto mt-[12vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-xl border border-sd-line">
-        <span aria-hidden className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-sd-cobalt via-sd-orange-btn to-sd-cobalt opacity-80" />
-        <div className="flex items-center gap-2.5 border-b border-sd-line/80 px-4">
+      <div className="glass-pop animate-palette-in relative mx-auto mt-[12vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-lg border border-sd-line">
+        <div className="flex items-center gap-2.5 border-b border-sd-line px-4">
           <span className="font-mono text-[11px] font-bold text-sd-cobalt-text">▸</span>
           <input
             ref={inputRef}

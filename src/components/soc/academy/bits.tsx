@@ -24,21 +24,19 @@ export const REWIND_PASS = Math.ceil(REWIND_QUESTIONS * QUIZ_PASS_PCT)  // 4 of 
 
 // ---------- tier badge styles ----------
 export const TIER_STYLES: Record<string, string> = {
-  // v71: the SPECIALIST bucket is gone — every course sits on the L1/L2/L3
-  // ladder, so four chip styles cover all seven programs.
-  L1: 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text',
-  L2: 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh',
-  L3: 'border-sd-sevcrit-btn-soft/40 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit',
+  L1: 'border-sd-line bg-sd-surface2 text-sd-mint-text',
+  L2: 'border-sd-line bg-sd-surface2 text-sd-sevhigh-text',
+  L3: 'border-sd-line bg-sd-surface2 text-sd-sevcrit',
 }
 
-// ---------- path accent styles ----------
+// ---------- path accent styles (Meridian Graphite: restrained monochrome + hairline) ----------
 export const PATH_ACCENTS: Record<PathAccent, { text: string; chip: string; bar: string; border: string; glow: string }> = {
-  cyan: { text: 'text-sd-cobalt-text', chip: 'border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text', bar: 'bg-sd-cobalt', border: 'hover:border-sd-cobalt/40', glow: 'from-sd-cobalt-deep/60 via-sd-cobalt-deep/20 to-transparent' },
-  teal: { text: 'text-sd-mint-text', chip: 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text', bar: 'bg-sd-mint', border: 'hover:border-sd-mint/40', glow: 'from-sd-mint/60 via-sd-mint/20 to-transparent' },
-  amber: { text: 'text-sd-sevhigh', chip: 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh', bar: 'bg-sd-sevhigh-btn', border: 'hover:border-sd-sevhigh-btn/40', glow: 'from-sd-sevhigh/60 via-sd-sevhigh/20 to-transparent' },
-  violet: { text: 'text-sd-cobalt-fixed-text', chip: 'border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-fixed-text', bar: 'bg-sd-cobalt', border: 'hover:border-sd-cobalt/40', glow: 'from-sd-cobalt-mid/60 via-sd-cobalt-mid/20 to-transparent' },
-  fuchsia: { text: 'text-sd-cobalt-fixed-text', chip: 'border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-fixed-text', bar: 'bg-sd-cobalt', border: 'hover:border-sd-cobalt/40', glow: 'from-sd-cobalt-mid/60 via-sd-cobalt-mid/20 to-transparent' },
-  emerald: { text: 'text-sd-mint-text', chip: 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text', bar: 'bg-sd-mint', border: 'hover:border-sd-mint/40', glow: 'from-sd-mint/60 via-sd-mint/20 to-transparent' },
+  cyan: { text: 'text-sd-cobalt-text', chip: 'border-sd-line bg-sd-surface2 text-sd-sec-strong', bar: 'bg-sd-cobalt-btn', border: 'hover:border-sd-sec-dim', glow: 'from-sd-cobalt/10 to-transparent' },
+  teal: { text: 'text-sd-mint-text', chip: 'border-sd-line bg-sd-surface2 text-sd-sec-strong', bar: 'bg-sd-mint-deep', border: 'hover:border-sd-sec-dim', glow: 'from-sd-mint/10 to-transparent' },
+  amber: { text: 'text-sd-sevhigh-text', chip: 'border-sd-line bg-sd-surface2 text-sd-sec-strong', bar: 'bg-sd-sevhigh-btn', border: 'hover:border-sd-sec-dim', glow: 'from-sd-sevhigh/10 to-transparent' },
+  violet: { text: 'text-sd-ink', chip: 'border-sd-line bg-sd-surface2 text-sd-sec-strong', bar: 'bg-sd-orange-btn', border: 'hover:border-sd-sec-dim', glow: 'from-sd-cobalt/10 to-transparent' },
+  fuchsia: { text: 'text-sd-ink', chip: 'border-sd-line bg-sd-surface2 text-sd-sec-strong', bar: 'bg-sd-orange-btn', border: 'hover:border-sd-sec-dim', glow: 'from-sd-cobalt/10 to-transparent' },
+  emerald: { text: 'text-sd-mint-text', chip: 'border-sd-line bg-sd-surface2 text-sd-sec-strong', bar: 'bg-sd-mint-deep', border: 'hover:border-sd-sec-dim', glow: 'from-sd-mint/10 to-transparent' },
 }
 
 // ---------- learning-path status (client mirror of the server rule) ----------

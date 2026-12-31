@@ -179,26 +179,20 @@ export function AcademyView() {
   return (
     <div className="space-y-5">
       {/* header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-sd-line pb-4">
         <div>
-          <h1 className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-sd-ink">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-sd-cobalt/30 bg-sd-cobalt/10">
-              <GraduationCap className="h-5 w-5 text-sd-cobalt-text" />
-            </span>
-            Academy
-          </h1>
-          <p className="mt-1.5 max-w-3xl text-xs leading-relaxed text-sd-sec-mid">
-            {CAREER_PATHS.length} career paths · {ACADEMY_TRACKS.length} courses — {TOTAL_LESSONS} lessons in {totalModules} modules (~{TOTAL_MINUTES} min) with worked
-            investigations, guided practice, server-graded checkpoints and hands-on SOC labs · {EXAM_CATALOG.length} certification assessments · {FIELD_GLOSSARY.length}-term field glossary.
+          <h1 className="font-display text-2xl font-bold tracking-[-0.025em] text-sd-ink">Academy</h1>
+          <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-sd-sec-mid">
+            {CAREER_PATHS.length} career paths · {ACADEMY_TRACKS.length} courses · {TOTAL_LESSONS} lessons ({totalModules} modules, ~{TOTAL_MINUTES} min) · {EXAM_CATALOG.length} certifications · {FIELD_GLOSSARY.length}-term glossary
           </p>
         </div>
         <a
           href={`/courses/${COURSE_BOOK.file}`}
           download={COURSE_BOOK.file}
-          className="flex items-center gap-2 rounded-xl border border-sd-line bg-sd-surface px-3.5 py-2.5 text-[11.5px] font-bold text-sd-cobalt-text transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-pale"
+          className="inline-flex h-8 items-center gap-2 rounded-md border border-sd-line bg-sd-surface px-3 text-[11.5px] font-medium text-sd-ink transition-colors hover:border-sd-soft hover:bg-sd-surface2"
         >
-          <Download className="h-3.5 w-3.5" /> Offline course book
-          <span className="font-normal text-sd-sec-dim">· all seven courses, one PDF</span>
+          <Download className="h-3.5 w-3.5 text-sd-sec-mid" /> Offline course book
+          <span className="hidden font-normal text-sd-sec-dim sm:inline">· PDF</span>
         </a>
       </div>
 
@@ -219,15 +213,14 @@ export function AcademyView() {
           {continueStep ? (
             <button
               onClick={() => { setTrackCode(continueStep.track.code); setStartLessonId(continueStep.lessonId); document.querySelector('main[role="main"]')?.scrollTo({ top: 0 }) }}
-              className="group relative flex w-full flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-sd-cobalt/40 bg-gradient-to-r from-sd-cobalt/15 via-sd-cobalt/5 to-transparent p-5 text-left transition-colors hover:border-sd-cobalt-deep"
+              className="group flex w-full flex-wrap items-center justify-between gap-4 rounded-lg border border-sd-line bg-sd-surface p-4 text-left transition-colors hover:border-sd-soft"
             >
-              <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-sd-cobalt-deep/80" />
-              <div className="flex items-center gap-4 pl-1.5">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sd-cobalt text-sd-base">
-                  <Play className="h-5 w-5 fill-current" />
+              <div className="flex items-center gap-3.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-sd-orange-btn text-sd-on-orange">
+                  <Play className="h-4 w-4 fill-current" />
                 </span>
                 <div>
-                  <div className="text-[9.5px] font-bold uppercase tracking-[0.18em] text-sd-cobalt-deep/90">Continue where you left off</div>
+                  <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-sd-sec-dim">Continue where you left off</div>
                   <div className="mt-0.5 text-[14px] font-bold text-sd-cobalt-text">{continueStep.track.code} — {continueStep.track.name}</div>
                   <div className="text-[11px] text-sd-sec">up next: {continueStep.label}</div>
                 </div>

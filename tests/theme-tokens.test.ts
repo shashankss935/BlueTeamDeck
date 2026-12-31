@@ -54,7 +54,7 @@ const ALLOWED: Record<string, number> = {
   // console-dark/zinc classes) — rawLog box now uses .terminal-sd
   'soc/training/scenario-workspace.tsx': 0,
   'soc/link-analysis/inspector.tsx': 1,
-  'soc/link-analysis/entity-rail.tsx': 1,
+  'soc/link-analysis/entity-rail.tsx': 0, // Meridian Graphite uses token-based styling
   'soc/interaction.tsx': 5, // canvas confetti (canvas 2D can't resolve var())
   'soc/dashboard-view.tsx': 0, // v222 P1-10: full chart/spark palette sweep — SEV_COLORS + sparks + trend areas all carry sd-*/sev-* tokens now
   'soc/vulns-view.tsx': 0, // v222 P1-10: trend/bar/severity palette all token-based

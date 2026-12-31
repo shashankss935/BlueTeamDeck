@@ -2260,7 +2260,7 @@ ${JSON.stringify(d)}`,
           // never a dead end, labelled with the real provider error.
           return { ok: true, source: 'fallback', data: { reply: deterministicAssistantAnswer(clean.question, { view: clean.view, guideMode: guide.mode, seat: clean.seat, dialogueState: clean.dialogueState, history: clean.history }).slice(0, 4000), provider: 'deterministic', intent: route.intent, providerError: r.providerError?.message, dialogueState: route.dialogueState } }
         }
-        return { ok: true, source: 'ai', data: { reply: r.text.slice(0, 4000), provider: r.provider ?? undefined, intent: route.intent, model: r.provider === 'nvidia' ? 'Nemotron' : undefined, dialogueState: route.dialogueState } }
+        return { ok: true, source: 'ai', data: { reply: r.text.slice(0, 4000), provider: r.provider ?? undefined, intent: route.intent, model: r.model ?? (r.provider === 'nvidia' ? 'Nemotron' : undefined), dialogueState: route.dialogueState } }
       }
 
       /* ---------- v129: ask-question (voice tutor Q&A) ---------- */

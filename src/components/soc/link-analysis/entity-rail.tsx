@@ -48,38 +48,38 @@ export function EntityRail({
   const facets = Object.entries(typeCounts).sort((a, b) => b[1] - a[1])
   return (
     <div className="flex h-full min-h-0 flex-col" data-link-rail>
-      {/* search + sort */}
-      <div className="space-y-1.5 border-b border-sd-line p-2">
+      {/* search + sort (stacked so nothing clips) */}
+      <div className="space-y-2 border-b border-sd-line p-2.5">
         <div className="flex items-center gap-1.5">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-sd-sec-dim" />
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sd-sec-dim" />
             <Input
               value={search}
               onChange={(e) => onSearch(e.target.value)}
               aria-label="Search graph entities"
-              placeholder="search entities…"
-              className="h-7 border-sd-line bg-sd-surface/70 pl-7 text-[11px] text-sd-ink-2 placeholder:text-sd-sec-dim"
+              placeholder="Search entities…"
+              className="h-7.5 border-sd-line bg-sd-surface pl-8 text-[11.5px] text-sd-ink placeholder:text-sd-sec-dim"
             />
           </div>
-          <Select value={sort} onValueChange={(v) => onSort(v as RailSort)}>
-            <SelectTrigger className="h-7 w-[104px] shrink-0 border-sd-line bg-sd-surface/70 text-[10px] text-sd-sec-strong">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="border-sd-line bg-sd-surface text-[11px] text-sd-ink-2">
-              <SelectItem value="connections">connections</SelectItem>
-              <SelectItem value="name">name</SelectItem>
-              <SelectItem value="recent">last seen</SelectItem>
-            </SelectContent>
-          </Select>
           {onClose ? (
-            <button onClick={onClose} className="press rounded p-1 text-sd-sec-mid hover:text-sd-ink-2 md:hidden" aria-label="Close entity list">
+            <button onClick={onClose} className="press rounded p-1 text-sd-sec-mid hover:text-sd-ink md:hidden" aria-label="Close entity list">
               <X className="h-3.5 w-3.5" />
             </button>
           ) : null}
         </div>
+        <Select value={sort} onValueChange={(v) => onSort(v as RailSort)}>
+          <SelectTrigger className="h-7 w-full border-sd-line bg-sd-surface text-[11px] text-sd-sec-strong">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="border-sd-line bg-sd-surface text-[11.5px] text-sd-ink">
+            <SelectItem value="connections">Sort: most connected</SelectItem>
+            <SelectItem value="name">Sort: name (A–Z)</SelectItem>
+            <SelectItem value="recent">Sort: last seen</SelectItem>
+          </SelectContent>
+        </Select>
         {/* type facets */}
         {facets.length ? (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1 pt-0.5">
             {facets.map(([t, n]) => {
               const hidden = hiddenTypes.has(t)
               return (
@@ -88,12 +88,12 @@ export function EntityRail({
                   onClick={() => onToggleType(t)}
                   title={hidden ? `Show ${t} entities` : `Hide ${t} entities`}
                   className={cn(
-                    'press inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide transition-colors',
-                    hidden ? 'border-sd-line bg-sd-surface/40 text-sd-sec-dim line-through' : 'border-sd-line-soft/70 bg-sd-line/50 text-sd-sec-strong hover:border-sd-sec-dim',
+                    'press inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-wide transition-colors',
+                    hidden ? 'border-sd-line bg-transparent text-sd-sec-dim line-through opacity-60' : 'border-sd-line bg-sd-surface2 text-sd-sec-strong hover:border-sd-soft',
                   )}
                 >
-                  <span className="inline-block h-2 w-2 rounded-full" style={{ background: hidden ? '#52525B' : entityColor(t) }} />
-                  {t} {n}
+                  <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: hidden ? 'var(--sec)' : entityColor(t) }} />
+                  {t} <span className="font-mono text-sd-sec-dim">{n}</span>
                 </button>
               )
             })}

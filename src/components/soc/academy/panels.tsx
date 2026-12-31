@@ -48,20 +48,18 @@ export function SectionHead({ icon, eyebrow, title, hint, tone = 'cyan' }: {
   icon: ReactNode; eyebrow: string; title: string; hint?: string; tone?: 'cyan' | 'teal' | 'amber' | 'red' | 'violet'
 }) {
   const tones: Record<string, string> = {
-    cyan: 'text-sd-cobalt-text border-sd-cobalt/30 bg-sd-cobalt/10',
-    teal: 'text-sd-mint-text border-sd-mint/30 bg-sd-mint/10',
-    amber: 'text-sd-sevhigh border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/10',
-    red: 'text-sd-sevcrit border-sd-sevcrit-btn-soft/30 bg-sd-sevcrit-btn-soft/10',
-    violet: 'text-sd-cobalt-fixed-text border-sd-cobalt/30 bg-sd-cobalt/10',
+    cyan: 'text-sd-cobalt-text',
+    teal: 'text-sd-mint-text',
+    amber: 'text-sd-sevhigh-text',
+    red: 'text-sd-sevcrit',
+    violet: 'text-sd-sec-mid',
   }
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border', tones[tone])}>{icon}</span>
-      <div className="min-w-0">
-        <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-sd-sec-mid">{eyebrow}</div>
-        <h3 className="text-[15.5px] font-bold leading-snug sm:text-[16.5px] text-sd-ink">{title}</h3>
-      </div>
-      {hint ? <span className="hidden text-[10.5px] text-sd-sec-dim sm:inline">— {hint}</span> : null}
+    <div className="flex flex-wrap items-baseline gap-2 border-b border-sd-line pb-2.5">
+      <span className={cn('inline-flex h-4 w-4 shrink-0 items-center justify-center self-center', tones[tone])}>{icon}</span>
+      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-sd-sec-dim">{eyebrow}</span>
+      <h3 className="w-full font-display text-[17px] font-bold leading-snug tracking-[-0.015em] text-sd-ink">{title}</h3>
+      {hint ? <span className="text-[11px] text-sd-sec-dim">{hint}</span> : null}
     </div>
   )
 }
@@ -80,23 +78,23 @@ export function LessonIntro({ intro, prereqs, track, onJump }: {
   })
   return (
     <div>
-      <SectionHead icon={<Compass className="h-4.5 w-4.5" />} eyebrow="The on-shift problem" title="Why this lesson exists" />
-      <p className="mt-3 border-l-2 border-sd-cobalt/40 pl-4 text-[15px] leading-[1.65] text-sd-sec-strong">{intro}</p>
+      <SectionHead icon={<Compass className="h-4 w-4" />} eyebrow="The on-shift problem" title="Why this lesson exists" />
+      <p className="mt-3.5 max-w-[70ch] border-l-2 border-sd-line-soft pl-4 text-[15px] leading-[1.7] text-sd-sec-strong">{intro}</p>
       {chips.length ? (
-        <div className="mt-4 flex flex-wrap items-center gap-2 pl-6 sm:pl-[26px]">
-          <span className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-sd-sec-dim">Builds on</span>
+        <div className="mt-4 flex flex-wrap items-center gap-2 pl-4">
+          <span className="text-[10px] font-medium uppercase tracking-[0.1em] text-sd-sec-dim">Builds on</span>
           {chips.map((c, i) =>
             c.idx >= 0 ? (
               <button
                 key={i}
                 onClick={() => onJump(c.idx)}
-                className="rounded-full border border-sd-cobalt/30 bg-sd-cobalt/5 px-2.5 py-1 text-[10.5px] font-medium text-sd-cobalt-text transition-all hover:border-sd-cobalt-deep hover:bg-sd-cobalt/10"
+                className="rounded border border-sd-line bg-sd-surface2 px-2 py-0.5 text-[11px] font-medium text-sd-cobalt-text transition-colors hover:border-sd-soft"
                 title="Jump to this lesson"
               >
                 {c.label}
               </button>
             ) : (
-              <span key={i} className="rounded-full border border-sd-line-soft bg-sd-surface/60 px-2.5 py-1 text-[10.5px] text-sd-sec">{c.label}</span>
+              <span key={i} className="rounded border border-sd-line bg-sd-surface2 px-2 py-0.5 text-[11px] text-sd-sec">{c.label}</span>
             ),
           )}
         </div>
@@ -110,12 +108,12 @@ export function LessonIntro({ intro, prereqs, track, onJump }: {
 export function ObjectivesPanel({ objectives }: { objectives: string[] }) {
   return (
     <div>
-      <SectionHead icon={<Target className="h-4.5 w-4.5" />} eyebrow="Measurable outcomes" title="After this lesson, you will be able to" />
-      <ul className="mt-3.5 space-y-2.5">
+      <SectionHead icon={<Target className="h-4 w-4" />} eyebrow="Measurable outcomes" title="After this lesson, you will be able to" />
+      <ul className="mt-1 divide-y divide-sd-line/70">
         {objectives.map((o, i) => (
-          <li key={i} className="flex items-start gap-3 rounded-xl border border-sd-line/80 bg-sd-surface/40 px-3 py-2.5 text-[15px] leading-[1.55] sm:px-3.5 text-sd-sec-strong">
-            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-sd-mint/40 bg-sd-mint/10 font-mono text-[10px] font-bold text-sd-mint-text">
-              {i + 1}
+          <li key={i} className="flex items-baseline gap-4 py-3 text-[14.5px] leading-[1.6] text-sd-ink-2">
+            <span className="w-6 shrink-0 font-mono text-[11px] font-semibold tabular-nums text-sd-sec-dim">
+              {String(i + 1).padStart(2, '0')}
             </span>
             <span>{o}</span>
           </li>
@@ -434,12 +432,12 @@ export function ReferencesPanel({ refs }: { refs: LessonRef[] }) {
 
 export function TakeawayBlock({ takeaway }: { takeaway: string }) {
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-sd-cobalt/30 bg-gradient-to-r from-sd-cobalt/10 via-sd-cobalt/5 to-transparent p-5">
+    <div className="rounded-lg border border-sd-line bg-sd-surface p-5">
       <div className="flex items-center gap-2">
-        <Zap className="h-4 w-4 text-sd-cobalt-text" />
-        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-sd-cobalt-text">Key takeaway — how you will use this on shift</span>
+        <Zap className="h-3.5 w-3.5 text-sd-cobalt-text" />
+        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-sd-sec-mid">Key takeaway — how you will use this on shift</span>
       </div>
-      <p className="mt-2.5 text-[15px] font-medium leading-8 text-sd-ink-2">{takeaway}</p>
+      <p className="mt-2 text-[14.5px] font-medium leading-7 text-sd-ink">{takeaway}</p>
     </div>
   )
 }

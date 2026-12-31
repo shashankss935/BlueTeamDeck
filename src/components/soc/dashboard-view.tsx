@@ -226,12 +226,6 @@ function ownerOf(a: AlertView): { label: string; tone: string } {
   }
 }
 
-const RAIL: Record<string, string> = {
-  Critical: 'bg-sd-sevcrit-btn-soft',
-  High: 'bg-sd-orange-btn',
-  Medium: 'bg-sd-sevhigh',
-}
-
 export function DashboardView() {
   const { alerts, metrics, metricsHistory, progress, incidents, netHistory, engine, setView, act, shift, selectAlert, selectIncident, pushNotif, guideMode, seatMode, estateMode } = useSoc(
     useShallow((s) => ({
@@ -515,9 +509,8 @@ export function DashboardView() {
                   type="button"
                   onClick={() => { selectAlert(r.alert.id); setView('triage') }}
                   title={`Open ${r.alert.id} in the triage workspace`}
-                  className="row-enter group relative flex w-full flex-col gap-2 px-3 py-2.5 text-left transition-colors hover:bg-sd-surface2/70 md:grid md:grid-cols-[96px_minmax(0,1fr)_120px_96px_164px] md:items-center md:gap-x-3"
+                  className="row-enter group flex w-full flex-col gap-2 px-3 py-2.5 text-left transition-colors hover:bg-sd-surface2/70 md:grid md:grid-cols-[96px_minmax(0,1fr)_120px_96px_164px] md:items-center md:gap-x-3"
                 >
-                  <span aria-hidden className={cn('absolute inset-y-0 left-0 w-[3px]', RAIL[r.alert.severity] ?? 'bg-sd-sec-dim')} />
                   <div className="flex items-center justify-between gap-2 md:contents">
                     <span><SeverityBadge s={r.alert.severity} /></span>
                     <span className="font-mono text-[10.5px] text-sd-sec-dim md:hidden">{r.alert.hostname} · {r.alert.source}</span>

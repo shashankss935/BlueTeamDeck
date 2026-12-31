@@ -311,35 +311,43 @@ export function DetectionsView() {
         </div>
       ) : null}
 
-      {/* KPI row */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <KpiCard label="Active detections" value={openCount} tone={openCount ? 'text-sd-sevcrit' : 'text-sd-ink'} sub="behaviors in window" icon={<Zap className="h-4 w-4 text-sd-sevcrit-btn-soft/40" />} />
-        <KpiCard label="Confirmed" value={confirmedCount} tone="text-sd-mint" sub={`${dismissedCount} dismissed`} icon={<CircleCheck className="h-4 w-4 text-sd-mint/40" />} />
-        <KpiCard label="Rules armed" value={`${armedRules}/${IOA_RULES.length}`} sub="tunable below" icon={<ListChecks className="h-4 w-4 text-sd-sec-dim" />} />
-        <KpiCard label="Events correlated" value={correlatedEvents} sub={`${alerts.length} in wire window`} icon={<Layers className="h-4 w-4 text-sd-sec-dim" />} />
-        <KpiCard label="Top tactic" value={<span className="text-sm">{tacticChipLabel(topTactic)}</span>} sub="most active ATT&CK tactic" icon={<Target className="h-4 w-4 text-sd-sec-dim" />} />
-        <KpiCard label="Peak score" value={peakScore} tone={peakScore >= 70 ? 'text-sd-sevhigh' : 'text-sd-ink'} sub="highest-confidence match" icon={<Crosshair className="h-4 w-4 text-sd-sevhigh-btn/40" />} />
+      {/* Compact 6-metric hairline strip — replaces giant hollow KPI boxes */}
+      <div className="grid grid-cols-2 divide-y divide-sd-line overflow-hidden rounded-lg border border-sd-line bg-sd-surface sm:grid-cols-3 sm:divide-x lg:grid-cols-6 lg:divide-y-0">
+        {[
+          { label: 'Active detections', value: openCount, sub: 'behaviors in window', tone: openCount ? 'text-sd-sevcrit' : 'text-sd-ink' },
+          { label: 'Confirmed', value: confirmedCount, sub: `${dismissedCount} dismissed`, tone: 'text-sd-mint-text' },
+          { label: 'Rules armed', value: `${armedRules}/${IOA_RULES.length}`, sub: 'tunable below', tone: 'text-sd-ink' },
+          { label: 'Events correlated', value: correlatedEvents, sub: `${alerts.length} in window`, tone: 'text-sd-ink' },
+          { label: 'Top tactic', value: tacticChipLabel(topTactic), sub: 'most active', tone: 'text-sd-ink', small: true },
+          { label: 'Peak score', value: peakScore, sub: 'highest match', tone: peakScore >= 70 ? 'text-sd-sevhigh-text' : 'text-sd-ink' },
+        ].map((m) => (
+          <div key={m.label} className="px-3.5 py-2.5">
+            <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-sd-sec-dim">{m.label}</div>
+            <div className={cn('mt-1 font-display font-bold leading-tight tabular-nums', m.small ? 'truncate text-[14px]' : 'text-xl', m.tone)}>{m.value}</div>
+            <div className="mt-0.5 text-[10.5px] text-sd-sec-mid">{m.sub}</div>
+          </div>
+        ))}
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         {/* -------- left: live feed -------- */}
         <div className="space-y-4 xl:col-span-2">
           <Panel
-            title={<span className="flex items-center gap-2"><Zap className="h-4 w-4 text-sd-sevhigh" /> Live detection feed</span>}
+            title={<span className="flex items-center gap-2"><Zap className="h-4 w-4 text-sd-sec-mid" /> Live detection feed</span>}
             right={
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowDismissed((v) => !v)}
-                  className={cn('flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors',
-                    showDismissed ? 'border-sd-sec-dim bg-sd-line text-sd-sec-strong' : 'border-sd-line text-sd-sec-mid hover:text-sd-sec-strong')}
+                  className={cn('flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium uppercase tracking-wider transition-colors',
+                    showDismissed ? 'border-sd-soft bg-sd-surface2 text-sd-ink' : 'border-sd-line text-sd-sec-mid hover:text-sd-ink')}
                 >
                   {showDismissed ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />} dismissed
                 </button>
-                <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5">
+                <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface2 p-0.5">
                   {SEV_FILTERS.map((f) => (
                     <button key={f} onClick={() => setSevFilter(f)}
-                      className={cn('rounded min-h-[24px] px-2 text-[10px] font-bold uppercase tracking-wide transition-colors',
-                        sevFilter === f ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink-2')}>
+                      className={cn('rounded min-h-[22px] px-2 text-[10px] font-semibold tracking-wide transition-colors',
+                        sevFilter === f ? 'bg-sd-orange-btn text-sd-on-orange' : 'text-sd-sec-mid hover:text-sd-ink')}>
                       {f}
                     </button>
                   ))}
@@ -356,77 +364,75 @@ export function DetectionsView() {
                 hint="IOA rules need SEQUENCES — a failure burst then a login, a lure then a click. Work a shift at a higher engine intensity (BUSY/STORM) to feed the correlator faster."
               />
             ) : (
-              <div className="space-y-2.5">
+              <div className="divide-y divide-sd-line overflow-hidden rounded-lg border border-sd-line">
                 {visible.map((m) => {
                   const id = matchId(m.ruleId, m.entityKey)
                   const st: MatchState = states[id]?.state ?? 'open'
                   const isOpen = expanded === id
                   const rule = IOA_RULES.find((r) => r.id === m.ruleId)
                   return (
-                    <div key={id} className={cn(
-                      'rounded-lg border bg-sd-surface/60 transition-colors',
-                      st === 'confirmed' ? 'border-sd-mint/30'
-                        : st === 'dismissed' ? 'border-sd-line opacity-50'
-                        : m.severity === 'Critical' ? 'border-sd-sevcrit-btn-soft/40' : 'border-sd-line',
-                    )}>
-                      <button className="flex w-full items-center gap-3 px-3.5 py-3 text-left" onClick={() => setExpanded(isOpen ? null : id)}>
+                    <div key={id} className={cn('bg-sd-surface transition-colors', st === 'dismissed' && 'opacity-55')}>
+                      <button className="flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-sd-surface2/50" onClick={() => setExpanded(isOpen ? null : id)}>
                         {isOpen ? <ChevronDown className="h-4 w-4 shrink-0 text-sd-sec-mid" /> : <ChevronRight className="h-4 w-4 shrink-0 text-sd-sec-mid" />}
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="truncate text-sm font-semibold text-sd-ink">{m.ruleName}</span>
+                            <span className="truncate text-[13.5px] font-semibold text-sd-ink">{m.ruleName}</span>
                             <SeverityBadge s={m.severity} />
-                            <span className="rounded border border-sd-line-soft px-1.5 py-0.5 font-mono text-[10px] text-sd-sec">{m.mitre.id}</span>
-                            {m.intelHostile > 0 ? <span className="rounded border border-sd-sevcrit-btn-soft/40 bg-sd-sevcrit-btn-soft/10 px-1.5 py-0.5 text-[10px] font-semibold text-sd-sevcrit">{m.intelHostile} intel hit{m.intelHostile > 1 ? 's' : ''}</span> : null}
+                            <span className="font-mono text-[10px] text-sd-sec-dim">{m.mitre.id}</span>
+                            {m.intelHostile > 0 ? <span className="sev-chip crit">{m.intelHostile} intel hit{m.intelHostile > 1 ? 's' : ''}</span> : null}
                             {st !== 'open' ? (
-                              <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-bold uppercase', st === 'confirmed' ? 'bg-sd-mint/15 text-sd-mint' : 'bg-sd-line-soft/40 text-sd-sec')}>
+                              <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase', st === 'confirmed' ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-surface2 text-sd-sec')}>
                                 {st}
                               </span>
                             ) : null}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-sd-sec-mid">
-                            <span className="text-sd-sec-strong">{m.entity}</span>
-                            <span>{m.detail}</span>
-                            <span>{m.events.length} events · window {m.windowMin}m · last {timeAgo(m.lastSeen)}</span>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-sd-sec-mid">
+                            <span className="font-mono text-sd-sec-strong">{m.entity}</span>
+                            <span>·</span>
+                            <span>{m.events.length} events</span>
+                            <span>·</span>
+                            <span>window {m.windowMin}m</span>
+                            <span>·</span>
+                            <span>{timeAgo(m.lastSeen)}</span>
                           </div>
                         </div>
-                        <div className="w-14 shrink-0 text-right">
-                          <div className={cn('font-mono text-lg font-bold tabular-nums', m.score >= 70 ? 'text-sd-sevcrit' : m.score >= 45 ? 'text-sd-sevhigh' : 'text-sd-sec-strong')}>{m.score}</div>
-                          <div className="text-[9px] uppercase tracking-wider text-sd-sec-dim">score</div>
+                        <div className="w-12 shrink-0 text-right">
+                          <div className={cn('font-display text-lg font-bold tabular-nums', m.score >= 70 ? 'text-sd-sevcrit' : m.score >= 45 ? 'text-sd-sevhigh-text' : 'text-sd-ink')}>{m.score}</div>
+                          <div className="text-[9.5px] uppercase tracking-wider text-sd-sec-dim">score</div>
                         </div>
                       </button>
 
                       {isOpen ? (
-                        <div className="border-t border-sd-line px-3.5 py-3">
-                          {/* score bar */}
-                          <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-sd-line">
-                            <div className={cn('h-full rounded-full', m.score >= 70 ? 'bg-sd-sevcrit-btn-soft' : m.score >= 45 ? 'bg-sd-sevhigh-btn' : 'bg-sd-sec-mid')} style={{ width: `${m.score}%` }} />
+                        <div className="border-t border-sd-line bg-sd-surface2/25 px-4 py-3">
+                          <div className="mb-3 h-1 overflow-hidden rounded-full bg-sd-line">
+                            <div className={cn('h-full rounded-full', m.score >= 70 ? 'bg-sd-sevcrit-btn' : m.score >= 45 ? 'bg-sd-sevhigh-btn' : 'bg-sd-cobalt-btn')} style={{ width: `${m.score}%` }} />
                           </div>
 
-                          {/* contributing event timeline */}
-                          <div className="mb-3 space-y-1.5">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Correlated events (oldest → newest)</div>
-                            {m.events.map(({ alert: a }) => (
-                              <div key={a.id} className="flex items-center gap-2.5 rounded border border-sd-line/80 bg-sd-base/40 px-2.5 py-1.5">
-                                <span className="font-mono text-[10px] text-sd-sec-mid">{fmtClock(a.createdAt)}</span>
-                                <span className={cn('text-[10px] font-bold uppercase', a.severity === 'Critical' ? 'text-sd-sevcrit' : a.severity === 'High' ? 'text-sd-orange-btn' : a.severity === 'Medium' ? 'text-sd-sevhigh' : 'text-sd-sec')}>{a.severity}</span>
-                                <span className="min-w-0 flex-1 truncate text-xs text-sd-sec-strong">{a.title}</span>
-                                <span className="hidden font-mono text-[10px] text-sd-sec-dim sm:inline">{a.mitreId}</span>
-                                <button className="text-sd-sec-mid transition-colors hover:text-sd-sevhigh" title="Open in Alert Triage" onClick={(e) => { e.stopPropagation(); openInTriage(a.id) }}>
-                                  <ExternalLink className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            ))}
+                          <div className="mb-3 space-y-1">
+                            <div className="text-[10px] font-semibold uppercase tracking-wider text-sd-sec-dim">Correlated events (oldest → newest)</div>
+                            <div className="divide-y divide-sd-line overflow-hidden rounded-md border border-sd-line bg-sd-surface">
+                              {m.events.map(({ alert: a }) => (
+                                <div key={a.id} className="flex items-center gap-2.5 px-2.5 py-1.5">
+                                  <span className="font-mono text-[10px] tabular-nums text-sd-sec-dim">{fmtClock(a.createdAt)}</span>
+                                  <span className={cn('w-14 shrink-0 text-[10px] font-semibold uppercase', a.severity === 'Critical' ? 'text-sd-sevcrit' : a.severity === 'High' ? 'text-sd-sevhigh-text' : 'text-sd-sec-mid')}>{a.severity}</span>
+                                  <span className="min-w-0 flex-1 truncate text-xs text-sd-ink-2">{a.title}</span>
+                                  <span className="hidden font-mono text-[10px] text-sd-sec-dim sm:inline">{a.mitreId}</span>
+                                  <button className="text-sd-sec-mid transition-colors hover:text-sd-ink" title="Open in Alert Triage" onClick={(e) => { e.stopPropagation(); openInTriage(a.id) }}>
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
                           </div>
 
-                          {/* teaching: how to confirm */}
                           {rule ? (
-                            <div className="mb-3 rounded-md border border-sd-sevhigh-btn/20 bg-sd-sevhigh-btn/5 px-3 py-2.5">
-                              <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sevhigh/90">
+                            <div className="mb-3 border-l-2 border-l-sd-cobalt bg-sd-surface2/60 px-3 py-2">
+                              <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-sd-cobalt-text">
                                 <Wrench className="h-3 w-3" /> How to confirm — {rule.mitre.technique} ({rule.mitre.id} · {tacticChipLabel(rule.mitre.tactic)})
                               </div>
-                              <ul className="space-y-1">
+                              <ul className="space-y-0.5">
                                 {rule.howToConfirm.map((h, i) => (
-                                  <li key={i} className="flex gap-2 text-xs text-sd-sec"><span className="text-sd-sevhigh-btn/60">{i + 1}.</span>{h}</li>
+                                  <li key={i} className="flex gap-2 text-xs text-sd-sec"><span className="font-mono text-sd-sec-dim">{i + 1}.</span>{h}</li>
                                 ))}
                               </ul>
                             </div>
@@ -528,47 +534,47 @@ export function DetectionsView() {
             )}
           </Panel>
 
-          <Panel title={<span data-soc-guide="ioa.rules" className="flex items-center gap-2"><ListChecks className="h-4 w-4 text-sd-sevhigh" /> Detection rule pack</span>}
-            right={<span className="text-[10px] text-sd-sec-mid">toggle · mode · teach</span>}>
-            <div className="space-y-2">
+          <Panel title={<span data-soc-guide="ioa.rules" className="flex items-center gap-2"><ListChecks className="h-4 w-4 text-sd-sec-mid" /> Detection rule pack</span>}
+            right={<span className="text-[10.5px] text-sd-sec-dim">toggle · tune</span>}>
+            <div className="divide-y divide-sd-line overflow-hidden rounded-lg border border-sd-line">
               {IOA_RULES.map((r) => {
                 const cfg = configs[r.id] ?? {}
                 const enabled = cfg.enabled !== false
                 const mode = cfg.mode ?? 'balanced'
                 const firing = matches.filter((m) => m.ruleId === r.id).length
                 return (
-                  <div key={r.id} id={`rule-${r.id}`} className={cn('rounded-lg border transition-colors', enabled ? 'border-sd-line bg-sd-surface/60' : 'border-sd-line/60 bg-sd-base/40 opacity-60', gapCovered.some((c) => c.id === r.id) && 'border-sd-cobalt/50 ring-1 ring-sd-cobalt/40')}>
-                    <div className="flex items-center gap-2 px-3 py-2.5">
+                  <div key={r.id} id={`rule-${r.id}`} className={cn('bg-sd-surface transition-colors', !enabled && 'opacity-60', gapCovered.some((c) => c.id === r.id) && 'bg-sd-surface2/60')}>
+                    <div className="flex items-start gap-2.5 px-3 py-2.5">
                       <button
                         role="switch" aria-checked={enabled} aria-label={`Toggle rule ${r.name}`}
                         onClick={() => setRuleConfig(r.id, { enabled: !enabled })}
-                        className={cn('relative h-6 w-10 shrink-0 rounded-full transition-colors', enabled ? 'bg-sd-cobalt' : 'bg-sd-line-soft')}
+                        className={cn('relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors', enabled ? 'bg-sd-orange-btn' : 'bg-sd-surface3')}
                       >
-                        <span className={cn('absolute top-[3px] h-4.5 w-4.5 rounded-full bg-sd-base transition-all', enabled ? 'left-5' : 'left-[3px]')} />
+                        <span className={cn('absolute top-[3px] h-3.5 w-3.5 rounded-full transition-all', enabled ? 'left-[19px] bg-sd-on-orange' : 'left-[3px] bg-sd-sec-dim')} />
                       </button>
                       <button className="min-w-0 flex-1 text-left" onClick={() => setExpanded(expanded === `rule:${r.id}` ? null : `rule:${r.id}`)}>
-                        <div className="flex items-center gap-2">
-                          <SeverityBadge s={r.severity} />
-                          <span className="truncate text-xs font-semibold text-sd-ink-2">{r.name}</span>
-                          {firing > 0 ? <span className="shrink-0 rounded bg-sd-sevcrit-btn-soft/15 px-1.5 py-0.5 text-[9px] font-bold text-sd-sevcrit">{firing}</span> : null}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-xs font-semibold text-sd-ink">{r.name}</span>
+                          {firing > 0 ? <span className="shrink-0 rounded bg-sd-sevcrit-btn/15 px-1.5 py-px font-mono text-[9.5px] font-semibold text-sd-sevcrit">{firing}</span> : null}
                         </div>
-                        <div className="truncate text-[11px] text-sd-sec-mid">{r.intent}</div>
-                        {/* v33: rule performance telemetry — fires + confirm rate */}
+                        <div className="mt-0.5 flex items-center gap-2">
+                          <SeverityBadge s={r.severity} />
+                          <span className="font-mono text-[10px] text-sd-sec-dim">{r.mitre.id}</span>
+                        </div>
+                        <div className="mt-1 line-clamp-2 text-[11px] leading-snug text-sd-sec-mid">{r.intent}</div>
                         <RuleTelemetryChips t={telemetry[r.id]} />
                       </button>
-                      <span className="shrink-0 font-mono text-[10px] text-sd-sec-dim">{r.mitre.id}</span>
                     </div>
 
                     {expanded === `rule:${r.id}` ? (
-                      <div className="border-t border-sd-line px-3 py-3">
-                        {/* mode segmented control */}
-                        <div className="mb-3 flex items-center gap-2">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Sensitivity</span>
+                      <div className="border-t border-sd-line bg-sd-surface2/30 px-3 py-3">
+                        <div className="mb-3 flex flex-wrap items-center gap-2">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-sd-sec-dim">Sensitivity</span>
                           <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5">
                             {MODES.map((md) => (
                               <button key={md.key} title={md.hint} onClick={() => setRuleConfig(r.id, { mode: md.key })}
-                                className={cn('rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors',
-                                  mode === md.key ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink-2')}>
+                                className={cn('rounded px-2 py-0.5 text-[10px] font-semibold tracking-wide transition-colors',
+                                  mode === md.key ? 'bg-sd-orange-btn text-sd-on-orange' : 'text-sd-sec-mid hover:text-sd-ink')}>
                                 {md.label}
                               </button>
                             ))}

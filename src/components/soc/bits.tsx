@@ -164,38 +164,38 @@ export function KpiCard({ label, value, sub, tone, icon, spark, sparkColor, delt
   // numeric values tick up/down instead of hard-swapping
   const numeric = typeof value === 'number' ? value : null
   const counted = useCountUp(numeric ?? 0)
+  const hasSpark = !!(spark && spark.length > 1)
   return (
-    <div className="card-hover card-spotlight glass-card flex h-full min-h-[128px] flex-col rounded-xl p-3 sm:min-h-[164px] sm:p-4">
-      <div className="flex items-start justify-between">
-        <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-sd-sec-mid">{label}</div>
+    <div className={cn('card-hover flex h-full flex-col rounded-lg border border-sd-line bg-sd-surface px-3.5 py-3 transition-colors hover:border-sd-line-soft', hasSpark ? 'min-h-[104px]' : 'min-h-[78px]')}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="truncate text-[10.5px] font-semibold uppercase tracking-[0.08em] text-sd-sec-mid">{label}</div>
         {icon ? (
-          <div className="glass-inset flex h-7 w-7 items-center justify-center rounded-lg border border-sd-line/60">{icon}</div>
+          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-sd-sec-mid">{icon}</div>
         ) : null}
       </div>
-      <div className="mt-1 flex items-baseline gap-2">
-        <div className={cn('font-mono text-2xl font-bold tabular-nums', tone ?? 'text-sd-ink')}>
+      <div className="mt-1.5 flex items-baseline gap-2">
+        <div className={cn('font-display text-2xl font-bold leading-none tracking-tight tabular-nums', tone ?? 'text-sd-ink')}>
           {numeric != null ? counted : value}
         </div>
-        {/* v32: movement pill — “is this getting better or worse” at a glance */}
         {delta ? (
           <span
             className={cn(
-              'inline-flex items-center gap-0.5 rounded px-1 py-px align-middle font-mono text-[10px] font-bold tabular-nums',
+              'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums',
               delta.dir === 'flat'
-                ? 'bg-sd-sec-mid/10 text-sd-sec'
+                ? 'bg-sd-surface2 text-sd-sec'
                 : delta.good
-                  ? 'bg-sd-mint/10 text-sd-mint'
-                  : 'bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit',
+                  ? 'bg-sd-mint/12 text-sd-mint-text'
+                  : 'bg-sd-sevcrit-btn-soft/12 text-sd-sevcrit',
             )}
           >
             {delta.dir === 'up' ? '▲' : delta.dir === 'down' ? '▼' : '■'} {delta.text}
           </span>
         ) : null}
       </div>
-      <div className="mt-1 flex h-8 items-end">{spark && spark.length > 1 ? <Spark points={spark} stroke={sparkColor ?? ACCENT_INK} /> : <span className="mb-1 h-px w-full bg-sd-line/70" aria-hidden />}</div>
-      {sub ? <div className="mt-1 min-h-8 text-[11px] leading-snug text-sd-sec-mid">{sub}</div> : <div className="mt-1 min-h-8" />}
+      {hasSpark ? <div className="mt-1 flex h-6 items-end"><Spark points={spark!} stroke={sparkColor ?? ACCENT_INK} className="!mt-0 !h-6" /></div> : null}
+      {sub ? <div className="mt-1.5 text-[11px] leading-snug text-sd-sec-mid">{sub}</div> : null}
       {target ? (
-        <div className="mt-auto flex items-center gap-1 border-t border-sd-line/60 pt-1.5 text-[9px] uppercase tracking-wider text-sd-sec-dim">
+        <div className="mt-auto flex items-center gap-1 pt-2 text-[10px] text-sd-sec-dim">
           <Target className="h-2.5 w-2.5" aria-hidden /> {target}
         </div>
       ) : null}
@@ -215,9 +215,9 @@ export function Panel({ title, right, children, className }: {
   title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string
 }) {
   return (
-    <div className={cn('panel-hover card-spotlight glass-card overflow-hidden rounded-xl', className)}>
+    <div className={cn('overflow-hidden rounded-lg border border-sd-line bg-sd-surface', className)}>
       {title ? (
-        <div className="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-sd-line px-4 py-3">
+        <div className="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-sd-line px-4 py-2.5">
           <h3 className="min-w-0 flex-1 text-[13px] font-semibold tracking-wide text-sd-ink">{title}</h3>
           {right}
         </div>

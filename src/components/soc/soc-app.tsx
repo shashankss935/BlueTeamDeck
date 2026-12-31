@@ -751,28 +751,28 @@ export function SocApp() {
         />
       ) : null}
 
-      {/* ---------- shellhead: topbar + contextbar (BlueTeamDeck) ---------- */}
-      <div className="glass z-30 shrink-0 border-b">
-        <header className="flex h-[52px] items-center gap-1 px-2 sm:gap-2 sm:px-4">
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <RangeMark className="h-7 w-7 shrink-0 text-sd-ink sm:h-9 sm:w-9" />
-            <div className="leading-tight">
-              <div className="whitespace-nowrap text-[13px] font-extrabold tracking-tight text-sd-ink sm:text-[15px]">BlueTeam<span className="text-sd-orange-btn">Deck</span></div>
-              <div className="hidden font-mono text-[9px] uppercase tracking-[0.13em] text-sd-sec-mid sm:block">Learn the desk. Work the signal.</div>
+      {/* ---------- shellhead: unified 52px topbar + slim 32px context bar ---------- */}
+      <div className="glass z-30 shrink-0 border-b border-sd-line">
+        <header className="flex h-[52px] items-center gap-1.5 px-3 sm:gap-2 sm:px-4">
+          <div className="flex shrink-0 items-center gap-2">
+            <RangeMark className="h-7 w-7 shrink-0 text-sd-ink" />
+            <div className="leading-none">
+              <div className="font-display whitespace-nowrap text-[14px] font-bold tracking-[-0.025em] text-sd-ink">BlueTeam<span className="text-sd-cobalt-text">Deck</span></div>
+              <div className="mt-0.5 hidden text-[9.5px] font-medium tracking-[0.04em] text-sd-sec-dim sm:block">SOC Operations Workbench</div>
             </div>
           </div>
 
-          <div className="mx-0.5 hidden h-6 w-px bg-sd-line md:block" />
+          <div className="mx-1 hidden h-5 w-px bg-sd-line md:block" />
 
           {/* global search trigger → the palette */}
           <button
             onClick={() => setPaletteOpen(true)}
             aria-label="Search modules, alerts, lessons… (Ctrl K)"
-            className="press glass-btn ml-auto flex h-8 w-7 shrink-0 items-center justify-center gap-2 rounded-md border px-0 text-left text-[12px] text-sd-sec-mid hover:text-sd-sec-strong sm:h-9 sm:w-9 md:ml-0 md:w-[140px] md:justify-start md:px-2.5 lg:w-[160px] xl:w-[175px] 2xl:w-[240px]"
+            className="press ml-auto flex h-8 w-8 shrink-0 items-center justify-center gap-2 rounded-md border border-sd-line bg-sd-surface2/70 px-0 text-left text-[12px] text-sd-sec-mid transition-colors hover:border-sd-soft hover:text-sd-ink md:ml-0 md:w-[170px] md:justify-start md:px-2.5 lg:w-[210px] xl:w-[240px]"
           >
             <Search className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden whitespace-nowrap md:inline">Search</span>
-            <kbd className="kbd-sd ml-auto hidden shrink-0 md:inline">Ctrl K</kbd>
+            <span className="hidden whitespace-nowrap md:inline">Search…</span>
+            <kbd className="kbd-sd ml-auto hidden shrink-0 !border-b !px-1.5 !py-0 !text-[10px] text-sd-sec-dim md:inline">⌘K</kbd>
           </button>
 
           {/* Engine pill — 6 honest states, click reconnects */}
@@ -787,67 +787,67 @@ export function SocApp() {
             />
           </div>
 
-          {/* analyst identity — animated rank ring (BlueTeamDeck) */}
-          {totalLevel ? <XpRing xp={totalXp} level={totalLevel} gain={xpGain} /> : null}
+          <div className="hidden flex-1 md:block" />
 
-          {/* v223 account chip — the signed-in identity + role; click opens
-              Profile (v224), the full own-record surface. The chip never
-              renders for an unauthenticated visitor (the server wall has
-              already redirected those to the landing page). */}
-          {user ? (
+          {/* Right cluster — quiet uniform hairline controls */}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            {totalLevel ? <XpRing xp={totalXp} level={totalLevel} gain={xpGain} /> : null}
+            {user ? (
+              <button
+                onClick={() => setView('profile')}
+                aria-label="Open my profile"
+                data-tip={`${user.displayName ?? user.email ?? user.username} · ${user.isGuest ? 'Guest' : user.role === 'ADMIN' ? 'Admin' : 'Learner'} · click for your full record`}
+                data-testid="topbar-account-chip"
+                className="press tip hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-sd-line bg-sd-surface px-2 text-[11px] font-medium text-sd-sec-strong transition-colors hover:border-sd-soft hover:text-sd-ink sm:flex"
+              >
+                <UserRound className="h-3.5 w-3.5 shrink-0 text-sd-sec-mid" aria-hidden />
+                <span className="hidden max-w-[116px] truncate 2xl:inline">{user.displayName ?? user.email ?? user.username}</span>
+                <span className="shrink-0 whitespace-nowrap font-mono text-[9.5px] uppercase tracking-wider text-sd-sec-dim">
+                  {user.isGuest ? 'guest' : user.role === 'ADMIN' ? 'admin' : 'learner'}
+                </span>
+              </button>
+            ) : null}
+            <NotifBell />
+            <GuidePin />
+            <ThemeToggle />
             <button
-              onClick={() => setView('profile')}
-              aria-label="Open my profile"
-              data-tip={`${user.displayName ?? user.email ?? user.username} · ${user.isGuest ? 'Guest' : user.role === 'ADMIN' ? 'Admin' : 'Learner'} · click for your full record`}
-              data-testid="topbar-account-chip"
-              className="press tip glass-inset hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-sd-line/60 px-2 font-mono text-[9px] uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2 sm:flex"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Open desk settings"
+              aria-haspopup="dialog"
+              aria-expanded={settingsOpen}
+              data-tip="Settings"
+              className="press tip flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-sd-line bg-sd-surface text-sd-sec transition-colors hover:border-sd-soft hover:text-sd-ink"
             >
-              <UserRound className="h-3 w-3 shrink-0" aria-hidden />
-              <span className="hidden max-w-[130px] truncate 2xl:inline">{user.displayName ?? user.email ?? user.username}</span>
-              {user?.isGuest ? <span className="shrink-0 whitespace-nowrap rounded bg-sd-cobalt/15 px-1 text-sd-cobalt-text">guest</span> : user?.role === 'ADMIN' ? <span className="shrink-0 whitespace-nowrap rounded bg-sd-orange-btn/15 px-1 text-sd-orange-ink">admin</span> : <span className="shrink-0 whitespace-nowrap rounded bg-sd-cobalt/15 px-1 text-sd-cobalt-text">learner</span>}
+              <Settings2 className="h-3.5 w-3.5" aria-hidden />
             </button>
-          ) : null}
-          <NotifBell />
-          <GuidePin />
-          <ThemeToggle />
-          {/* Settings — the Section 4 settings surface (drawer) */}
-          <button
-            onClick={() => setSettingsOpen(true)}
-            aria-label="Open desk settings"
-            aria-haspopup="dialog"
-            aria-expanded={settingsOpen}
-            data-tip="Settings"
-            className="press tip glass-inset flex h-8 w-7 shrink-0 items-center justify-center rounded-md border border-sd-line/60 text-sd-sec transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2 sm:w-8"
-          >
-            <Settings2 className="h-3.5 w-3.5" aria-hidden />
-          </button>
-          {user ? (
-            <button
-              onClick={() => {
-                void fetch('/api/soc/auth', {
-                  method: 'POST',
-                  headers: { 'content-type': 'application/json' },
-                  body: JSON.stringify({ action: 'logout' }),
-                }).finally(() => { clearAccountBrowserCache(); window.location.href = '/login' })
-              }}
-              aria-label="Log out"
-              data-tip="Log out"
-              data-testid="topbar-logout"
-              className="press tip glass-inset flex h-8 w-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-sd-line/60 px-0 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-sevcrit-btn/50 hover:text-sd-sevcrit sm:w-8 xl:w-auto xl:px-2"
-            >
-              <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span className="hidden whitespace-nowrap xl:inline">Logout</span>
-            </button>
-          ) : null}
-          <Clock />
+            {user ? (
+              <button
+                onClick={() => {
+                  void fetch('/api/soc/auth', {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ action: 'logout' }),
+                  }).finally(() => { clearAccountBrowserCache(); window.location.href = '/login' })
+                }}
+                aria-label="Log out"
+                data-tip="Log out"
+                data-testid="topbar-logout"
+                className="press tip flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-sd-line bg-sd-surface px-0 text-[11px] font-medium text-sd-sec transition-colors hover:border-sd-sevcrit-btn/50 hover:text-sd-sevcrit xl:w-auto xl:px-2.5"
+              >
+                <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span className="hidden whitespace-nowrap xl:inline">Log out</span>
+              </button>
+            ) : null}
+            <Clock />
+          </div>
         </header>
 
         {user?.isGuest ? (
-          <div className="flex flex-wrap items-center gap-2 border-t border-sd-cobalt/30 bg-sd-cobalt/10 px-3 py-1.5 text-[11.5px] sm:px-4" role="status">
-            <span className="font-bold">Guest profile</span>
-            <span className="text-sd-sec-mid">{user.guestAllowedModules?.length ? `This link is limited to: ${user.guestAllowedModules.map((id) => navItems.find((n) => n.id === id)?.label ?? id).join(', ')}.` : 'Full learner access to check all modules — temporary and isolated, not the admin account.'}{user.guestExpiresAt ? ` Expires ${new Date(user.guestExpiresAt).toLocaleString()}.` : ''}</span>
+          <div className="flex flex-wrap items-center gap-2 border-t border-sd-line bg-sd-surface2 px-3 py-1.5 text-[11.5px] sm:px-4" role="status">
+            <span className="font-semibold text-sd-ink">Guest session</span>
+            <span className="text-sd-sec-mid">{user.guestAllowedModules?.length ? `Limited to: ${user.guestAllowedModules.map((id) => navItems.find((n) => n.id === id)?.label ?? id).join(', ')}.` : 'Temporary isolated sandbox — not the admin account.'}{user.guestExpiresAt ? ` Expires ${new Date(user.guestExpiresAt).toLocaleString()}.` : ''}</span>
             <button
-              className="ml-auto rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[10px] font-semibold hover:border-sd-cobalt-deep/50"
+              className="ml-auto rounded-md border border-sd-line bg-sd-surface px-2.5 py-0.5 text-[10.5px] font-medium text-sd-ink hover:border-sd-soft"
               onClick={async () => {
                 const note = window.prompt('Feedback for the admin — what did you try, what worked, what was confusing?')
                 if (!note?.trim()) return
@@ -855,7 +855,7 @@ export function SocApp() {
                 window.alert(r.ok ? 'Feedback sent to the admin. Thank you.' : 'Feedback could not be sent — please try again.')
               }}
             >
-              Send feedback to admin
+              Send feedback
             </button>
           </div>
         ) : null}
@@ -867,19 +867,18 @@ export function SocApp() {
           onDensityChange={setDensity}
         />
 
-        {/* contextbar — slim desk address bar: crumb · seat/estate · live status */}
-        <div className="sd-focus-hide flex flex-wrap items-center gap-2 border-t border-sd-line/70 bg-sd-surface2/45 px-3 py-1 text-[11.5px] sm:px-4" aria-label="Case context bar">
-          <span className="font-bold tracking-tight text-sd-ink" title={routeHash} data-route-hash={routeHash}>{currentNav ? currentNav.label : 'Home'}</span>
+        {/* contextbar — whisper-thin single row: route crumb · seat/estate · live status */}
+        <div className="sd-focus-hide flex min-h-[32px] flex-wrap items-center gap-2 border-t border-sd-line/70 bg-sd-base/60 px-3 py-0.5 text-[11px] sm:px-4" aria-label="Case context bar">
+          <span className="font-display text-[12px] font-semibold tracking-tight text-sd-ink" title={routeHash} data-route-hash={routeHash}>{currentNav ? currentNav.label : 'Home'}</span>
           <span className="sr-only">Current route {routeHash}</span>
-          <span className="hidden h-3.5 w-px bg-sd-line sm:inline-block" aria-hidden />
-          <label className="flex items-center gap-1.5 text-sd-sec-mid" title="Seat mix — the at-level/adjacent training ratio the queue serves">
-            <span className="hidden text-[11px] sm:inline">Seat</span>
-            <span className="font-mono text-sd-sec-dim sm:hidden">S</span>
+          <span className="hidden h-3 w-px bg-sd-line sm:inline-block" aria-hidden />
+          <label className="flex items-center gap-1 text-sd-sec-dim" title="Seat mix — the at-level/adjacent training ratio the queue serves">
+            <span className="hidden sm:inline">Seat</span>
             <select
               aria-label="Seat mode"
               value={seatMode}
               onChange={(e) => setSeatMode(e.target.value)}
-              className="h-7 max-w-[112px] cursor-pointer rounded-md border border-sd-line bg-sd-surface px-2 text-[11.5px] font-semibold text-sd-ink-2 sm:max-w-none"
+              className="h-6 max-w-[108px] cursor-pointer rounded border border-transparent bg-transparent px-1 text-[11px] font-medium text-sd-sec-strong transition-colors hover:border-sd-line hover:bg-sd-surface sm:max-w-none"
             >
               <option value="MIXED" title="Balanced legacy queue">Mixed</option>
               <option value="L1_60_40" title="L1 seat: 60% at-level + 40% adjacent (30% L2 + 10% L3·basic)">L1 · 60/40</option>
@@ -887,28 +886,31 @@ export function SocApp() {
               <option value="L3_20_80" title="L3 seat: 20% escalations + 80% deep/stealth + chains">L3 · 20/80</option>
             </select>
           </label>
-          <label className="flex items-center gap-1.5 text-sd-sec-mid" title="Company estate — pin the queue to one estate, or rotate across all six">
-            <span className="hidden text-[11px] sm:inline">Estate</span>
-            <span className="font-mono text-sd-sec-dim sm:hidden">E</span>
+          <span className="hidden h-3 w-px bg-sd-line sm:inline-block" aria-hidden />
+          <label className="flex items-center gap-1 text-sd-sec-dim" title="Company estate — pin the queue to one estate, or rotate across all six">
+            <span className="hidden sm:inline">Estate</span>
             <select
               aria-label="Company estate"
               value={estateMode}
               onChange={(e) => setEstateMode(e.target.value as EstateMode)}
-              className="h-7 max-w-[132px] cursor-pointer rounded-md border border-sd-line bg-sd-surface px-2 text-[11.5px] font-semibold text-sd-ink-2 sm:max-w-[180px]"
+              className="h-6 max-w-[132px] cursor-pointer rounded border border-transparent bg-transparent px-1 text-[11px] font-medium text-sd-sec-strong transition-colors hover:border-sd-line hover:bg-sd-surface sm:max-w-[180px]"
             >
               <option value="all_rotating" title="Rotates across all six estates, every alert tagged with its company">All estates · rotating</option>
               {Object.values(ESTATES).map((es) => <option key={es.key} value={es.key} title={`Pin the queue to the ${es.key} company estate`}>{es.key}</option>)}
             </select>
           </label>
           {autoFeed?.active && view !== 'profile' && view !== 'home' ? (
-            <span className="sev-chip ok hidden lg:inline-flex" title={`${SHARED_FLOOR_LABEL}. ${metricsDenominator(canon)}`}>Shared floor · {canon.generated} generated</span>
+            <span className="ml-1 hidden items-center gap-1.5 font-mono text-[10.5px] text-sd-mint-text lg:inline-flex" title={`${SHARED_FLOOR_LABEL}. ${metricsDenominator(canon)}`}>
+              <span className="h-1.5 w-1.5 rounded-full bg-sd-mint" aria-hidden />
+              {canon.generated} generated
+            </span>
           ) : null}
           {shift?.active && view !== 'profile' ? (
-            <span className="sev-chip high hidden lg:inline-flex">◆ shared shift window open</span>
+            <span className="sev-chip high hidden lg:inline-flex">◆ shift window open</span>
           ) : null}
-          <span className="ml-auto hidden items-center gap-2 text-sd-sec-dim md:flex">
-            {estateSpec ? <span className="font-mono text-[10.5px]">{estateSpec.domain}</span> : null}
-            {seatSpec ? <span className="font-mono text-[10.5px]">{seatSpec.label}</span> : null}
+          <span className="ml-auto hidden items-center gap-2 font-mono text-[10.5px] text-sd-sec-dim md:flex">
+            {estateSpec ? <span>{estateSpec.domain}</span> : null}
+            {seatSpec ? <span>{seatSpec.label}</span> : null}
           </span>
         </div>
       </div>
