@@ -5,6 +5,11 @@
 import { NextResponse } from 'next/server'
 import { guard } from '@/lib/soc/request-guard'
 import { nvidiaReason, nvidiaStatus } from '@/lib/soc/nvidia'
+// AUDIT 2026-12-31 (MUST 4): postVerdict is a SERVER fact here — the
+// route never trusts the client flag or the `debrief` kind alone; the
+// alert row must carry a submitted classification.
+import { serverGuideGate } from '@/lib/soc/server-guide-gate'
+import { getAlertById } from '@/lib/soc/store'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,14 +29,30 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const g = await guard(req, { route: 'reason', limit: 20, windowMs: 60_000, maxBodyBytes: 262_144 })
   if (!g.ok) return g.response!
-  const body = (g.body ?? {}) as { prompt?: string; kind?: string; mode?: string; postVerdict?: boolean }
+  const body = (g.body ?? {}) as { prompt?: string; kind?: string; mode?: string; postVerdict?: boolean; alertId?: string }
   const prompt = (body.prompt ?? '').trim()
   if (!prompt) return NextResponse.json({ ok: false, code: 'invalid-input', error: 'prompt required' }, { status: 400 })
   const kind = body.kind && KIND_SYSTEM[body.kind] ? body.kind : 'guide'
+  // AUDIT 2026-12-31 (MUST 4): the gate is computed SERVER-side. An OFF
+  // signal or an open certification attempt blocks pre-verdict reasoning;
+  // postVerdict requires the named alert to carry a classification —
+  // `kind: 'debrief'` no longer forces the gate off by itself.
+  const guideGate = await serverGuideGate({
+    clientMode: body.mode,
+    actor: g.actor ?? null,
+    alertId: typeof body.alertId === 'string' ? body.alertId : null,
+    alertClassified: async (id) => {
+      const row = await getAlertById(id).catch(() => null)
+      return !!(row && (row as { classification?: unknown }).classification)
+    },
+  })
+  if (guideGate.off) {
+    return NextResponse.json({ ok: false, code: 'guide-off', error: 'Guide is OFF — zero AI coaching until after verdict submission.' }, { status: 403 })
+  }
   const result = await nvidiaReason(prompt, {
     userId: g.actor?.id,
     mode: body.mode,
-    postVerdict: kind === 'debrief' ? true : body.postVerdict,
+    postVerdict: guideGate.postVerdict,
     systemPrompt: KIND_SYSTEM[kind],
   })
   if (!result.ok) {
