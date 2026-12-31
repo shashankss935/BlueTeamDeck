@@ -144,8 +144,8 @@ describe('BATCH 9 — Academy leftovers', () => {
     expect(src).not.toContain("from '../src/lib/soc/academy-curriculum-l1'")
     expect(src).not.toContain("from '../src/lib/soc/academy-curriculum-l2'")
     expect(src).not.toContain("from '../src/lib/soc/academy-curriculum-cti'")
-    // the m0 orientation exemption + bridge-lab-model exemption are documented in the script
-    expect(src).toContain("NO_REWIND_MODULES = new Set(['soc101-m0'])")
+    // all 92 modules (including soc101-m0 via M0_REWIND) carry a live assessment — zero exemptions
+    expect(src).toContain('NO_REWIND_MODULES = new Set<string>()')
     expect(src).toContain('isBridgeLesson')
   })
 })
