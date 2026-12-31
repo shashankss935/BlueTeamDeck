@@ -62,23 +62,35 @@ describe('BATCH 9 — Academy leftovers', () => {
     }
   })
 
-  test('B9.1 signed-in learner: own passing exam row prints the certificate with their name', async () => {
-    // kim passes the SOC-101 certification exam in HER namespace (90/110)
+  test('B9.1 signed-in learner: an ISSUED certificate prints with their name (legacy quiz scores no longer mint)', async () => {
+    // AUDIT 2026-12-31 (MUST 1 — answer-oracle cert mint CLOSED): the
+    // printable document is served ONLY from the issued Certificate row
+    // (cert-mode pass + course complete). The legacy `exam:<id>` quiz
+    // key — which the no-mode grading surface can bank after returning
+    // the whole answer key — must NEVER mint a credential.
     const banked = await recordQuizFor(kim.actor, 'exam:easy', 90, 110, 1)
     expect(banked.ok).toBe(true)
+    const legacyOnly = await certGET(req(certUrl('easy'), kim.cookie) as never)
+    expect(legacyOnly.status).toBe(403) // the oracle path is closed
+    expect(await legacyOnly.text()).not.toContain('awarded to')
+    // the certification flow's issued credential (what issueCertificateFor writes)
+    await db.certificate.create({
+      data: { id: 'CRED-TESTKIM1', userId: kim.actor.id, examId: 'easy', name: 'SOC 101', courseCode: 'SOC-101', score: 82, scaledScore: 810 },
+    }).catch(() => {})
     const res = await certGET(req(certUrl('easy'), kim.cookie) as never)
     expect(res.status).toBe(200)
     const html = await res.text()
     expect(html).toContain('awarded to')
     expect(html).toContain('Kim Analyst')
     expect(html).toContain('passed with')
-    expect(html).toContain('90/110 correct')
+    expect(html).toContain('90/110 correct') // 82% of the 110-question bank
     expect(html).toContain('pass mark 77')
     // the verification id is deterministic for the same exam+score+date
     const again = await certGET(req(certUrl('easy'), kim.cookie) as never)
     const html2 = await again.text()
     const vid = (h: string) => /CRS-[0-9A-Z]+/.exec(h)?.[0]
     expect(vid(html)).toBe(vid(html2))
+    await db.certificate.deleteMany({ where: { userId: kim.actor.id } }).catch(() => {})
   })
 
   test('B9.2 v223 wall: anonymous gets an honest 401 — no shared-floor read, no name line', async () => {

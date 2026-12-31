@@ -10,21 +10,21 @@
 // document, and the score on it is re-read from the server-side
 // store, so a tampered URL cannot mint a passing certificate).
 //
-// Print-to-PDF from the browser dialog — same zero-dependency
-// pattern as the v51 transcript. Served ONLY when the stored best
-// score passes the exam's pass mark; otherwise 403 with guidance.
+// AUDIT 2026-12-31 (MUST 1 — answer-oracle cert mint CLOSED): the
+// printable document is now served ONLY from the learner's issued
+// Certificate row — the record the certification flow writes after a
+// passed CERT-MODE attempt with the course complete (G3). The legacy
+// shared-floor `exam:<id>` quiz-score read is RETIRED from this route:
+// that key is banked by the no-mode legacy grading surface, which
+// returns the full answer key, so it must never mint a credential.
+// Anonymous requests are refused (no shared-floor certificates).
 // ============================================================
 
 import { NextRequest, NextResponse } from 'next/server'
-import { getFullState } from '@/lib/soc/store'
+import { db } from '@/lib/db'
 import { examMetaById } from '@/lib/soc/academy-exam-meta'
-import { parseExamRef, examVariantKey, EXAM_VARIANT_COUNTS, EXAM_LEVELS_OF } from '@/lib/soc/academy-exam-level'
-// BATCH 9 (v219): the printable certificate reads the SIGNED-IN
-// learner's own exam rows (the v213 per-user namespace) — the wallet
-// and the public verify page already do; anonymous visitors keep the
-// legacy shared-floor read (the pre-multiuser behavior, unchanged).
+import { parseExamRef, EXAM_LEVELS_OF } from '@/lib/soc/academy-exam-level'
 import { userForRequest } from '@/lib/soc/auth'
-import { quizScoreFor } from '@/lib/soc/academy-user'
 import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
@@ -59,33 +59,33 @@ export async function GET(req: NextRequest) {
     if (!meta || (level && !(EXAM_LEVELS_OF[examId] ?? []).includes(level))) {
       return NextResponse.json({ ok: false, message: 'unknown exam' }, { status: 404 })
     }
-    const count = level ? (EXAM_VARIANT_COUNTS[rawId] ?? meta.count) : meta.count
-    // BATCH 9: signed-in → the learner's OWN best (per-user rows);
-    // anonymous → the shared floor (legacy contract). One route, both
-    // worlds, and a signed-in learner no longer sees "not earned" for
-    // an exam they passed on their account.
+    // AUDIT 2026-12-31 (MUST 1): the credential is the ISSUED Certificate
+    // row — written only by the certification flow (passed cert-mode
+    // attempt + course complete, G3). No legacy quiz-score read, no
+    // anonymous shared-floor certificates.
     const actor = await userForRequest(req)
-    if (actor?.isGuest) return NextResponse.json({ ok: false, message: 'Certificates need a full learner account — guest progress is temporary.' }, { status: 403 })
-    // the variant's score lives under its own key; the base paper's
-    // best also honors the certificate (the certification is earned
-    // once at the exam's own pitch or any level paper)
-    const bestKey = level ? examVariantKey(examId, level) : `exam:${examId}`
-    const best = actor
-      ? ((await quizScoreFor(actor, bestKey)) ?? 0)
-      : ((await getFullState()).progress.quizScores[bestKey] ?? 0)
-    const passMark = Math.ceil(count * meta.passPct)
-    if (best < passMark) {
+    if (!actor) {
+      return NextResponse.json({ ok: false, message: 'Sign in to view your certificate — certificates are issued to learner accounts.', needAuth: true }, { status: 401 })
+    }
+    if (actor.isGuest) return NextResponse.json({ ok: false, message: 'Certificates need a full learner account — guest progress is temporary.' }, { status: 403 })
+    const credential = await db.certificate.findUnique({
+      where: { userId_examId: { userId: actor.id, examId } },
+    })
+    if (!credential) {
       return NextResponse.json(
         {
           ok: false,
-          message: `not earned yet — best score ${best}/${count} needs ${passMark} (${Math.round(meta.passPct * 100)}%) to pass ${meta.name}${level ? ` at ${level}` : ''}`,
+          message: `not earned yet — pass the ${meta.name} certification exam (certification mode, with the course complete) to issue this certificate.`,
         },
         { status: 403 },
       )
     }
+    const count = meta.count
+    const best = Math.round((credential.score / 100) * count)
+    const passMark = Math.ceil(count * meta.passPct)
     const pct = count ? Math.round((best / count) * 100) : 0
     const now = new Date()
-    const date = now.toISOString().slice(0, 10)
+    const date = credential.issuedAt.toISOString().slice(0, 10)
     const vid = verifyId(rawId, best, date)
 
     const html = `<!doctype html>
