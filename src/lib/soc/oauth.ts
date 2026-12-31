@@ -141,8 +141,8 @@ export interface IdTokenClaims {
 /**
  * Validate a compact JWT against the provider JWKS: signature (RS256 /
  * ES256 via the kid-matched JWK), iss, aud, exp — and extract the
- * verified-email claims. Never accepts a token whose signature cannot
- * be checked.
+ * verified-email claims. Never accepts a token whose signature cannot be
+ * checked.
  */
 export async function validateIdToken(idToken: string, jwksUrl: string, want: { iss: string | string[]; aud: string; nonce?: string }): Promise<IdTokenClaims | null> {
   const parts = idToken.split('.')
@@ -390,8 +390,18 @@ export async function linkOrCreate(provider: 'google' | 'apple', claims: IdToken
       })
       // Defeat pre-account takeover: if someone registered this email with a
       // password before the real owner signed in via verified OAuth, revoke
-      // every existing session on the account immediately.
+      // every existing session AND neutralize the pre-existing password —
+      // the provider just proved ownership of the mailbox, so any password
+      // set before this moment may be attacker-set. The legitimate owner
+      // continues via OAuth; an admin reset-password can mint a fresh
+      // password if one is wanted later.
+      // (AUDIT 2026-12-31 MUST 7: session revocation alone left the
+      // attacker's password valid — they could simply log in again.)
       await revokeUserSessions(user.id).catch(() => {})
+      await db.user.update({
+        where: { id: user.id },
+        data: { passwordHash: hashPassword(randomBytes(32).toString('hex')), passwordChangedAt: null },
+      }).catch(() => {})
     }
     await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }).catch(() => {})
     await bootstrapAdminIfNeeded(user.email, { emailVerified: true })
