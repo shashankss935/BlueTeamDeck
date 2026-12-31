@@ -72,6 +72,18 @@ export function modeBankIndices(total: number, mode: ExamMode, minHalf: number =
   if (Math.floor(total / 2) < minHalf) return all
   return all.filter((i) => (mode === 'practice' ? i % 2 === 0 : i % 2 === 1))
 }
+
+/** AUDIT 2026-12-31 (MUST 2 — honest separation flag): whether the two
+ *  modes ACTUALLY draw from disjoint halves at this catalogue depth.
+ *  Exposed on the exam GET so the UI never claims separation the bank
+ *  cannot deliver (real banks are 110–115 MCQs / 12 PBQs → both modes
+ *  serve the full bank and the flag is false). */
+export function modeSeparation(bankSize: number, pbqPoolSize: number): { mcq: boolean; pbq: boolean } {
+  return {
+    mcq: Math.floor(bankSize / 2) >= MCQ_MODE_SPLIT_MIN,
+    pbq: Math.floor(pbqPoolSize / 2) >= PBQ_MODE_SPLIT_MIN,
+  }
+}
 export function buildServedPaper(
   bank: ExamQuestion[], pbqPool: Pbq[], tier: string, levelChoice: 'L1' | 'L2' | 'L3' | null,
   seed: string, previous: ServedPaper | null, mode: ExamMode = 'practice',
