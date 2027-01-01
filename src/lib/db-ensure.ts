@@ -249,6 +249,32 @@ export async function missingTables(client: ClientLike, tables: string[]): Promi
   }
 }
 
+/** Columns the AiUsageDay ledger must have. A preview/branch build once
+ *  provisioned this table with a different shape, so migration 9's
+ *  CREATE TABLE IF NOT EXISTS was a no-op in production and every
+ *  aiUsageDay.upsert died with column "calls" does not exist while the
+ *  table-existence sentinel read "ready". Column presence is therefore
+ *  part of readiness, and the 9z repair migration's additive ALTERs are
+ *  replayed when any are missing. */
+export const AI_USAGE_DAY_COLUMNS = ['id', 'userId', 'day', 'calls', 'tokens', 'updatedAt'] as const
+export const AI_USAGE_DAY_REPAIR_MIGRATION = '9z_ai_usage_day_calls_repair'
+
+/** Which required AiUsageDay columns are missing. [] when the table is
+ *  absent (the table sentinel/repair path owns that case) or complete;
+ *  null = cannot tell. */
+export async function missingAiUsageDayColumns(client: ClientLike): Promise<string[] | null> {
+  try {
+    const rows = (await client.$queryRawUnsafe(
+      `SELECT "column_name" FROM "information_schema"."columns" WHERE "table_schema" = 'public' AND "table_name" = 'AiUsageDay'`,
+    )) as Array<{ column_name?: string }>
+    if (!rows.length) return []
+    const present = new Set(rows.map((r) => String(r?.column_name ?? '')).filter(Boolean))
+    return AI_USAGE_DAY_COLUMNS.filter((c) => !present.has(c))
+  } catch {
+    return null
+  }
+}
+
 // Non-secret diagnostic summary (outcome, counts, Prisma error code, migration folder name).
 let lastEnsureDiag = 'unrun'
 export function getLastEnsureDiag(): string {
@@ -428,17 +454,22 @@ export async function ensureSchema(rawClient: unknown, opts: EnsureOptions = {})
   // manual drop, a record written without its DDL) otherwise reads
   // as "ready" forever and every query on it dies with P2021.
   const sentinel = [...new Set(files.flatMap((f) => createdTables(f.sql)))]
-  const repairNamesFor = (missing: string[] | null): Set<string> =>
-    new Set(
+  const repairNamesFor = (missing: string[] | null, missingCols: string[] | null = []): Set<string> => {
+    const names = new Set(
       missing?.length
         ? files.filter((f) => createdTables(f.sql).some((t) => missing.includes(t))).map((f) => f.name)
         : [],
     )
+    if (missingCols?.length) names.add(AI_USAGE_DAY_REPAIR_MIGRATION)
+    return names
+  }
   const confirmedReady = async (): Promise<boolean> => {
     const recorded = await recordedMigrationNames(client)
     if (recorded === null || !files.every((f) => recorded.has(f.name))) return false
     const missing = await missingTables(client, sentinel)
-    return missing !== null && missing.length === 0
+    if (missing === null || missing.length !== 0) return false
+    const missingCols = await missingAiUsageDayColumns(client)
+    return missingCols !== null && missingCols.length === 0
   }
 
   // ---- fast path: every migration recorded AND its tables present ----
@@ -446,13 +477,17 @@ export async function ensureSchema(rawClient: unknown, opts: EnsureOptions = {})
     const recorded = await recordedMigrationNames(client)
     if (recorded !== null && files.every((f) => recorded.has(f.name))) {
       const missing = await missingTables(client, sentinel)
-      if (missing !== null && missing.length === 0) {
+      const missingCols = missing?.length === 0 ? await missingAiUsageDayColumns(client) : null
+      if (missing !== null && missing.length === 0 && missingCols !== null && missingCols.length === 0) {
         lastEnsureDiag = `fast-path:${recorded.size}:${files.length}`
         console.log('[db-ensure] schema ready (postgres, fast path — all migrations recorded, sentinel tables present)')
         return true
       }
       if (missing?.length) {
         console.error(`[db-ensure] migrations recorded but sentinel tables missing (${missing.join(', ')}) — repairing with additive DDL`)
+      }
+      if (missingCols?.length) {
+        console.error(`[db-ensure] AiUsageDay columns missing (${missingCols.join(', ')}) — repairing with additive DDL`)
       }
     }
   }
@@ -471,7 +506,8 @@ export async function ensureSchema(rawClient: unknown, opts: EnsureOptions = {})
       return false
     }
     const missing = await missingTables(client, sentinel)
-    const outcome = await provisionOnce(client, files, repairNamesFor(missing))
+    const missingCols = await missingAiUsageDayColumns(client)
+    const outcome = await provisionOnce(client, files, repairNamesFor(missing, missingCols))
     if (outcome === 'ready') {
       // Trust, but verify: a repair/apply that still leaves a
       // sentinel table missing must not confirm the gate.
