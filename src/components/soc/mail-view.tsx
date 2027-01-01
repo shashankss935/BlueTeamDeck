@@ -14,7 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Mail, Bug, Loader2, ShieldAlert, ExternalLink, Paperclip, Link2, Users, Cpu, FileWarning, Braces, Globe, Workflow, Search, Flag, ShieldQuestion, AlignLeft, ShieldBan, Undo2, Trash2, RefreshCw, CheckCircle2, Info } from 'lucide-react'
+import { Mail, Bug, Loader2, ShieldAlert, ExternalLink, Paperclip, Link2, Users, Cpu, FileWarning, Braces, Globe, Workflow, Search, Flag, ShieldQuestion, AlignLeft, ShieldBan, Undo2, Trash2, RefreshCw, CheckCircle2, Info, Copy, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
@@ -63,6 +63,10 @@ interface MalwareCase {
   severity: string
   title: string
   type: string
+  productVendor?: string
+  productName?: string
+  detectionRule?: string
+  agentVersion?: string
   status: string
   classification?: string | null
   hostname?: string
@@ -144,6 +148,13 @@ export function MailView() {
   // v81: guidance collapsed by default — the message reads like mail; the
   // reminder is one quiet click away if you want it
   const [showHelp, setShowHelp] = useState(false)
+  const [copiedRaw, setCopiedRaw] = useState(false)
+  const copyRaw = useCallback((txt: string) => {
+    void navigator.clipboard?.writeText(txt).then(() => {
+      setCopiedRaw(true)
+      window.setTimeout(() => setCopiedRaw(false), 1800)
+    }).catch(() => {})
+  }, [])
   const openMessage = useCallback(async (alertId: string) => {
     setMsgBusy(true); setMsgErr(null); setMessage(null)
     setViewMode('message')
@@ -324,20 +335,32 @@ export function MailView() {
   const rawHeaders = (m: MailRow) => {
     const dom = domainOf(m.from)
     const ip = m.senderIp || 'unresolved'
+    const qid = m.messageId.replace(/[<>.]/g, '').slice(0, 10).toUpperCase()
+    const dmarcTok = m.dmarc.startsWith('fail') ? 'fail' : m.dmarc.split(' ')[0]
+    const compAuth = dmarcTok === 'pass' ? 'pass reason=100' : dmarcTok === 'softfail' ? 'softfail reason=201' : 'fail reason=001'
+    const isInternal = /(^|\.)corp\.example$/i.test(dom)
     return [
-      `Received: from mail-out.${dom} (mail-out.${dom} [${ip}])`,
-      `\tby seg01.corp.example with ESMTPS id ${m.messageId.replace(/[<>.]/g, '').slice(0, 10).toUpperCase()};`,
-      `\t${new Date(m.receivedAt).toUTCString()}`,
-      `\t(sender is ${[m.senderGeo ?? 'unknown geo', m.senderAsn ?? 'unknown ASN'].join(', ')})`,
-      `Authentication-Results: seg01.corp.example; spf=${m.spf.split(' ')[0]} smtp.mailfrom=${dom} dkim=${m.dkim.split(' ')[0]} dmarc=${m.dmarc.startsWith('fail') ? 'fail' : m.dmarc.split(' ')[0]} policy.dmarc=${/p=(reject|quarantine|none)/i.exec(m.dmarc)?.[1] ?? 'none'}`,
-      `X-Originating-IP: [${ip}]`,
       `Return-Path: <${m.from.replace(/^.*</, '').replace(/>.*$/, '')}>`,
+      `Delivered-To: ${m.recipients[0] ?? 'user@corp.example'}`,
+      `Received: from seg01.corp.example (seg01.corp.example [10.0.1.8])`,
+      `\tby mbx04.corp.example with ESMTPS id ${qid}B;`,
+      `\t${new Date(m.receivedAt).toUTCString()}`,
+      `Received: from mail-out.${dom} (mail-out.${dom} [${ip}])`,
+      `\tby seg01.corp.example with ESMTPS id ${qid};`,
+      `\t${new Date(Date.parse(m.receivedAt) - 60_000).toUTCString()}`,
+      `\t(${[m.senderGeo ?? 'unknown geo', m.senderAsn ?? 'unknown ASN'].join(', ')})`,
+      `ARC-Message-Signature: i=1; a=rsa-sha256; d=corp.example; s=arcselector1;`,
+      `Authentication-Results: seg01.corp.example; spf=${m.spf.split(' ')[0]} smtp.mailfrom=${dom} dkim=${m.dkim.split(' ')[0]} dmarc=${dmarcTok} policy.dmarc=${/p=(reject|quarantine|none)/i.exec(m.dmarc)?.[1] ?? 'none'} compauth=${compAuth}`,
+      `X-Originating-IP: [${ip}]`,
       `From: ${m.from}`,
       m.replyTo ? `Reply-To: ${m.replyTo}` : null,
       `To: ${m.recipients.slice(0, 3).join(', ')}${m.recipients.length > 3 ? `, +${m.recipients.length - 3} more` : ''}`,
       `Subject: ${m.subject}`,
       `Message-ID: ${m.messageId}`,
       `Date: ${new Date(m.receivedAt).toUTCString()}`,
+      `MIME-Version: 1.0`,
+      `X-MS-Exchange-Organization-AuthAs: ${isInternal ? 'Internal' : 'Anonymous'}`,
+      `X-MS-Exchange-Organization-SCL: ${dmarcTok === 'fail' ? '5' : dmarcTok === 'softfail' ? '3' : isInternal ? '-1' : '1'}`,
       `X-SEG-Disposition: ${m.deliveryStatus}`,
       m.attachments.length ? `X-Attachments: ${m.attachments.map((a) => a.name).join(', ')}` : null,
     ].filter(Boolean).join('\n')
@@ -503,13 +526,42 @@ export function MailView() {
                     <div className="space-y-3">
                       {/* webmail-style envelope header */}
                       <div className="rounded-lg border border-sd-line bg-sd-base/40 px-4 py-3">
-                        <div className="text-[15px] font-bold text-sd-ink">{message.subject}</div>
-                        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[11px] text-sd-sec">
-                          <span className="font-semibold text-sd-ink-2">{message.fromName}</span>
-                          <span className="font-mono text-[10px] text-sd-sec-mid">&lt;{message.from.replace(/^.*<|>.*$/g, '')}&gt;</span>
-                          {message.replyTo ? <span className="font-mono text-[10px] text-sd-sec-mid">· reply-to {message.replyTo}</span> : null}
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex min-w-0 items-start gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-sd-cobalt/30 bg-sd-cobalt/10 text-[11px] font-bold uppercase text-sd-cobalt-btn-deep dark:text-sd-cobalt-text" aria-hidden>
+                              {message.fromName.replace(/[^A-Za-z0-9 ]/g, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0] ?? '').join('') || 'M'}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-[15px] font-bold leading-snug text-sd-ink">{message.subject}</div>
+                              <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[11px] text-sd-sec">
+                                <span className="font-semibold text-sd-ink-2">{message.fromName}</span>
+                                <span className="font-mono text-[10px] text-sd-sec-mid">&lt;{message.from.replace(/^.*<|>.*$/g, '')}&gt;</span>
+                                {message.externalSender ? (
+                                  <span className="rounded border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 px-1 py-0.5 font-mono text-[8.5px] font-bold uppercase text-sd-sevhigh-text">External</span>
+                                ) : null}
+                              </div>
+                              <div className="mt-0.5 space-y-0.5 font-mono text-[10px] text-sd-sec-mid">
+                                <div>to {message.to.slice(0, 4).join(', ')}{message.to.length > 4 ? `, +${message.to.length - 4} more` : ''}{message.cc?.length ? ` · cc ${message.cc.join(', ')}` : ''}</div>
+                                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[9.5px] text-sd-sec-dim">
+                                  <span>{new Date(message.date).toUTCString()}</span>
+                                  {message.replyTo ? <span>reply-to: {message.replyTo}</span> : null}
+                                  {message.returnPath && message.returnPath.toLowerCase() !== message.from.replace(/^.*<|>.*$/g, '').trim().toLowerCase() ? (
+                                    <span>return-path: {message.returnPath}</span>
+                                  ) : null}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                        <div className="mt-0.5 font-mono text-[10px] text-sd-sec-mid">to {message.to.slice(0, 4).join(', ')}{message.to.length > 4 ? `, +${message.to.length - 4} more` : ''}{message.cc?.length ? ` · cc ${message.cc.join(', ')}` : ''} · {new Date(message.date).toLocaleString([], { hour12: false })}</div>
+                        {(message.xMailer || message.inReplyTo || message.listUnsubscribe || message.autoSubmitted || message.simCampaign) ? (
+                          <div className="mt-2 flex flex-wrap gap-1 border-t border-sd-line/60 pt-2 font-mono text-[9px] text-sd-sec-dim">
+                            {message.xMailer ? <span className="rounded border border-sd-line-soft bg-sd-surface/60 px-1.5 py-0.5">X-Mailer: {message.xMailer}</span> : null}
+                            {message.inReplyTo ? <span className="rounded border border-sd-line-soft bg-sd-surface/60 px-1.5 py-0.5">In-Reply-To thread</span> : null}
+                            {message.listUnsubscribe ? <span className="rounded border border-sd-line-soft bg-sd-surface/60 px-1.5 py-0.5">List-Unsubscribe</span> : null}
+                            {message.autoSubmitted ? <span className="rounded border border-sd-line-soft bg-sd-surface/60 px-1.5 py-0.5">Auto-Submitted: {message.autoSubmitted}</span> : null}
+                            {message.simCampaign ? <span className="rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1.5 py-0.5 text-sd-cobalt-btn-deep dark:text-sd-cobalt-text">X-Sim-Campaign: {message.simCampaign}</span> : null}
+                          </div>
+                        ) : null}
                       </div>
                       {/* v222 P1-11: the 3-pill auth strip — the gateway's first read
                           (pass/fail at a glance) without opening the raw source. Auth
@@ -544,9 +596,9 @@ export function MailView() {
                               </div>
                             )
                           }
-                          if (b.kind === 'note') return <div key={i} className="rounded border-l-2 border-sd-sec-dim bg-sd-line/30 px-3 py-2 font-mono text-[10.5px] leading-relaxed text-sd-sec">{b.text}</div>
-                          if (b.kind === 'quote') return <div key={i} className="rounded border-l-2 border-sd-line-soft bg-sd-line/20 px-3 py-2 text-[11px] italic leading-relaxed text-sd-sec-mid">{b.text}</div>
-                          if (b.kind === 'signature') return <div key={i} className="mt-2 border-t border-sd-line pt-2 text-[10.5px] leading-relaxed text-sd-sec-mid">{b.text}</div>
+                          if (b.kind === 'note') return <div key={i} className="whitespace-pre-line rounded border-l-2 border-sd-sec-dim bg-sd-line/30 px-3 py-2 font-mono text-[10.5px] leading-relaxed text-sd-sec">{b.text}</div>
+                          if (b.kind === 'quote') return <div key={i} className="whitespace-pre-line rounded border-l-2 border-sd-line-soft bg-sd-line/20 px-3 py-2 text-[11px] italic leading-relaxed text-sd-sec-mid">{b.text}</div>
+                          if (b.kind === 'signature') return <div key={i} className="mt-2 whitespace-pre-line border-t border-sd-line pt-2 text-[10.5px] leading-relaxed text-sd-sec-mid">{b.text}</div>
                           return <p key={i} className="whitespace-pre-line text-[12.5px] leading-relaxed text-sd-ink-2">{b.text}</p>
                         })}
                       </div>
@@ -558,27 +610,30 @@ export function MailView() {
                               <Paperclip className="h-3.5 w-3.5 text-sd-sec-mid" />
                               <div>
                                 <div className="text-[11px] font-medium text-sd-ink-2">{a.name}</div>
-                                <div className="font-mono text-[9px] text-sd-sec-mid">{a.type} · {a.size}</div>
+                                <div className="font-mono text-[9px] text-sd-sec-mid">{a.type} · {a.size}{a.mimeType ? ` · ${a.mimeType.split(';')[0]}` : ''}</div>
                               </div>
                             </div>
                           ))}
                           <span className="self-center text-[9px] text-sd-sec-dim">attachment content is not opened here — verdicts and hashes live in the Analysis tab</span>
                         </div>
                       ) : null}
-                      {/* v81: quiet footer — raw-source toggle + collapsible guidance,
-                          both muted so the message stays the focus. The ⓘ is always
-                          there if you want the reminder; it never shouts. */}
+                      {/* v81: quiet footer — raw-source toggle + copy + collapsible guidance */}
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-sd-line/60 pt-2">
                         <button className="inline-flex items-center gap-1 text-[9.5px] font-medium text-sd-sec-mid transition-colors hover:text-sd-cobalt-btn-deep dark:hover:text-sd-cobalt-text/80" onClick={() => setShowRaw((v) => !v)}
                           title="The full RFC 5322 + MIME message as the gateway received it — Received chain, Authentication-Results, base64 parts">
                           <Braces className="h-3 w-3" /> {showRaw ? 'hide' : 'show'} original source
                         </button>
+                        {showRaw ? (
+                          <button className="inline-flex items-center gap-1 text-[9.5px] font-medium text-sd-sec-mid transition-colors hover:text-sd-cobalt-btn-deep dark:hover:text-sd-cobalt-text/80" onClick={() => copyRaw(message.rawSource)}>
+                            {copiedRaw ? <Check className="h-3 w-3 text-sd-mint-text" /> : <Copy className="h-3 w-3" />} {copiedRaw ? 'copied' : 'copy .eml source'}
+                          </button>
+                        ) : null}
                         <button className="inline-flex items-center gap-1 text-[9.5px] font-medium text-sd-sec-mid transition-colors hover:text-sd-sec-strong" onClick={() => setShowHelp((v) => !v)}>
                           <Info className="h-3 w-3" /> {showHelp ? 'hide' : 'how this view works'}
                         </button>
                       </div>
                       {showHelp ? (
-                        <p className="rounded border border-sd-line/60 bg-sd-surface/40 px-3 py-2 text-[9.5px] leading-relaxed text-sd-sec-mid">The body renders exactly what a recipient saw — the lure, the links, the pretext. Authentication results (SPF/DKIM/DMARC), sandbox verdicts and URL reputation are in the original source headers and the Analysis tab (top right): judge the message from its content first, then confirm against the gateway telemetry.</p>
+                        <p className="rounded border border-sd-line/60 bg-sd-surface/40 px-3 py-2 text-[9.5px] leading-relaxed text-sd-sec-mid">The body renders what a recipient saw in webmail — the pretext, links, thread quotes, and signature. Inspect the full multi-hop RFC 5322 source headers (Return-Path, Reply-To, Received chain, X-Mailer, Authentication-Results) and switch to Analysis for detonation, URL reputation, and recipient scope.</p>
                       ) : null}
                       {showRaw ? (
                         <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded border border-sd-line bg-sd-base/70 p-3 font-mono text-[9.5px] leading-relaxed text-sd-sec dark:border-sd-line">{message.rawSource}</pre>
@@ -857,7 +912,12 @@ export function MailView() {
                     <span className={cn('shrink-0 rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', sevTone(c.severity))}>{c.severity}</span>
                   </div>
                   <div className="mt-1 font-mono text-[10px] text-sd-sec-mid">{c.hostname ?? c.deviceId} · {c.user ?? c.loggedInUser}</div>
-                  {c.sandboxVerdict ? <div className="mt-1 truncate font-mono text-[9px] text-sd-sevcrit-btn dark:text-sd-sevcrit-soft/80">{c.sandboxVerdict}</div> : null}
+                  {c.productVendor || c.detectionRule ? <div className="mt-0.5 truncate font-mono text-[9px] text-sd-sec-dim">{[c.productVendor, c.detectionRule].filter(Boolean).join(' · ')}</div> : null}
+                  {c.sandboxVerdict ? (
+                    <div className={cn('mt-1 truncate font-mono text-[9px]', /pending/i.test(c.sandboxVerdict) ? 'text-sd-sec-dim' : 'text-sd-sevcrit-btn dark:text-sd-sevcrit-soft/80')}>
+                      {c.sandboxVerdict}
+                    </div>
+                  ) : null}
                 </button>
               ))}
               </div>
@@ -867,7 +927,10 @@ export function MailView() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <h2 className="text-[15px] font-bold text-sd-ink">{selCase.title}</h2>
-                    <div className="mt-0.5 font-mono text-[10px] text-sd-sec-mid">{selCase.alertId} · {selCase.deviceId} ({selCase.os}) · user {selCase.loggedInUser}</div>
+                    <div className="mt-0.5 font-mono text-[10px] text-sd-sec-mid">{selCase.alertId} · {selCase.deviceId} ({selCase.os}{selCase.agentVersion ? ` · ${selCase.agentVersion}` : ''}) · user {selCase.loggedInUser}</div>
+                    {(selCase.productName || selCase.detectionRule) ? (
+                      <div className="mt-0.5 font-mono text-[9.5px] text-sd-sec-dim">{[selCase.productName, selCase.detectionRule].filter(Boolean).join(' · ')}</div>
+                    ) : null}
                     {selCase.attackId ? (
                       <div className="mt-1 flex flex-wrap items-center gap-1">
                         <span className="rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sd-cobalt-dim dark:text-sd-cobalt-fixed-text">ATT&CK {selCase.attackId}</span>
@@ -876,7 +939,14 @@ export function MailView() {
                     ) : null}
                   </div>
                   <div className="flex items-center gap-2">
-                    {selCase.sandboxVerdict ? <span className="rounded border border-sd-sevcrit-btn/50 bg-sd-sevcrit-btn/10 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-sd-sevcrit-btn dark:text-sd-sevcrit-soft">{selCase.sandboxVerdict}</span> : null}
+                    {selCase.sandboxVerdict ? (
+                      <span className={cn('rounded border px-2 py-0.5 font-mono text-[9px] font-bold uppercase',
+                        /pending/i.test(selCase.sandboxVerdict)
+                          ? 'border-sd-line-soft bg-sd-line/40 text-sd-sec-mid'
+                          : 'border-sd-sevcrit-btn/50 bg-sd-sevcrit-btn/10 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft')}>
+                        {selCase.sandboxVerdict}
+                      </span>
+                    ) : null}
                     <Button size="sm" variant="outline" className="text-[10px]" onClick={() => openInTriage(selCase.alertId)}>
                       <ExternalLink className="mr-1 h-3 w-3" /> Investigate
                     </Button>

@@ -187,7 +187,7 @@ export const BATCH215_FINANCE_TEMPLATES: AlertTemplate[] = [
     const amount = rr(8, 42) * 25000
     return {
     type: 'Account Takeover', source: 'SIEM', severity: 'Critical',
-    title: pick([`SIM-swap chain: new device → beneficiary add → ₹${amount} payout`, 'New-device ATO completes with high-value payout', 'SIM-swap pattern ended in a beneficiary swap', 'Mobile-number port + payout in one session window', 'ATO chain closed inside 34 minutes']),
+    title: pick([`SIM-swap chain: new device → beneficiary add → ₹${amount} payout`, 'New-device ATO completes with high-value payout', 'MFA Phone Re-Registration Followed by Beneficiary Change', 'Mobile-number port + payout in one session window', 'ATO chain closed inside 34 minutes']),
     description: `Correlation rule: ${victimUser}'s mobile number failed delivery 40 minutes ago (SIM re-registration), a new device enrolled, a beneficiary was added, and ₹${amount} left the account — all within 34 minutes. The customer did not initiate any of it.`,
     srcIP: '45.83.66.201', dstIP: '10.0.2.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'nbfc-portal-01', username: victimUser,
@@ -238,7 +238,7 @@ export const BATCH215_FINANCE_TEMPLATES: AlertTemplate[] = [
     const amount = rr(4, 18) * 50000
     return {
     type: 'BEC', source: 'Email Gateway', severity: 'High',
-    title: pick([`Vendor bank-detail change + ₹${amount} invoice approval`, 'BEC: reply-chain email redirecting the payroll lane', 'Vendor master change request from a lookalike domain', 'Bank-detail swap followed by an urgent invoice', 'Finance mailbox thread hijacked for a vendor payment']),
+    title: pick([`Vendor bank-detail change + ₹${amount} invoice approval`, 'BEC: reply-chain email redirecting the payroll lane', 'Vendor Master Bank Change Request from External Domain', 'Bank-detail swap followed by an urgent invoice', 'Finance mailbox thread hijacked for a vendor payment']),
     description: `A reply-chain email from a lookalike domain (two characters changed) requested an urgent vendor bank-detail change and an invoice approval of ₹${amount}. The vendor master was updated ${rr(20, 90)} minutes later and the invoice approved the same day. The real vendor's reply in the thread came from the registered domain, the change request did not.`,
     srcIP: '159.89.40.15', dstIP: '10.0.1.15', srcPort: eport(), dstPort: 25, protocol: 'SMTP',
     hostname: 'mail-gateway', username: 'r.das',
@@ -273,7 +273,7 @@ export const BATCH215_FINANCE_TEMPLATES: AlertTemplate[] = [
   mk('ben-vapt-bola-whitelisted', 'Authorized Testing', 'WAF', 'High', 3, () => {
     return {
     type: 'Authorized Testing', source: 'WAF', severity: 'High',
-    title: pick(['Authorised VAPT burst on the statement API from the vendor range', 'BOLA-style enumeration from the bank-approved tester', 'Whitelisted pen-test hitting the API in the agreed window', 'IDOR testing pattern from the registered VAPT vendor', 'Approved API abuse testing inside the change window']),
+    title: pick(['Authorised VAPT burst on the statement API from the vendor range', 'Sequential Object ID Enumeration on Banking API', 'Whitelisted pen-test hitting the API in the agreed window', 'IDOR testing pattern from the registered VAPT vendor', 'Approved API abuse testing inside the change window']),
     description: `Sequential object-ID reads on the statement API at ${rr(40, 160)} req/min — the exact BOLA fingerprint — but the source range is the bank-approved VAPT vendor (whitelisted in the WAF), the test sits inside the agreed window (CR on file), and the engagement letter lists the statement API in scope.`,
     srcIP: '203.0.113.88', dstIP: '10.0.2.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'nbfc-portal-01', username: 'vapt.vendor1',
@@ -290,7 +290,7 @@ export const BATCH215_FINANCE_TEMPLATES: AlertTemplate[] = [
     const rows = rr(50, 400) * 1000
     return {
     type: 'Data Transfer', source: 'DLP', severity: 'High',
-    title: pick([`${rows} customer rows exported to the regulatory SFTP endpoint`, 'Treasury regulatory export on schedule', 'Large PII transfer to the RBI reporting endpoint', 'Regulatory submission burst from the treasury lane', 'Scheduled compliance export matching the filing calendar']),
+    title: pick([`${rows} customer rows exported to the regulatory SFTP endpoint`, 'Treasury regulatory export on schedule', 'Large PII transfer to the RBI reporting endpoint', 'Regulatory submission burst from the treasury lane', 'Bulk Treasury Compliance Data Export']),
     description: `${rows} rows of customer data (PAN + account class) left for the external regulatory SFTP endpoint — the fortnightly statutory filing. The job runs under svc_regreport, the DLP policy has an allow rule for exactly this endpoint, and the filing calendar confirms today is a submission date.`,
     srcIP: '10.0.1.15', dstIP: '198.51.100.22', srcPort: eport(), dstPort: 22, protocol: 'SFTP',
     hostname: 'recon-batch-01', username: 'svc_regreport',

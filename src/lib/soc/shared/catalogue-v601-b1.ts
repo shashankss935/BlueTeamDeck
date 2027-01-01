@@ -223,7 +223,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     const victimUser = intUser(ctx)
     return {
     type: 'Social Engineering', source: 'IAM', severity: 'High',
-    title: 'Helpdesk password reset on an executive account — caller verification failed',
+    title: 'Helpdesk Password Reset on Executive Account',
     description: `VIP account "${victimUser}" was reset by the helpdesk at ${logTs(40)} after a caller claiming to be the executive "on a flight, phone at 1%". The reset request came from a burner number; the follow-up sign-in originated from ${extIp} — not the executive's known geography. Verification answers were taken from LinkedIn data.`,
     srcIP: extIp, dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'sso-gateway', username: victimUser,
@@ -281,7 +281,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     const tinyCount = rr(1,3)
     return {
     type: 'Identity Operations', source: 'IAM', severity: 'Low',
-    title: 'Password-reset wave right after a policy change broadcast',
+    title: 'Elevated Self-Service Password Reset Volume',
     description: `${hitCount} password resets within ${tinyCount} hours — all self-service, all from corporate IPs, all following the company-wide broadcast "New password policy effective Monday" (sent ${logTs(150)}). The wave correlates with the compliance broadcast timing — verify before escalating.`,
     srcIP: '10.0.2.10', dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'sso-gateway', username: `${hitCount} users`,
@@ -300,7 +300,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     const smallCount = rr(4,12)
     return {
     type: 'Identity Operations', source: 'SIEM', severity: 'Low',
-    title: 'Service account lockouts from a stale credential after rotation',
+    title: 'Repeated Service Account Authentication Lockouts',
     description: `Service account "svc-${pickVal}" locked out ${smallCount} times since ${logTs(180)}. The scheduled task on ${victimHost} still holds the PREVIOUS password — the credential was rotated last night by the automation pipeline, and the task definition was not updated.`,
     srcIP: '10.0.2.30', dstIP: '10.0.1.5', srcPort: eport(), dstPort: 389, protocol: 'LDAP',
     hostname: victimHost, username: `svc-${pickVal}`,
@@ -319,7 +319,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     const tinyCount = rr(1,4)
     return {
     type: 'Privilege Escalation', source: 'SIEM', severity: 'Low',
-    title: 'Admin group change referencing a change ticket',
+    title: 'Privileged Directory Group Membership Modified',
     description: `${victimUser} was added to "Server Admins" — this time the change ticket CHG-${ticketNo} exists, was approved ${tinyCount} days ago, matches the requester and window, and the post-change validation note confirms the on-call handover.`,
     srcIP: '10.0.2.30', dstIP: '10.0.1.5', srcPort: eport(), dstPort: 389, protocol: 'LDAP',
     hostname: 'dc-01', username: victimUser,
@@ -389,7 +389,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     const victimUser = intUser(ctx)
     return {
     type: 'Email Operations', source: 'Email Gateway', severity: 'Low',
-    title: 'Assistant created a forwarding rule on the shared mailbox (delegated)',
+    title: 'Inbox Forwarding Rule Created on Shared Mailbox',
     description: `A rule was added on shared mailbox "customer-invoices@corp.example" forwarding to assistant ${victimUser}'s personal WORK mailbox (assistant@corp.example). To verify: the creator should hold an explicit delegation for this mailbox; the action should come from the corporate network with an internal destination.`,
     srcIP: '10.0.2.10', dstIP: '10.0.1.5', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'mail-gateway', username: victimUser,
@@ -480,7 +480,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     const smallCount = rr(2,9)
     return {
     type: 'Fraud', source: 'Email Gateway', severity: 'Critical',
-    title: 'BEC: vendor bank-detail change request with look-alike domain',
+    title: 'Vendor Banking Change Request from External Domain',
     description: `"Supplier" email asks AP to update remittance details for "Meridian Logistics" — from meridian-logistics${pick(['-uk', 's.co', 'group'])}.${attackerDomain}, a ${smallCount}-day-old look-alike of the real vendor domain. The thread REPLAYS a genuine invoice thread (hijacked mailbox) and the real Meridian domain differs by one character.`,
     srcIP: extPick(ctx), dstIP: '10.0.1.5', srcPort: 587, dstPort: 25, protocol: 'SMTP',
     hostname: 'mail-gateway', username: intUser(ctx),
@@ -637,7 +637,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     const vendorIp = extPick(ctx)
     return {
     type: 'Security Operations', source: 'Email Gateway', severity: 'Low',
-    title: 'Phishing-simulation click (the awareness program itself)',
+    title: 'Outbound Click to Uncategorized Invoice URL',
     description: `${victimUser} clicked the "invoice" link in mail from ${pick(['phish-sim', 'awareness-test', 'security-quiz'])}.${attackerDomain} — the company's own simulation platform. The "harvest page" is the vendor's training redirect; the click is recorded for the awareness dashboard, not for IR.`,
     srcIP: '10.0.2.10', dstIP: vendorIp, srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'proxy-01', username: victimUser,

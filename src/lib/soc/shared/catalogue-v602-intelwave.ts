@@ -249,7 +249,7 @@ export const BATCH602_TEMPLATES: AlertTemplate[] = [
     const wave = rr(120, 900)
     return {
     type: 'Authorized Testing', source: 'Proxy', severity: 'Medium',
-    title: pick(['Approved AI search assistant rollout driving a download wave', 'Fleet-wide AI-assistant rollout — cited-resource downloads up', 'IT campaign: every laptop pulling AI-assistant components', 'Registered AI-search rollout behind the pattern spikes', 'Organisation-wide assistant install wave (ticketed)']),
+    title: pick(['Fleet-Wide Download Spike to AI Vendor CDN', 'Fleet-wide AI-assistant rollout — cited-resource downloads up', 'IT campaign: every laptop pulling AI-assistant components', 'Registered AI-search rollout behind the pattern spikes', 'Organisation-wide assistant install wave (ticketed)']),
     description: `IT's AI search assistant rollout hit phase 2 today: ${wave} workstations pulled the assistant's browser component, and cited-resource downloads jumped 4x fleet-wide — the pattern that looks exactly like an poisoned-answer lure campaign until the change ticket is checked. The endpoints are all on the approved-endpoint registry, and the download domain is the assistant vendor's own CDN.`,
     srcIP: '10.0.2.55', dstIP: '151.101.65.69', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'fleet-rollout-mdm', username: 'mdm.service',

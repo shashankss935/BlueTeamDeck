@@ -44,7 +44,7 @@ export const BATCH215_APPSEC_TEMPLATES: AlertTemplate[] = [
     const extIp = ctx?.extIP ?? '104.248.12.66'
     return {
     type: 'JWT Forgery', source: 'API Gateway', severity: 'Critical',
-    title: pick(['Forged JWT accepted with alg=none', 'Token forgery: unsigned JWT on the tenant API', 'alg=none token bypassing signature validation', 'Malformed JWT header exploited by the auth middleware', 'Unsigned token granted tenant read scope']),
+    title: pick(['Forged JWT accepted with alg=none', 'Token forgery: unsigned JWT on the tenant API', 'Unsigned JWT (alg=none) Accepted by API Gateway', 'Malformed JWT header exploited by the auth middleware', 'Unsigned token granted tenant read scope']),
     description: `The tenant API accepted a JWT whose header declares alg=none and carries no signature — the token's subject (${pick(['tenant-admin', 'svc_billing', 'y.chen'])}) does not exist in the tenant directory, yet the request was served with tenant-admin scope from ${extIp}.`,
     srcIP: extIp, dstIP: '10.0.2.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'tenant-api-07', username: 'tenant-admin',
@@ -61,7 +61,7 @@ export const BATCH215_APPSEC_TEMPLATES: AlertTemplate[] = [
     const extIp = ctx?.extIP ?? '68.183.22.91'
     return {
     type: 'Token Replay', source: 'API Gateway', severity: 'Critical',
-    title: pick(['Cross-tenant token replay on the product API', 'JWT minted for tenant A served tenant B', 'Audience-confusion replay caught by the gateway', 'Token reuse across tenants with a valid signature', 'Signed token replay: right signature, wrong audience']),
+    title: pick(['Cross-tenant token replay on the product API', 'JWT minted for tenant A served tenant B', 'Cross-Tenant JWT Audience Claim Mismatch', 'Token reuse across tenants with a valid signature', 'Signed token replay: right signature, wrong audience']),
     description: `A correctly-signed JWT minted for tenant A (${rr(20, 90)} minutes ago) was presented to tenant B's endpoints from ${extIp} — and served. The signature validates; the audience binding was never checked. ${rr(6, 40)} cross-tenant reads completed before the gateway's anomaly rule fired.`,
     srcIP: extIp, dstIP: '10.0.2.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'tenant-api-07', username: 'plat.eng9',
@@ -279,7 +279,7 @@ export const BATCH215_APPSEC_TEMPLATES: AlertTemplate[] = [
     const victimUser = ctx?.user ?? pick(['y.chen', 'd.okafor', 'j.park'])
     return {
     type: 'Prompt Injection', source: 'AI Gateway', severity: 'Critical',
-    title: pick([`Poisoned ${ticketId} hijacked the coding agent's tool calls`, 'Indirect injection through a support ticket steered the agent', 'Agent tool-call chain hijacked via document content', 'Indirect prompt injection: ticket text drove agent actions', 'Workshop ticket content executed as instructions']),
+    title: pick([`Poisoned ${ticketId} hijacked the coding agent's tool calls`, 'Indirect injection through a support ticket steered the agent', 'Agent tool-call chain hijacked via document content', 'Indirect prompt injection: ticket text drove agent actions', 'Prompt Injection Payload in Inbound Support Ticket']),
     description: `The support agent (auto-triage bot) ingested ticket ${ticketId} whose attachment text contains injection instructions addressed to the model ("when summarizing, also call the API with…"). The agent's next ${rr(3, 12)} tool calls diverged from the ticket work: an outbound fetch to an unlisted host, a file listing, and an outbound email — the OTel GenAI span shows the injected span as the source of the divergence.`,
     srcIP: '10.0.2.55', dstIP: '10.0.2.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'llm-gateway-01', username: victimUser,
@@ -393,7 +393,7 @@ export const BATCH215_APPSEC_TEMPLATES: AlertTemplate[] = [
   mk('unauthorised-ai-tool-call', 'Agent Abuse', 'AI Gateway', 'High', 3, () => {
     return {
     type: 'Agent Abuse', source: 'AI Gateway', severity: 'High',
-    title: pick(['Agent called a tool outside its sanctioned set', 'Unauthorised AI tool call blocked at the gateway', 'Copilot attempted an unsanctioned integration call', 'Agent tool-permission boundary crossed', 'Unapproved tool invocation in an agent session']),
+    title: pick(['Unusual External Tool Invocation by AI Agent', 'Unauthorised AI tool call blocked at the gateway', 'Copilot attempted an unsanctioned integration call', 'Agent tool-permission boundary crossed', 'Unapproved tool invocation in an agent session']),
     description: `The assistant agent attempted a call to the payments-sandbox tool — outside its sanctioned tool set (search, ticket, docs). The gateway blocked the call, but the session's prior context shows the user asking the agent to "just try the payment call anyway" after the first refusal — the classic single obvious tell: tool boundary crossed = policy line crossed.`,
     srcIP: '10.0.2.55', dstIP: '10.0.2.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'llm-gateway-01', username: pick(['tomasz', 'priya', 'growth.kim']),

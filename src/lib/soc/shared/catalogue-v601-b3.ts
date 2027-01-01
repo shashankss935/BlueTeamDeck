@@ -242,7 +242,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const pipelineIp = intIp(ctx)
     return {
     type: 'Operations', source: 'Cloud Security', severity: 'Low',
-    title: 'IaC deploy changed IAM bindings (change ticket referenced)',
+    title: 'Cloud IAM Role Binding Policy Modified',
     description: `Terraform apply on repo infra/prod changed ${smallCount} IAM bindings on ${cloudAcct()} — commit CHG-${ticketNo}, plan reviewed and approved by two reviewers, changes match the plan exactly. The nightly IaC pipeline, doing its job.`,
     srcIP: pipelineIp, dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'cloud-api', username: 'role-deploy-bot',
@@ -263,7 +263,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const controlPlaneIp = intIp(ctx)
     return {
     type: 'Operations', source: 'Cloud Security', severity: 'Low',
-    title: 'Autoscaling event launched instances (expected fleet behavior)',
+    title: 'Burst Cloud Compute Instance Provisioning',
     description: `${smallCount} instances launched by the autoscaler for group asg-web-prod on ${cloudAcct()} — launch template standard, instance types web-tier, tagged correctly, in the usual ${tinyCount} AZs. Load crossed the scale-out threshold ${smallCount2} minutes prior.`,
     srcIP: controlPlaneIp, dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'cloud-api', username: 'asg-web-prod',
@@ -278,7 +278,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
   }),
   mk('noise-scheduled-snapshot', 'Operations', 'Cloud Security', 'Low', 5, (ctx) => ({
     type: 'Operations', source: 'Cloud Security', severity: 'Low',
-    title: 'Scheduled snapshot copy to the backup account (internal)',
+    title: 'Cross-Account Storage Snapshot Copy Initiated',
     description: `Snapshot copies from ${cloudAcct()} to the ORG backup account (${hex(12).toUpperCase()}, inside the org) — the nightly policy, copies verified by the backup service, destinations inside the organization boundary.`,
     srcIP: intIp(ctx), dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'cloud-api', username: 'role-backup-ops',
@@ -295,7 +295,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const count = rr(20,90)
     return {
     type: 'Operations', source: 'Cloud Security', severity: 'Low',
-    title: 'Dev created and removed a test bucket in the sandbox account',
+    title: 'Cloud Object Storage Bucket Created and Deleted',
     description: `A developer created s3://test-${hex(5)} in the SANDBOX account, ran ${smallCount} uploads (test fixtures), then deleted the bucket ${count} minutes later — the normal shape of a test run. Sandbox account, no production data, lifecycle cleaned up.`,
     srcIP: intIp(ctx), dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'cloud-api', username: intUser(ctx),
@@ -312,7 +312,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const ticketNo = rr(1000,9999)
     return {
     type: 'Operations', source: 'Cloud Security', severity: 'Medium',
-    title: 'Authorized penetration test in the staging environment',
+    title: 'Web Exploitation Probes Against Staging Environment',
     description: `Security testing activity in staging: credential attacks, privilege-escalation attempts, and port scans — all inside the staging VPC, executed by the contracted pentest vendor under engagement PT-${ticketNo}, within the agreed window (rule: staging only, no prod).`,
     srcIP: extPick(ctx), dstIP: intIp(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'staging-gw', username: 'pentest-vendor',
@@ -331,7 +331,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const smallCount = rr(7,30)
     return {
     type: 'Operations', source: 'Cloud Security', severity: 'Low',
-    title: 'Cost-cleanup script deleted unattached volumes (scheduled)',
+    title: 'Bulk Unattached Storage Volume Deletion',
     description: `The finops cleanup script deleted ${hitCount} unattached volumes and ${count} stale snapshots on ${cloudAcct()} — the weekly cost hygiene run from the finance-ops Lambda, everything deleted was tagged orphaned for ${smallCount}+ days first.`,
     srcIP: intIp(ctx), dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'cloud-api', username: 'svc-finops-cleanup',
@@ -349,7 +349,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const hitCount2 = rr(100,999)
     return {
     type: 'Operations', source: 'Cloud Security', severity: 'Medium',
-    title: 'Disaster-recovery test brought the environment up in a new region',
+    title: 'Multi-Region Cloud Infrastructure Provisioning Spike',
     description: `Full environment deployed in ${region()} by the DR test: ${hitCount} resources created, DNS switched to the DR region for ${rr(30, 120)} minutes, then failed back. Executed by the DR runbook automation, ticket DR-${hitCount2}, announced window.`,
     srcIP: intIp(ctx), dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'cloud-api', username: 'svc-dr-automation',
@@ -366,7 +366,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const hitCount = rr(50,400)
     return {
     type: 'Operations', source: 'Cloud Security', severity: 'Low',
-    title: 'CI pipeline used its service role for builds (normal)',
+    title: 'Cross-Account Service Role Assumption Detected',
     description: `The CI provider assumed its deployment role ${hitCount} times today on ${cloudAcct()} — every assumption tied to a pipeline run in the console, all actions inside the role policy (deploy, describe, log), no IAM actions at all.`,
     srcIP: intIp(ctx), dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'cloud-api', username: 'role-ci-deploy',
@@ -541,7 +541,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const count = rr(5,60)
     return {
     type: 'Operations', source: 'DLP', severity: 'Low',
-    title: 'Finance quarter-close bulk report run (scheduled job)',
+    title: 'Bulk Financial Report Download from Share',
     description: `The finance reporting service generated ${eventCount} reports and exported ${count} GB in the quarter-close window — scheduled job FIN-QC, service account, destination the finance share, exactly like the previous four quarters.`,
     srcIP: intIp(ctx), dstIP: intIp(ctx, 'second'), srcPort: eport(), dstPort: 445, protocol: 'SMB',
     hostname: 'fin-rpt-01', username: 'svc-finance-rpt',
@@ -612,7 +612,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const ticketNo = rr(1000,9999)
     return {
     type: 'Operations', source: 'DLP', severity: 'Low',
-    title: 'Data-science team pulled an approved dataset',
+    title: 'Large Analytical Dataset Export Detected',
     description: `The ML platform pulled the ${pick(['customer-churn', 'fraud-features', 'demand-forecast'])} dataset (${hitCount} GB) from the warehouse to the ML workspace — the data-access request DAR-${ticketNo} covers this dataset and workspace, PII columns tokenized per the data-governance policy.`,
     srcIP: intIp(ctx), dstIP: intIp(ctx, 'second'), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'ml-workspace', username: 'svc-ml-pipeline',
@@ -630,7 +630,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const eventCount = rr(500,5000)
     return {
     type: 'Operations', source: 'Cloud Security', severity: 'Medium',
-    title: 'Approved data migration to the cloud (bulk transfer window)',
+    title: 'High-Volume Outbound Cloud Storage Transfer',
     description: `Migration job MIG-${hitCount} is moving ${eventCount} GB to ${cloudAcct()} — change-approved window, encrypted transfer service, source data verified by checksums, progress dashboard live. The midnight-to-dawn schedule minimizes production impact.`,
     srcIP: intIp(ctx), dstIP: extPick(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'migration-01', username: 'svc-migration',
