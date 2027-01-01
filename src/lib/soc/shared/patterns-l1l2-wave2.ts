@@ -102,7 +102,7 @@ import type { PatternSpec } from './patterns'
 export const L1L2_WAVE2_PATTERNS: PatternSpec[] = [
   // ---------------- 1. RMM console group relabeling ----------------
   {
-    key: 'p2-rmm-grouplabel-retire-slots', type: 'RMM Console Tampering', source: 'SaaS', severity: 'High', weight: 3,
+    key: 'p2-rmm-grouplabel-retire-slots', type: 'RMM Console Tampering', source: 'SaaS Security', severity: 'High', weight: 3,
     levels: ['L1', 'L2'], truth: 'True Positive', intel: 'malicious', frequency: 'uncommon',
     meta: { category: 'Endpoint Security', rule: 'RMM-GROUP-RELABEL-STAGING', zone: 'Management plane', role: 'Remote monitoring console', confidence: 'High', device: 'RMM audit log' },
     titles: ['Staging hosts relabeled into the retired-assets group', 'Host group edit moved {n2} live devices off the watch grid', 'RMM group rename exempts {n2} monitored hosts from paging', 'Overnight group reassignment retired {n2} reporting hosts'],
@@ -114,7 +114,7 @@ export const L1L2_WAVE2_PATTERNS: PatternSpec[] = [
     actions: ['Revert the group assignment immediately', 'Suspend the actor account + audit its full console history', 'Review the dark window: what did the relabeled hosts execute?', 'Add group-change alerting for coverage-exempt groups'],
   },
   {
-    key: 'p1-rmm-grouplabel-msp-migration', type: 'RMM Console Tampering', source: 'SaaS', severity: 'Medium', weight: 3,
+    key: 'p1-rmm-grouplabel-msp-migration', type: 'RMM Console Tampering', source: 'SaaS Security', severity: 'Medium', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Endpoint Security', rule: 'RMM-GROUP-RELABEL-STAGING', zone: 'Management plane', role: 'Remote monitoring console', confidence: 'Low', device: 'RMM audit log' },
     titles: ['MSP group restructure during the migration window', 'Host groups reorganized per the CMDB migration plan', 'Group re-labeling matches the announced reorg ({n3})', 'RMM group moves covered by migration ticket {n3}'],
@@ -128,7 +128,7 @@ export const L1L2_WAVE2_PATTERNS: PatternSpec[] = [
 
   // ---------------- 2. RMM script-console fleet execution ----------------
   {
-    key: 'p2-rmm-script-fleet-exec', type: 'RMM Fleet Execution', source: 'SaaS', severity: 'Critical', weight: 4,
+    key: 'p2-rmm-script-fleet-exec', type: 'RMM Fleet Execution', source: 'SaaS Security', severity: 'Critical', weight: 4,
     levels: ['L1', 'L2'], truth: 'True Positive', intel: 'malicious', frequency: 'rare',
     meta: { category: 'Endpoint Security', rule: 'RMM-SCRIPT-FLEET-EXEC', zone: 'Management plane', role: 'Remote monitoring console', confidence: 'High', device: 'RMM audit + EDR join' },
     titles: ['Script console ran on {n1} endpoints from a new operator', 'Fleet-wide command push — operator created {mins} minutes earlier', 'Mass script execution across the estate from a fresh RMM account', 'One uploaded script pushed to {n1} hosts by {user}'],
@@ -140,7 +140,7 @@ export const L1L2_WAVE2_PATTERNS: PatternSpec[] = [
     actions: ['Cancel the run + disable the operator account', 'Retrieve the script + hash it + hunt the executed hosts', 'Sweep targets with EDR for persistence', 'Audit how the operator account was created'],
   },
   {
-    key: 'p1-rmm-script-patch-campaign', type: 'RMM Fleet Execution', source: 'SaaS', severity: 'High', weight: 3,
+    key: 'p1-rmm-script-patch-campaign', type: 'RMM Fleet Execution', source: 'SaaS Security', severity: 'High', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Endpoint Security', rule: 'RMM-SCRIPT-FLEET-EXEC', zone: 'Management plane', role: 'Remote monitoring console', confidence: 'Low', device: 'RMM audit + EDR join' },
     titles: ['Bulk patch-push script execution by automation account', 'Library script executed across {n1} hosts in maintenance window', 'Fleet patch script run coinciding with change schedule', 'Script "monthly-baseline-collect" executed across {n1} endpoints'],
@@ -258,7 +258,7 @@ export const L1L2_WAVE2_PATTERNS: PatternSpec[] = [
 
   // ---------------- 7. Supplier-portal IBAN swap before the payment run ----------------
   {
-    key: 'p2-ap-supplier-iban-swap', type: 'Payment Diversion', source: 'SaaS', severity: 'Critical', weight: 4,
+    key: 'p2-ap-supplier-iban-swap', type: 'Payment Diversion', source: 'SaaS Security', severity: 'Critical', weight: 4,
     levels: ['L1', 'L2'], truth: 'True Positive', intel: 'malicious', frequency: 'rare',
     meta: { category: 'Data Security', rule: 'AP-SUPPLIER-IBAN-SWAP', zone: 'Finance back office', role: 'Supplier master file portal', confidence: 'High', device: 'AP audit + session join' },
     titles: ['Supplier\'s IBAN changed minutes before the payment run', 'Vendor bank details edited from a session on {ext}', 'Supplier-portal edit redirects payout — {mins} minutes before the run', 'IBAN + VAT swap on a top vendor account'],
@@ -270,7 +270,7 @@ export const L1L2_WAVE2_PATTERNS: PatternSpec[] = [
     actions: ['Hold the payment-run entry NOW', 'Verify bank details with the supplier out-of-band', 'Force re-verification + audit the portal session', 'Sweep other suppliers edited from the same ASN'],
   },
   {
-    key: 'p1-ap-supplier-rebank-verified', type: 'Payment Diversion', source: 'SaaS', severity: 'High', weight: 3,
+    key: 'p1-ap-supplier-rebank-verified', type: 'Payment Diversion', source: 'SaaS Security', severity: 'High', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Data Security', rule: 'AP-SUPPLIER-IBAN-SWAP', zone: 'Finance back office', role: 'Supplier master file portal', confidence: 'Low', device: 'AP audit + session join' },
     titles: ['Supplier re-onboarding after their bank merger', 'Bank-change form with dual sign-off on file ({n3})', 'Vendor bank update through the full re-verification chain', 'IBAN change matched by the supplier\'s merger letter'],
@@ -336,7 +336,7 @@ export const L1L2_WAVE2_PATTERNS: PatternSpec[] = [
 
   // ---------------- 10. CI build-cache key reuse ----------------
   {
-    key: 'p2-ci-cache-key-reuse', type: 'Build Cache Poisoning', source: 'SaaS', severity: 'High', weight: 3,
+    key: 'p2-ci-cache-key-reuse', type: 'Build Cache Poisoning', source: 'SaaS Security', severity: 'High', weight: 3,
     levels: ['L1', 'L2'], truth: 'True Positive', intel: 'malicious', frequency: 'rare',
     meta: { category: 'Vulnerability', rule: 'CI-CACHE-KEY-REUSE', zone: 'Build infrastructure', role: 'CI runner + dependency cache', confidence: 'High', device: 'CI audit + cache provenance log' },
     titles: ['Build consumed a poisoned cache from a foreign branch', 'Cache hit on a key last written by an unprivileged fork', 'Prod build pulled cache entry {n3} with a provenance mismatch', 'Cache reuse skipped the pinned-dependency fetch'],
@@ -348,7 +348,7 @@ export const L1L2_WAVE2_PATTERNS: PatternSpec[] = [
     actions: ['Quarantine the artifacts + purge the cache key', 'Rebuild from a clean dependency fetch', 'Scope cache keys to branch + lockfile hash', 'Audit which other builds consumed the same key'],
   },
   {
-    key: 'p1-ci-cache-version-bump', type: 'Build Cache Poisoning', source: 'SaaS', severity: 'Medium', weight: 3,
+    key: 'p1-ci-cache-version-bump', type: 'Build Cache Poisoning', source: 'SaaS Security', severity: 'Medium', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Vulnerability', rule: 'CI-CACHE-KEY-REUSE', zone: 'Build infrastructure', role: 'CI runner + dependency cache', confidence: 'Low', device: 'CI audit + cache provenance log' },
     titles: ['Toolchain upgrade bumped the cache version ({n3})', 'Cache rebuilt after the toolchain change — ticketed', 'Fresh cache from the pinned toolchain release', 'Cache regeneration per change {n3} (hash rotated)'],

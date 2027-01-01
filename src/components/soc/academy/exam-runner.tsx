@@ -21,6 +21,7 @@
 //     answers/explanations/rubrics; everything unlocks at grading.
 // ============================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useDeskDialog } from '../confirm-dialog'
 import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { DIFFICULTY_STYLES, examKeyV2ById, type ExamId } from '@/lib/soc/academy-exam-registry'
@@ -156,6 +157,7 @@ interface ExamPostResponse {
 type Phase = 'start' | 'cert-entry' | 'running' | 'review' | 'result'
 
 export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => void }) {
+  const desk = useDeskDialog()
   const { progress, user, authReady, refresh, setAcademySeed } = useSoc(useShallow((s) => ({ progress: s.progress, user: s.user, authReady: s.authReady, refresh: s.refresh, setAcademySeed: s.setAcademySeed })))
   const [phase, setPhase] = useState<Phase>('start')
   const [mode, setMode] = useState<'practice' | 'cert'>('practice')
@@ -735,7 +737,12 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
       <div className="glass sticky top-0 z-20 -mx-2 space-y-2 rounded-lg border border-sd-line px-3 py-2.5 shadow-[var(--glass-shadow)] sm:mx-0">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <Button size="sm" variant="outline" className="h-8 border-sd-line bg-sd-surface text-xs hover:text-sd-ink"
-            onClick={() => { if (exam.mode === 'cert' && !window.confirm('Leave certification attempt? Timer keeps running and answers are autosaved.')) return; if (exam.attemptId) persistDraft(); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); onBack() }}>
+            onClick={async () => {
+              if (exam.mode === 'cert' && !(await desk.confirm({ title: 'Leave certification attempt', message: 'Timer keeps running and answers are autosaved.', confirmLabel: 'Leave attempt', tone: 'danger' }))) return
+              if (exam.attemptId) persistDraft()
+              if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+              onBack()
+            }}>
             <ChevronLeft className="mr-1 h-3.5 w-3.5" /> Leave
           </Button>
           <div className="flex flex-wrap items-center gap-2">
@@ -855,6 +862,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
         </div>
       ) : null}
     </div>
+    {desk.dialog}
     </div>
   )
 }

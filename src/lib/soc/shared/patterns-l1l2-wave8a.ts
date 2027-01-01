@@ -332,7 +332,7 @@ const INFO_STORIES: StoryDef[] = [
   },
   {
     slug: 'saas-oauth-calendar-peek', rule: 'W8A-SAAS-CALENDAR-READ-INFO', type: 'OAuth Calendar Recon',
-    source: 'SaaS', category: 'Identity Security', zone: 'M365 / Workspace', role: 'Graph API watch', device: 'SaaS audit stream',
+    source: 'SaaS Security', category: 'Identity Security', zone: 'M365 / Workspace', role: 'Graph API watch', device: 'SaaS audit stream',
     mitreId: 'T1114.002', mitreName: 'Email Collection: Remote Email Collection', mitreTactic: 'Collection', twinTruth: 'Benign True Positive',
     tpTitle: 'Third-party OAuth app enumerated executive calendars for {user}',
     tpDesc: 'SaaS audit logs flagged an unverified scheduling app with Calendars.Read scope querying {user} board-meeting invites and external attendee emails from IP {ext} over {mins} minutes.',
@@ -629,7 +629,7 @@ const INFO_STORIES: StoryDef[] = [
     tpGuide: 'Subtle header shifts inside established billing threads expose hijacked suppliers before bank-change wording even arrives.',
     tpWhy: 'Mid-thread X-Mailer jump to scripted SMTP with a look-alike Reply-To signals active BEC reconnaissance/takeover.',
     tpActions: ['Warn AP contact before replying to the thread', 'Verify supplier billing contact via out-of-band phone', 'Quarantine reply and check tenant for {domain}', 'Inspect sender IP reputation'],
-    twinTitle: 'Vendor upgraded ticketing system changing X-Mailer header',
+    twinTitle: 'Inbound ticketing mail showed changed X-Mailer header',
     twinDesc: 'Email headers logged a vendor changing outbound invoicing from Exchange to Zendesk under notification memo CHG-{n2}; SPF, DKIM, and DMARC all passed with exact Reply-To domain match.',
     twinLog: 'ts={sha8} seg rule=W8A-EGW-XMAILER-SPOOF-INFO host={host} xmailer=zendesk reply_match=true dmarc=pass ticket=CHG-{n2}',
     twinGuide: 'Verify auth triad passes and Reply-To matches the established vendor domain.',

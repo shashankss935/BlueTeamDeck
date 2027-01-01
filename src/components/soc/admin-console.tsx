@@ -24,6 +24,7 @@
 // ============================================================
 
 import { useCallback, useEffect, useState } from 'react'
+import { useDeskDialog } from './confirm-dialog'
 import { Panel } from './bits'
 import { RangeMark } from './logo'
 import { Button } from '@/components/ui/button'
@@ -117,6 +118,7 @@ const fmtDateTime = (iso: string | null | undefined) => {
 type Tab = 'learners' | 'assignments' | 'invites' | 'guest-links' | 'feedback' | 'analytics' | 'system'
 
 export function AdminConsole() {
+  const desk = useDeskDialog()
   const [tab, setTab] = useState<Tab>('learners')
   const [users, setUsers] = useState<ConsoleUser[] | null>(null)
   const [query, setQuery] = useState('')
@@ -335,17 +337,23 @@ export function AdminConsole() {
                     </button>
                     <button
                       onClick={async () => {
-                        const kind = window.prompt('Assignment kind — academy-lesson | academy-course | exam | training | hunt | coldcase | alert-set', 'academy-lesson')
-                        if (!kind) return
-                        const refId = window.prompt('Target id / code (e.g. soc-101-intro, SOC-101, easy)', '')
-                        if (!refId) return
-                        const title = window.prompt('Title the learner sees', '')
-                        if (!title) return
-                        const due = window.prompt('Due date (YYYY-MM-DD, empty = no due date)', '')
+                        const res = await desk.prompt({
+                          title: 'Assign work',
+                          message: `Assign a module, lesson, or exam to ${u.username}.`,
+                          confirmLabel: 'Create assignment',
+                          fields: [
+                            { key: 'kind', label: 'Kind (academy-lesson | academy-course | exam | training | hunt | coldcase | alert-set)', defaultValue: 'academy-lesson', required: true },
+                            { key: 'refId', label: 'Target id / code (e.g. soc-101-intro, SOC-101, easy)', placeholder: 'soc-101-intro', required: true },
+                            { key: 'title', label: 'Title the learner sees', placeholder: 'Complete SOC-101 intro', required: true },
+                            { key: 'due', label: 'Due date (YYYY-MM-DD, optional)', placeholder: '2027-02-01' },
+                          ],
+                        })
+                        if (!res) return
+                        const { kind, refId, title, due } = res
                         const { ok, status, j } = await post({
                           action: 'assignment-create', kind, refId, title,
                           learnerId: u.id,
-                          dueAt: due ? new Date(due).toISOString() : null,
+                          dueAt: due?.trim() ? new Date(due.trim()).toISOString() : null,
                         })
                         if (ok) { setMsg(`Assignment created for ${u.username}.`); await loadAssignments(); setTab('assignments') }
                         else setMsg(String(j.message ?? `assignment failed (HTTP ${status})`))
@@ -360,7 +368,7 @@ export function AdminConsole() {
                     {u.publicProfile?.publicEnabled ? (
                       <button
                         onClick={async () => {
-                          if (!window.confirm(`End the public profile link for "${u.username}"? The link dies immediately (404 for visitors). Audited.`)) return
+                          if (!(await desk.confirm({ title: 'End public profile link', message: `End the public profile link for "${u.username}"? The link dies immediately (404 for visitors). Audited.`, confirmLabel: 'End link', tone: 'danger' }))) return
                           const { ok, status } = await post({ action: 'public-disable', userId: u.id })
                           if (ok) { setMsg(`Public link for ${u.username} ended.`); await loadLearners() }
                           else setMsg(`force-disable failed (HTTP ${status})`)
@@ -442,7 +450,7 @@ export function AdminConsole() {
                   {!inv.consumedAt && new Date(inv.expiresAt).getTime() > Date.now() ? (
                     <button
                       onClick={async () => {
-                        if (!window.confirm('Revoke this invite? The link stops working immediately.')) return
+                        if (!(await desk.confirm({ title: 'Revoke invite', message: 'Revoke this invite? The link stops working immediately.', confirmLabel: 'Revoke', tone: 'danger' }))) return
                         await post({ action: 'invite-revoke', id: inv.id })
                         await loadInvites()
                       }}
@@ -549,6 +557,7 @@ export function AdminConsole() {
           </div>
         )
       ) : null}
+      {desk.dialog}
     </Panel>
   )
 }
@@ -571,6 +580,7 @@ function AssignmentsTab({ assignments, reload, post, setMsg }: {
   post: (b: Record<string, unknown>) => Promise<{ ok: boolean; status: number; j: Record<string, unknown> }>
   setMsg: (m: string | null) => void
 }) {
+  const desk = useDeskDialog()
   const [kind, setKind] = useState('academy-lesson')
   const [refId, setRefId] = useState('')
   const [title, setTitle] = useState('')
@@ -655,7 +665,7 @@ function AssignmentsTab({ assignments, reload, post, setMsg }: {
                 {!a.cancelledAt && !a.completedAt ? (
                   <button
                     onClick={async () => {
-                      if (!window.confirm(`Cancel the assignment "${a.title}"? The learner stops seeing it.`)) return
+                      if (!(await desk.confirm({ title: 'Cancel assignment', message: `Cancel the assignment "${a.title}"? The learner stops seeing it.`, confirmLabel: 'Cancel assignment', tone: 'danger' }))) return
                       await post({ action: 'assignment-cancel', id: a.id })
                       await reload()
                     }}
@@ -669,6 +679,7 @@ function AssignmentsTab({ assignments, reload, post, setMsg }: {
           })}
         </ul>
       )}
+      {desk.dialog}
     </div>
   )
 }
@@ -738,6 +749,7 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
   post: (b: Record<string, unknown>) => Promise<{ ok: boolean; status: number; j: Record<string, unknown> }>
   setMsg: (m: string | null) => void
 }) {
+  const desk = useDeskDialog()
   const [label, setLabel] = useState('')
   const [note, setNote] = useState('')
   const [maxUses, setMaxUses] = useState('1')
@@ -851,7 +863,7 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
                         <span className="font-mono text-sd-sec-dim">connected {fmtDateTime(s.connectedAt)} · last seen {fmtDateTime(s.lastSeenAt)}</span>
                         <button
                           onClick={async () => {
-                            if (!window.confirm(`Disconnect ${s.guestName}'s browser/session now?`)) return
+                            if (!(await desk.confirm({ title: 'Disconnect guest', message: `Disconnect ${s.guestName}'s browser/session now?`, confirmLabel: 'Disconnect', tone: 'danger' }))) return
                             await post({ action: 'guest-session-end', guestUserId: s.guestUserId })
                             await reload()
                           }}
@@ -874,7 +886,7 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
                       </button>
                       <button
                         onClick={async () => {
-                          if (!window.confirm(`End guest link "${gl.label}"? New joins stop and connected guest browsers are disconnected immediately.`)) return
+                          if (!(await desk.confirm({ title: 'End guest link', message: `End guest link "${gl.label}"? New joins stop and connected guest browsers are disconnected immediately.`, confirmLabel: 'End link', tone: 'danger' }))) return
                           await post({ action: 'guest-link-revoke', id: gl.id })
                           await reload()
                         }}
@@ -886,7 +898,7 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
                   ) : null}
                   <button
                     onClick={async () => {
-                      if (!window.confirm(`Delete guest link "${gl.label}" and its audit events?`)) return
+                      if (!(await desk.confirm({ title: 'Delete guest link', message: `Delete guest link "${gl.label}" and its audit events?`, confirmLabel: 'Delete', tone: 'danger' }))) return
                       await post({ action: 'guest-link-delete', id: gl.id })
                       await reload()
                     }}
@@ -900,6 +912,7 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
           })}
         </ul>
       )}
+      {desk.dialog}
     </div>
   )
 }
@@ -913,6 +926,7 @@ function FeedbackTab({ items, unread, reload, post, setMsg }: {
   post: (b: Record<string, unknown>) => Promise<{ ok: boolean; status: number; j: Record<string, unknown> }>
   setMsg: (m: string | null) => void
 }) {
+  const desk = useDeskDialog()
   const [statusFilter, setStatusFilter] = useState('')
   const [sourceFilter, setSourceFilter] = useState('')
 
@@ -993,7 +1007,7 @@ function FeedbackTab({ items, unread, reload, post, setMsg }: {
                 ))}
                 <button
                   onClick={async () => {
-                    if (!window.confirm('Delete this feedback entry permanently?')) return
+                    if (!(await desk.confirm({ title: 'Delete feedback', message: 'Delete this feedback entry permanently?', confirmLabel: 'Delete', tone: 'danger' }))) return
                     await post({ action: 'feedback-delete', id: it.id })
                     await reload({ status: statusFilter || undefined, source: sourceFilter || undefined })
                   }}
@@ -1006,6 +1020,7 @@ function FeedbackTab({ items, unread, reload, post, setMsg }: {
           ))}
         </ul>
       )}
+      {desk.dialog}
     </div>
   )
 }

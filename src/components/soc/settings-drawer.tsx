@@ -10,6 +10,7 @@
 // ============================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useDeskDialog } from './confirm-dialog'
 import { Settings2, X, Type, Rows3, Gauge, Palette, Timer, RotateCcw, UserRound, Volume2, Radio, KeyRound, LogOut } from 'lucide-react'
 import { useSoc } from '@/store/soc-client'
 import { useTheme } from 'next-themes'
@@ -98,6 +99,7 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
   density: ShellDensity
   onDensityChange: (d: ShellDensity) => void
 }) {
+  const desk = useDeskDialog()
   const { theme, setTheme, resolvedTheme } = useTheme()
   // v223 (AUTH WALL): the signed-in identity + self-service rows.
   const user = useSoc((st) => st.user)
@@ -382,11 +384,11 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
           </div>
           <Row icon={<RotateCcw className="h-3.5 w-3.5" />} label="Data & reset" hint="Clear this desk's local preferences (tours, layout, density)">
             <button
-              onClick={() => {
+              onClick={async () => {
                 if (typeof localStorage === 'undefined') return
                 // v222 P1-8: destructive action names its consequence before
                 // firing — the reset clears tours/layout/density instantly.
-                if (!window.confirm('Reset desk preferences? Tours you dismissed will play again, layout snaps back to comfort density, motion/text-size/sound return to defaults. Learning progress is NOT touched.')) return
+                if (!(await desk.confirm({ title: 'Reset desk preferences', message: 'Tours you dismissed will play again, layout snaps back to comfort density, motion/text-size/sound return to defaults. Learning progress is NOT touched.', confirmLabel: 'Reset preferences', tone: 'danger' }))) return
                 for (const k of [MOTION_KEY, TEXTSIZE_KEY, TIMER_KEY, 'btd-shell-focus', 'btd-shell-density', HEADSUP_KEY]) {
                   localStorage.removeItem(k)
                 }
@@ -407,6 +409,7 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
           BlueTeamDeck
         </div>
       </div>
+      {desk.dialog}
     </>
   )
 }

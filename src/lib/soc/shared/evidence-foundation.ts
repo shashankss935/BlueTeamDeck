@@ -681,7 +681,7 @@ interface EmailV79Profile {
    *  noise vs spoofed attacks); defaulting everything to fail made
    *  benign mail read as hostile in the mailbox. 'none' = no SPF record /
    *  unsigned (the tiered corpus ships legitimately unsigned mail). */
-  auth?: { spf?: 'pass' | 'fail' | 'none'; dkim?: 'pass' | 'fail' | 'none'; dmarc?: 'pass' | 'fail' | 'none' }
+  auth?: { spf?: 'pass' | 'fail' | 'softfail' | 'none'; dkim?: 'pass' | 'fail' | 'softfail' | 'none'; dmarc?: 'pass' | 'fail' | 'softfail' | 'none' }
   attach?: Array<{ name: string; type: string; size: string; verdict: string }>
   urls?: Array<{ url: string; verdict: string }>
   mitre?: MitreEntry
@@ -717,9 +717,96 @@ export const EMAIL_V79_KEYS = new Set([
   'p2-mtx-relay-connector-abuse', 'p1-mtx-relay-campaign-registered',
   'p2-mtx-transport-bcc-exfil', 'p1-mtx-transport-journal-rule',
   'p2-egw-dl-abuse', 'p1-egw-dl-planned-announce',
+  // Wave 8 & Wave 9 email templates (previously fell through to notice@ + alert title)
+  'p2-w8a-mail-header-xmailer-drift-tp', 'p1-info-ctrl32-approved-maint',
+  'p2-w8b-saas-inbox-rss-forward-tp', 'p1-low-ctrl06-scheduled-ops',
+  'p2-w8b-mail-homoglyph-reply-tp', 'p1-low-ctrl07-sig-quirk',
+  'p2-w8c-mail-ceo-ransom-threat-tp', 'p1-crit-ctrl17-change-window',
+  'p2-w9-phish-sim-multiuser',
 ])
 
 export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
+  // Wave 8 & Wave 9 email stories — authentic email senders, subjects,
+  // attachments, URLs, and auth triads matching each template's rawLog.
+  'p2-w8a-mail-header-xmailer-drift-tp': {
+    from: 'Accounts Receivable <billing@northstar-industrial.example>',
+    envelopeFrom: 'bounce@{d}',
+    replyTo: 'ar-remittance@{d}',
+    subject: 'RE: Invoice #NS-4419 — Updated Payment Remittance Confirmation',
+    delivery: 'delivered — threaded reply passed perimeter filter; X-Mailer shifted mid-thread',
+    auth: { spf: 'softfail', dkim: 'none', dmarc: 'softfail' },
+    urls: [{ url: 'hxxps://{d}/invoice/ns-4419', verdict: 'look-alike billing portal — domain mismatch vs ERP vendor master' }],
+    note: 'Reply landed inside an established vendor billing thread while X-Mailer shifted to python-smtplib and Reply-To switched to an unregistered external domain.',
+  },
+  'p1-info-ctrl32-approved-maint': {
+    from: 'Northstar Billing <billing@northstar-industrial.example>',
+    envelopeFrom: 'support@northstar-industrial.example',
+    replyTo: 'billing@northstar-industrial.example',
+    subject: 'RE: Invoice #NS-4420 — Automated Billing Ticket Created',
+    delivery: 'delivered — sender transitioned invoicing platform to Zendesk',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [{ url: 'https://northstar-industrial.example/tickets/4420', verdict: 'verified vendor domain — matches ERP master record' }],
+    note: 'X-Mailer changed from Exchange to Zendesk Mailer; SPF, DKIM, and DMARC all aligned with the established supplier domain and Reply-To matches From.',
+  },
+  'p2-w8b-saas-inbox-rss-forward-tp': {
+    from: 'Microsoft 365 Security <security-noreply@microsoft.com>',
+    subject: 'Exchange Audit Notification: Inbox Rule Created ("Sync-RSS-Updates")',
+    delivery: 'audit record — new Outlook inbox rule created via authenticated session',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    note: 'Rule moves messages matching "password", "MFA", or "wire" into the RSS Subscriptions folder and marks them read — check initiating IP and prior sign-in logs.',
+  },
+  'p1-low-ctrl06-scheduled-ops': {
+    from: 'Microsoft 365 Security <security-noreply@microsoft.com>',
+    subject: 'Exchange Audit Notification: Inbox Rule Created ("Jira Digest Archive")',
+    delivery: 'audit record — inbox rule created from Intune-compliant corporate device',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    note: 'Rule files automated jira-digest emails into Archive/Jira from a compliant corporate laptop. Review scope against baseline mailbox rules.',
+  },
+  'p2-w8b-mail-homoglyph-reply-tp': {
+    from: '"H. M\u00fcller — Executive Office" <approval@xn--payrll-direct-update-e7b.info>',
+    envelopeFrom: 'mailer@{d}',
+    replyTo: 'approval@{d}',
+    subject: 'Quick Approval Needed — Urgent Supplier Settlement Before Close',
+    delivery: 'delivered — internationalized display/domain bypassed exact-match blocklist',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    note: 'Sender uses mixed-script punycode substitution on a 4-day-old domain while targeting Finance with executive urgency.',
+  },
+  'p1-low-ctrl07-sig-quirk': {
+    from: '"J\u00fcrgen M\u00fcller — M\u00fcller GmbH" <accounts@mueller-gmbh.example>',
+    envelopeFrom: 'accounts@mueller-gmbh.example',
+    subject: 'Rechnung #2027-0184 — Dezember Wartungsservices',
+    delivery: 'delivered — established European partner with non-ASCII display name',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    attach: [{ name: 'Rechnung_2027-0184.pdf', type: 'PDF document', size: '118.4 KB', verdict: 'clean invoice — matches ERP vendor master' }],
+    note: 'Non-ASCII umlaut characters appear only in the display name; underlying ASCII domain is an established supplier with full SPF/DKIM/DMARC pass.',
+  },
+  'p2-w8c-mail-ceo-ransom-threat-tp': {
+    from: 'Press & Compliance Desk <disclosure@{d}>',
+    replyTo: 'negotiation@{d}',
+    subject: 'Urgent — Confidential Q3 Board Materials (48-Hour Deadline)',
+    delivery: 'delivered to executive mailbox — attachment flagged for manual review',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    attach: [{ name: 'Q3_MA_Board_Pack_Draft.pdf', type: 'PDF document', size: '1.8 MB', verdict: 'internal restricted document — hash matches SharePoint M&A library' }],
+    note: 'Attached PDF carries Restricted classification markers matching internal repository content — verify source exfiltration path and escalate immediately.',
+  },
+  'p1-crit-ctrl17-change-window': {
+    from: 'Leak Notice <disclosure-alerts@{d}>',
+    replyTo: 'recover@{d}',
+    subject: 'FINAL WARNING: Your Internal Data Will Be Released in 48 Hours',
+    delivery: 'delivered — bulk spray across multiple mailboxes, attachment hashed',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    attach: [{ name: 'Company_Release_Proof.pdf', type: 'PDF document', size: '312.6 KB', verdict: 'public marketing press release (published 2022) — not confidential data' }],
+    note: 'Mass-spray extortion email reusing a publicly available 2022 press release as purported leak proof.',
+  },
+  'p2-w9-phish-sim-multiuser': {
+    from: 'Payroll Operations <payroll-notice@digest.techweekly.example>',
+    envelopeFrom: 'mailer@digest.techweekly.example',
+    subject: 'Action Required: Verify Direct Deposit Details Before Friday Payroll',
+    delivery: 'delivered — multi-recipient click burst detected by web proxy',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [{ url: 'https://digest.techweekly.example/payroll-check', verdict: 'redirects to awareness training acknowledgement page (no credential POST)' }],
+    note: 'Inspect X-Sim-Campaign header, sender IP, and proxy POST telemetry before initiating incident response.',
+  },
   // v603 wave 6 — the mail-flow lane + the DL-abuse pair. Transport-level
   // stories: the mailbox row shows ONE representative message the
   // transport moved, faithful to each story's own relay/rule record.
@@ -882,7 +969,7 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
   },
   'noise-phish-sim-click': {
     from: 'Awareness Program <no-reply@{d}>',
-    subject: 'Invoice attached (simulation)',
+    subject: 'Invoice #INV-4821 — Approval Required Before Friday',
     delivery: 'delivered by DESIGN — contracted simulation platform campaign',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // contracted vendor, aligned
     urls: [{ url: 'https://{d}/invoice/sim', verdict: 'training redirect — corporate awareness vendor, feeds the dashboard not IR' }],
@@ -923,8 +1010,8 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
   // post-delivery rule-change detections: the "message" the analyst needs is
   // the RULE itself — from = the mailbox owner, subject names the rule
   'coll-mailbox-rule': {
-    from: '{u}@corp.example (mailbox rule change)',
-    subject: 'New-InboxRule: forward ALL inbound to external freemail',
+    from: 'Microsoft 365 Security <security-noreply@microsoft.com>',
+    subject: 'Exchange Audit Alert: New Inbox Rule Created on {u}@corp.example',
     delivery: 'rule active — mail exfiltration in progress until the rule is removed',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // rule via authenticated EWS session
     urls: [],
@@ -932,8 +1019,8 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'Rule created 1-12h after an impossible-travel sign-in on the same account — the rule IS the second stage.',
   },
   'mailbox-forward-rule': {
-    from: '{u}@corp.example (mailbox rule change)',
-    subject: 'New-InboxRule: forward invoice|payment|bank mail to external domain',
+    from: 'Microsoft 365 Security <security-noreply@microsoft.com>',
+    subject: 'Exchange Audit Alert: Keyword Forwarding Rule on {u}@corp.example',
     delivery: 'rule active — keyword-scoped forwarding to an external domain',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // compromised but authenticated session
     urls: [],
@@ -941,8 +1028,8 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'Creator session geo (SG/NL) does not match the user baseline; destination is external. Compare against delegation records.',
   },
   'noise-shared-mailbox-rule': {
-    from: 'customer-invoices@corp.example (shared mailbox rule change)',
-    subject: 'New-InboxRule: forward to assistant work mailbox',
+    from: 'Microsoft 365 Security <security-noreply@microsoft.com>',
+    subject: 'Exchange Audit Alert: Forwarding Rule on customer-invoices@corp.example',
     delivery: 'rule active — delegation-consistent (verify against the delegation record)',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // delegated corporate action
     urls: [],
@@ -1050,7 +1137,7 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'The carrier brand is copied; the "tracking number" links to the drop. Domain is shared with the HR phish wave — one actor, two pretexts.',
   },
   'p1-mailflood-reply-all': {
-    from: 'townhall-planning@corp.example (thread storm)',
+    from: 'Townhall Planning <townhall-planning@corp.example>',
     subject: 'RE: All-staff town hall — logistics',
     delivery: 'delivered — 216 replies in 15 minutes across 49 senders',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
@@ -1058,7 +1145,7 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'Classic reply-all cascade: an all-staff thread, one "reply-all" answer, 49 participants piling on. Two unsubscribe replies confirm nobody is malicious. Benign — close as noise; consider a transport rule capping all-staff reply-all.',
   },
   'p1-bounce-backscatter': {
-    from: 'MAILER-DAEMON@corp.example (backscatter wave)',
+    from: 'Mail Delivery System <MAILER-DAEMON@corp.example>',
     subject: 'Undelivered Mail Returned to Sender',
     delivery: 'dropped at gateway — NDR flood from a spoofing run using our domain',
     auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
@@ -1076,8 +1163,8 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'Remote-access-family tool delivered as a "support agent" — treat any unsolicited remote-session request as hostile until verified with the real MSP.',
   },
   'p1-gmail-staff-personal': {
-    from: 'mail-policy@corp.example (gateway policy engine)',
-    subject: 'Policy alert: personal-mail forwarding discovered',
+    from: 'Microsoft Purview DLP <dlp-noreply@corp.example>',
+    subject: 'DLP Policy Digest: External Auto-Forwarding Detected (22 Mailboxes)',
     delivery: 'notify — 22 forwarders found sending to gmail.com/hotmail.com',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
     urls: [],
@@ -1093,8 +1180,8 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'Direct-deposit "confirmation" is the payroll-diversion endgame — real payroll changes happen in the HR portal after SSO, never via emailed form.',
   },
   'p1-newsletter-rss-overquota': {
-    from: 'ops-shared@corp.example (monitoring bridge)',
-    subject: 'Monitoring digest — quota warning (36th message this hour)',
+    from: 'Ops Monitoring <ops-monitor@corp.example>',
+    subject: '[Warning] Mailbox Quota at 97% — ops-shared@corp.example',
     delivery: 'throttled — automation loop: alert → mail → alert',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
     urls: [],
@@ -1110,8 +1197,8 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'The subject references an unannounced M&A codename — either an insider leak or a guess. Escalate regardless of click outcome; the CFO is the target and the deal name is the credential.',
   },
   'p1-phish-sms-registry': {
-    from: 'sms-gateway@corp.example (email-to-SMS relay)',
-    subject: 'Your verification code: 448172',
+    from: 'SMS Relay <sms-gateway@corp.example>',
+    subject: 'Verification Code: 448172',
     delivery: 'dropped duplicates — 57 code messages in 20 minutes (relay retry bug)',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
     urls: [],
@@ -1127,8 +1214,8 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'Nine auto-accepts before recall — the invite landed on calendars with a link the body scanner never saw. Purge the event org-side; the lure is in the metadata.',
   },
   'p1-phish-legacy-fax': {
-    from: 'fax-gw-branch@corp.example (legacy relay)',
-    subject: 'FAX received from external party — 212 flagged items this month',
+    from: 'Branch Fax Gateway <fax-gw-branch@corp.example>',
+    subject: 'Scanned Fax Document Received — 4 Pages [Ref #FX-44109]',
     delivery: 'released — legacy fax relay, years of identical history',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
     attach: [{ name: 'fax_0044.tiff', type: 'TIFF image', size: '1.2 MB', verdict: 'clean image — the "encoded payload" flag is the fax encoder\'s high-entropy header, not malware' }],
@@ -1145,8 +1232,8 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'Same infrastructure as the payroll phish (cdn-metrics-js.top). The gift card is the pretext, the credential form is the payload.',
   },
   'p1-mail-delayed-backlog': {
-    from: 'postmaster@corp.example (gateway queue)',
-    subject: 'Delayed mail backlog flushing — 222 deferred messages',
+    from: 'Mail Postmaster <postmaster@corp.example>',
+    subject: 'Mail Delivery Status Notification (Delay): Queue Flush in Progress',
     delivery: 'delivered in burst — upstream outage recovery, timestamps predate the flush',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
     urls: [],
@@ -1161,24 +1248,24 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: '46 e-cards from genuine partner domains, recurring each season. Links route through a card-service with tracking pixels — a marketing pattern, not a lure. Benign with tracking caveats.',
   },
   'p1-smtp-open-relay-test': {
-    from: 'postmaster@corp.example (gateway probe log)',
-    subject: 'Open-relay probe rejected — 160 attempts from 203.0.113.88',
+    from: 'Postmaster <postmaster@corp.example>',
+    subject: 'SEG Postmaster Notice: Relay Access Denied Summary (203.0.113.88)',
     delivery: 'rejected at gateway — relay enumeration, source blacklisted',
     auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
     urls: [],
     note: 'A spammer probed for open-relay: 160 RCPT TO attempts for external domains, all denied. The gateway is NOT an open relay — this is the proof. Source blacklisted; watch for follow-on from adjacent IPs.',
   },
   'p1-mail-relay-internal-open': {
-    from: 'build-fleet-11@corp.example',
-    subject: 'Internal relay volume: 190 msgs/hour of marketing-shaped content',
+    from: 'Product Launch <launch@corp.example>',
+    subject: 'Q1 Product Updates & Early Access Preview',
     delivery: 'restricted + host scanning — service credential used to relay marketing',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
     urls: [],
     note: 'A build server holds a VALID service credential but relays marketing-shaped mail at 190/hour — either a misconfigured pipeline mailing on every build, or a compromised service account. Credential is valid (auth passes), the SCOPE is wrong. Restrict the relay scope and scan the host.',
   },
   'p2-bec-deepfake-call': {
-    from: 'finance-approvals@corp.example (payment workflow record)',
-    subject: 'Wire #15 approved by phone — callback verification FAILED',
+    from: 'Treasury Approvals <finance-approvals@corp.example>',
+    subject: 'RE: Wire Authorization #W-15428 — Verbal Approval Pending Callback',
     delivery: 'held — synthetic-voice indicators on the approval call',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
     urls: [],
@@ -1186,8 +1273,8 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'The "CFO" called to approve wire #15; voice analysis shows synthetic indicators and the mandated callback verification FAILED (number mismatch). Payment held. This is vishing + voice cloning — the email is only the workflow record. Verify out-of-band via a known number.',
   },
   'p2-bec-vendor-bank-change': {
-    from: 'accounts-payable@corp.example (AP workflow record)',
-    subject: 'Vendor-14 bank change request — caught at callback',
+    from: 'Anna Kowalski <a.kowalski@meridian-services.example>',
+    subject: 'RE: Statement #1482 — Updated Remittance Banking Details',
     delivery: 'held — payment stopped before disbursement',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
     urls: [],
@@ -1195,7 +1282,7 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'The reply chain is authentic — the vendor mailbox is COMPROMISED. The bank-change reply slid into a real 7-month thread; only the callback verification caught it (new account matches a mule network). Vendor-side incident: notify via phone, not the compromised thread.',
   },
   'p2-bec-tenant-email-spoof': {
-    from: 'CEO <ceo@{d}> (display-name spoof)',
+    from: 'CEO <ceo@{d}>',
     subject: 'Quick favor — gift card purchases',
     delivery: 'quarantined + sender blocked — look-alike tenant domain',
     auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
@@ -1204,8 +1291,8 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'The signature is a cloned corporate template and the display name is the CEO — but the envelope domain is a look-alike tenant (teamviewer-support.info) with zero alignment. Classic gift-card BEC. Block the domain; the ask is the tell.',
   },
   'p2-mail-endpoint-clickchain': {
-    from: 'soc@corp.example (mail+EDR correlation)',
-    subject: 'Phish → click → payload → C2: chain complete, blocked at stage 3',
+    from: 'IT Service Desk <it-alerts@{d}>',
+    subject: 'Action Required: Review Pending Payroll Notice',
     delivery: 'correlated alert — phish delivered, EDR blocked payload, firewall blocked C2',
     auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
     urls: [{ url: 'hxxps://{d}/login', verdict: 'original phish link (stage 1) — delivered 31 minutes before the click' }],

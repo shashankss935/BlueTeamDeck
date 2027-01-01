@@ -22,6 +22,7 @@
 // ============================================================
 
 import { useCallback, useEffect, useState } from 'react'
+import { useDeskDialog } from './confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Panel, EmptyState } from './bits'
 import { AdminConsole } from './admin-console'
@@ -98,6 +99,7 @@ function fmtDate(iso: string | null): string {
 }
 
 export function AdminView() {
+  const desk = useDeskDialog()
   const [doc, setDoc] = useState(SAMPLE_DOC)
   const [checking, setChecking] = useState(false)
   const [result, setResult] = useState<{ stage: string; ok?: boolean; errors?: string[]; error?: string } | null>(null)
@@ -164,7 +166,7 @@ export function AdminView() {
   }, [])
 
   const revokeUserSessions = useCallback(async (u: AdminUser) => {
-    if (!window.confirm(`Revoke every active session for "${u.username}"? Their signed-in tabs become anonymous on the next request. Progress rows (scores, XP, certificates) are NOT touched.`)) return
+    if (!(await desk.confirm({ title: 'Revoke sessions', message: `Revoke every active session for "${u.username}"? Their signed-in tabs become anonymous on the next request. Progress rows (scores, XP, certificates) are NOT touched.`, confirmLabel: 'Revoke sessions', tone: 'danger' }))) return
     setUsersBusy(true)
     setUsersMsg(null)
     try {
@@ -178,14 +180,14 @@ export function AdminView() {
     } finally {
       setUsersBusy(false)
     }
-  }, [adminAction, loadUsers, loadAudit])
+  }, [adminAction, loadUsers, loadAudit, desk])
 
   const toggleDisabled = useCallback(async (u: AdminUser) => {
     const disabling = !u.disabled
     const why = disabling
       ? `Disable "${u.username}"? They can no longer sign in, and every active session is revoked on their next request. Progress rows are NOT touched.`
       : `Re-enable "${u.username}"? They can sign in again with their password.`
-    if (!window.confirm(why)) return
+    if (!(await desk.confirm({ title: disabling ? 'Disable account' : 'Re-enable account', message: why, confirmLabel: disabling ? 'Disable' : 'Re-enable', tone: disabling ? 'danger' : 'default' }))) return
     setUsersBusy(true)
     try {
       const { status, ok, j } = await adminAction({ action: disabling ? 'disable-user' : 'enable-user', userId: u.id })
@@ -194,10 +196,10 @@ export function AdminView() {
       else setUsersMsg(`${u.username} ${disabling ? 'disabled — sessions revoked' : 're-enabled'}.`)
       await loadUsers(); await loadAudit()
     } finally { setUsersBusy(false) }
-  }, [adminAction, loadUsers, loadAudit])
+  }, [adminAction, loadUsers, loadAudit, desk])
 
   const resetPassword = useCallback(async (u: AdminUser) => {
-    if (!window.confirm(`Issue a temporary password for "${u.username}"? Their current password stops working immediately and ALL their sessions are revoked — hand them the temporary password by a side channel; they must change it at first login.`)) return
+    if (!(await desk.confirm({ title: 'Reset password', message: `Issue a temporary password for "${u.username}"? Their current password stops working immediately and ALL their sessions are revoked — hand them the temporary password by a side channel; they must change it at first login.`, confirmLabel: 'Issue temp password', tone: 'danger' }))) return
     setUsersBusy(true)
     try {
       const { status, ok, j } = await adminAction({ action: 'reset-password', userId: u.id })
@@ -208,13 +210,13 @@ export function AdminView() {
       }
       await loadUsers(); await loadAudit()
     } finally { setUsersBusy(false) }
-  }, [adminAction, loadUsers, loadAudit])
+  }, [adminAction, loadUsers, loadAudit, desk])
 
   const setRole = useCallback(async (u: AdminUser, promote: boolean) => {
     const why = promote
       ? `Promote "${u.username}" to ADMIN? They gain the Administration module, user management, and every admin action — audit-logged.`
       : `Demote "${u.username}" to LEARNER? They lose every admin capability on their next request.`
-    if (!window.confirm(why)) return
+    if (!(await desk.confirm({ title: promote ? 'Promote to admin' : 'Demote to learner', message: why, confirmLabel: promote ? 'Promote' : 'Demote', tone: 'danger' }))) return
     setUsersBusy(true)
     try {
       const { status, ok, j } = await adminAction({ action: promote ? 'promote' : 'demote', userId: u.id })
@@ -223,7 +225,7 @@ export function AdminView() {
       else setUsersMsg(`${u.username} is now ${promote ? 'ADMIN' : 'LEARNER'}.`)
       await loadUsers(); await loadAudit()
     } finally { setUsersBusy(false) }
-  }, [adminAction, loadUsers, loadAudit])
+  }, [adminAction, loadUsers, loadAudit, desk])
 
   const loadRoles = useCallback(async () => {
     try {
@@ -555,6 +557,7 @@ export function AdminView() {
           </div>
         </div>
       </Panel>
+      {desk.dialog}
     </div>
   )
 }

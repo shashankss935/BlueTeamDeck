@@ -27,6 +27,7 @@
 // ============================================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useDeskDialog } from './confirm-dialog'
 import dynamic from 'next/dynamic'
 import { useShallow } from 'zustand/react/shallow'
 import { useSoc, type SocView } from '@/store/soc-client'
@@ -329,6 +330,7 @@ function RateSpark({ alerts }: { alerts: Array<{ createdAt: string }> }) {
 }
 
 export function SocApp() {
+  const desk = useDeskDialog()
   const {
     ready, view, setView, init, refresh, progress, shift, engine, autoFeed,
     act, setIntensity, alerts, reconnectEngine, reconnectStream, streamOnline,
@@ -862,9 +864,15 @@ export function SocApp() {
             <button
               className="ml-auto rounded-md border border-sd-line bg-sd-surface px-2.5 py-0.5 text-[11px] font-medium text-sd-ink hover:bg-sd-surface2"
               onClick={async () => {
-                const note = window.prompt('Feedback for the admin — what did you try, what worked, what was confusing?')
-                if (!note?.trim()) return
-                const r = await fetch('/api/soc/guest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'feedback', tried: note.trim() }) })
+                const res = await desk.prompt({
+                  title: 'Send feedback to admin',
+                  message: 'Tell us what you tried, what worked, and what felt confusing.',
+                  confirmLabel: 'Send feedback',
+                  fields: [{ key: 'note', label: 'Feedback', placeholder: 'Share details...', required: true, multiline: true }],
+                })
+                const note = res?.note?.trim()
+                if (!note) return
+                const r = await fetch('/api/soc/guest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'feedback', tried: note }) })
                 useSoc.getState().pushNotif(
                   r.ok ? 'ok' : 'crit',
                   r.ok ? 'Feedback sent' : 'Feedback failed',
@@ -1079,6 +1087,7 @@ export function SocApp() {
 
       {/* v221 Live-Ops: the heads-up signal rail (bottom-right) */}
       <SignalHeadsUp focusMode={focusMode} />
+      {desk.dialog}
     </div>
     </>
   )

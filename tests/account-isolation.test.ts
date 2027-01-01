@@ -111,7 +111,7 @@ describe('signed-in public profile and home identity', () => {
     const shell = src('src/components/soc/soc-app.tsx')
     expect(shell).toContain("view !== 'profile'")
     expect(shell).toContain('Personal profile')
-    expect(shell).toContain('Shared floor ·')
+    expect(shell).not.toContain('Shared floor ·')
     expect(shell).not.toContain('generated · lifetime')
     const profile = src('src/components/soc/profile-view.tsx')
     expect(profile).toContain('Personal workspace record')

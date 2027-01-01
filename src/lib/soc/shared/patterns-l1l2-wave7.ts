@@ -445,7 +445,7 @@ export const L1L2_WAVE7_PATTERNS: PatternSpec[] = [
 
   // ---------------- 17. B2B supplier portal bank swap ----------------
   {
-    key: 'p2-vendor-portal-bank-swap', type: 'Supplier Portal ATO', source: 'SaaS', severity: 'High', weight: 3,
+    key: 'p2-vendor-portal-bank-swap', type: 'Supplier Portal ATO', source: 'SaaS Security', severity: 'High', weight: 3,
     levels: ['L1', 'L2'], truth: 'True Positive', intel: 'malicious', frequency: 'rare',
     meta: { category: 'Data Security', rule: 'SAAS-VENDOR-PAYOUT-MFA-SWAP', zone: 'Procurement SaaS', role: 'Supplier payout portal', confidence: 'High', device: 'SaaS audit log monitor' },
     titles: ['Supplier portal MFA reset then payout bank routing swapped in {mins}m', 'B2B vendor account changed ACH destination from {ext} — no callback', 'Vendor login from new ASN replaced bank account before settlement run', 'Procurement portal payout change flagged ahead of weekly AP batch'],
@@ -457,7 +457,7 @@ export const L1L2_WAVE7_PATTERNS: PatternSpec[] = [
     actions: ['Freeze payouts to vendor V-{n3} immediately', 'Verify change using pre-registered vendor phone number (NOT email)', 'Lock portal account and force fresh identity verification', 'Block {ext} and check other vendor accounts touched from it'],
   },
   {
-    key: 'p1-vendor-portal-kyc-btp', type: 'Supplier Portal ATO', source: 'SaaS', severity: 'High', weight: 3,
+    key: 'p1-vendor-portal-kyc-btp', type: 'Supplier Portal ATO', source: 'SaaS Security', severity: 'High', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Data Security', rule: 'SAAS-VENDOR-PAYOUT-MFA-SWAP', zone: 'Procurement SaaS', role: 'Supplier KYC update', confidence: 'High', device: 'SaaS audit log monitor' },
     titles: ['Vendor bank update completed after verified AP callback', 'Quarterly supplier treasury change passed dual KYC approval', 'Signed vendor bank letter matched portal payout edit', 'AP-verified routing update for vendor V-{n3}'],

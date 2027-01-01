@@ -31,6 +31,7 @@ import { Progress } from '@/components/ui/progress'
 import { Input } from '@/components/ui/input'
 import { pathStatus, Ring } from './bits'
 import { CertBenchmarkPanel } from './panels'
+import { ReportLabPanel } from './report-lab-panel'
 import { CERT_BENCHMARKS, benchmarkForTrack } from '@/lib/soc/academy-cert-benchmarks'
 import {
   ArrowRight, Award, BookOpen, CheckCircle2, ChevronRight,
@@ -556,9 +557,13 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
       </div>
 
       <section className="space-y-2.5 border-t border-sd-line pt-5">
+        <ReportLabPanel />
+      </section>
+
+      <section className="space-y-2.5 border-t border-sd-line pt-5">
         <h2 className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-sd-ink">
           <FileSignature className="h-4 w-4 text-sd-cobalt-text" /> Market certification blueprints & high-yield traps
-          <span className="font-mono text-[11px] font-normal text-sd-sec-dim">Microsoft SC-200 (Oct 2026) · CySA+ V4 · Security+ · GIAC</span>
+          <span className="font-mono text-[11px] font-normal text-sd-sec-dim">Microsoft SC-200 · SAL1/SAL2 · BTL1/BTL2 · HTB CDSA · CySA+ · Security+</span>
         </h2>
         {CERT_BENCHMARKS.map((b) => (
           <CertBenchmarkPanel key={b.trackCode} benchmark={b} />

@@ -351,7 +351,7 @@ export const L1_FINAL_PATTERNS: PatternSpec[] = [
     key: 'p1-sec-tool-false-c2', type: 'SIEM Noise', source: 'NDR', severity: 'Low', weight: 4,
     levels: ['L1'], truth: 'False Positive', intel: 'clean',
     meta: { category: 'Network Security', rule: 'NDR-SECTOOL-BEACON-MATCH', zone: 'Internal corporate', role: 'Security tooling', confidence: 'Low', device: 'Darktrace NDR' },
-    titles: ['Security tool\'s own traffic flagged as C2', 'Vulnerability scanner read as beaconing', 'Our pentest tool tripping our detections', 'Scanner heartbeat = beacon false positive'],
+    titles: ['Periodic outbound callback matched beacon rule', 'Regular 60s management heartbeat flagged by NDR', 'Zero-jitter callback from internal host to console', 'Periodic polling traffic triggered beacon alert'],
     description: 'The NDR flagged regular-interval traffic from {host} as C2 beaconing — it is the vulnerability scanner\'s heartbeat to its management console ({n1} callbacks, 60s cadence, zero jitter). Our own tooling pattern-matches our own detections at {company}.',
     rawLog: 'ts={sha8} ndr rule=NDR-SECTOOL-BEACON-MATCH src={host} dst="scanner-mgmt.corp" interval=60s jitter=0 tool="VA scanner heartbeat" destination="internal console (sanctioned)" disposition=allowlist',
     mitreTactic: 'Command and Control', mitreId: 'T1071.001', mitreName: 'Application Layer Protocol: Web Protocols',

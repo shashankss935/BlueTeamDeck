@@ -19,6 +19,7 @@
 // ============================================================
 
 import { useCallback, useEffect, useState } from 'react'
+import { useDeskDialog } from './confirm-dialog'
 import { useSoc } from '@/store/soc-client'
 import { Panel } from './bits'
 import { RangeMark } from './logo'
@@ -679,6 +680,7 @@ const SECTION_LABELS: Record<PublicSection, string> = {
 }
 
 function BenchmarkPanel({ profile, post }: { profile: ProfileSlice; post: (b: Record<string, unknown>, onOk?: (j: Record<string, unknown>) => void) => Promise<boolean> }) {
+  const desk = useDeskDialog()
   const p = profile.privacy
   const [copied, setCopied] = useState(false)
   const publicUrl = p.publicSlug ? `${typeof window !== 'undefined' ? window.location.origin : ''}/p/${p.publicSlug}` : ''
@@ -724,7 +726,15 @@ function BenchmarkPanel({ profile, post }: { profile: ProfileSlice; post: (b: Re
             <Button variant="outline" className="h-8" onClick={() => void post({ action: 'sharing-regenerate' })}>
               <RefreshCw className="h-3.5 w-3.5" aria-hidden /> new link (ends old)
             </Button>
-            <Button variant="outline" className="h-8" onClick={() => { if (window.confirm('End this public profile link now? Visitors will get 404 immediately.')) void toggleSharing(false) }}>
+            <Button
+              variant="outline"
+              className="h-8"
+              onClick={async () => {
+                if (await desk.confirm({ title: 'End public profile link', message: 'End this public profile link now? Visitors will get 404 immediately.', confirmLabel: 'End link', tone: 'danger' })) {
+                  void toggleSharing(false)
+                }
+              }}
+            >
               End link
             </Button>
             <a href={`/p/${p.publicSlug}`} target="_blank" rel="noopener noreferrer" className="text-[12px] font-semibold text-sd-cobalt-text underline decoration-sd-cobalt/40 underline-offset-2 hover:decoration-sd-cobalt-deep">
@@ -765,6 +775,7 @@ function BenchmarkPanel({ profile, post }: { profile: ProfileSlice; post: (b: Re
 
       {/* external certifications — self-reported */}
       <ExternalCerts profile={profile} post={post} />
+      {desk.dialog}
     </Panel>
   )
 }

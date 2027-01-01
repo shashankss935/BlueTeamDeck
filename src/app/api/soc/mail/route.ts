@@ -65,7 +65,17 @@ export async function GET(req: Request) {
       })
 
     const malware = full
-      .filter((a) => a.evidence?.endpoint && (a.evidence.endpoint.processTree.length > 0 || (a.evidence.endpoint.files?.length ?? 0) > 0))
+      .filter((a) => {
+        const ep = a.evidence?.endpoint
+        if (!ep || (ep.processTree.length === 0 && (ep.files?.length ?? 0) === 0)) return false
+        return (
+          a.source === 'EDR' ||
+          a.category === 'Endpoint Security' ||
+          a.category === 'Persistence' ||
+          !!ep.sandboxVerdict ||
+          !!a.evidence?.file
+        )
+      })
       .slice(0, 24)
       .map((a) => {
         const ep = a.evidence!.endpoint!
@@ -108,6 +118,10 @@ export async function GET(req: Request) {
           severity: a.severity,
           title: a.title,
           type: a.type,
+          productVendor: a.productVendor,
+          productName: a.productName,
+          detectionRule: a.detectionRule,
+          agentVersion: ep.agentVersion,
           status: a.status,
           classification: a.classification,
           hostname: a.hostname,

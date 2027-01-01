@@ -51,7 +51,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { FloatSlot } from '../float-slot'
-import { toggleCopilot } from './copilot'
 import { AudioLines, Gauge, Maximize2, Mic, Minimize2, Move, Settings2, ShieldAlert, Sparkles, Square, Volume2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSoc, type SocView } from '@/store/soc-client'
@@ -93,137 +92,12 @@ import { readHubLayout, writeHubLayout, DEFAULT_HUB_LAYOUT, type HubLayout } fro
 import { isBargeIn, partialLooksEcho } from '@/lib/soc/barge-in'
 import { storedGuideMode, GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 
-let academyTracksCache: AcademyTrack[] | null = null
-let academyTracksPromise: Promise<AcademyTrack[]> | null = null
-/** Lazily load the full Academy curriculum only when a voice lesson command
- *  runs so the 3+ MB prose bank never rides the global app shell bundle. */
-async function loadAcademyTracks(): Promise<AcademyTrack[]> {
-  if (academyTracksCache) return academyTracksCache
-  if (!academyTracksPromise) {
-    academyTracksPromise = import('@/lib/soc/academy-curriculum')
-      .then((m) => {
-        academyTracksCache = m.ACADEMY_TRACKS
-        return m.ACADEMY_TRACKS
-      })
-      .catch((e) => {
-        academyTracksPromise = null
-        throw e
-      })
-  }
-  return academyTracksPromise
-}
-
-/** v140: lesson title → the lesson's platform id (for startLecture). */
-function lessonIdForTitle(title: string, tracks: AcademyTrack[]): string | null {
-  for (const t of tracks) {
-    const l = t.lessons.find((x) => x.title.toLowerCase() === title.toLowerCase())
-    if (l) return l.id
-  }
-  return null
-}
-
-/** v146: clamp the dragged hub so the WHOLE panel (not just its corner)
- *  stays on screen: at least minW wide and minH tall visible, and the
- *  header (where the drag handle + buttons live) always clickable. */
-function clampHub(x: number, y: number, el: HTMLDivElement | null): { x: number; y: number } {
-  const w = el?.offsetWidth ?? 420
-  const h = el?.offsetHeight ?? 300
-  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
-  const vh = typeof window !== 'undefined' ? window.innerHeight : 720
-  // the FULL header row stays clickable: the whole width (the buttons
-  // live at the right end) and the full panel height clamped so its
-  // header never touches the bottom edge. A viewport narrower than the
-  // panel pins it to the left edge (mobile) — width ≥ screen means x=0.
-  const maxX = Math.max(0, vw - Math.min(w, vw))
-  const maxY = Math.max(0, vh - Math.min(h + 12, vh))
-  return { x: Math.round(Math.min(maxX, Math.max(0, x))), y: Math.round(Math.min(maxY, Math.max(0, y))) }
-}
-
-/** v146: walkthrough topic → the lesson whose graded knowledge check
- *  banks the walk's credit (email fundamentals for phishing, etc.). */
-const TOPIC_LESSON: Record<string, string> = {
-  phishing: 'l1-12', // Email analysis fundamentals
-  malware: 'l1-26', // Sandboxes, VirusTotal and safe triage tooling
-  'threat-intel': 'l1-25', // OSINT enrichment and indicator pivoting
-  // v160: the module-coverage walks map to the lessons that teach
-  // their method (ids verified against the real curriculum files).
-  network: 'l2-03', // Network traffic analysis: pcap, Wireshark and Zeek
-  siem: 'l3-02', // Advanced query craft and behavioral analytics
-  telemetry: 'l1-07', // Log sources and the telemetry pipeline
-  coldcase: 'l2-12', // Investigation methodology: planning, evidence and timelines
-  vulns: 'l2-09', // Vulnerability management for responders
-  ioa: 'l1-08', // SIEM fundamentals: from search to detection
-  playbooks: 'l1-13', // Incident response basics: NIST 800-61
-  incidents: 'l2-11', // Incident documentation and stakeholder communication
-}
-function lessonForTopic(topicId: string): string | null {
-  const id = TOPIC_LESSON[topicId]
-  if (id) return id
-  // alert-triage and unmapped → SOC-100's first method lesson
-  return 'l1-01'
-}
-
-/* ---------------- SpeechRecognition typings (lib.dom gap) ---------------- */
-
-interface SRAlternative { transcript: string; confidence: number }
-interface SRResult { 0: SRAlternative; isFinal: boolean; length: number }
-interface SRResultList { length: number; [i: number]: SRResult }
-interface SREvent extends Event { results: SRResultList; resultIndex: number }
-interface SpeechRec extends EventTarget {
-  continuous: boolean
-  interimResults: boolean
-  lang: string
-  start: () => void
-  stop: () => void
-  abort: () => void
-  onresult: ((e: SREvent) => void) | null
-  onend: (() => void) | null
-  onerror: ((e: Event & { error?: string }) => void) | null
-}
-type SRCtor = new () => SpeechRec
-
-function speechRecognitionAvailable(): boolean {
-  if (typeof window === 'undefined') return false
-  return !!(window as unknown as { SpeechRecognition?: SRCtor }).SpeechRecognition
-    || !!(window as unknown as { webkitSpeechRecognition?: SRCtor }).webkitSpeechRecognition
-}
-function getSRCtor(): SRCtor | null {
-  const w = window as unknown as { SpeechRecognition?: SRCtor; webkitSpeechRecognition?: SRCtor }
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
-}
-
-/* ---------------- v133 wake-phrase strip (compat only — nothing waits on it) ---------------- */
-/* The wake word is GONE as a gate; the router still strips a leading
- * "hey soc" so old muscle memory keeps working. */
-const WAKE_PREFIX_RE = /^(hey |ok |okay )?(soc assistant|assistant|cyber soc|hey soc|soc)\b[:,]?\s*/i
-
-/* ---------------- chimes (Alexa-style, WebAudio, best-effort) ---------------- */
-
-let chimeCtx: AudioContext | null = null
-function chime(freqs: number[], stepMs = 140, gain = 0.05): void {
-  try {
-    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!AC) return
-    chimeCtx ??= new AC()
-    if (chimeCtx.state === 'suspended') void chimeCtx.resume().catch(() => {})
-    const t0 = chimeCtx.currentTime
-    freqs.forEach((f, i) => {
-      const osc = chimeCtx!.createOscillator()
-      const g = chimeCtx!.createGain()
-      osc.type = 'sine'
-      osc.frequency.value = f
-      const at = t0 + (i * stepMs) / 1000
-      g.gain.setValueAtTime(0, at)
-      g.gain.linearRampToValueAtTime(gain, at + 0.015)
-      g.gain.exponentialRampToValueAtTime(0.0001, at + stepMs / 1000 + 0.12)
-      osc.connect(g).connect(chimeCtx!.destination)
-      osc.start(at)
-      osc.stop(at + stepMs / 1000 + 0.14)
-    })
-  } catch { /* chimes are best-effort */ }
-}
-const chimeListen = () => chime([660, 880])
-const chimeAnswer = () => chime([880, 660])
+import { PhoneFabChooser } from './phone-fab-chooser'
+import {
+  loadAcademyTracks, lessonIdForTitle, clampHub, lessonForTopic,
+  speechRecognitionAvailable, getSRCtor, WAKE_PREFIX_RE,
+  chimeListen, chimeAnswer, firstOpenLesson, type SpeechRec, type SREvent,
+} from './voice-hub-utils'
 
 /* ---------------- the assistant state machine (v133) ---------------- */
 
@@ -369,13 +243,6 @@ interface LectureSession {
     answers: number[]
     idx: number
   } | null
-}
-
-/** First unfinished lesson of a course — where a course lecture starts. */
-function firstOpenLesson(courseCode: string, done: string[], tracks: AcademyTrack[]): { lessonId: string; title: string } | null {
-  const track = tracks.find((t) => t.code === courseCode)
-  const lesson = track?.lessons.find((l) => !done.includes(l.id))
-  return lesson ? { lessonId: lesson.id, title: lesson.title } : null
 }
 
 export function useVoiceAssistant(): VoiceAssistant {
@@ -2493,100 +2360,6 @@ export function useVoiceAssistant(): VoiceAssistant {
 function useMounted(): boolean {
   const subscribeNoop = () => () => {}
   return useSyncExternalStore(subscribeNoop, () => true, () => false)
-}
-
-/* ============================================================
- * v152 PhoneFabChooser — ONE floating button on phones (<sm).
- * The two assistants used to render two overlapping circles at the
- * same corner (the phone audit: voice orb + copilot orb both at
- * left=0). Instead of stacking them, this single FAB opens a small
- * chooser sheet: "Voice assistant" / "AI copilot" — the user taps
- * the one they want. 56px target, safe-area aware, sm+ hidden.
- * ============================================================ */
-function PhoneFabChooser({
-  openVoice,
-  voiceLabel,
-  voiceBusy,
-  onLectureLive,
-}: {
-  openVoice: () => void
-  voiceLabel: string
-  voiceBusy: boolean
-  onLectureLive: boolean
-}) {
-  const [open, setOpen] = useState(false)
-  // dismiss on outside tap / Escape — same contract as the More sheet
-  useEffect(() => {
-    if (!open) return
-    const onDoc = (e: PointerEvent) => {
-      const root = document.getElementById('phone-fab-root')
-      if (root?.contains(e.target as HTMLElement)) return
-      setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('pointerdown', onDoc)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onDoc)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  return (
-    <div id="phone-fab-root" className="relative ml-auto mr-3 flex w-fit justify-end sm:hidden">
-      {/* v158: the chooser sheet is a fixed-position overlay OUTSIDE the
-          FloatSlot geometry — it must not inherit the slot's click-through
-          band semantics; it is fully interactive on its own. */}
-      {open ? (
-        <div
-          role="dialog"
-          aria-label="Choose an assistant"
-          className="fixed inset-x-3 bottom-[calc(max(env(safe-area-inset-bottom),4.75rem)+3.75rem)] z-[71] overflow-hidden rounded-lg border border-sd-line bg-sd-surface shadow-[var(--shadow-elevated)] sm:hidden"
-        >
-          <p className="border-b border-sd-line px-4 py-2 font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-sd-sec-dim">Choose an assistant</p>
-          <div className="grid grid-cols-2 gap-1.5 p-2">
-            <button
-              type="button"
-              onClick={() => { setOpen(false); openVoice() }}
-              aria-label={voiceLabel}
-              className="press flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-md border border-sd-line bg-sd-surface2 px-2 py-2.5 text-center"
-            >
-              <Mic className={cn('h-4 w-4', voiceBusy ? 'text-sd-sevcrit' : 'text-sd-cobalt')} aria-hidden />
-              <span className="text-[11.5px] font-medium leading-tight text-sd-ink">Voice assistant</span>
-              <span className="text-[10px] leading-tight text-sd-sec-mid">{voiceBusy ? 'live — tap to return' : 'talk, teach, command'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => { setOpen(false); toggleCopilot() }}
-              aria-label="Open AI copilot"
-              className="press flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-md border border-sd-line bg-sd-surface2 px-2 py-2.5 text-center"
-            >
-              <Sparkles className="h-4 w-4 text-sd-sec" aria-hidden />
-              <span className="text-[11.5px] font-medium leading-tight text-sd-ink">AI copilot</span>
-              <span className="text-[10px] leading-tight text-sd-sec-mid">ask, analyze, advise</span>
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {/* single combined FAB — restrained matte graphite/paper button */}
-      <button
-        type="button"
-        data-testid="phone-assistant-fab"
-        aria-label={open ? 'Close the assistant chooser' : 'Open the assistant chooser — voice or AI copilot'}
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className={cn(
-          'press relative flex h-11 w-11 items-center justify-center rounded-full border shadow-[var(--shadow-elevated)] transition-colors',
-          voiceBusy
-            ? 'border-sd-sevcrit bg-sd-sevcrit-btn text-white'
-            : 'border-sd-line bg-sd-surface text-sd-ink hover:bg-sd-surface2',
-        )}
-      >
-        {voiceBusy ? <AudioLines className="h-4 w-4" aria-hidden /> : <Sparkles className="h-4 w-4 text-sd-cobalt" aria-hidden />}
-      </button>
-    </div>
-  )
 }
 
 export function VoiceHub(): React.ReactElement | null {

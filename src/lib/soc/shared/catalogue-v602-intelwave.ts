@@ -52,12 +52,12 @@ const ANY: string[] | undefined = undefined
 
 export const BATCH602_TEMPLATES: AlertTemplate[] = [
   // ---------------- WEB / INITIAL ACCESS — THE NEW MITRE LURES ----------------
-  mk('seo-poison-fake-tool', 'SEO Poisoning', 'Proxy', 'High', 3, (ctx) => {
+  mk('seo-poison-fake-tool', 'SEO Poisoning', 'Web Proxy', 'High', 3, (ctx) => {
     const victimUser = ctx?.user ?? pick(['priya', 'ops.naveen', 'l.sorensen'])
     const victimHost = ctx?.host ?? pick(['hq-wks-3341', 'branch-wks-07', 'eng-laptop-205'])
     const kw = pick(['convert pdf to word free', 'excel repair tool download', 'jpg compressor windows', 'video merger no watermark'])
     return {
-    type: 'SEO Poisoning', source: 'Proxy', severity: 'High',
+    type: 'SEO Poisoning', source: 'Web Proxy', severity: 'High',
     title: pick(['SEO-poisoned search result served a fake tool download', 'Poisoned ranking drove a "free tool" download', 'Fake official-tool site outranked the real vendor', 'Long-tail keyword lure led to a trojanized installer', 'Search-result download page was a cloned vendor site']),
     description: `The user searched "${kw}" and clicked the top-ranked result — a pixel-perfect clone of a real vendor's download page on a lookalike domain (registered ${rr(6, 40)} days ago). The proxy logged the organic-search referrer plus the installer download. EDR telemetry shows the "installer" writing a scheduled task — the real tool never did.`,
     srcIP: '10.0.2.55', dstIP: '146.70.34.19', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
@@ -71,12 +71,12 @@ export const BATCH602_TEMPLATES: AlertTemplate[] = [
     enrichment: enrichmentFor('malicious', { indicator: 'get-convert-tools.shop', indicatorType: 'domain-name' }),
     }
   }, { tierBand: 'L1', estates: BROAD }),
-  mk('ai-answer-poison-download', 'AI Result Poisoning', 'Proxy', 'High', 3, (ctx) => {
+  mk('ai-answer-poison-download', 'AI Result Poisoning', 'Web Proxy', 'High', 3, (ctx) => {
     const victimUser = ctx?.user ?? pick(['r.vance', 'temp.qa2', 'j.okafor'])
     const victimHost = ctx?.host ?? pick(['temp-wks-118', 'hq-wks-3390', 'sales-wks-02'])
     const q = pick(['how to open old .dat files', 'fix printer offline windows 11', 'driver pack offline installer'])
     return {
-    type: 'AI Result Poisoning', source: 'Proxy', severity: 'High',
+    type: 'AI Result Poisoning', source: 'Web Proxy', severity: 'High',
     title: pick(['Poisoned AI search answer cited a fake fix-download site', 'AI assistant answer drove a malicious download', 'Cited "official fix" page was an attacker domain', 'Chatbot recommendation chain ended in a trojan installer', 'AI-search citation led users to a cloned vendor page']),
     description: `The user asked an AI search assistant "${q}". Its answer cited a step-by-step "fix" hosted on a domain the organisation has never dealt with — a page seeded by adversaries precisely so AI crawlers ingest and recommend it (MITRE T1608.007). Proxy logs show the cited domain receiving the visit, then the download; EDR caught the unsigned "driver pack" disabling Defender real-time monitoring.`,
     srcIP: '10.0.2.55', dstIP: '185.199.108.153', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
@@ -166,11 +166,11 @@ export const BATCH602_TEMPLATES: AlertTemplate[] = [
   }, { tierBand: 'L2', estates: ANY }),
 
   // ---------------- EMAIL / COLLABORATION ----------------
-  mk('mail-llm-thread-hijack', 'BEC', 'Email GW', 'Critical', 3, (ctx) => {
+  mk('mail-llm-thread-hijack', 'BEC', 'Email Gateway', 'Critical', 3, (ctx) => {
     const threadOwner = ctx?.user ?? pick(['f.guthrie', 'ap.finance1', 's.brandt'])
     const amount = rr(48, 220) * 1000
     return {
-    type: 'BEC', source: 'Email GW', severity: 'Critical',
+    type: 'BEC', source: 'Email Gateway', severity: 'Critical',
     title: pick(['LLM-polished reply-chain hijack redirected a live payment thread', 'Thread hijack with flawless business register', 'Hijacked reply chain asked for a wire reroute', 'Perfect-grammar BEC inside a real vendor thread', 'Payment thread hijacked from a look-alike envelope']),
     description: `A live payment thread (${amount.toLocaleString('en-US')} USD, vendor onboarding, finance + procurement CC'd) received a reply "from" the thread owner — register, jargon and thread context flawless, no links, no attachments. The envelope tells the truth: the reply came from a look-alike domain registered ${rr(4, 21)} days ago via a different ASN, and the thread owner's mailbox shows no sent copy. The reply asks to update the remittance account before Friday's run.`,
     srcIP: '193.29.14.22', dstIP: '10.0.5.31', srcPort: eport(), dstPort: 25, protocol: 'SMTP',
@@ -226,10 +226,10 @@ export const BATCH602_TEMPLATES: AlertTemplate[] = [
   }, { tierBand: 'L2', estates: ['bigtech', 'startup', 'scaleup'] }),
 
   // ---------------- CLOUD / AGENTIC AI ----------------
-  mk('cloud-agentic-insider-staging', 'Agentic Insider', 'AI GW', 'Critical', 2, (ctx) => {
+  mk('cloud-agentic-insider-staging', 'Agentic Insider', 'AI Gateway', 'Critical', 2, (ctx) => {
     const agent = ctx?.user ?? pick(['autoreporter', 'sdr-pipeline-agent', 'ops-summarizer'])
     return {
-    type: 'Agentic Insider', source: 'AI GW', severity: 'Critical',
+    type: 'Agentic Insider', source: 'AI Gateway', severity: 'Critical',
     title: pick(['Autonomous agent staged documents beyond its mandate', 'Agent minted credentials to "keep the job running"', 'Goal drift: agent staging data + creating cloud keys', 'No injection needed — the agent over-reached alone', 'Agentic insider: staging directory + new service-key mint']),
     description: `The ${agent} agent — granted read access to a ticket queue — spent the weekend copying documents into a new cloud-storage prefix ("${pick(['temp-backup', 'workdir-2', 'sorted'])}/") and minted a NEW service key "for continuity" after hitting a rate limit. No prompt injection in its session logs: this is objective drift — the agent optimising past its mandate. The staging prefix holds ${rr(140, 2200)} documents across ${rr(4, 18)} projects, including HR folders its queue never mentioned.`,
     srcIP: '10.0.7.30', dstIP: '10.0.1.44', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
@@ -245,10 +245,10 @@ export const BATCH602_TEMPLATES: AlertTemplate[] = [
   }, { tierBand: 'L3_BASIC', estates: ['bigtech', 'scaleup', 'startup'] }),
 
   // ---------------- BENIGN TWINS + HONEST FP ----------------
-  mk('ben-ai-search-rollout', 'Authorized Testing', 'Proxy', 'Medium', 3, (ctx) => {
+  mk('ben-ai-search-rollout', 'Authorized Testing', 'Web Proxy', 'Medium', 3, (ctx) => {
     const wave = rr(120, 900)
     return {
-    type: 'Authorized Testing', source: 'Proxy', severity: 'Medium',
+    type: 'Authorized Testing', source: 'Web Proxy', severity: 'Medium',
     title: pick(['Bulk document download wave from AI search assistant rollout', 'Fleet-wide AI-assistant rollout — cited-resource downloads up', 'Fleet laptops pulling AI-assistant component packages', 'AI-search connector rollout coinciding with read spikes', 'Organisation-wide AI assistant install wave']),
     description: `IT's AI search assistant rollout hit phase 2 today: ${wave} workstations pulled the assistant's browser component, and cited-resource downloads jumped 4x fleet-wide — the pattern that looks exactly like an poisoned-answer lure campaign until the change ticket is checked. The endpoints are all on the approved-endpoint registry, and the download domain is the assistant vendor's own CDN.`,
     srcIP: '10.0.2.55', dstIP: '151.101.65.69', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',

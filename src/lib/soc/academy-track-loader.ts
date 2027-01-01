@@ -1,0 +1,149 @@
+// ============================================================
+// Per-track lazy loader for the Academy curriculum.
+// Dynamically imports only the requested track's raw lessons,
+// enrichment overlay, currency upgrade, and late additions —
+// avoiding downloading all 7 courses (~3 MB) when opening one.
+// Server routes and full-catalog audits continue using
+// academy-curriculum.ts (single source of truth).
+// ============================================================
+import type { AcademyTrack } from './academy-types'
+import type { TrackEnrichment } from './academy-enrich'
+import type { TrackUpgrade } from './academy-upgrade/types'
+import { attachLessonGlossary } from './academy-glossary-terms'
+import { EXAM_READINESS_SECTIONS } from './academy-exam-readiness-overlay'
+
+type TrackLoader = () => Promise<{
+  track: AcademyTrack
+  enrich: TrackEnrichment
+  upgrade: TrackUpgrade
+  late: TrackEnrichment
+}>
+
+const LOADERS: Record<string, TrackLoader> = {
+  'SOC-101': async () => {
+    const [t, e, u, m0, w] = await Promise.all([
+      import('./academy-curriculum-l1'),
+      import('./academy-enrich-l1'),
+      import('./academy-upgrade/soc-101'),
+      import('./academy-enrich-m0'),
+      import('./academy-enrich-wave'),
+    ])
+    return { track: t.L1_TRACK, enrich: e.L1_ENRICH, upgrade: u.SOC101_UPGRADE, late: { ...m0.M0_ENRICH, ...w.SOC101_WAVE_ENRICH } }
+  },
+  'SOC-201': async () => {
+    const [t, e, u, w] = await Promise.all([
+      import('./academy-curriculum-l2'),
+      import('./academy-enrich-l2'),
+      import('./academy-upgrade/soc-201'),
+      import('./academy-enrich-wave'),
+    ])
+    return { track: t.L2_TRACK, enrich: e.L2_ENRICH, upgrade: u.SOC201_UPGRADE, late: w.SOC201_WAVE_ENRICH }
+  },
+  'SOC-301': async () => {
+    const [t, e, u, w] = await Promise.all([
+      import('./academy-curriculum-l3'),
+      import('./academy-enrich-l3'),
+      import('./academy-upgrade/soc-301'),
+      import('./academy-enrich-wave'),
+    ])
+    return { track: t.L3_TRACK, enrich: e.L3_ENRICH, upgrade: u.SOC301_UPGRADE, late: w.SOC301_WAVE_ENRICH }
+  },
+  'NET-401': async () => {
+    const [t, e, u, w] = await Promise.all([
+      import('./academy-curriculum-net'),
+      import('./academy-enrich-net'),
+      import('./academy-upgrade/net-401'),
+      import('./academy-enrich-wave'),
+    ])
+    return { track: t.NET_TRACK, enrich: e.NET_ENRICH, upgrade: u.NET401_UPGRADE, late: w.NET401_WAVE_ENRICH }
+  },
+  'CLOUD-401': async () => {
+    const [t, e, u, w] = await Promise.all([
+      import('./academy-curriculum-cloud'),
+      import('./academy-enrich-cloud'),
+      import('./academy-upgrade/cloud-401'),
+      import('./academy-enrich-wave'),
+    ])
+    return { track: t.CLOUD_TRACK, enrich: e.CLOUD_ENRICH, upgrade: u.CLOUD401_UPGRADE, late: w.CLOUD401_WAVE_ENRICH }
+  },
+  'DET-401': async () => {
+    const [t, e, u, w] = await Promise.all([
+      import('./academy-curriculum-det'),
+      import('./academy-enrich-det'),
+      import('./academy-upgrade/det-401'),
+      import('./academy-enrich-wave'),
+    ])
+    return { track: t.DET_TRACK, enrich: e.DET_ENRICH, upgrade: u.DET401_UPGRADE, late: w.DET401_WAVE_ENRICH }
+  },
+  'CTI-401': async () => {
+    const [t, e, u, w] = await Promise.all([
+      import('./academy-curriculum-cti'),
+      import('./academy-enrich-cti'),
+      import('./academy-upgrade/cti-401'),
+      import('./academy-enrich-wave'),
+    ])
+    return { track: t.CTI_TRACK, enrich: e.CTI_ENRICH, upgrade: u.CTI401_UPGRADE, late: w.CTI401_WAVE_ENRICH }
+  },
+}
+
+const ENRICH_FIELDS = ['intro', 'prereqs', 'baseline', 'evidence', 'interview', 'refs', 'summary'] as const
+
+function mergeEnrich(track: AcademyTrack, enrich: TrackEnrichment): AcademyTrack {
+  const lessons = track.lessons.map((l) => {
+    const e = enrich[l.id]
+    if (!e) return l
+    const src = e as unknown as Record<string, unknown>
+    const patch: Record<string, unknown> = {}
+    for (const f of ENRICH_FIELDS) {
+      if (src[f] !== undefined) patch[f] = src[f]
+    }
+    return { ...l, ...patch }
+  })
+  return { ...track, lessons }
+}
+
+const cache = new Map<string, AcademyTrack>()
+const inflight = new Map<string, Promise<AcademyTrack | null>>()
+
+/** Load and assemble a single enriched AcademyTrack on demand (cached). */
+export async function loadAcademyTrack(code: string): Promise<AcademyTrack | null> {
+  if (cache.has(code)) return cache.get(code)!
+  const loader = LOADERS[code]
+  if (!loader) return null
+  if (inflight.has(code)) return inflight.get(code)!
+
+  const p = loader()
+    .then(({ track, enrich, upgrade, late }) => {
+      const base = mergeEnrich(track, enrich)
+      const upgradedLessons = base.lessons.map((l) => {
+        const c = upgrade.currency[l.id]
+        return c ? { ...l, sections: [...l.sections, { h: c.h, md: c.md }] } : l
+      })
+      const withNew = mergeEnrich({ ...base, lessons: [...upgradedLessons, ...upgrade.newLessons] }, late)
+      const readiness = EXAM_READINESS_SECTIONS[code]
+      const finalLessons = readiness
+        ? withNew.lessons.map((l) =>
+            l.id === readiness.lessonId
+              ? { ...l, sections: [...l.sections, readiness.section] }
+              : l,
+          )
+        : withNew.lessons
+      attachLessonGlossary(finalLessons)
+      const assembled: AcademyTrack = { ...withNew, lessons: finalLessons }
+      cache.set(code, assembled)
+      inflight.delete(code)
+      return assembled
+    })
+    .catch((err) => {
+      inflight.delete(code)
+      throw err
+    })
+
+  inflight.set(code, p)
+  return p
+}
+
+export function clearAcademyTrackCache(): void {
+  cache.clear()
+  inflight.clear()
+}

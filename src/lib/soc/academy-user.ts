@@ -159,10 +159,12 @@ async function unlockFor(user: Actor, achievementId: string): Promise<string | n
   const meta = ACHIEVEMENTS.find((a) => a.id === achievementId)
   if (!meta) return null
   const rowId = userAchievementRowId(user.id, achievementId)
+  const existing = await db.achievement.findUnique({ where: { id: rowId }, select: { id: true } })
+  if (existing) return null
   try {
     await db.achievement.create({ data: { id: rowId } })
   } catch {
-    return null // already unlocked
+    return null // concurrent unlock race
   }
   await bumpUserXp(user.id, meta.xp)
   return meta.title

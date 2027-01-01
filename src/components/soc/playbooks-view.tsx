@@ -14,6 +14,7 @@
 // ============================================================
 
 import { useEffect, useMemo, useState } from 'react'
+import { useDeskDialog } from './confirm-dialog'
 import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { PLAYBOOKS, type CustomPlaybookMeta } from '@/lib/soc/playbooks'
@@ -56,6 +57,7 @@ function saveRuns(r: Record<string, RunRecord>) {
 interface DraftStep { title: string; description: string }
 
 export function PlaybooksView() {
+  const desk = useDeskDialog()
   const { playbooks, act, alerts, setView, setQueueSearch } = useSoc(useShallow((s) => ({ playbooks: s.playbooks, act: s.act, alerts: s.alerts, setView: s.setView, setQueueSearch: s.setQueueSearch })))
   // v42: AI SOAR coverage advisor — server matches the catalog against
   // the live open queue and coaches coverage gaps
@@ -144,7 +146,7 @@ export function PlaybooksView() {
 
   async function deleteRunbook() {
     if (!selected || !customMeta) return
-    if (!window.confirm(`Delete "${customMeta.title}"? Its ${steps.length} step(s) go with it — this cannot be undone.`)) return
+    if (!(await desk.confirm({ title: 'Delete runbook', message: `Delete "${customMeta.title}"? Its ${steps.length} step(s) go with it — this cannot be undone.`, confirmLabel: 'Delete', tone: 'danger' }))) return
     const res = await run({ type: 'playbook-delete', playbookId: selected })
     if (res?.ok) { setSelected(null); setCompleted((c) => { const n = { ...c }; delete n[selected!]; return n }) }
   }
@@ -655,6 +657,7 @@ export function PlaybooksView() {
           })}
         </div>
       </Panel>
+      {desk.dialog}
     </div>
   )
 }

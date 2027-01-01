@@ -242,7 +242,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const pipelineIp = intIp(ctx)
     return {
     type: 'Operations', source: 'Cloud Security', severity: 'Low',
-    title: 'IaC deploy changed IAM bindings (change ticket referenced)',
+    title: 'IaC deploy modified IAM bindings in production account',
     description: `Terraform apply on repo infra/prod changed ${smallCount} IAM bindings on ${cloudAcct()} — commit CHG-${ticketNo}, plan reviewed and approved by two reviewers, changes match the plan exactly. The nightly IaC pipeline, doing its job.`,
     srcIP: pipelineIp, dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'cloud-api', username: 'role-deploy-bot',
@@ -263,7 +263,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const controlPlaneIp = intIp(ctx)
     return {
     type: 'Operations', source: 'Cloud Security', severity: 'Low',
-    title: 'Autoscaling event launched instances (expected fleet behavior)',
+    title: 'Cloud instance launch burst from autoscaling group',
     description: `${smallCount} instances launched by the autoscaler for group asg-web-prod on ${cloudAcct()} — launch template standard, instance types web-tier, tagged correctly, in the usual ${tinyCount} AZs. Load crossed the scale-out threshold ${smallCount2} minutes prior.`,
     srcIP: controlPlaneIp, dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'cloud-api', username: 'asg-web-prod',

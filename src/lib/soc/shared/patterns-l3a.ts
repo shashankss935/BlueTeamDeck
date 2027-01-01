@@ -159,7 +159,7 @@ export const L3_PATTERNS_A: PatternSpec[] = [
     meta: { category: 'Endpoint Security', rule: 'HUNT-SANDBOX-EVADE-MACRO', zone: 'Internal corporate', role: 'Hunt telemetry', confidence: 'Medium', device: 'EDR + Office audit' },
     titles: ['Macro with sandbox-evasion behaviors executed', 'Environment-check macro ran outside the sandbox', 'Mouse-move-gated payload triggered', 'Evasion-aware document executed on a real host'],
     description: 'A document macro that looked inert in sandbox detonation executed on a real host — it checked for human markers (mouse movement, recent files, uptime) before the payload stage. The sandbox showed nothing; {host} shows the full chain because a human was present. Evasion-aware delivery at {company}.',
-    rawLog: 'ts={sha8} hunt rule=HUNT-SANDBOX-EVADE-MACRO host={host} doc={sha8} checks="mouse-move, recent-files, uptime" sandbox_verdict="inert (checks failed there)" real_host="chain completed" payload="decoded + executed in-memory" disposition=isolate+capture',
+    rawLog: 'ts={sha8} hunt rule=HUNT-SANDBOX-EVADE-MACRO host={host} doc={sha8} checks="mouse-move, recent-files, uptime" sandbox_result="no_child_proc" real_host="chain completed" payload="decoded + executed in-memory" disposition=isolate+capture',
     mitreTactic: 'Defense Impairment', mitreId: 'T1204.002', mitreName: 'User Execution: Malicious File',
     triageGuide: 'Isolate + capture memory (payload is memory-resident), then re-detonate with human-simulation to extract the real payload, and hunt the document hash estate-wide. The sandbox gap itself is a finding: detonation needs human markers.',
     why: 'Environment-check macros separate machines from humans — defeating the check defeats the evasion.',

@@ -595,7 +595,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     description: `${victimUser} searched for a PDF tool, clicked the TOP sponsored result (ad domain, ${tinyCount} days old) and downloaded "installer.exe" (sha256 ${hex(16)}…). The real vendor domain is on page one organic; the ad clone serves a signed-but-malicious build.`,
     srcIP: '10.0.2.10', dstIP: extIp, srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'proxy-01', username: victimUser,
-    rawLog: `${logTs(13)} PROXY user=${victimUser} search="pdf merge tool" clicked="sponsored ad" landing="${extIp}" download="installer.exe" sha256=${hex(64)} file_age="ad campaign ${tinyCount}d" vendor_real_domain="organic result #1" signature="valid (compromised cert)" verdict="trojanized installer"`,
+    rawLog: `${logTs(13)} PROXY user=${victimUser} search="pdf merge tool" clicked="sponsored ad" landing="${extIp}" download="installer.exe" sha256=${hex(64)} file_age="ad campaign ${tinyCount}d" vendor_real_domain="organic result #1" signature="valid (recent cert)" action="allow_download"`,
     mitreId: 'T1204.002', mitreName: 'User Execution: Malicious File', mitreTactic: 'Execution',
     groundTruth: 'True Positive',
     triageGuide: 'The user did everything "right" (searched, clicked the top result, ran a signed binary). Treat the host as suspect: block the hash, hunt the process lineage, and report the ad to the search platform.',

@@ -628,7 +628,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const smallCount = rr(2,8)
     return {
     type: 'Identity Operations', source: 'IAM', severity: 'Low',
-    title: 'New-hire first-day activity burst (expected pattern)',
+    title: 'Elevated sign-in and MFA enrollment activity on account',
     description: `Employee ${victimUser} (start date today) generated ${hitCount} sign-ins, MFA enrollments, and device registrations in their first ${smallCount} hours — the onboarding wave: every system met for the first time, from the corporate network, with the HR onboarding ticket attached.`,
     srcIP: '10.0.2.10', dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'sso-gateway', username: victimUser,
@@ -647,7 +647,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const automationIp = intIp(ctx)
     return {
     type: 'Operations', source: 'SIEM', severity: 'Low',
-    title: 'Bulk GPO change pushed fleet-wide (change ticket referenced)',
+    title: 'Bulk GPO modification linked across domain OUs',
     description: `GPO Endpoint-Baseline Q${tinyCount} was edited and linked by the IT automation principal — change ticket approved, diff shows only baseline settings (password policy, lockout thresholds), staged rollout to the pilot OU first.`,
     srcIP: automationIp, dstIP: '10.0.1.5', srcPort: eport(), dstPort: 389, protocol: 'LDAP',
     hostname: 'dc-01', username: 'svc-gpo-automation',

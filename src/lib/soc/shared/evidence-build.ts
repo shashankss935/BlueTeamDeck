@@ -249,8 +249,8 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
     const vDkim = a.rawLog.match(/\bdkim=(\w+)/i)?.[1] ?? 'none'
     const vDmarc = a.rawLog.match(/\bdmarc=(\w+)/i)?.[1] ?? 'none'
     const rawDom = domainFrom(a.rawLog) || d || 'mail.corp.example'
-    const fallbackFrom = vFrom && vFrom.includes('@') ? vFrom : `notice@${rawDom}`
-    const fallbackSubject = vSubject ?? a.title.replace(/^(?:Info|Low|Medium|High|Critical):\s*/i, '').slice(0, 88)
+    const fallbackFrom = vFrom && vFrom.includes('@') ? vFrom : `IT Notifications <notifications@${rawDom}>`
+    const fallbackSubject = vSubject ?? a.type
     email = {
       from: fallbackFrom,
       subject: fallbackSubject,
@@ -1030,20 +1030,93 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
         ev(isK8s ? 'K8S-4009' : 'CLD-4009', 20, createdAt, 'Policy / drift rule triggered', `Rule ${ruleLabel} fired — check IAM binding, CI/CD runner IP, and change window.`),
       )
     } else if (category === 'Endpoint Security' || category === 'Persistence') {
+      const sig = `${a.title} ${a.type} ${a.rawLog}`.toLowerCase()
+      const isMac = /macos|darwin|launchagent|keychain|osascript|\.dmg\b/.test(sig)
+      const isLinux = !isMac && /linux|ubuntu|ssh|sudo|cron|auditd|authorized_keys|systemd|\/etc\/|\/tmp\/|bash|kernel/.test(sig)
+      const osLabel = isMac ? 'macOS 15.2 (Sequoia)' : isLinux ? 'Ubuntu 24.04 LTS' : /server|dc-|domain controller|sccm|wsus/.test(sig) ? 'Windows Server 2022 (build 20348)' : 'Windows 11 Enterprise (build 22631)'
+
+      const winProc = (() => {
+        if (/certutil/.test(sig)) return { parent: 'cmd.exe', pcmd: 'cmd.exe /c certutil.exe -verifyctl -split', child: 'certutil.exe', cpath: 'C:\\Windows\\System32\\certutil.exe' }
+        if (/rundll32/.test(sig)) return { parent: 'explorer.exe', pcmd: 'C:\\Windows\\explorer.exe', child: 'rundll32.exe', cpath: 'C:\\Windows\\System32\\rundll32.exe' }
+        if (/mshta/.test(sig)) return { parent: 'explorer.exe', pcmd: 'C:\\Windows\\explorer.exe', child: 'mshta.exe', cpath: 'C:\\Windows\\System32\\mshta.exe' }
+        if (/regsvr32/.test(sig)) return { parent: 'cmd.exe', pcmd: 'C:\\Windows\\System32\\cmd.exe', child: 'regsvr32.exe', cpath: 'C:\\Windows\\System32\\regsvr32.exe' }
+        if (/bitsadmin/.test(sig)) return { parent: 'cmd.exe', pcmd: 'C:\\Windows\\System32\\cmd.exe', child: 'bitsadmin.exe', cpath: 'C:\\Windows\\System32\\bitsadmin.exe' }
+        if (/vssadmin|wbadmin|shadow/.test(sig)) return { parent: 'cmd.exe', pcmd: 'C:\\Windows\\System32\\cmd.exe', child: 'vssadmin.exe', cpath: 'C:\\Windows\\System32\\vssadmin.exe' }
+        if (/schtasks|scheduled task/.test(sig)) return { parent: 'services.exe', pcmd: 'C:\\Windows\\System32\\services.exe', child: 'schtasks.exe', cpath: 'C:\\Windows\\System32\\schtasks.exe' }
+        if (/wmi|ccmexec|sccm/.test(sig)) return { parent: 'svchost.exe', pcmd: 'C:\\Windows\\System32\\svchost.exe -k DcomLaunch', child: 'wmiprvse.exe', cpath: 'C:\\Windows\\System32\\wbem\\wmiprvse.exe' }
+        if (/psexec|remote svc|service install/.test(sig)) return { parent: 'services.exe', pcmd: 'C:\\Windows\\System32\\services.exe', child: 'PSEXESVC.exe', cpath: 'C:\\Windows\\PSEXESVC.exe' }
+        if (/fodhelper|uac/.test(sig)) return { parent: 'explorer.exe', pcmd: 'C:\\Windows\\explorer.exe', child: 'fodhelper.exe', cpath: 'C:\\Windows\\System32\\fodhelper.exe' }
+        if (/msiexec|\.msi\b/.test(sig)) return { parent: 'services.exe', pcmd: 'C:\\Windows\\System32\\services.exe', child: 'msiexec.exe', cpath: 'C:\\Windows\\System32\\msiexec.exe' }
+        if (/lsass|minidump|credential/.test(sig)) return { parent: 'wininit.exe', pcmd: 'C:\\Windows\\System32\\wininit.exe', child: 'rundll32.exe', cpath: 'C:\\Windows\\System32\\rundll32.exe' }
+        if (/powershell|win\+r|bootstrap|scriptblock/.test(sig)) return { parent: 'explorer.exe', pcmd: 'C:\\Windows\\explorer.exe', child: 'powershell.exe', cpath: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' }
+        if (/chrome|edge|browser|extension|download/.test(sig)) return { parent: 'explorer.exe', pcmd: 'C:\\Windows\\explorer.exe', child: 'msedge.exe', cpath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe' }
+        if (/whoami|nltest|net\.exe|enum/.test(sig)) return { parent: 'WINWORD.EXE', pcmd: '"C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE"', child: 'whoami.exe', cpath: 'C:\\Windows\\System32\\whoami.exe' }
+        if (/driver|\.sys\b|byovd/.test(sig)) return { parent: 'services.exe', pcmd: 'C:\\Windows\\System32\\services.exe', child: 'sc.exe', cpath: 'C:\\Windows\\System32\\sc.exe' }
+        if (/rmm|remote support|screen-share|teamviewer/.test(sig)) return { parent: 'explorer.exe', pcmd: 'C:\\Windows\\explorer.exe', child: 'rmm-agent.exe', cpath: `C:\\Users\\${u}\\AppData\\Local\\Temp\\rmm-agent.exe` }
+        return { parent: 'explorer.exe', pcmd: 'C:\\Windows\\explorer.exe', child: 'powershell.exe', cpath: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' }
+      })()
+      const nixProc = isMac
+        ? (/keychain|chrome|infostealer/.test(sig)
+          ? { parent: 'launchd', pcmd: '/sbin/launchd', child: 'security', cpath: '/usr/bin/security' }
+          : { parent: 'Terminal', pcmd: '/System/Applications/Utilities/Terminal.app', child: 'osascript', cpath: '/usr/bin/osascript' })
+        : /ssh|authorized_keys/.test(sig)
+          ? { parent: 'sshd', pcmd: 'sshd: ' + u + ' [priv]', child: 'bash', cpath: '/bin/bash' }
+          : /cron/.test(sig)
+            ? { parent: 'cron', pcmd: '/usr/sbin/cron -f', child: 'crontab', cpath: '/usr/bin/crontab' }
+            : /sudo/.test(sig)
+              ? { parent: 'sshd', pcmd: 'sshd: ' + u + '@pts/0', child: 'sudo', cpath: '/usr/bin/sudo' }
+              : /python/.test(sig)
+                ? { parent: 'bash', pcmd: '/bin/bash', child: 'python3', cpath: '/usr/bin/python3' }
+                : { parent: 'systemd', pcmd: '/sbin/init', child: 'curl', cpath: '/usr/bin/curl' }
+      const proc = isMac || isLinux ? nixProc : winProc
+      const parentPid = String(rr(800, 3200))
+      const childPid = String(rr(3400, 9800))
+      const cmdLine = a.rawLog.split('\n').pop()?.trim().slice(0, 180) || `${proc.cpath} (telemetry event)`
+      const hasFileArtifact = /file|binary|driver|msi|exe|dll|zip|script|drop|download|hash|sha|payload|archive|efi|sudoers|authorized_keys|cron|postinstall/.test(sig)
+      const inferredPath = isMac
+        ? `/Users/${u}/Library/Application Support/agent_${fileSha.slice(0, 6)}`
+        : isLinux
+          ? (/authorized_keys/.test(sig) ? `/home/${u}/.ssh/authorized_keys` : /sudoers/.test(sig) ? '/etc/sudoers.d/90-local' : `/tmp/.cache_${fileSha.slice(0, 6)}`)
+          : (/driver|\.sys\b/.test(sig) ? `C:\\Windows\\System32\\drivers\\drv_${fileSha.slice(0, 6)}.sys`
+            : /\.msi\b/.test(sig) ? `C:\\Windows\\Temp\\pkg_${fileSha.slice(0, 6)}.msi`
+            : /\.efi\b/.test(sig) ? `C:\\EFI\\Microsoft\\Boot\\boot_${fileSha.slice(0, 6)}.efi`
+            : /\.dll\b|clsid|com object/.test(sig) ? `C:\\Users\\${u}\\AppData\\Local\\Temp\\ext_${fileSha.slice(0, 6)}.dll`
+            : `C:\\Users\\${u}\\AppData\\Local\\Temp\\upd_${fileSha.slice(0, 6)}.exe`)
+      const regItems = !isMac && !isLinux && /runonce|run key|autorun/.test(sig)
+        ? [{ key: 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce', value: inferredPath, verdict: 'review signer and creation context' }]
+        : !isMac && !isLinux && /clsid|com object|inprocserver32/.test(sig)
+          ? [{ key: 'HKCU\\Software\\Classes\\CLSID\\{A1B2C3D4-0000-4000-8000-000000000001}\\InprocServer32', value: inferredPath, verdict: 'verify publisher signature' }]
+          : undefined
+      const persItems = /runonce|run key|autorun/.test(sig)
+        ? [`Registry autostart reference targeting ${inferredPath}`]
+        : /authorized_keys/.test(sig)
+          ? [`SSH authorized_keys updated for ${u} on ${h}`]
+          : /cron/.test(sig)
+            ? [`User crontab entry modified on ${h}`]
+            : /wmi|consumer/.test(sig)
+              ? [`WMI permanent event subscription registered on ${h}`]
+              : /schtasks|scheduled task/.test(sig)
+                ? [`Scheduled task registration observed on ${h}`]
+                : undefined
+
       endpoint ??= {
-        deviceId: `HOST-${hex(6).toUpperCase()}`,
-        os: /mac|dmg|launchagent/i.test(a.title + ' ' + a.rawLog) ? 'macOS 15' : /linux|ssh|sudo|cron/i.test(a.title + ' ' + a.rawLog) ? 'Ubuntu 24.04 LTS' : 'Windows 11 Enterprise',
+        deviceId: `EP-${hex(6).toUpperCase()}`,
+        os: osLabel,
         agentVersion: 'EDR 7.5.1',
         loggedInUser: u,
         processTree: [
-          { pid: '2104', name: 'parent-proc', cmd: `context for ${h}`, user: u, note: 'inspect parent lineage in EDR' },
-          { pid: '4188', name: 'flagged-proc', cmd: a.rawLog.split('\n').pop()?.slice(0, 140) ?? a.type, parent: 'parent-proc (2104)', user: u },
+          { pid: parentPid, name: proc.parent, cmd: proc.pcmd, user: isLinux || isMac ? 'root' : u, note: 'Initiating parent process captured by EDR' },
+          { pid: childPid, name: proc.child, cmd: cmdLine, parent: `${proc.parent} (${parentPid})`, user: u, note: `Binary path: ${proc.cpath}` },
         ],
-        files: [],
+        files: hasFileArtifact
+          ? [{ path: inferredPath, sha256: fileSha, verdict: 'unclassified — verify signer & prevalence', action: 'telemetry captured' }]
+          : [],
+        ...(regItems ? { registry: regItems } : {}),
+        ...(persItems ? { persistence: persItems } : {}),
       }
       events.push(
-        ev('EDR-4688', 300, createdAt, 'Endpoint telemetry captured', `Host ${h} (${u}) generated precursor process/persistence event matching ${ruleLabel}.`),
-        ev('EDR-4690', 15, createdAt, 'Behaviour rule fired', `Check signer, prevalence, and parent/child lineage before containment.`),
+        ev('EDR-4688', 300, createdAt, 'Endpoint telemetry captured', `Host ${h} (${u}) recorded ${proc.parent} → ${proc.child} matching ${ruleLabel}.`),
+        ev('EDR-4690', 15, createdAt, 'Behaviour rule fired', `Verify Authenticode/package signer, fleet prevalence, and parent lineage before containment.`),
       )
     } else if (category === 'Network Security' || category === 'Web Security' || category === 'Application & API Security') {
       network ??= {

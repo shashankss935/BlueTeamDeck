@@ -151,6 +151,10 @@ describe('KQL (Sentinel / Defender XDR) engine & telemetry drills', () => {
       'splunk-top-src': 'index=* | stats count by src_ip | sort -count | head 10',
       'splunk-mitre': 'index=* | stats count by mitre_id | sort -count',
       'splunk-crit-host': 'index=* severity="Critical" | stats count by host | sort -count',
+      'entra-audit-ops': 'AuditLogs | project TimeGenerated, AccountName, AlertName | take 15',
+      'mdo-url-triage': 'EmailUrlInfo | summarize count() by RemoteIP | order by count_ desc',
+      'cloud-azure-activity': 'AzureActivity | where AlertSeverity != "Info" | summarize count() by TechniqueId',
+      'splunk-email-src': 'index=* source="Email Gateway" | stats count by user | sort -count',
     }
     for (const d of TELEMETRY_DRILLS) {
       const ok = gradeTelemetryDrill(d.id, sampleAlerts, answers[d.id]!)

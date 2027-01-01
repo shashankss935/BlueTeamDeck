@@ -194,7 +194,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `Web proxy logs show ${victimUser} on ${victimHost} navigated to a look-alike Microsoft login page at ${attackerDomain} and submitted the form. The domain was registered ${rr(3, 30)} days ago and is flagged by two intel feeds.`,
       srcIP: int(ctx), dstIP: ext(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
       hostname: victimHost, username: victimUser,
-      rawLog: `${logTs(6)} PROXY user=${victimUser} host=${victimHost} method=POST url="https://${attackerDomain}/login" category="credential_theft" submitted_fields=["email","password"] bytes_in=${rr(400, 900)} bytes_out=${rr(1200, 2600)} verdict="phish" intel="PhishTank,OpenPhish"`,
+      rawLog: `${logTs(6)} PROXY user=${victimUser} host=${victimHost} method=POST url="https://${attackerDomain}/login" url_category="newly_seen_login" submitted_fields=["email","password"] bytes_in=${rr(400, 900)} bytes_out=${rr(1200, 2600)} action=allowed`,
       mitreId: 'T1566.002', mitreName: 'Phishing: Spearphishing Link', mitreTactic: 'Initial Access',
       groundTruth: 'True Positive',
       triageGuide: 'A form POST to a phishing domain means credentials were very likely harvested. Treat the account as compromised until proven otherwise: reset password, revoke sessions/tokens, review recent activity of that account.',
@@ -275,7 +275,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `Recursive resolver analytics flagged ${hitCount} TXT queries from ${victimHost} toward ${attackerDomain} with high-entropy subdomains up to 63 chars. Response sizes are near the 255-byte TXT limit — consistent with DNS tunneling used for C2 or data theft.`,
       srcIP: intIp, dstIP: '10.0.1.1', srcPort: eport(), dstPort: 53, protocol: 'UDP',
       hostname: victimHost, username: user(ctx),
-      rawLog: `${logTs(3)} dns_query src=${intIp} qname="${hex(18)}.${hex(8)}.${attackerDomain}" qtype=TXT resp_len=${rr(220, 255)} entropy=4.7 qpm=${hitCount} unique_subdomains=${rr(200, 900)} verdict="tunneling_suspected"`,
+      rawLog: `${logTs(3)} dns_query src=${intIp} qname="${hex(18)}.${hex(8)}.${attackerDomain}" qtype=TXT resp_len=${rr(220, 255)} entropy=4.7 qpm=${hitCount} unique_subdomains=${rr(200, 900)} action="logged"`,
       mitreId: 'T1071.004', mitreName: 'Application Layer Protocol: DNS', mitreTactic: 'Command and Control',
       groundTruth: 'True Positive',
       triageGuide: 'Long high-entropy subdomains + TXT records + high query rate is encoded data inside DNS. Identify the process making the queries and whether confidential data could be encoded in them.',
@@ -749,7 +749,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `Resolver analytics flagged ${victimHost} issuing ${queryCount} DNS queries in ${windowMin} minutes — ${nxdomainPct}% returned NXDOMAIN. Qnames are high-entropy machine-generated strings (${dga.slice(0, 8)}…-style) across rotating TLDs, with one resolution succeeding to ${extIp}. Entropy signature matches Domain Generation Algorithm (DGA) malware.`,
       srcIP: intIp, dstIP: '10.0.1.1', srcPort: eport(), dstPort: 53, protocol: 'UDP',
       hostname: victimHost, username: user(ctx),
-      rawLog: `ts=${logTs(3)} dns src=${intIp} qname="${dga}" qtype=A rcode=NXDOMAIN | total_queries=${queryCount} window_min=${windowMin} nxdomain_pct=${nxdomainPct} entropy=4.9 tlds_seen=[com,net,top,xyz,biz] resolved="${dga} → ${extIp} (fresh registration)" verdict="dga_callback" conf=${rr(90, 98)}`,
+      rawLog: `ts=${logTs(3)} dns src=${intIp} qname="${dga}" qtype=A rcode=NXDOMAIN | total_queries=${queryCount} window_min=${windowMin} nxdomain_pct=${nxdomainPct} entropy=4.9 tlds_seen=[com,net,top,xyz,biz] resolved="${dga} → ${extIp} (fresh registration)" action="logged" score=${rr(90, 98)}`,
       mitreId: 'T1568.002', mitreName: 'Dynamic Resolution: Domain Generation Algorithms', mitreTactic: 'Command and Control',
       groundTruth: 'True Positive',
       triageGuide: 'NXDOMAIN storms are the malware guessing most of its generated list — only the registered one resolves. Pivot on the internal host: find the process issuing the queries (Sysmon EID 22), block the resolved IP, and sweep the estate for the same query pattern.',
@@ -771,7 +771,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `NDR behavioural model flagged ${victimHost} maintaining a continuous outbound TCP connection to ${extIp}:${rr(6660, 6669)} for ${rr(25, 180)} minutes. Traffic on the port is unencrypted request/response at shell-like cadence (keystroke-sized bursts) — protocol mismatch against the declared service. The destination sits on a bulletproof host ASN.`,
       srcIP: intIp, dstIP: extIp, srcPort: eport(), dstPort: 6666, protocol: 'TCP',
       hostname: victimHost, username: user(ctx),
-      rawLog: `ts=${logTs(2)} ndr src=${intIp}:${eport()} dst=${extIp}:6666 proto=tcp state=ESTABLISHED duration_s=${rr(1500, 10800)} bytes_out=${rr(40000, 900000)} bytes_in=${rr(900000, 4200000)} burst_pattern="keystroke-sized bidirectional" encryption=none expected_service=none dst_asn="AS9009 M247 (bulletproof)" verdict="nonstd_port_c2" conf=${rr(88, 97)}`,
+      rawLog: `ts=${logTs(2)} ndr src=${intIp}:${eport()} dst=${extIp}:6666 proto=tcp state=ESTABLISHED duration_s=${rr(1500, 10800)} bytes_out=${rr(40000, 900000)} bytes_in=${rr(900000, 4200000)} burst_pattern="keystroke-sized bidirectional" encryption=none expected_service=none dst_asn="AS9009 M247 (bulletproof)" action="logged" score=${rr(88, 97)}`,
       mitreId: 'T1571', mitreName: 'Non-Standard Port', mitreTactic: 'Command and Control',
       groundTruth: 'True Positive',
       triageGuide: 'Identify the local process holding the socket (netstat/EDR), check payload cadence (shell bursts vs heartbeat), and verify the destination against TI. Egress on 6666 with interactive bursts is a live operator channel, not an app update.',
@@ -1306,7 +1306,7 @@ const NOISE_TEMPLATES: AlertTemplate[] = [
       'LDAP bind spike from the batch-processing server',
       'High service-account auth volume during the ETL window',
       'Batch job tripping the auth-volume threshold',
-      'svc_batch LDAP surge (scheduled job, all binds successful)',
+      'svc_batch LDAP bind surge past threshold',
     ]),
       description: `Rule AUTH-VOL-07 fired: ${eventCount} LDAP binds by svc_batch from ${pick(INTERNAL_IPS)} in 5 minutes (threshold 400). The source is the batch-processing server, the timing matches the nightly ETL window, and all binds SUCCEEDED.`,
       srcIP: pick(INTERNAL_IPS), dstIP: pick(INTERNAL_IPS), srcPort: eport(), dstPort: 389, protocol: 'TCP',
@@ -1523,12 +1523,12 @@ const NOISE_TEMPLATES: AlertTemplate[] = [
   // a business-day rhythm (see shared/intensity.ts). These templates are
   // the new flavors real corporate queues produce all day long.
   {
-    key: 'vpn-mfa-flaky', type: 'SIEM Noise', source: 'VPN', severity: 'Medium', weight: 8,
+    key: 'vpn-mfa-flaky', type: 'SIEM Noise', source: 'VPN Gateway', severity: 'Medium', weight: 8,
     gen: () => {
       const smallCount = rr(4,9)
       const tinyCount = rr(2,5)
       return {
-      type: 'SIEM Noise', source: 'VPN', severity: 'Medium',
+      type: 'SIEM Noise', source: 'VPN Gateway', severity: 'Medium',
       title: pickBag('vpn-mfa-flaky', [
       'Repeated VPN MFA push fatigue pattern',
       'MFA pushes auto-approved from a pocket after travel',
@@ -1645,12 +1645,12 @@ const NOISE_TEMPLATES: AlertTemplate[] = [
     },
   },
   {
-    key: 'crm-quarter-export', type: 'SIEM Noise', source: 'SaaS', severity: 'Medium', weight: 6,
+    key: 'crm-quarter-export', type: 'SIEM Noise', source: 'SaaS Security', severity: 'Medium', weight: 6,
     gen: () => {
       const count = rr(8,60)
       const hitCount = rr(20,300)
       return {
-      type: 'SIEM Noise', source: 'SaaS', severity: 'Medium',
+      type: 'SIEM Noise', source: 'SaaS Security', severity: 'Medium',
       title: 'Large CRM export by sales operations',
       description: `Rule SAAS-DL-EXCESS-05: ${pick(USERNAMES)} exported ${count}k records (${hitCount} MB CSV) from the CRM in one pull. The user is the sales-operations manager; quarterly board reporting is due this week and the same export size ran last quarter. Data stays inside the sanctioned tenant; no sharing-policy change.`,
       srcIP: pick(INTERNAL_IPS), dstIP: '10.0.1.30', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
@@ -1782,7 +1782,7 @@ const PLAYBOOK_V16_TEMPLATES: AlertTemplate[] = [
       description: `NDR beacon analytics flagged ${victimHost} contacting the same external endpoint (${dst}) every 300 seconds with 0-second jitter over ${durationH} hours. The detector cannot see process attribution — cadence alone also fits C2 timers. EDR must attribute the socket to a process before anyone calls this hostile.`,
       srcIP: intIp, dstIP: ext(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
       hostname: victimHost, username: 'SYSTEM',
-      rawLog: `ts=${logTs(2)} ndr beacon src=${intIp} dst="${dst}" interval_s=300 jitter=0.0 duration_h=${durationH} conns=${rr(72, 240)} payload="identical 1.2KB GET" tls_cn="${dst}" dst_asn="AS${rr(20000, 40000)} (vendor-owned)" verdict="beacon_pattern conf=medium — attribution required"`,
+      rawLog: `ts=${logTs(2)} ndr beacon src=${intIp} dst="${dst}" interval_s=300 jitter=0.0 duration_h=${durationH} conns=${rr(72, 240)} payload="identical 1.2KB GET" tls_cn="${dst}" dst_asn="AS${rr(20000, 40000)} (vendor-owned)" match="periodic_get" confidence="medium"`,
       mitreId: 'T1071.001', mitreName: 'Application Layer Protocol: Web Protocols', mitreTactic: 'Command and Control',
       groundTruth: 'Benign True Positive',
       triageGuide: 'Jitter analysis alone can NEVER convict — perfect cadence is a software timer and both C2 and backup agents run on timers. Attribute the socket: EDR shows the connecting process is the vendor backup agent (service account, verified install), the cert CN matches the vendor, and the ASN is theirs. Document the authorization evidence and close.',
@@ -2084,7 +2084,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
       description: `Domain controller logged ${hitCount} LDAP queries in ${smallCount} minutes from ${victimHost} — systematically walking group memberships, including repeated reads of Domain Admins, Enterprise Admins and gMSA account objects.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: eport(), dstPort: 389, protocol: 'LDAP',
       hostname: 'dc-01', username: victimUser,
-      rawLog: `${logTs(8)} LDAP dc="dc-01" client="${victimHost} (${srcIntIp})" bind="${victimUser}@corp" queries=${hitCount} filter="(memberOf=CN=Domain Admins...)" distinct_groups=${rr(8, 30)} gmsa_reads=${rr(1, 5)} rate="${smallCount}/s" verdict="bloodhound-like"`,
+      rawLog: `${logTs(8)} LDAP dc="dc-01" client="${victimHost} (${srcIntIp})" bind="${victimUser}@corp" queries=${hitCount} filter="(memberOf=CN=Domain Admins...)" distinct_groups=${rr(8, 30)} gmsa_reads=${rr(1, 5)} rate="${smallCount}/s" action="logged"`,
       mitreId: 'T1069.002', mitreName: 'Permission Groups Discovery: Domain Groups', mitreTactic: 'Discovery',
       groundTruth: 'True Positive',
       triageGuide: 'Systematic group-walking is BloodHound-style AD mapping. Identify the tool, confirm the user context, then assume the attacker now holds the privilege map — tighten delegation and watch the accounts the map exposed.',
