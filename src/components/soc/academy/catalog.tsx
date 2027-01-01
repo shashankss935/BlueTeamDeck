@@ -328,6 +328,9 @@ export function CourseCard({ track, done, scores, onOpen }: {
   const st = pathStatus(track, extras, done, scores)
   const lessonsDone = track.lessons.filter((l) => done.includes(l.id)).length
   const mins = track.lessons.reduce((s, l) => s + l.mins, 0)
+  const workedCount = track.lessons.filter((l) => Boolean(l.worked)).length
+  const artifactCount = track.lessons.reduce((s, l) => s + (l.evidence?.length ?? 0), 0)
+  const previewTopics = track.lessons.slice(0, 3)
   const modulesN = extras?.modules.length ?? 0
   const exam = track.examId ? EXAM_CATALOG.find((e) => e.id === track.examId) : undefined
   const certified = exam ? examPassedFromProgress(exam.id, scores) : false
@@ -357,7 +360,7 @@ export function CourseCard({ track, done, scores, onOpen }: {
         <span className="shrink-0 font-mono text-[12px] font-semibold tabular-nums text-sd-ink">{readPct}%</span>
       </div>
 
-      <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-sd-sec-dim">
+      <div className="mt-3.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11.5px] text-sd-sec-dim">
         <span className="inline-flex items-center gap-1">
           <Milestone className="h-3.5 w-3.5" />
           {modulesN} modules · {track.lessons.length} lessons
@@ -366,7 +369,21 @@ export function CourseCard({ track, done, scores, onOpen }: {
           <Medal className="h-3.5 w-3.5" />
           ~{mins} min
         </span>
-        {exam ? <span>{exam.name}</span> : null}
+        <span className="inline-flex items-center gap-1 text-sd-cobalt-text">
+          <BookOpen className="h-3.5 w-3.5" />
+          {workedCount} worked · {artifactCount} logs
+        </span>
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {previewTopics.map((pl) => (
+          <span key={pl.id} className="max-w-[230px] truncate rounded border border-sd-line-soft bg-sd-surface2 px-2 py-0.5 text-[10.5px] text-sd-sec">
+            {pl.title}
+          </span>
+        ))}
+        {track.lessons.length > 3 ? (
+          <span className="self-center font-mono text-[10px] text-sd-sec-dim">+{track.lessons.length - 3} more</span>
+        ) : null}
       </div>
 
       <div className="flex-1" />

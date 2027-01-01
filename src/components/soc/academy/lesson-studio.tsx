@@ -55,11 +55,12 @@ import {
 } from './panels'
 import { benchmarkForTrack } from '@/lib/soc/academy-cert-benchmarks'
 import { Markdown } from './markdown'
+import { quickExampleForLesson } from '@/lib/soc/academy-lesson-examples'
 import { KC_PASS, pathStatus } from './bits'
 import {
   ArrowLeft, ArrowRight, Award, BookOpen, CheckCircle2, ChevronLeft,
   Clock, Compass, Download, FileSignature, Flag, ListChecks, Lock, Maximize2,
-  PanelLeft, Route, X,
+  PanelLeft, Route, Sparkles, Terminal, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -107,9 +108,11 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
   const [readPct, setReadPct] = useState(0)
   const [confetti, setConfetti] = useState<number | null>(null)
   const [justCompleted, setJustCompleted] = useState(false)
+  const [readMode, setReadMode] = useState<'scannable' | 'compact' | 'full'>('scannable')
 
   const articleRef = useRef<HTMLDivElement>(null)
   const lesson = track.lessons[lessonIdx]
+  const quickExample = useMemo(() => quickExampleForLesson(lesson), [lesson])
   const done = progress?.lessonsDone ?? []
   const scores = progress?.quizScores ?? {}
   const status = pathStatus(track, extras, done, scores)
@@ -493,19 +496,121 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
 
                     {sec.kind === 'concepts' ? (
                       <div>
-                        <SectionLabel icon={<BookOpen className="h-3.5 w-3.5" />} label="Core concepts" sub={`${lesson.sections.length} part${lesson.sections.length > 1 ? 's' : ''}`} />
-                        <div className="mt-4 divide-y divide-sd-line border-b border-sd-line">
-                          {lesson.sections.map((s, csi) => (
-                            <div key={csi} className="py-5 first:pt-2">
-                              <h4 className="flex items-baseline gap-2.5 text-[15.5px] font-semibold tracking-tight text-sd-ink">
-                                <span className="font-mono text-[10.5px] font-semibold text-sd-cobalt-text">{String(csi + 1).padStart(2, '0')}</span>
-                                {s.h}
-                              </h4>
-                              <div className="mt-3">
-                                <Markdown text={s.md} />
+                        {quickExample ? (
+                          <div className="mb-6 overflow-hidden rounded-lg border border-sd-cobalt/35 bg-sd-cobalt-wash/50">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sd-cobalt/25 bg-sd-surface/70 px-4 py-2">
+                              <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-sd-cobalt-text">
+                                <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                                {quickExample.curated ? 'Simple example — start here' : 'Real-shift example — start here'}
+                              </span>
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium">
+                                {lesson.worked ? (
+                                  <button type="button" onClick={() => scrollToSection('sec-worked')} className="text-sd-cobalt-text hover:underline">
+                                    Full walkthrough →
+                                  </button>
+                                ) : null}
+                                {lesson.evidence?.length ? (
+                                  <button type="button" onClick={() => scrollToSection('sec-evidence')} className="text-sd-sec hover:text-sd-ink hover:underline">
+                                    {lesson.evidence.length} sample log{lesson.evidence.length > 1 ? 's' : ''} →
+                                  </button>
+                                ) : null}
                               </div>
                             </div>
-                          ))}
+                            <div className="space-y-2.5 p-4 text-[13.5px] leading-relaxed">
+                              <p className="text-sd-ink">{quickExample.analogy}</p>
+                              <pre className="overflow-x-auto whitespace-pre-wrap rounded-md border border-sd-line bg-sd-base/85 px-3 py-2 font-mono text-[12px] leading-relaxed text-sd-sec-strong">
+                                {quickExample.sample}
+                              </pre>
+                              <p className="text-[12.5px] text-sd-mint-text">
+                                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.1em]">Key takeaway:</span> {quickExample.takeaway}
+                              </p>
+                              {lesson.baseline?.[0] ? (
+                                <div className="grid gap-2 pt-1 sm:grid-cols-2">
+                                  <div className="rounded border border-sd-mint/30 bg-sd-surface/85 px-3 py-2 text-[12px]">
+                                    <span className="block font-mono text-[9.5px] font-bold uppercase tracking-[0.1em] text-sd-mint-text">Healthy / Normal</span>
+                                    <span className="mt-0.5 block text-sd-sec-strong">{lesson.baseline[0].normal}</span>
+                                  </div>
+                                  <div className="rounded border border-sd-sevhigh/30 bg-sd-surface/85 px-3 py-2 text-[12px]">
+                                    <span className="block font-mono text-[9.5px] font-bold uppercase tracking-[0.1em] text-sd-sevhigh">Worth checking</span>
+                                    <span className="mt-0.5 block text-sd-sec-strong">{lesson.baseline[0].suspicious}</span>
+                                  </div>
+                                </div>
+                              ) : null}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-sd-line pb-2.5">
+                          <div>
+                            <div className="flex items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-sd-cobalt-text">
+                              <BookOpen className="h-3.5 w-3.5" /> The technical core
+                            </div>
+                            <h3 className="mt-1 text-[16px] font-semibold leading-snug text-sd-ink">
+                              Core concepts <span className="ml-1 font-mono text-[11px] font-normal text-sd-sec-dim">({lesson.sections.length} parts)</span>
+                            </h3>
+                          </div>
+                          <div className="inline-flex rounded-md border border-sd-line bg-sd-surface p-0.5 text-[11px]" role="radiogroup" aria-label="Lesson reading style">
+                            {([
+                              ['scannable', 'Easy read'],
+                              ['compact', 'Quick examples'],
+                              ['full', 'Full text'],
+                            ] as const).map(([val, label]) => (
+                              <button
+                                key={val}
+                                type="button"
+                                role="radio"
+                                aria-checked={readMode === val}
+                                onClick={() => setReadMode(val)}
+                                className={cn(
+                                  'rounded px-2.5 py-1 font-medium transition-colors',
+                                  readMode === val
+                                    ? 'bg-sd-cobalt-btn text-sd-on-cobalt'
+                                    : 'text-sd-sec-mid hover:text-sd-ink',
+                                )}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="mt-4 divide-y divide-sd-line border-b border-sd-line">
+                          {lesson.sections.map((s, csi) => {
+                            const inlineEv = lesson.evidence?.[csi]
+                            return (
+                              <div key={csi} className="py-5 first:pt-2">
+                                <h4 className="flex items-baseline gap-2.5 text-[15.5px] font-semibold tracking-tight text-sd-ink">
+                                  <span className="font-mono text-[10.5px] font-semibold text-sd-cobalt-text">{String(csi + 1).padStart(2, '0')}</span>
+                                  {s.h}
+                                </h4>
+                                <div className="mt-3">
+                                  <Markdown text={s.md} mode={readMode} />
+                                </div>
+                                {inlineEv ? (
+                                  <details className="mt-3.5 overflow-hidden rounded-md border border-sd-line bg-sd-surface">
+                                    <summary className="flex cursor-pointer items-center justify-between gap-2 px-3.5 py-2 text-[12px] font-medium text-sd-cobalt-text hover:bg-sd-surface2">
+                                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                                        <Terminal className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                                        <span className="truncate">See sample log: {inlineEv.label}</span>
+                                      </span>
+                                      <span className="shrink-0 rounded bg-sd-surface2 px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-sd-sec-dim">synthetic · {inlineEv.kind}</span>
+                                    </summary>
+                                    <div className="space-y-2 border-t border-sd-line p-3.5">
+                                      <pre className="terminal-sd overflow-x-auto whitespace-pre rounded p-3 text-[11.5px] leading-relaxed">{inlineEv.content}</pre>
+                                      <div className="grid gap-2 text-[12px] sm:grid-cols-2">
+                                        <p className="rounded border border-sd-mint/25 bg-sd-mint-wash/45 px-2.5 py-1.5 text-sd-sec-strong">
+                                          <strong className="text-sd-mint-text">Supports:</strong> {inlineEv.proves}
+                                        </p>
+                                        <p className="rounded border border-sd-sevhigh/25 bg-sd-sevhigh/10 px-2.5 py-1.5 text-sd-sec-strong">
+                                          <strong className="text-sd-sevhigh">Does NOT prove alone:</strong> {inlineEv.doesNotProve}
+                                        </p>
+                                      </div>
+                                    </div>
+                                  </details>
+                                ) : null}
+                              </div>
+                            )
+                          })}
                         </div>
                       </div>
                     ) : null}
