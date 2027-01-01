@@ -142,7 +142,7 @@ export const L1L2_WAVE5_PATTERNS: PatternSpec[] = [
     key: 'p1-entra-ca-policy-pilot-carveout', type: 'CA Policy Tamper', source: 'IAM', severity: 'High', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Identity Security', rule: 'IAM-CA-POLICY-EXCLUSION-ADD', zone: 'Entra conditional access', role: 'CA policy store', confidence: 'Medium', device: 'Entra policy diff watch' },
-    titles: ['Conditional Access Policy Exclusion Group Added', 'Entra Conditional Access Carve-Out Modified', 'Group Added to Conditional Access Exclusion List', 'Conditional Access Policy Scope Reduced'],
+    titles: ['Named Group Added to Entra Sign-In Policy Bypass', 'IdP Sign-In Rule Exception List Updated', 'Scoped Identity Policy Carve-Out Logged', 'Directory Group Exempted from Sign-In Control'],
     description: 'The CA-Baseline-MFA edit at {company} is the staged field-sales pilot PILOT-{n3}: identity engineering excluded the named pilot group under change request CR-{n2}, the group membership is the published pilot roster, the exclusion carries an expiry date, and the rollout plan filed with the CR covers exactly this carve-out. The edit happened in business hours by the owning team.',
     rawLog: 'ts={sha8} entra rule=IAM-CA-POLICY-EXCLUSION-ADD policy="CA-Baseline-MFA" change="exclude named pilot group" pilot="PILOT-{n3}" change_request="CR-{n2}" edited_by="identity-engineering" edited_at="11:0{n3}" group="published pilot roster" exclusion_expiry="set" plan="filed with CR" site={host}',
     mitreId: 'T1484.002', mitreName: 'Domain or Tenant Policy Modification: Tenant Trust Modification', mitreTactic: 'Defense Impairment',

@@ -431,7 +431,7 @@ export const L1L2_WAVE4_PATTERNS: PatternSpec[] = [
     key: 'p1-ti-cert-advisory-shared-nat', type: 'CERT Advisory Match', source: 'Threat Intel', severity: 'Medium', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Network Security', rule: 'TI-CERT-ADVISORY-IOC-EXPIRY', zone: 'Internet egress', role: 'Egress + national-CERT feed join', confidence: 'Low', device: 'CERT advisory feed correlation' },
-    titles: ['Outbound Traffic Matched Advisory IOC Range', 'Threat-Intel IP Match Observed on Shared NAT Pool', 'CERT Feed Overlap Detected on Cloud Egress IP', 'External Egress Destination Listed in TI Advisory'],
+    titles: ['Cloud Egress IP Matched Threat-Intel Feed', 'Shared NAT Pool Egress Listed in External Feed', 'CERT Advisory IP Hit Observed at Perimeter', 'External Destination Flagged by Threat Feed'],
     description: 'The advisory-range match at {company} attributes to the shared NAT egress pool: the "internal" source is the NAT exit itself, the destination range overlaps a legitimate SaaS CDN front (the advisory notes the range is shared infrastructure), and the per-host logs show {app} update traffic in the same window — the CDN explains the hit, and the advisory\'s own footnote flags the overlap.',
     rawLog: 'ts={sha8} ti rule=TI-CERT-ADVISORY-IOC-EXPIRY src="nat-egress-pool" advisory_range="cert-block-{n2}" advisory_footnote="shared CDN infrastructure" per_host="updates for {app} in window" cdn_overlap=yes connections={n1} indicator_state="final validity window" attribution="none per-host" site={host}',
     mitreId: 'T1583', mitreName: 'Acquire Infrastructure', mitreTactic: 'Resource Development',
