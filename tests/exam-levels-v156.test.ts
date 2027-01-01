@@ -297,7 +297,7 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
 
   test('pass marks follow the level counts (registry helpers)', () => {
     expect(passMarkAt('wire', 'L1')).toBe(Math.ceil(36 * 0.7)) // 26 (v197 mix)
-    expect(passMarkAt('wire', 'L3')).toBe(Math.ceil(94 * 0.7)) // 66
+    expect(passMarkAt('wire', 'L3')).toBe(Math.ceil(104 * 0.7)) // 73
     expect(passMarkAt('cloud', 'L2')).toBe(Math.ceil(88 * 0.7)) // 62 (v197 mix)
     expect(passMarkAt('wire', null)).toBe(Math.ceil(120 * 0.7)) // base paper
   })
@@ -334,7 +334,7 @@ describe('v156: level certifications, wallets and completion semantics', () => {
     expect(isLevelPaperPassed('wire', 'L1', 25)).toBeFalse()
     // the base-paper pass mark must NOT certify the L1 paper (120 vs 31 counts)
     expect(isLevelPaperPassed('wire', 'L1', 36)).toBeTrue() // perfect score still passes through L1's own mark
-    expect(isLevelPaperPassed('wire', 'L3', 65)).toBeFalse() // need 66
+    expect(isLevelPaperPassed('wire', 'L3', 65)).toBeFalse() // need 73
   })
 
   test('course completion accepts a level paper (academy-progress examPassed)', () => {
