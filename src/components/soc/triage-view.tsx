@@ -30,13 +30,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Radar, FileSearch, ArrowUpRight, CheckCircle2, StickyNote, Lightbulb, Crosshair,
   Link2, SearchCheck, BookOpen, Search, ChevronLeft, ChevronDown, ChevronUp, ShieldCheck, SlidersHorizontal,
-  Inbox, ArrowLeftRight, X, GraduationCap, Route, Users, Flame, RotateCcw, Circle, ListChecks,
+  Inbox, ArrowLeftRight, X, GraduationCap, Route, Users, Flame, RotateCcw, Circle, ListChecks, Fingerprint,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AlertView } from '@/lib/soc/store'
 import { InvestigationCoach } from './investigation-coach'
 import { ProofBoardPanel } from './proof-board'
-import { evaluateProofGate, type ProofSubmission } from '@/lib/soc/proof-board'
+import { evaluateProofGate, type ProofItem, type ProofSubmission } from '@/lib/soc/proof-board'
 import { GuideLoopPanel, GuideModeSwitcher } from './guide-loop'
 import { EntraInvestigationPanel } from './entra-investigation-panel'
 import type { GroundTruth, Severity } from '@/lib/soc/shared/ids'
@@ -384,7 +384,7 @@ function NotesTab({ a }: { a: AlertView }) {
 
 // ---------------- detail pane with context-sensitive tabs ----------------
 
-function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident, onPivot }: {
+function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident, onPivot, activeTab, onActiveTabChange, onSendToProofBoard }: {
   alert: AlertView
   guided: boolean
   level: LevelFocus
@@ -392,11 +392,14 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
   onOpenPeer: (id: string) => void
   onCreateIncident: () => void
   onPivot: (value: string) => void
+  activeTab?: string
+  onActiveTabChange?: (tab: string) => void
+  onSendToProofBoard?: (item: ProofItem) => void
 }) {
   // Part 1.4: granular per-field selectors — this pane re-renders only when
   // its own three slices change, never on every unrelated store set().
-  const { act, guideMode, pushNotif } = useSoc(
-    useShallow((s) => ({ act: s.act, guideMode: s.guideMode, pushNotif: s.pushNotif })),
+  const { act, pushNotif } = useSoc(
+    useShallow((s) => ({ act: s.act, pushNotif: s.pushNotif })),
   )
   const ev = a.evidence
   const hasPeers = !!a.chainId && all.some((x) => x.chainId === a.chainId)
@@ -415,10 +418,10 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
     t.push({ id: 'logs', label: 'Logs' })
     t.push({ id: 'overview', label: 'Overview' })
     t.push({ id: 'entities', label: 'Entities' })
+    t.push({ id: 'entra', label: 'Entra ID' })
     if (ev?.corp) t.push({ id: 'context', label: 'Context (HR/CMDB)' })
     if (ev?.email) t.push({ id: 'email', label: 'Email' })
     if (ev?.identity) t.push({ id: 'identity', label: 'Identity' })
-    if (a.username || ev?.identity) t.push({ id: 'entra', label: 'Entra ID' })
     if (ev?.endpoint) t.push({ id: 'endpoint', label: 'Endpoint' })
     if (ev?.network) t.push({ id: 'network', label: 'Network' })
     if (ev?.cloud) t.push({ id: 'cloud', label: 'Cloud' })
@@ -430,7 +433,10 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
     if (hasPeers) t.push({ id: 'related', label: `Campaign (${all.filter((x) => x.chainId === a.chainId).length})` })
     t.push({ id: 'notes', label: `Notes (${a.triageNotes.length})` })
     return t
-  }, [ev, hasPeers, all, a.chainId, a.triageNotes.length, a.packet, a.username])
+  }, [ev, hasPeers, all, a.chainId, a.triageNotes.length, a.packet])
+
+  const defaultTab = level === 'L3' ? 'hunt' : level === 'L2' && hasPeers ? 'related' : a.packet ? 'packet' : 'logs'
+  const currentTab = activeTab && tabs.some((t) => t.id === activeTab) ? activeTab : defaultTab
 
   // track evidence viewing server-side (drives investigation scoring)
   const tracked = useRef<Set<string>>(new Set())
@@ -438,6 +444,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
     tracked.current = new Set()
   }, [a.id])
   function handleTabChange(id: string) {
+    onActiveTabChange?.(id)
     if (id === 'ai') return // AI mentor is coaching, not evidence — not scored
     if (!tracked.current.has(id)) {
       tracked.current.add(id)
@@ -446,7 +453,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
   }
 
   return (
-    <Tabs key={a.id} defaultValue={level === 'L3' ? 'hunt' : level === 'L2' && hasPeers ? 'related' : a.packet ? 'packet' : 'logs'} onValueChange={handleTabChange}>
+    <Tabs key={a.id} value={currentTab} onValueChange={handleTabChange}>
       {/* v215 BATCH 2 (B5): the per-alert guide loop — 8-stage bar, hint
           ladder with XP pricing, submit gate, debrief, escalation builder */}
       <div className="mb-2"><GuideLoopPanel alert={a} /></div>
@@ -464,11 +471,21 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
         <TabsContent value="entities"><EntitiesTab a={a} all={all} onPivot={onPivot} /></TabsContent>
         {ev?.email ? <TabsContent value="email"><EmailTab e={ev.email} /></TabsContent> : null}
         {ev?.identity ? <TabsContent value="identity"><IdentityTab e={ev.identity} /></TabsContent> : null}
-        {a.username || ev?.identity ? (
-          <TabsContent value="entra">
-            <EntraInvestigationPanel alert={a} allAlerts={all} onPivot={onPivot} guided={guided} />
-          </TabsContent>
-        ) : null}
+        <TabsContent value="entra">
+          <EntraInvestigationPanel
+            alert={a}
+            allAlerts={all}
+            onPivot={onPivot}
+            onOpenAlert={onOpenPeer}
+            onSendToProofBoard={onSendToProofBoard}
+            onSaveNote={(text) => {
+              void act({ type: 'note', alertId: a.id, text }).then(() => {
+                pushNotif('info', 'Entra ID summary saved', `Logged to ${a.id} Notes.`)
+              })
+            }}
+            guided={guided}
+          />
+        </TabsContent>
         {ev?.endpoint ? <TabsContent value="endpoint"><EndpointTab e={ev.endpoint} /></TabsContent> : null}
         {ev?.network ? <TabsContent value="network"><NetworkTab e={ev.network} /></TabsContent> : null}
         {ev?.cloud ? <TabsContent value="cloud"><CloudTab e={ev.cloud} /></TabsContent> : null}
@@ -618,7 +635,11 @@ function ResponseDesk({ a, busy, onRun }: { a: AlertView; busy: boolean; onRun: 
   )
 }
 
-function ActionsPane({ alert: a }: { alert: AlertView }) {
+function ActionsPane({ alert: a, externalBoard, onExternalBoardChange }: {
+  alert: AlertView
+  externalBoard?: ProofItem[]
+  onExternalBoardChange?: (items: ProofItem[]) => void
+}) {
   const { act, guideMode } = useSoc(useShallow((s) => ({ act: s.act, guideMode: s.guideMode })))
   const [tier, setTier] = useState('1')
   const [note, setNote] = useState('')
@@ -776,7 +797,15 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
           ) : null}
           {!a.classification ? (
             <div className="mb-2">
-              <ProofBoardPanel alert={a as unknown as Record<string, any>} guideMode={guideMode || 'guided'} confidence={conf} disabled={busy || done} onChange={setProof} />
+              <ProofBoardPanel
+                alert={a as unknown as Record<string, any>}
+                guideMode={guideMode || 'guided'}
+                confidence={conf}
+                disabled={busy || done}
+                onChange={setProof}
+                externalBoard={externalBoard}
+                onExternalBoardChange={onExternalBoardChange}
+              />
             </div>
           ) : a.proof?.grade ? (
             <div className="mb-2 rounded border border-sd-line bg-sd-surface/50 px-2 py-1.5 text-[10px] text-sd-sec-mid">
@@ -1155,6 +1184,8 @@ export function TriageView() {
   // v33: bulk-selection set (alert ids)
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
+  const [proofBoardsByAlert, setProofBoardsByAlert] = useState<Record<string, ProofItem[]>>({})
+  const [detailTabByAlert, setDetailTabByAlert] = useState<Record<string, string>>({})
   const guided = guideMode !== 'solo' && (progress?.guidedMode ?? true)
   const [entraOpen, setEntraOpen] = useState(false)
   const openEntra = () => {
@@ -1163,16 +1194,19 @@ export function TriageView() {
     if (id) void act({ type: 'track-view', alertId: id, tab: 'entra' })
   }
   useEffect(() => {
-    const onOpen = () => openEntra()
+    const onOpen = () => setEntraOpen(true)
     window.addEventListener('btd:open-entra', onOpen)
+    let timer: number | undefined
     try {
       if (window.sessionStorage.getItem('btd-open-entra') === '1') {
         window.sessionStorage.removeItem('btd-open-entra')
-        setEntraOpen(true)
+        timer = window.setTimeout(() => setEntraOpen(true), 0)
       }
     } catch { /* private mode */ }
-    return () => window.removeEventListener('btd:open-entra', onOpen)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      window.removeEventListener('btd:open-entra', onOpen)
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
   }, [])
   useEffect(() => {
     if (!entraOpen) return
@@ -1531,8 +1565,8 @@ export function TriageView() {
             type="button" size="sm" data-entra-button
             onClick={openEntra}
             aria-haspopup="dialog" aria-expanded={entraOpen}
-            className="h-7 rounded-md bg-sd-cobalt px-3 text-[11px] font-bold text-white hover:bg-sd-cobalt-deep"
-            title="Open Entra ID & Cross-SIEM workbench for the selected alert"
+            className="h-7 rounded-md bg-sd-cobalt px-3 text-[11px] font-bold text-sd-base hover:opacity-90"
+            title="Open Microsoft Entra ID directory search workbench"
           >
             <Users className="mr-1.5 h-3.5 w-3.5" /> Entra ID
           </Button>
@@ -1644,20 +1678,30 @@ export function TriageView() {
                     </span>
                   ) : null}
                 </div>
-                {selectedEntities.length ? (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Pivot:</span>
-                    {selectedEntities.slice(0, 6).map((e) => (
-                      <button
-                        key={`${e.type}:${e.value}`}
-                        type="button"
-                        onClick={() => pivot(e.value)}
-                        className="rounded border border-sd-line bg-sd-surface2 px-2 py-0.5 font-mono text-[10.5px] font-medium text-sd-ink transition-colors hover:border-sd-cobalt hover:text-sd-cobalt-text"
-                        title={`Pivot the queue on this ${e.type}`}
-                      >{e.type === 'account' ? 'user:' : e.type === 'host' ? 'host:' : `${e.type.slice(0, 3)}:`} {e.value}</button>
-                    ))}
-                  </div>
-                ) : null}
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Pivot:</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailTabByAlert((prev) => ({ ...prev, [selected.id]: 'entra' }))
+                      void act({ type: 'track-view', alertId: selected.id, tab: 'entra' })
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-sd-cobalt/45 bg-sd-cobalt/10 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-sd-cobalt-text transition-colors hover:bg-sd-cobalt/20"
+                    title="Open Microsoft Entra ID directory search portal to look up users by name, Employee ID, time, or location"
+                  >
+                    <Fingerprint className="h-3 w-3" aria-hidden />
+                    Search Entra ID
+                  </button>
+                  {selectedEntities.slice(0, 6).map((e) => (
+                    <button
+                      key={`${e.type}:${e.value}`}
+                      type="button"
+                      onClick={() => pivot(e.value)}
+                      className="rounded border border-sd-line bg-sd-surface2 px-2 py-0.5 font-mono text-[10.5px] font-medium text-sd-ink transition-colors hover:border-sd-cobalt hover:text-sd-cobalt-text"
+                      title={`Pivot the queue on this ${e.type}`}
+                    >{e.type === 'account' ? 'user:' : e.type === 'host' ? 'host:' : `${e.type.slice(0, 3)}:`} {e.value}</button>
+                  ))}
+                </div>
                 {triageNavStack.length ? (
                   <button type="button" onClick={back} className="inline-flex items-center gap-1 rounded border border-sd-line bg-sd-surface2 px-2.5 py-1 text-[11px] font-medium text-sd-sec hover:border-sd-cobalt hover:text-sd-cobalt-text">
                     <ChevronLeft className="h-3.5 w-3.5" /> Back to investigation of {triageNavStack[triageNavStack.length - 1]}
@@ -1668,6 +1712,17 @@ export function TriageView() {
               <DetailPane
                 alert={selected} guided={guided} level={level} all={alerts}
                 onOpenPeer={openPeer} onCreateIncident={createIncident} onPivot={pivot}
+                activeTab={detailTabByAlert[selected.id]}
+                onActiveTabChange={(tab) => setDetailTabByAlert((prev) => ({ ...prev, [selected.id]: tab }))}
+                onSendToProofBoard={(item) => {
+                  setProofBoardsByAlert((prev) => {
+                    const cur = prev[selected.id] ?? []
+                    const idx = cur.findIndex((x) => x.id === item.id)
+                    const next = idx >= 0 ? cur.map((x, i) => i === idx ? { ...x, column: item.column } : x) : [...cur, item]
+                    return { ...prev, [selected.id]: next }
+                  })
+                  pushNotif('info', 'Pinned to Proof Board', `${item.column.toUpperCase()}: ${item.claim.slice(0, 64)}`)
+                }}
               />
             </div>
           ) : (
@@ -1676,7 +1731,14 @@ export function TriageView() {
         </div>
 
         <div className="max-h-[calc(100vh-170px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface p-3.5">
-          {selected ? <ActionsPane key={selected.id} alert={selected} /> : <EmptyState title="Actions appear here" hint="Investigate → classify → contain → escalate/resolve." />}
+          {selected ? (
+            <ActionsPane
+              key={selected.id}
+              alert={selected}
+              externalBoard={proofBoardsByAlert[selected.id] ?? []}
+              onExternalBoardChange={(items) => setProofBoardsByAlert((prev) => ({ ...prev, [selected.id]: items }))}
+            />
+          ) : <EmptyState title="Actions appear here" hint="Investigate → classify → contain → escalate/resolve." />}
         </div>
       </div>
 
@@ -1709,25 +1771,55 @@ export function TriageView() {
                       {selected.companyEstate ? <span className="rounded border border-sd-sevhigh/30 bg-sd-sevhigh/10 px-1.5 py-0.5 text-[10px] font-semibold text-sd-sevhigh">{selected.packet?.intake.estate ?? selected.companyEstate}</span> : null}
                       {selected.assetRole ? <span className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 text-[10px] text-sd-sec">{selected.assetRole}</span> : null}
                     </div>
-                    {selectedEntities.length ? (
-                      <div className="flex flex-wrap gap-1">
-                        {selectedEntities.slice(0, 4).map((e) => (
-                          <button key={`${e.type}:${e.value}`} type="button" onClick={() => pivot(e.value)} className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 font-mono text-[10px] text-sd-ink">
-                            {e.value}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
+                    <div className="flex flex-wrap gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailTabByAlert((prev) => ({ ...prev, [selected.id]: 'entra' }))
+                          void act({ type: 'track-view', alertId: selected.id, tab: 'entra' })
+                        }}
+                        className="inline-flex items-center gap-1 rounded border border-sd-cobalt/45 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sd-cobalt-text"
+                      >
+                        <Fingerprint className="h-2.5 w-2.5" aria-hidden />
+                        Search Entra ID
+                      </button>
+                      {selectedEntities.slice(0, 4).map((e) => (
+                        <button key={`${e.type}:${e.value}`} type="button" onClick={() => pivot(e.value)} className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 font-mono text-[10px] text-sd-ink">
+                          {e.value}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                   {seat !== 'off' ? <div className="mb-3"><TierWorkbench seat={seat} alert={selected} /></div> : null}
-                  <DetailPane alert={selected} guided={guided} level={level} all={alerts} onOpenPeer={openPeer} onCreateIncident={createIncident} onPivot={pivot} />
+                  <DetailPane
+                    alert={selected} guided={guided} level={level} all={alerts}
+                    onOpenPeer={openPeer} onCreateIncident={createIncident} onPivot={pivot}
+                    activeTab={detailTabByAlert[selected.id]}
+                    onActiveTabChange={(tab) => setDetailTabByAlert((prev) => ({ ...prev, [selected.id]: tab }))}
+                    onSendToProofBoard={(item) => {
+                      setProofBoardsByAlert((prev) => {
+                        const cur = prev[selected.id] ?? []
+                        const idx = cur.findIndex((x) => x.id === item.id)
+                        const next = idx >= 0 ? cur.map((x, i) => i === idx ? { ...x, column: item.column } : x) : [...cur, item]
+                        return { ...prev, [selected.id]: next }
+                      })
+                      pushNotif('info', 'Pinned to Proof Board', `${item.column.toUpperCase()}: ${item.claim.slice(0, 64)}`)
+                    }}
+                  />
                 </div>
               ) : <EmptyState title="Pick an alert from the Queue tab first" />}
             </div>
           </TabsContent>
           <TabsContent value="actions" className="mt-2.5">
             <div className="rounded-lg border border-sd-line bg-sd-surface p-3.5">
-              {selected ? <ActionsPane key={selected.id} alert={selected} /> : <EmptyState title="Pick an alert first" />}
+              {selected ? (
+                <ActionsPane
+                  key={selected.id}
+                  alert={selected}
+                  externalBoard={proofBoardsByAlert[selected.id] ?? []}
+                  onExternalBoardChange={(items) => setProofBoardsByAlert((prev) => ({ ...prev, [selected.id]: items }))}
+                />
+              ) : <EmptyState title="Pick an alert first" />}
             </div>
           </TabsContent>
         </Tabs>
@@ -1740,13 +1832,36 @@ export function TriageView() {
               <Users className="h-4 w-4 text-sd-cobalt" aria-hidden />
               <div className="min-w-0">
                 <div className="text-sm font-extrabold text-sd-ink">Entra ID</div>
-                <div className="truncate text-[11px] text-sd-sec-mid">{selected ? `${selected.id} · ${selected.username ?? selected.title}` : 'Select an alert first'}</div>
+                <div className="truncate text-[11px] text-sd-sec-mid">
+                  {selected
+                    ? 'Project-wide directory · search by name, Employee ID, UPN, or Object ID'
+                    : 'Select an alert first'}
+                </div>
               </div>
               <button type="button" onClick={() => setEntraOpen(false)} aria-label="Close" className="ml-auto rounded-md border border-sd-line bg-sd-surface2 p-1.5 text-sd-sec hover:text-sd-ink"><X className="h-4 w-4" /></button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
               {selected ? (
-                <EntraInvestigationPanel alert={selected} allAlerts={alerts} onPivot={(v) => { pivot(v); setEntraOpen(false) }} guided={guided} />
+                <EntraInvestigationPanel alert={selected}
+                  allAlerts={alerts}
+                  onPivot={(v) => { pivot(v); setEntraOpen(false) }}
+                  onOpenAlert={(id) => { openPeer(id); setEntraOpen(false) }}
+                  onSendToProofBoard={(item) => {
+                    setProofBoardsByAlert((prev) => {
+                      const cur = prev[selected.id] ?? []
+                      const idx = cur.findIndex((x) => x.id === item.id)
+                      const next = idx >= 0 ? cur.map((x, i) => i === idx ? { ...x, column: item.column } : x) : [...cur, item]
+                      return { ...prev, [selected.id]: next }
+                    })
+                    pushNotif('info', 'Pinned to Proof Board', `${item.column.toUpperCase()}: ${item.claim.slice(0, 64)}`)
+                  }}
+                  onSaveNote={(text) => {
+                    void act({ type: 'note', alertId: selected.id, text }).then(() => {
+                      pushNotif('info', 'Entra ID summary saved', `Logged to ${selected.id} Notes.`)
+                    })
+                  }}
+                  guided={guided}
+                />
               ) : (
                 <EmptyState title="Pick an alert first" hint="Select any alert in the queue, then press Entra ID." />
               )}

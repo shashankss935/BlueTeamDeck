@@ -1,9 +1,10 @@
 // ============================================================
-// Entra ID & Cross-SIEM v3 — Pure Reference & Utility Module
-//   • 24 Microsoft Entra ID sign-in error codes (AADSTS*)
+// Entra ID & Cross-SIEM v4 — Pure Reference & Utility Module
+//   • 30 Microsoft Entra ID sign-in error codes (AADSTS*)
+//   • Authentic entra.microsoft.com User blade hierarchy
 //   • 10 Cross-SIEM / IdP / CLI query playbooks (injection-safe)
 //   • 14-field Sign-In Diff engine
-//   • Authentic Sentinel raw JSON, formula-safe CSV, Ticket MD
+//   • Full Entra SigninLogs raw JSON, formula-safe CSV, Ticket MD
 //   • Zero Trust Containment Impact Simulator metadata
 //   • MITRE ATT&CK Identity coverage mapping
 // Zero verdict/answer fields are ever read or emitted.
@@ -43,6 +44,20 @@ export const ENTRA_ERROR_CODES: readonly EntraErrorCodeInfo[] = [
   { code: 700016, short: 'Invalid app / tenant', category: 'oauth', meaning: 'Application identifier was not found in the directory (misconfigured or rogue app).', analystCheck: 'Pivot on AppId across tenant logs to detect spoofed client IDs or deprecated integrations.' },
   { code: 700082, short: 'Refresh token expired', category: 'session', meaning: 'Refresh token expired due to inactivity past the configured lifetime window.', analystCheck: 'Distinguish routine idle timeout from anomalous replay of stale exported tokens.' },
   { code: 50011, short: 'Reply URL mismatch', category: 'oauth', meaning: 'OAuth redirect_uri did not match registered URLs on the Entra app object.', analystCheck: 'Check for attacker probing open redirects or misconfigured SSO app registration.' },
+  // v4 expansion (6 additional Entra portal / Service Principal / App / Device codes)
+  { code: 500011, short: 'Resource principal missing', category: 'oauth', meaning: 'The target resource service principal is disabled or does not exist in this tenant.', analystCheck: 'Verify whether an attacker probed cross-tenant APIs or a retired internal app.' },
+  { code: 50105, short: 'App role not assigned', category: 'ca', meaning: 'User is signed in to Entra ID but is not assigned to the target enterprise application.', analystCheck: 'Confirms access was denied by app assignment enforcement even with valid credentials.' },
+  { code: 50129, short: 'Device auth failed', category: 'device', meaning: 'Device identity validation failed during Hybrid/Entra authentication.', analystCheck: 'Check Intune device certificate expiry, clock skew, or spoofed host attempts.' },
+  { code: 50131, short: 'Device blocked / disabled', category: 'device', meaning: 'The device object attempting authentication is disabled or blocked in Entra ID.', analystCheck: 'Verify whether IT retired/lost-wiped the laptop or an old PRT is being replayed.' },
+  { code: 7000215, short: 'Invalid client secret', category: 'oauth', meaning: 'Service principal presented an expired, rotated, or incorrect client secret.', analystCheck: 'Check app credential rotation ticket vs brute-force probing of known client IDs.' },
+  { code: 90014, short: 'Missing OAuth parameter', category: 'oauth', meaning: 'Token request body omitted a required OAuth2/OIDC parameter (scope, client_id, grant_type).', analystCheck: 'Often seen with broken custom scripts or raw curl/device-code phishing probes.' },
+  // v5 expansion (6 additional B2B, session, password-expiry & app-credential codes)
+  { code: 50005, short: 'Unsupported device platform', category: 'device', meaning: 'Device operating system or platform is unsupported for the requested authentication flow or CA policy.', analystCheck: 'Inspect User-Agent and DeviceDetail.operatingSystem for spoofed headers or unmanaged legacy OS.' },
+  { code: 50020, short: 'Guest not in tenant (B2B)', category: 'account', meaning: 'External identity provider account does not exist as a guest user in the target tenant.', analystCheck: 'Check whether an attacker probed a wrong tenant URL or a legitimate partner lacks a B2B invite.' },
+  { code: 50132, short: 'SSO session invalid', category: 'session', meaning: 'Session is no longer valid due to recent password expiration or password change.', analystCheck: 'Verify expected timing against IT reset tickets; alert if retries persist from external ASNs.' },
+  { code: 50135, short: 'Password change required', category: 'credential', meaning: 'User signed in with a temporary or forced-reset password and must update it before proceeding.', analystCheck: 'Common after admin reset or compromise remediation — ensure the change happens from a trusted device.' },
+  { code: 50144, short: 'AD password expired', category: 'credential', meaning: 'Synchronized on-premises Active Directory password has expired.', analystCheck: 'Confirm Hybrid AD status and rule out automated scripts holding stale cached passwords.' },
+  { code: 7000222, short: 'Client secret expired', category: 'oauth', meaning: 'Application or service principal presented a client secret past its valid expiration timestamp.', analystCheck: 'Verify secret rotation hygiene and check whether a compromised old secret is being replayed.' },
 ] as const
 
 export function decodeEntraError(code: number): EntraErrorCodeInfo {
@@ -111,7 +126,7 @@ export function buildSiemPlaybooks(params: {
       ],
       query: `let targetUpn = "${safeUpn}";
 let lookback = 7d;
-union SigninLogs, AADNonInteractiveUserSignInLogs
+union SigninLogs, AADNonInteractiveUserSignInLogs, AADServicePrincipalSignInLogs
 | where TimeGenerated > ago(lookback)
 | where UserPrincipalName =~ targetUpn or IPAddress == "${safeIp}" or CorrelationId == "${safeCorr}"
 | project TimeGenerated, Type, UserPrincipalName, IPAddress, Location, AppDisplayName,
@@ -219,9 +234,10 @@ LAST 7 DAYS`,
         'Never mutate tenant state from an exploratory read-only session',
       ],
       query: `Connect-MgGraph -Scopes "User.Read.All","AuditLog.Read.All","IdentityRiskEvent.Read.All","Directory.Read.All"
-Get-MgUser -UserId "${safeUpn}" -Property Id,DisplayName,JobTitle,Department,AccountEnabled,OnPremisesSyncEnabled
+Get-MgUser -UserId "${safeUpn}" -Property Id,DisplayName,JobTitle,Department,AccountEnabled,OnPremisesSyncEnabled,SignInSessionsValidFromDateTime
 Get-MgAuditLogSignIn -Filter "userPrincipalName eq '${safeUpn}' or ipAddress eq '${safeIp}'" -Top 25
-Get-MgRiskDetection -Filter "userPrincipalName eq '${safeUpn}'" -Top 15`,
+Get-MgRiskDetection -Filter "userPrincipalName eq '${safeUpn}'" -Top 15
+Get-MgUserOauth2PermissionGrant -UserId "${safeUpn}"`,
     },
     {
       platformId: 'aws',
@@ -270,11 +286,25 @@ export interface SignInDiffRow {
   changed: boolean
 }
 
+export interface AuthStepDetail {
+  stepDateTime: string
+  method: string
+  methodDetail: string
+  succeeded: boolean
+  resultDetail: string
+  requestSequence: number
+  statusSequence: number
+}
+
 export interface SignInComparable {
   id: string
   ts: string
   logTable: string
+  signInEventType: 'interactiveUser' | 'nonInteractiveUser' | 'servicePrincipal' | 'managedIdentity'
   appDisplayName: string
+  appId: string
+  resourceDisplayName: string
+  resourceId: string
   clientAppUsed: string
   protocol: string
   ipAddress: string
@@ -295,13 +325,22 @@ export interface SignInComparable {
   correlationId: string
   sessionId: string
   tokenIssuerDisplay: string
-  resourceDisplayName: string
   authRequirement: string
   riskEventTypes: string[]
   deviceOs: string
   deviceBrowser: string
   deviceManaged: boolean
   statusLabel: string
+  userAgent: string
+  homeTenantId: string
+  resourceTenantId: string
+  appOwnerTenantId: string
+  crossTenantAccessType: string
+  clientCredentialType: string
+  flaggedForReview: boolean
+  tokenProtectionStatus: string
+  networkLocationDetails: string
+  authenticationDetails: AuthStepDetail[]
   caPolicies: Array<{ name: string; result: string; grantControls: string; conditionsSatisfied: string; conditionsNotSatisfied: string; sessionControls: string[] }>
   authenticationProcessingDetails: Array<{ key: string; value: string }>
 }
@@ -331,22 +370,43 @@ export function formatSignInRawJson(ev: SignInComparable, upn: string): string {
     {
       TimeGenerated: ev.ts,
       Type: ev.logTable,
+      SignInEventTypes: [ev.signInEventType],
+      IsInteractive: ev.signInEventType === 'interactiveUser',
       UserPrincipalName: upn,
       CorrelationId: ev.correlationId,
       SessionId: ev.sessionId,
       UniqueTokenIdentifier: ev.uniqueTokenIdentifier,
+      HomeTenantId: ev.homeTenantId,
+      ResourceTenantId: ev.resourceTenantId,
+      AppOwnerTenantId: ev.appOwnerTenantId,
+      CrossTenantAccessType: ev.crossTenantAccessType,
       TokenIssuerType: ev.tokenIssuerDisplay,
       IncomingTokenType: ev.incomingTokenType,
       OriginalTransferMethod: ev.originalTransferMethod,
+      ClientCredentialType: ev.clientCredentialType,
+      TokenProtectionStatusDetails: { signInSessionStatus: ev.tokenProtectionStatus },
       AppDisplayName: ev.appDisplayName,
+      AppId: ev.appId,
       ResourceDisplayName: ev.resourceDisplayName,
+      ResourceId: ev.resourceId,
       ClientAppUsed: ev.clientAppUsed,
+      UserAgent: ev.userAgent,
       IPAddress: ev.ipAddress,
       AutonomousSystemNumber: ev.asn,
+      NetworkLocationDetails: ev.networkLocationDetails,
       LocationDetails: { city: ev.city, countryOrRegion: ev.countryCode },
       Status: { errorCode: ev.errorCode, additionalDetails: ev.statusLabel },
       AuthenticationRequirement: ev.authRequirement,
       MfaDetail: { authDetail: ev.mfaDetail },
+      AuthenticationDetails: ev.authenticationDetails.map((st) => ({
+        authenticationStepDateTime: st.stepDateTime,
+        authenticationMethod: st.method,
+        authenticationMethodDetail: st.methodDetail,
+        succeeded: st.succeeded,
+        authenticationStepResultDetail: st.resultDetail,
+        RequestSequence: st.requestSequence,
+        StatusSequence: st.statusSequence,
+      })),
       ConditionalAccessStatus: ev.caStatus,
       ConditionalAccessPolicies: ev.caPolicies.map((p) => ({
         displayName: p.name,
@@ -368,6 +428,7 @@ export function formatSignInRawJson(ev: SignInComparable, upn: string): string {
       },
       RiskLevelDuringSignIn: ev.riskLevelDuringSignIn,
       RiskEventTypes: ev.riskEventTypes,
+      FlaggedForReview: ev.flaggedForReview,
       _simulated: true,
     },
     null,
@@ -384,14 +445,14 @@ export function csvCell(value: unknown): string {
 
 export function formatSignInsCsv(events: SignInComparable[], upn: string): string {
   const header = [
-    'TimeGenerated', 'Table', 'UPN', 'App', 'IP', 'ASN', 'City', 'Country',
+    'TimeGenerated', 'Table', 'EventType', 'UPN', 'App', 'IP', 'ASN', 'City', 'Country',
     'ErrorCode', 'CAStatus', 'Device', 'TrustType', 'Compliant',
-    'TransferMethod', 'CAE', 'RiskLevel', 'CorrelationId', 'UniqueTokenId',
+    'TransferMethod', 'CAE', 'TokenProtection', 'RiskLevel', 'CorrelationId', 'UniqueTokenId',
   ]
   const rows = events.map((e) => [
-    e.ts, e.logTable, upn, e.appDisplayName, e.ipAddress, e.asn, e.city, e.countryCode,
+    e.ts, e.logTable, e.signInEventType, upn, e.appDisplayName, e.ipAddress, e.asn, e.city, e.countryCode,
     e.errorCode, e.caStatus, e.deviceDisplayName, e.deviceTrust, e.deviceCompliant,
-    e.originalTransferMethod, e.caeStatus, e.riskLevelDuringSignIn, e.correlationId, e.uniqueTokenIdentifier,
+    e.originalTransferMethod, e.caeStatus, e.tokenProtectionStatus, e.riskLevelDuringSignIn, e.correlationId, e.uniqueTokenIdentifier,
   ].map(csvCell).join(','))
   return [header.map(csvCell).join(','), ...rows].join('\n')
 }
@@ -406,9 +467,9 @@ export interface ContainmentAction {
 }
 
 export const ENTRA_CONTAINMENT_ACTIONS: readonly ContainmentAction[] = [
-  { id: 'revoke-sessions', action: 'Revoke sign-in sessions (Refresh Tokens)', reversibility: 'reversible', propagation: '60–90s (CAE apps) · up to 1h legacy', impact: 'Signs user out of M365, Teams, Outlook, and browser tabs; does NOT rotate static app keys.', prerequisite: 'Confirm suspicious token or session replay indicators.' },
+  { id: 'revoke-sessions', action: 'Revoke sign-in sessions (Refresh Tokens)', reversibility: 'reversible', propagation: '60–90s (CAE apps) · up to 1h legacy', impact: 'Signs user out of M365, Teams, Outlook, and browser tabs; does NOT revoke delegated OAuth grants.', prerequisite: 'Confirm suspicious token or session replay indicators.' },
   { id: 'require-mfa-rereg', action: 'Require re-register MFA methods', reversibility: 'reversible', propagation: 'Immediate on next sign-in', impact: 'Forces enrollment of new authenticator/FIDO2; verify user completes from trusted network.', prerequisite: 'Audit suspicious MFA registrations in AuditLogs first.' },
-  { id: 'reset-pwd', action: 'Reset password + invalidate PRT', reversibility: 'disruptive', propagation: 'Immediate (AADSTS50173)', impact: 'Breaks active password-bound sessions and cached mobile mail clients.', prerequisite: 'Confirm out-of-band contact with employee or manager.' },
+  { id: 'reset-pwd', action: 'Reset password + invalidate PRT', reversibility: 'disruptive', propagation: 'Immediate (AADSTS50173)', impact: 'Breaks active password-bound sessions and cached mobile mail clients; OAuth offline_access grants survive.', prerequisite: 'Confirm out-of-band contact with employee or manager.' },
   { id: 'confirm-compromised', action: 'Mark user as Compromised (ID Protection)', reversibility: 'disruptive', propagation: 'Immediate via risk-based CA', impact: 'Elevates UserRiskLevel=high; triggers CA05 password-change/block across tenant.', prerequisite: 'Record CorrelationId and supporting evidence first.' },
   { id: 'revoke-oauth', action: 'Revoke OAuth2 permission grants', reversibility: 'reversible', propagation: 'Immediate for new token exchanges', impact: 'Breaks third-party integrations holding delegated scopes (check business owner).', prerequisite: 'Verify publisherVerified=false or unexpected high-risk scopes.' },
   { id: 'block-signin', action: 'Block sign-in / disable account', reversibility: 'high-impact', propagation: 'Immediate (AADSTS50057)', impact: 'Full lockout of user; on service accounts may cause production outage.', prerequisite: 'Manager / IR lead approval for Tier-0 or Service identities.' },
@@ -419,48 +480,55 @@ export interface MitreCoverageItem {
   name: string
   tactic: string
   telemetry: string
-  targetSubTab: 'profile' | 'signins' | 'locations' | 'oauth' | 'ueba'
+  targetBlade: 'overview' | 'signins' | 'locations' | 'oauth' | 'ueba' | 'authmethods' | 'roles'
 }
 
 export const IDENTITY_MITRE_COVERAGE: readonly MitreCoverageItem[] = [
-  { id: 'T1078', name: 'Valid Accounts', tactic: 'Defense Impairment', telemetry: 'SigninLogs · UEBA', targetSubTab: 'signins' },
-  { id: 'T1110', name: 'Brute Force / Spray', tactic: 'Credential Access', telemetry: 'Error Codes · IP/ASN', targetSubTab: 'signins' },
-  { id: 'T1528', name: 'Steal App Access Token', tactic: 'Credential Access', telemetry: 'OAuth2 · Device Code', targetSubTab: 'oauth' },
-  { id: 'T1539', name: 'Steal Web Session Cookie', tactic: 'Credential Access', telemetry: 'Travel · Token Replay', targetSubTab: 'locations' },
-  { id: 'T1621', name: 'MFA Request Generation', tactic: 'Credential Access', telemetry: '500121 · MFA Methods', targetSubTab: 'profile' },
-  { id: 'T1098', name: 'Account Manipulation', tactic: 'Persistence', telemetry: 'AuditLogs · PIM Roles', targetSubTab: 'ueba' },
-  { id: 'T1114', name: 'Email Collection', tactic: 'Collection', telemetry: 'OfficeActivity', targetSubTab: 'oauth' },
+  { id: 'T1078', name: 'Valid Accounts', tactic: 'Defense Evasion', telemetry: 'SigninLogs · UEBA', targetBlade: 'signins' },
+  { id: 'T1110', name: 'Brute Force / Spray', tactic: 'Credential Access', telemetry: 'Error Codes · IP/ASN', targetBlade: 'signins' },
+  { id: 'T1528', name: 'Steal App Access Token', tactic: 'Credential Access', telemetry: 'OAuth2 · Device Code', targetBlade: 'oauth' },
+  { id: 'T1539', name: 'Steal Web Session Cookie', tactic: 'Credential Access', telemetry: 'Travel · Token Replay', targetBlade: 'locations' },
+  { id: 'T1621', name: 'MFA Request Generation', tactic: 'Credential Access', telemetry: '500121 · MFA Methods', targetBlade: 'authmethods' },
+  { id: 'T1098', name: 'Account Manipulation', tactic: 'Persistence', telemetry: 'AuditLogs · PIM Roles', targetBlade: 'roles' },
+  { id: 'T1114', name: 'Email Collection', tactic: 'Collection', telemetry: 'OfficeActivity', targetBlade: 'oauth' },
 ] as const
 
 export function formatInvestigationMarkdown(input: {
   alertId: string
   upn: string
   displayName: string
+  userType?: string
   department: string
   privilegeTier: string
   blastRadius: string
   rbaRiskScore: number
+  sessionsValidFrom?: string
   currentIp: string
   currentLocation: string
   impossibleLegs: number
   oauthHighRiskCount: number
+  containmentSimulated?: string[]
   pinnedEvidence: Array<{ label: string; stance: 'FOR' | 'AGAINST' | 'UNKNOWN' }>
 }): string {
   const pinsBlock = input.pinnedEvidence.length
     ? input.pinnedEvidence.map((p) => `- [${p.stance}] ${p.label}`).join('\n')
     : '- (No evidence items pinned yet)'
+  const containBlock = input.containmentSimulated?.length
+    ? `\n- **Containment Simulated:** ${input.containmentSimulated.join(', ')}`
+    : ''
   return [
     `## Identity Investigation Summary (SIMULATED) — ${input.alertId}`,
-    `- **Entity:** ${input.displayName} (\`${input.upn}\`)`,
+    `- **Entity:** ${input.displayName} (\`${input.upn}\`${input.userType ? ` · ${input.userType}` : ''})`,
     `- **Department / Tier / Blast:** ${input.department} · ${input.privilegeTier} · ${input.blastRadius}`,
     `- **RBA Score (neutral public signals):** ${input.rbaRiskScore}/100`,
+    input.sessionsValidFrom ? `- **signInSessionsValidFrom:** \`${input.sessionsValidFrom}\`` : null,
     `- **Current Alert Sign-in:** \`${input.currentIp}\` (${input.currentLocation})`,
     `- **Velocity Flags (>1,400 km/h):** ${input.impossibleLegs}`,
-    `- **Elevated OAuth Grants:** ${input.oauthHighRiskCount}`,
+    `- **Elevated OAuth Grants:** ${input.oauthHighRiskCount}${containBlock}`,
     '',
     '### Pinned Evidence',
     pinsBlock,
     '',
     '*Note: Generated strictly from public alert fields (SIMULATED). Verdict classification remains the analyst decision.*',
-  ].join('\n')
+  ].filter((l) => l !== null).join('\n')
 }

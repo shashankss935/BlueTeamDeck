@@ -17,14 +17,21 @@ const COLS: Array<{ id: ProofColumn; label: string; tone: string }> = [
   { id: 'unknown', label: 'UNKNOWN — not sure yet', tone: 'border-sd-cobalt/50 text-sd-cobalt-text' },
 ]
 
-export function ProofBoardPanel({ alert, guideMode, confidence, onChange, disabled }: {
+export function ProofBoardPanel({ alert, guideMode, confidence, onChange, disabled, externalBoard, onExternalBoardChange }: {
   alert: Record<string, any>
   guideMode: string
   confidence: number | null
   onChange: (sub: ProofSubmission) => void
   disabled?: boolean
+  externalBoard?: ProofItem[]
+  onExternalBoardChange?: (items: ProofItem[]) => void
 }) {
-  const [board, setBoard] = useState<ProofItem[]>([])
+  const [localBoard, setLocalBoard] = useState<ProofItem[]>([])
+  const board = externalBoard ?? localBoard
+  const updateBoard = (updater: (prev: ProofItem[]) => ProofItem[]) => {
+    if (externalBoard && onExternalBoardChange) onExternalBoardChange(updater(externalBoard))
+    else setLocalBoard(updater)
+  }
   const [pivotsRun, setPivotsRun] = useState<PivotKind[]>([])
   const [result, setResult] = useState<PivotResult | null>(null)
   const [falsification, setFalsification] = useState('')
@@ -49,11 +56,11 @@ export function ProofBoardPanel({ alert, guideMode, confidence, onChange, disabl
     setPivotsRun((p) => [...p, kind])
   }
   const pin = (item: PivotResult['items'][number], column: ProofColumn) => {
-    setBoard((b) => b.some((x) => x.id === item.id && x.column === column) ? b : [...b, { ...item, column, why: '' }])
+    updateBoard((b) => b.some((x) => x.id === item.id && x.column === column) ? b : [...b, { ...item, column, why: '' }])
   }
-  const move = (id: string, column: ProofColumn) => setBoard((b) => b.map((x) => x.id === id ? { ...x, column } : x))
-  const remove = (id: string) => setBoard((b) => b.filter((x) => x.id !== id))
-  const setWhy = (id: string, why: string) => setBoard((b) => b.map((x) => x.id === id ? { ...x, why } : x))
+  const move = (id: string, column: ProofColumn) => updateBoard((b) => b.map((x) => x.id === id ? { ...x, column } : x))
+  const remove = (id: string) => updateBoard((b) => b.filter((x) => x.id !== id))
+  const setWhy = (id: string, why: string) => updateBoard((b) => b.map((x) => x.id === id ? { ...x, why } : x))
 
   async function buyHint(rung: 1 | 2 | 3) {
     if (!guideOn) return
