@@ -66,7 +66,7 @@ const KIND_LABEL: Record<string, string> = {
 }
 
 export function RecordGrill() {
-  const { setView } = useSoc()
+  const setView = useSoc((s) => s.setView)
   const [session, setSession] = useState<SessionResp['session'] | null>(null)
   const [needsHistory, setNeedsHistory] = useState(false)
   const [loading, setLoading] = useState(true)

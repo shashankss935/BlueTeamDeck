@@ -21,6 +21,7 @@
 //     answers/explanations/rubrics; everything unlocks at grading.
 // ============================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { DIFFICULTY_STYLES, examKeyV2ById, type ExamId } from '@/lib/soc/academy-exam-registry'
 import type { QuizGradeResult } from '@/lib/soc/academy-quiz-types'
@@ -155,7 +156,7 @@ interface ExamPostResponse {
 type Phase = 'start' | 'cert-entry' | 'running' | 'review' | 'result'
 
 export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => void }) {
-  const { progress, user, authReady, refresh, setAcademySeed } = useSoc()
+  const { progress, user, authReady, refresh, setAcademySeed } = useSoc(useShallow((s) => ({ progress: s.progress, user: s.user, authReady: s.authReady, refresh: s.refresh, setAcademySeed: s.setAcademySeed })))
   const [phase, setPhase] = useState<Phase>('start')
   const [mode, setMode] = useState<'practice' | 'cert'>('practice')
   const [exam, setExam] = useState<ExamWire | null>(null)

@@ -20,6 +20,7 @@
 // ============================================================
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { EmptyState } from './bits'
 import { Button } from '@/components/ui/button'
@@ -498,7 +499,7 @@ function downloadBlob(name: string, data: BlobPart, mime: string) {
 // ---------------- component ----------------
 
 export function PacketCapture({ pivotFilter, onPivotConsumed }: { pivotFilter?: string | null; onPivotConsumed?: () => void } = {}) {
-  const { packets, engine } = useSoc()
+  const { packets, engine } = useSoc(useShallow((s) => ({ packets: s.packets, engine: s.engine })))
   const [filterExpr, setFilterExpr] = useState('')
   const [selectedNo, setSelectedNo] = useState<number | null>(null)
   const [paused, setPaused] = useState(false)

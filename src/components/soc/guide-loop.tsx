@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc, type SocView } from '@/store/soc-client'
 import type { AlertView } from '@/lib/soc/store'
 import type { GuideClientScript } from '@/lib/soc/shared/guide-script'
@@ -32,7 +33,7 @@ import {
 /* ---------------- the global 4-mode switcher ---------------- */
 
 export function GuideModeSwitcher({ compact = false }: { compact?: boolean }) {
-  const { guideMode, setGuideMode } = useSoc()
+  const { guideMode, setGuideMode } = useSoc(useShallow((s) => ({ guideMode: s.guideMode, setGuideMode: s.setGuideMode })))
   const active = (guideMode || 'guided') as 'learn' | 'guided' | 'solo' | 'review'
   return (
     <div className={cn('flex flex-wrap items-center gap-1', compact ? 'rounded-lg border border-sd-line bg-sd-surface2/80 p-0.5' : 'rounded-xl border border-sd-line bg-sd-surface2/60 px-2 py-1')}>
@@ -83,7 +84,7 @@ async function guideGet(alertId: string, mode: string): Promise<{ script: GuideC
 /* ---------------- the submit gate ---------------- */
 
 function SubmitGate({ alert, mode }: { alert: AlertView; mode: string }) {
-  const { pushNotif } = useSoc()
+  const pushNotif = useSoc((s) => s.pushNotif)
   const [answer, setAnswer] = useState(alert.guide?.discriminatingEvidence ?? '')
   const [passed, setPassed] = useState(!!alert.guide?.discriminatingEvidence)
   const [busy, setBusy] = useState(false)
@@ -202,7 +203,7 @@ function DebriefPanel({ debrief, alert }: { debrief: GuideDebrief; alert: AlertV
 /* ---------------- the L1 escalation-summary builder ---------------- */
 
 function EscalationSummaryBuilder({ alert }: { alert: AlertView }) {
-  const { act, pushNotif } = useSoc()
+  const { act, pushNotif } = useSoc(useShallow((s) => ({ act: s.act, pushNotif: s.pushNotif })))
   const [built, setBuilt] = useState(false)
   const [text, setText] = useState('')
   const p = alert.packet
@@ -249,7 +250,7 @@ function EscalationSummaryBuilder({ alert }: { alert: AlertView }) {
 /* ---------------- the main loop panel ---------------- */
 
 export function GuideLoopPanel({ alert }: { alert: AlertView }) {
-  const { guideMode, setView } = useSoc()
+  const { guideMode, setView } = useSoc(useShallow((s) => ({ guideMode: s.guideMode, setView: s.setView })))
   const mode = (guideMode || 'guided') as 'learn' | 'guided' | 'solo' | 'review'
   const [script, setScript] = useState<GuideClientScript | null>(null)
   // v602: the selected stage drives the stage card (H1/H2/H3 per stage);

@@ -19,6 +19,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Grid3x3, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { SocView } from '@/store/soc-client'
+import { warmView } from './view-warmer'
 
 interface TabItem { id: SocView; label: string; short?: string; icon: LucideIcon }
 interface MoreItem { id: SocView; label: string; icon: LucideIcon; group: string }
@@ -117,6 +118,7 @@ export function MobileTabBar({
                     key={m.id}
                     type="button"
                     onClick={() => go(m.id)}
+                    onTouchStart={() => warmView(m.id)}
                     aria-current={current === m.id ? 'page' : undefined}
                     className={cn(
                       'flex min-h-[46px] items-center gap-2 rounded-md border px-3 text-left text-[12.5px] font-semibold transition-colors',
@@ -148,6 +150,7 @@ export function MobileTabBar({
               key={t.id}
               type="button"
               onClick={() => go(t.id)}
+              onTouchStart={() => warmView(t.id)}
               aria-current={active ? 'page' : undefined}
               aria-label={t.label}
               className={cn(

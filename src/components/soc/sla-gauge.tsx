@@ -33,10 +33,13 @@ const C = 2 * Math.PI * R
 
 export function SlaGauge() {
   const alerts = useSoc((s) => s.alerts)
-  // one tick per second — the countdown visibly runs, like a wall clock
+  // tick every 10s (readout displays minutes) and pause in background tabs
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000)
+    const t = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      setNow(Date.now())
+    }, 10_000)
     return () => clearInterval(t)
   }, [])
 

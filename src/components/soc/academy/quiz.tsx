@@ -16,6 +16,7 @@
 // ============================================================
 
 import { useEffect, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { QUIZ_PASS_PCT, type QuizQuestionView, type QuizGradeResult } from '@/lib/soc/academy-quiz-types'
 import { lessonKcKey, rewindKey } from '@/lib/soc/academy-quiz-types'
@@ -39,7 +40,7 @@ interface QuizPostResponse {
 }
 
 export function KnowledgeCheck({ kind, id }: { kind: 'lesson' | 'rewind'; id: string }) {
-  const { progress, refresh } = useSoc()
+  const { progress, refresh } = useSoc(useShallow((s) => ({ progress: s.progress, refresh: s.refresh })))
   const [questions, setQuestions] = useState<QuizQuestionView[] | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [answers, setAnswers] = useState<Record<number, number>>({})

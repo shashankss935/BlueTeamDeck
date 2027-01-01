@@ -30,7 +30,13 @@ export function warmView(id: string): void {
   const last = warmedAt.get(id) ?? 0
   if (Date.now() - last < 60_000) return
   warmedAt.set(id, Date.now())
-  try { void load().catch(() => { /* best-effort warm */ }) } catch { /* best-effort */ }
+  try {
+    void load().catch(() => {
+      warmedAt.delete(id)
+    })
+  } catch {
+    warmedAt.delete(id)
+  }
 }
 
 /** Idle warm: pre-load the two most-common next destinations after boot

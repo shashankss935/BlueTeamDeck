@@ -20,6 +20,7 @@
 import { Lightbulb } from 'lucide-react'
 import { useState } from 'react'
 import { Switch } from '@/components/ui/switch'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc, type SocView } from '@/store/soc-client'
 import { cn } from '@/lib/utils'
 
@@ -58,7 +59,7 @@ const GUIDED_HINTS: Record<SocView, string> = {
 /** v88 — the pinned Guided-mode chip for the app-shell header. Mounted once,
  *  visible on every module; same persisted flag + action as the triage toggle. */
 export function GuidedPin() {
-  const { progress, act } = useSoc()
+  const { progress, act } = useSoc(useShallow((s) => ({ progress: s.progress, act: s.act })))
   const guided = progress?.guidedMode ?? true
   return (
     <div
@@ -87,7 +88,7 @@ export function GuidedPin() {
  *  stops eating vertical space on every module while keeping every word
  *  one click away. */
 export function GuidedHint({ view }: { view: SocView }) {
-  const { progress } = useSoc()
+  const progress = useSoc((s) => s.progress)
   const [expanded, setExpanded] = useState(false)
   if (!(progress?.guidedMode ?? true)) return null
   return (

@@ -23,6 +23,7 @@
 // ============================================================
 
 import { useEffect, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { ACADEMY_TRACKS, TOTAL_LESSONS, TOTAL_MINUTES } from '@/lib/soc/academy-curriculum'
 import { trackExtras } from '@/lib/soc/academy-modules'
@@ -61,7 +62,7 @@ type AcademyTab = 'paths' | 'courses' | 'exams' | 'glossary'
 // AcademyView — 6.0 shell: Career Paths / Courses / Exams / Glossary
 // ============================================================
 export function AcademyView() {
-  const { progress, academySeed, setAcademySeed } = useSoc()
+  const { progress, academySeed, setAcademySeed } = useSoc(useShallow((s) => ({ progress: s.progress, academySeed: s.academySeed, setAcademySeed: s.setAcademySeed })))
   const [tab, setTab] = useState<AcademyTab>('paths')
   const [pathId, setPathId] = useState<string | null>(null)
   const [trackCode, setTrackCode] = useState<string | null>(null)

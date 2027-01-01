@@ -21,6 +21,7 @@
 // ============================================================
 
 import type { ReactNode } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import type {
   AcademyTrack, WorkedInvestigation, LessonPractice, KillChainStage,
@@ -483,7 +484,7 @@ export function SummaryPanel({ summary, nextLesson }: { summary: LessonSummary; 
 // ---------- hands-on lab card ----------
 
 export function LabCard({ lab, title, tone = 'amber' }: { lab: AcademyModule['lab']; title: string; tone?: 'amber' | 'teal' | 'red' }) {
-  const { setTrainingPreset, setView } = useSoc()
+  const { setTrainingPreset, setView } = useSoc(useShallow((s) => ({ setTrainingPreset: s.setTrainingPreset, setView: s.setView })))
   const toneText = tone === 'teal' ? 'text-sd-mint-text' : tone === 'red' ? 'text-sd-sevcrit' : 'text-sd-sevhigh'
   return (
     <div className="rounded-lg border border-sd-line bg-sd-surface p-4">

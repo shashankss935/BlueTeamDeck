@@ -12,6 +12,7 @@
 // ============================================================
 
 import { useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { ACADEMY_TRACKS, TOTAL_LESSONS, trackByCode } from '@/lib/soc/academy-curriculum'
 import { trackExtras } from '@/lib/soc/academy-modules'
@@ -177,7 +178,7 @@ export function PathConsole({ path, onBack, onOpenCourse, onOpenExam }: {
   onOpenCourse: (code: string) => void
   onOpenExam: (id: ExamId) => void
 }) {
-  const { progress, setView } = useSoc()
+  const { progress, setView } = useSoc(useShallow((s) => ({ progress: s.progress, setView: s.setView })))
   const done = progress?.lessonsDone ?? []
   const scores = progress?.quizScores ?? {}
   const { pct, complete, steps } = pathProgress(path, done, scores)
@@ -455,7 +456,7 @@ interface CertWalletRow {
 }
 
 function MyCertificates() {
-  const { user } = useSoc()
+  const user = useSoc((s) => s.user)
   const [wallet, setWallet] = useState<{ userId: string; rows: CertWalletRow[] } | null>(null)
   useEffect(() => {
     if (!user) return
@@ -555,7 +556,7 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
 // ============================================================
 
 export function Glossary() {
-  const { setAcademySeed } = useSoc()
+  const setAcademySeed = useSoc((s) => s.setAcademySeed)
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<'All' | GlossaryCat>('All')
 

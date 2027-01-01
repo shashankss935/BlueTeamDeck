@@ -8,6 +8,7 @@
 // ============================================================
 
 import { Fragment, useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import type { VmFindingWire, VmFindingDetail } from '@/lib/soc/store'
 import type { VmStatus } from '@/lib/soc/vuln-mgmt'
@@ -99,7 +100,7 @@ function fmtDaysLeft(d: number): string {
    ============================================================ */
 
 function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onClose: () => void }) {
-  const { act, vm, vmDetail, loadVulnDetail, setView } = useSoc()
+  const { act, vm, vmDetail, loadVulnDetail, setView } = useSoc(useShallow((s) => ({ act: s.act, vm: s.vm, vmDetail: s.vmDetail, loadVulnDetail: s.loadVulnDetail, setView: s.setView })))
   const [team, setTeam] = useState<string>('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -443,7 +444,7 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
 // ============================================================
 
 function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
-  const { vm, act } = useSoc()
+  const { vm, act } = useSoc(useShallow((s) => ({ vm: s.vm, act: s.act })))
   // v41: AI executive brief — the VM lead's read of the queue, for the SOC lead
   const ai = useAiTask<VulnBriefData>('vuln-brief')
   if (!vm) return null
@@ -667,7 +668,7 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
    ============================================================ */
 
 function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
-  const { vm } = useSoc()
+  const vm = useSoc((s) => s.vm)
   // v254: the three semantic selects stay (status / exposure / owner).
   // Search, severity + KEV facet chips, column sort and the inline
   // inspection drawer now live inside the DataTable primitive.
@@ -874,7 +875,7 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
    ============================================================ */
 
 function AssetsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
-  const { vm, act } = useSoc()
+  const { vm, act } = useSoc(useShallow((s) => ({ vm: s.vm, act: s.act })))
   const [expanded, setExpanded] = useState<string | null>(null)
 
   if (!vm) return null
@@ -999,7 +1000,7 @@ function AssetsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
    ============================================================ */
 
 function ScansTab({ nowMs }: { nowMs: number }) {
-  const { vm, act } = useSoc()
+  const { vm, act } = useSoc(useShallow((s) => ({ vm: s.vm, act: s.act })))
   const [zone, setZone] = useState('external')
   const [scanType, setScanType] = useState<'discovery' | 'credentialed'>('discovery')
   const [busy, setBusy] = useState(false)
@@ -1143,7 +1144,7 @@ function ScansTab({ nowMs }: { nowMs: number }) {
    ============================================================ */
 
 export function VulnsView() {
-  const { vm, vmTick } = useSoc()
+  const { vm, vmTick } = useSoc(useShallow((s) => ({ vm: s.vm, vmTick: s.vmTick })))
   const [tab, setTab] = useState<Tab>('overview')
   const [openId, setOpenId] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -1165,7 +1166,10 @@ export function VulnsView() {
 
   useEffect(() => {
     if (!running) return
-    const t = setInterval(() => setNowMs(Date.now()), 1000)
+    const t = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      setNowMs(Date.now())
+    }, 1000)
     return () => clearInterval(t)
   }, [running])
 

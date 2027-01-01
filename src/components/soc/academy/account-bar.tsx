@@ -13,13 +13,14 @@
 //     the learner's own namespace (private Academy, shared SOC floor).
 // ============================================================
 import { useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { LogIn, LogOut, ShieldCheck, UserRound } from 'lucide-react'
 
 export function AcademyAccountBar() {
-  const { user, setUser, refresh } = useSoc()
+  const { user, setUser, refresh } = useSoc(useShallow((s) => ({ user: s.user, setUser: s.setUser, refresh: s.refresh })))
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [username, setUsername] = useState('')

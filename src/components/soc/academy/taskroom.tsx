@@ -38,6 +38,7 @@ import {
   KillChainChips, LessonIntro,
 } from './panels'
 import { Button } from '@/components/ui/button'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { useHydrated } from '@/hooks/use-hydrated'
 import {
@@ -67,7 +68,7 @@ export function TaskRoom({ track, lessonId, onExit, onLessonChange }: {
    *  room flow across lessons */
   onLessonChange: (lessonIdx: number, opts?: { keepRoom?: boolean }) => void
 }) {
-  const { act, progress, refresh } = useSoc()
+  const { act, progress, refresh } = useSoc(useShallow((s) => ({ act: s.act, progress: s.progress, refresh: s.refresh })))
   const hydrated = useHydrated()
   const lesson = track.lessons.find((l) => l.id === lessonId) ?? track.lessons[0]!
   const extras = trackExtras(track.code)

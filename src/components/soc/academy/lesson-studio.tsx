@@ -32,6 +32,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { ACADEMY_KEYBINDS } from '@/lib/soc/shared/shortcuts'
 import type { AcademyTrack } from '@/lib/soc/academy-types'
@@ -82,7 +83,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
   initialLessonId?: string
   backLabel?: string
 }) {
-  const { act, progress } = useSoc()
+  const { act, progress } = useSoc(useShallow((s) => ({ act: s.act, progress: s.progress })))
   const extras = trackExtras(track.code)
   const [lessonIdx, setLessonIdx] = useState(() => {
     const i = initialLessonId ? track.lessons.findIndex((l) => l.id === initialLessonId) : -1

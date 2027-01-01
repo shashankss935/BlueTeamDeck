@@ -9,6 +9,7 @@
 // ============================================================
 
 import { useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { TIER_DEFS, tierStats, tierBadgeClass, tierForAlert, type SocTier } from '@/lib/soc/tiers'
 import { cn } from '@/lib/utils'
@@ -32,7 +33,7 @@ export function saveTierSeat(v: TierSeat): void {
 
 /** Seat switcher + live per-tier queue stats. */
 export function TierSwitcher({ seat, onChange }: { seat: TierSeat; onChange: (v: TierSeat) => void }) {
-  const { alerts, setView } = useSoc()
+  const { alerts, setView } = useSoc(useShallow((s) => ({ alerts: s.alerts, setView: s.setView })))
   const stats = useMemo(() => {
     const st = tierStats(alerts.map((a) => ({ ...a, escalationTier: undefined })))
     // L3 works the BACKLOG (everything, ranked by hunt value) — its chip

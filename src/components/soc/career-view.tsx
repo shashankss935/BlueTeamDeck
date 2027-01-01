@@ -8,6 +8,7 @@
 // ============================================================
 
 import { useEffect, useState, useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { useLabXp } from './use-lab-xp'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
@@ -213,7 +214,7 @@ const SKILLS = [
 ]
 
 export function CareerView() {
-  const { progress, metrics, alerts, catalogue, resetProgress, setView, setTrainingPreset, setAcademySeed } = useSoc()
+  const { progress, metrics, alerts, catalogue, resetProgress, setView, setTrainingPreset, setAcademySeed } = useSoc(useShallow((s) => ({ progress: s.progress, metrics: s.metrics, alerts: s.alerts, catalogue: s.catalogue, resetProgress: s.resetProgress, setView: s.setView, setTrainingPreset: s.setTrainingPreset, setAcademySeed: s.setAcademySeed })))
   const labXp = useLabXp()
   const [confirmReset, setConfirmReset] = useState(false)
   // v41: AI development coach — a candid roadmap from the analyst's real record

@@ -134,11 +134,17 @@ registerViewWarmers({
   mail: () => import('./mail-view'),
   coldcase: () => import('./coldcase-view'),
   interview: () => import('./interview-view'),
+  admin: () => import('./admin-view'),
   profile: () => import('./profile-view'),
   home: () => import('./home-view'),
 })
 // v234 (Batches 5-11): proof-board conclusion lab mounted under each
-// module view; renders nothing for modules without labs.
+// module view that defines a lab (skips importing the chunk elsewhere).
+const LAB_VIEW_SET = new Set<SocView>([
+  'network', 'training', 'intel', 'detections', 'sigma', 'hunt',
+  'vulns', 'playbooks', 'terminal', 'academy', 'frameworks',
+  'interview', 'career', 'aar', 'admin', 'incidents',
+])
 const ModuleConclusionLab = dynamic(() => import('./module-conclusion-lab').then((m) => ({ default: m.ModuleConclusionLab })), { ssr: false })
 
 const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; group: string }> = [
@@ -912,6 +918,7 @@ export function SocApp() {
                   onClick={() => setView(n.id)}
                   onMouseEnter={() => { if (n.id === 'training') prefetchTrainingLab(); warmView(n.id) }}
                   onFocus={() => { if (n.id === 'training') prefetchTrainingLab(); warmView(n.id) }}
+                  onTouchStart={() => { if (n.id === 'training') prefetchTrainingLab(); warmView(n.id) }}
                   data-view={n.id}
                   aria-current={view === n.id ? 'page' : undefined}
                   className="rail-btn mx-2 mb-px w-[calc(100%-1rem)]"
@@ -1047,9 +1054,9 @@ export function SocApp() {
                 {view === 'mail' ? <MailView /> : null}
                 {view === 'coldcase' ? <ColdcaseView /> : null}
                 {view === 'interview' ? <InterviewView /> : null}
-                {view === 'profile' ? <ProfileView /> : null}</ModuleBoundary>
-                {view === 'admin' ? <AdminView /> : null}
-                <ModuleConclusionLab module={view} guideMode={guideMode} />
+                {view === 'profile' ? <ProfileView /> : null}
+                {view === 'admin' ? <AdminView /> : null}</ModuleBoundary>
+                {LAB_VIEW_SET.has(view) ? <ModuleConclusionLab module={view} guideMode={guideMode} /> : null}
               </div>
             </div>
           )}

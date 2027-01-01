@@ -8,6 +8,7 @@
 // ============================================================
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -663,8 +664,7 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
   const [hints, setHints] = useState<Record<string, string[]>>({})
   const [report, setReport] = useState<ScenarioReport | null>(null)
   const [decisions, setDecisions] = useState<DecisionDTO[]>(instance.decisions)
-  const { refresh, setView } = useSoc()
-
+  const { refresh, setView } = useSoc(useShallow((s) => ({ refresh: s.refresh, setView: s.setView })))
   const sel = instance.selection
   const answered = decisions.filter((d) => d.answered)
   const current = decisions.find((d) => !d.answered)
