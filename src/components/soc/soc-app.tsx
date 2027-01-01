@@ -619,14 +619,16 @@ export function SocApp() {
     },
     {
       id: 'act-guide-toggle',
-      label: progress?.guidedMode ? 'Guide mode: turn OFF (exam conditions)' : 'Guide mode: turn ON (teaching)',
+      label: ((progress?.guidedMode ?? true) && guideMode !== 'solo' && guideMode !== 'review') ? 'Guide mode: turn OFF (exam conditions)' : 'Guide mode: turn ON (teaching)',
       group: 'Actions',
       keywords: 'guide mode teaching hints coach learn exam conditions how it works investigate',
       icon: <BookOpen className="h-4 w-4" />,
-      hint: progress?.guidedMode ? 'ON' : 'OFF',
+      hint: ((progress?.guidedMode ?? true) && guideMode !== 'solo' && guideMode !== 'review') ? 'ON' : 'OFF',
       run: () => {
-        const next = !(progress?.guidedMode ?? true)
+        const curGuided = (progress?.guidedMode ?? true) && guideMode !== 'solo' && guideMode !== 'review'
+        const next = !curGuided
         if (next) void import('./guide-overlay').then((m) => m.reopenGuide(view))
+        setGuideMode(next ? 'guided' : 'solo')
         void act({ type: 'guided-mode', enabled: next })
       },
     },

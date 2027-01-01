@@ -64,6 +64,14 @@ export async function POST(req: Request) {
       return !!(row && (row as { classification?: unknown }).classification)
     },
   })
+  if (guideGate.off && guideGate.reason === 'certification') {
+    return NextResponse.json({
+      ok: false,
+      source: 'error',
+      code: 'guide-off',
+      error: 'AI assistant is locked while a certification exam attempt is open.',
+    }, { status: 403 })
+  }
   const hasUpstream = nvidiaStatus().configured || Boolean(process.env.ZAI_API_KEY?.trim() || process.env.GLM_API_KEY?.trim())
   const budgetChecked = hasUpstream && !guideGate.off && process.env.AI_DISABLED !== '1'
   if (budgetChecked) {

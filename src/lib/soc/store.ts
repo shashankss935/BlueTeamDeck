@@ -136,21 +136,51 @@ export function scrubRawLogSpoilers(text: string): string {
 
 export function redactAlert<T extends PlatformAlert>(a: T): T {
   const classified = !!a.classification
-  const base = {
-    ...scrubPreVerdictAlert(a as unknown as Record<string, unknown>, classified),
-    templateKey: undefined as unknown as T['templateKey'],
-    variantKey: undefined as unknown as T['variantKey'],
-    variantTell: undefined as unknown as T['variantTell'],
-    // v215 (A6): eventKind names the queue lane — never reaches the client.
-    eventKind: undefined as unknown as T['eventKind'],
-    scenario: a.templateKey ? scenarioFor(a.templateKey) : undefined,
+  const out = scrubPreVerdictAlert(a as unknown as Record<string, unknown>, classified) as Record<string, unknown>
+  // Always delete internal generator / queue-lane identifiers so keys are
+  // structurally absent from the serialized payload (not just `undefined`).
+  delete out.templateKey
+  delete out.variantKey
+  delete out.variantTell
+  delete out.eventKind
+  if (classified) {
+    // Post-verdict debrief: preserve triageGuide, actions, evidence.response,
+    // groundTruth, why, and scenario for review/learning.
+    out.scenario = a.templateKey ? scenarioFor(a.templateKey) : undefined
+    return out as T
   }
-  if (classified) return base as T
-  return {
-    ...base,
-    groundTruth: undefined as unknown as T['groundTruth'],
-    why: undefined as unknown as T['why'],
-  } as T
+  // Pre-verdict: zero answer-leaking guidance, suggested actions, response
+  // playbooks, scenario explanations, or verdict-predicting metadata.
+  delete out.groundTruth
+  delete out.why
+  delete out.triageGuide
+  delete out.detectionConfidence
+  delete out.expectedVerdict
+  delete out.isTruePositive
+  delete out.verdictLabel
+  delete out.classificationReason
+  const fullScenario = a.templateKey ? scenarioFor(a.templateKey) : undefined
+  if (fullScenario) {
+    // Keep only neutral prompt metadata pre-verdict; withhold model response,
+    // investigation answer steps, queries, and explains until after verdict.
+    out.scenario = {
+      n: fullScenario.n,
+      title: fullScenario.title,
+      mitre: fullScenario.mitre,
+      question: fullScenario.question,
+    }
+  } else {
+    delete out.scenario
+  }
+  out.actions = []
+  if (out.evidence && typeof out.evidence === 'object') {
+    const ev = { ...(out.evidence as Record<string, unknown>) }
+    delete ev.response
+    delete ev.verdict
+    delete ev.classification
+    out.evidence = ev
+  }
+  return out as T
 }
 
 export interface IncidentStep { id: string; title: string; description: string; done: boolean }

@@ -106,9 +106,14 @@ export function CopilotDrawer() {
 
   // ⌘J / palette toggle event (BATCH 7: combo from the shared shortcuts source)
   useEffect(() => {
-    const onToggle = () => setOpen((v) => !v)
+    const examLive = () => document.documentElement.getAttribute('data-session-live') === 'exam'
+    const onToggle = () => {
+      if (examLive()) { setOpen(false); return }
+      setOpen((v) => !v)
+    }
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === GLOBAL_KEYBINDS.copilot) {
+        if (examLive()) { setOpen(false); return }
         e.preventDefault()
         setOpen((v) => !v)
       }
@@ -205,6 +210,21 @@ export function CopilotDrawer() {
       inputRef.current?.focus()
     }
   }, [view, selectedAlertId, seatMode, guideMode, provider])
+
+  const [examLive, setExamLive] = useState(false)
+  useEffect(() => {
+    const check = () => {
+      const live = document.documentElement.getAttribute('data-session-live') === 'exam'
+      setExamLive(live)
+      if (live) setOpen(false)
+    }
+    check()
+    const mo = new MutationObserver(check)
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-session-live'] })
+    return () => mo.disconnect()
+  }, [])
+
+  if (examLive) return null
 
   if (!open) {
     return (
