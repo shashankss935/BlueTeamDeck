@@ -272,7 +272,7 @@ CorpWiFi      aa:bb:cc:dd:ee:02  6   -34dBm  WPA2-PSK   NO — ROGUE + deauth bu
     ],
     baseline: 'All corporate SSIDs use registered BSSIDs and 802.1X/EAP-TLS with zero rogue PSK clones.',
     pivotQuery: { dialect: 'SPL', label: 'Find clients that associated with rogue BSSID', query: 'index=wireless bssid="aa:bb:cc:dd:ee:02" | stats count earliest(_time) latest(_time) by client_mac, username' },
-    trap: { myth: 'Matching SSID name proves an AP belongs to the company.', reality: 'Any \$25 adapter can broadcast "CorpWiFi" — always verify BSSID, auth type, and certificate pinning.' },
+    trap: { myth: 'Matching SSID name proves an AP belongs to the company.', reality: 'Any $25 adapter can broadcast "CorpWiFi" — always verify BSSID, auth type, and certificate pinning.' },
     takeaway: 'SSID clone + auth downgrade + deauth spike + strong RSSI = locate and check exposed creds.',
     tryView: { view: 'network', label: 'Check Wireless Alerts' },
   },
