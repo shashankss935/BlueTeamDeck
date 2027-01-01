@@ -313,7 +313,7 @@ export function BlastRadiusGraph({ graph }: { graph: EntityGraph }) {
   )
 }
 
-// ---------- Authentic 5-Tab Microsoft Entra Sign-In Details Flyout ----------
+// ---------- Authentic 5-Tab Identity Vault Sign-In Details Flyout ----------
 
 type DetailPaneTab = 'basic' | 'location' | 'device' | 'auth' | 'ca' | 'jwt' | 'json'
 
@@ -361,7 +361,7 @@ export function SignInDetail({
             ['location', 'Location'],
             ['device', 'Device info'],
             ['auth', `Auth details (${ev.authenticationDetails.length})`],
-            ['ca', `Conditional Access (${ev.caPolicies.length})`],
+            ['ca', `Access Policy (${ev.caPolicies.length})`],
             ...(jwt ? [['jwt', 'Token / JWT'] as [DetailPaneTab, string]] : []),
             ['json', 'Raw JSON'],
           ] as Array<[DetailPaneTab, string]>).map(([k, label]) => (
@@ -570,7 +570,7 @@ export function SignInDetail({
         <div className="rounded-lg border border-sd-cobalt/35 bg-sd-cobalt/5 p-2.5">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-sd-cobalt-text">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Conditional Access What-If Policy Simulator
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Access Policy What-If Simulator
             </span>
           </div>
           <div className="mb-2 flex flex-wrap gap-2 font-mono text-[9.5px]">

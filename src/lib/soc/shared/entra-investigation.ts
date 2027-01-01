@@ -1,6 +1,6 @@
 // ============================================================
-// Microsoft Sentinel / Entra ID & Cross-SIEM Entity Investigation
-// Version 5 — entra.microsoft.com + Defender XDR + In-Blade KQL.
+// Identity Vault & Cross-SIEM Entity Investigation
+// Version 5 — identity portal + endpoint XDR + In-Blade KQL.
 // Pure, deterministic, 100% SPOILER-FREE.
 //
 // SECURITY CONTRACT:
@@ -110,7 +110,7 @@ export interface EntraAzureRbacRole {
 
 export interface EntraGroup {
   name: string
-  type: 'Security' | 'Microsoft 365' | 'Dynamic'
+  type: 'Security' | 'Productivity Apps' | 'Dynamic'
   membershipSource: 'Direct' | 'Transitive (Nested)' | 'Dynamic'
   privileged: boolean
   purpose: string
@@ -136,7 +136,7 @@ export interface EntraDevice {
   displayName: string
   os: string
   osVersion: string
-  trustType: 'Entra Joined' | 'Hybrid Entra Joined' | 'Entra Registered' | 'Unmanaged'
+  trustType: 'Directory Joined' | 'Hybrid Directory Joined' | 'Directory Registered' | 'Unmanaged'
   isCompliant: boolean
   isManaged: boolean
   mdm: string
@@ -280,7 +280,7 @@ export interface EntraSignInEvent {
   clientCredentialType: 'none' | 'clientSecret' | 'federatedIdentityCredential' | 'certificate'
   userAgent: string
   protocol: string
-  tokenIssuerType: 'AzureAD' | 'ADFederationServices' | 'ExternalAzureAD'
+  tokenIssuerType: 'Directory' | 'ADFederationServices' | 'ExternalDirectory'
   networkLocationDetails: string
   tokenProtectionStatus: 'bound' | 'unbound' | 'notApplied'
   flaggedForReview: boolean
@@ -301,7 +301,7 @@ export interface EntraSignInEvent {
   deviceDisplayName: string
   deviceOs: string
   deviceBrowser: string
-  deviceTrust: 'Entra Joined' | 'Hybrid Entra Joined' | 'Entra Registered' | 'Unmanaged'
+  deviceTrust: 'Directory Joined' | 'Hybrid Directory Joined' | 'Directory Registered' | 'Unmanaged'
   deviceCompliant: boolean
   deviceManaged: boolean
   riskLevelDuringSignIn: 'none' | 'low' | 'medium' | 'high'
@@ -380,7 +380,7 @@ export interface M365ActivityEvent {
   id: string
   ts: string
   table: 'OfficeActivity' | 'CloudAppEvents'
-  workload: 'Exchange' | 'SharePoint' | 'OneDrive' | 'Teams' | 'AzureAD'
+  workload: 'Mail' | 'Files' | 'Drive' | 'Chat' | 'Identity'
   operation: string
   clientIp: string
   objectId: string
@@ -499,7 +499,7 @@ export interface EntraOwnedApp {
   displayName: string
   appId: string
   objectId: string
-  signInAudience: 'AzureADMyOrg' | 'AzureADMultipleOrgs'
+  signInAudience: 'DirectoryMyOrg' | 'DirectoryMultipleOrgs'
   credentialType: 'Client Secret' | 'Certificate' | 'Federated OIDC'
   secretExpiresAt: string
   daysUntilExpiry: number
@@ -661,7 +661,7 @@ export function evaluateTravelVelocity(
   return { speedKmh, assessment: 'impossible', note: 'Exceeds commercial flight speed — verify token/session replay, proxy exit, or concurrent device usage.' }
 }
 
-/** Pure Conditional Access What-If policy simulator (Entra CA blade parity). */
+/** Pure Access Policy What-If policy simulator (access-policy view parity). */
 export function simulateConditionalAccess(
   ev: EntraSignInEvent,
   overrides: CaWhatIfOverrides,
@@ -687,9 +687,9 @@ export function simulateConditionalAccess(
       baseline: ev.deviceCompliant ? 'pass' : ev.caStatus === 'failure' ? 'block' : 'reportOnly',
       simulated: ev.deviceCompliant ? 'pass' : overrides.enforceCompliantDevice ? 'block' : 'pass',
       reason: ev.deviceCompliant
-        ? `${ev.deviceDisplayName} reports Intune compliant.`
+        ? `${ev.deviceDisplayName} reports device compliant.`
         : overrides.enforceCompliantDevice
-          ? `Blocked: ${ev.deviceTrust} fails enforced Intune compliance check (AADSTS53000).`
+          ? `Blocked: ${ev.deviceTrust} fails enforced device compliance check (AADSTS53000).`
           : 'Permitted under current exception / report-only state.',
     },
     {
@@ -989,7 +989,7 @@ function deriveProjectEntry(
   }
 }
 
-/** Canonical project-wide Entra ID directory covering USERNAMES, all 6 company ESTATES, managers/peers, and live queue accounts (plus neutral HR metadata). */
+/** Canonical project-wide Identity Vault covering USERNAMES, all 6 company ESTATES, managers/peers, and live queue accounts (plus neutral HR metadata). */
 export function buildProjectWideDirectory(
   allAlerts: Array<{
     username?: string | null
@@ -1045,7 +1045,7 @@ export function buildProjectWideDirectory(
   return [...map.values()].sort((a, b) => a.displayName.localeCompare(b.displayName))
 }
 
-/** Neutral search over the project-wide Entra ID directory (name, Employee ID w/ or w/o hyphen, UPN, SAM, Object ID, dept, title, office, estate). */
+/** Neutral search over the project-wide Identity Vault (name, Employee ID w/ or w/o hyphen, UPN, SAM, Object ID, dept, title, office, estate). */
 export function searchProjectDirectory(
   entries: ProjectDirectoryEntry[],
   filter: DirectorySearchFilter,
@@ -1127,7 +1127,7 @@ const PEER_POOL = [
   { name: 'N. Sato', upn: 'n.sato@corp.example', title: 'Program Lead' },
   { name: 'E. Boateng', upn: 'e.boateng@corp.example', title: 'Systems Administrator' },
 ] as const
-const LICENSES = ['Microsoft 365 E5', 'Microsoft Entra ID P2', 'Defender Suite', 'Power BI Pro'] as const
+const LICENSES = ['Productivity Suite E5', 'Identity Vault P2', 'Endpoint Protection Suite', 'Analytics Pro'] as const
 
 export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigationDossier {
   const rawUser = (alert.username ?? '').trim() || 'unknown.user'
@@ -1192,7 +1192,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     ? [
         { roleName: 'Security Reader', assignmentType: 'Active', scope: '/', privileged: true, lastActivated: formatIsoOffset(baseMs, -1800) },
         { roleName: 'Privileged Role Administrator', assignmentType: 'Eligible (PIM)', scope: '/', privileged: true, lastActivated: formatIsoOffset(baseMs, -10080) },
-        { roleName: 'Conditional Access Administrator', assignmentType: 'Eligible (PIM)', scope: '/', privileged: true, lastActivated: formatIsoOffset(baseMs, -21600) },
+        { roleName: 'Access Policy Administrator', assignmentType: 'Eligible (PIM)', scope: '/', privileged: true, lastActivated: formatIsoOffset(baseMs, -21600) },
       ]
     : isService
       ? [{ roleName: 'Application Read/Write (Scoped)', assignmentType: 'Active', scope: '/applications', privileged: true, lastActivated: formatIsoOffset(baseMs, -720) }]
@@ -1200,7 +1200,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
 
   const pimHistory: EntraPimHistoryRow[] = isAdmin
     ? [
-        { roleName: 'Conditional Access Administrator', action: 'Activated', requestedAt: formatIsoOffset(baseMs, -21600), duration: '2h', justificationTicket: 'CHG-44109', approver: 'S. Parmenter' },
+        { roleName: 'Access Policy Administrator', action: 'Activated', requestedAt: formatIsoOffset(baseMs, -21600), duration: '2h', justificationTicket: 'CHG-44109', approver: 'S. Parmenter' },
         { roleName: 'Privileged Role Administrator', action: 'Deactivated', requestedAt: formatIsoOffset(baseMs, -9960), duration: '1h', justificationTicket: 'CHG-44820', approver: 'Auto-policy' },
       ]
     : []
@@ -1220,15 +1220,15 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
   ]
 
   const appAssignments: EntraAppAssignment[] = [
-    { displayName: 'Microsoft 365 Portal', appId: '00000002-0000-0ff1-ce00-000000000000', ssoMode: 'OIDC', role: 'User', publisher: 'Microsoft Corporation', lastAccess: formatIsoOffset(baseMs, -240) },
+    { displayName: 'Productivity Apps Portal', appId: '00000002-0000-0ff1-ce00-000000000000', ssoMode: 'OIDC', role: 'User', publisher: 'Identity Provider', lastAccess: formatIsoOffset(baseMs, -240) },
     { displayName: 'Corporate SSO (Workday)', appId: detUuid(uRng), ssoMode: 'SAML', role: isAdmin ? 'HR Auditor' : 'Employee', publisher: 'Workday, Inc.', lastAccess: formatIsoOffset(baseMs, -1440) },
     { displayName: 'Salesforce Enterprise', appId: detUuid(uRng), ssoMode: 'SAML', role: /sales/i.test(dept) ? 'AE Standard' : 'Read-Only', publisher: 'Salesforce.com', lastAccess: formatIsoOffset(baseMs, -2880) },
-    ...(isAdmin ? [{ displayName: 'Azure Portal (ARM)', appId: 'c44b4083-3bb0-49c1-b47d-974e53cbdf3c', ssoMode: 'OIDC' as const, role: 'Privileged Admin', publisher: 'Microsoft Corporation', lastAccess: formatIsoOffset(baseMs, -180) }] : []),
+    ...(isAdmin ? [{ displayName: 'Cloud Portal (ARM)', appId: 'c44b4083-3bb0-49c1-b47d-974e53cbdf3c', ssoMode: 'OIDC' as const, role: 'Privileged Admin', publisher: 'Identity Provider', lastAccess: formatIsoOffset(baseMs, -180) }] : []),
   ]
 
   const groups: EntraGroup[] = [
-    { name: `SG-${dept.replace(/[^A-Za-z0-9]/g, '').slice(0, 12)}-Users`, type: 'Dynamic', membershipSource: 'Dynamic', privileged: false, purpose: 'Department SaaS & SharePoint access' },
-    { name: 'SG-ConditionalAccess-Baseline', type: 'Security', membershipSource: 'Transitive (Nested)', privileged: false, purpose: 'Enforces MFA & compliant device baseline' },
+    { name: `SG-${dept.replace(/[^A-Za-z0-9]/g, '').slice(0, 12)}-Users`, type: 'Dynamic', membershipSource: 'Dynamic', privileged: false, purpose: 'Department SaaS & cloud-files access' },
+    { name: 'SG-AccessPolicy-Baseline', type: 'Security', membershipSource: 'Transitive (Nested)', privileged: false, purpose: 'Enforces MFA & compliant device baseline' },
     ...(isAdmin ? [{ name: 'SG-Tier0-PAM-Admins', type: 'Security' as const, membershipSource: 'Direct' as const, privileged: true, purpose: 'PIM eligible approval group for admin roles' }] : []),
     ...(isService ? [{ name: 'SG-Workload-API-Principals', type: 'Security' as const, membershipSource: 'Direct' as const, privileged: true, purpose: 'Non-interactive service token scope' }] : []),
   ]
@@ -1243,7 +1243,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
         displayName: alert.hostname || 'cloud-runner-pool-01',
         os: 'Linux (Ubuntu 24.04)',
         osVersion: '6.8.0-49-generic',
-        trustType: 'Hybrid Entra Joined',
+        trustType: 'Hybrid Directory Joined',
         isCompliant: true,
         isManaged: true,
         mdm: 'Fleet MDM / Ansible',
@@ -1260,10 +1260,10 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
           displayName: managedHost,
           os: pick(['Windows 11 24H2', 'macOS 15.2'], uRng),
           osVersion: '26100.2894',
-          trustType: 'Hybrid Entra Joined',
+          trustType: 'Hybrid Directory Joined',
           isCompliant: true,
           isManaged: true,
-          mdm: 'Microsoft Intune',
+          mdm: 'Device Management',
           bitLockerEscrowed: true,
           defenderOnboarded: true,
           lapsEnabled: true,
@@ -1276,10 +1276,10 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
           displayName: `${cleanUser.slice(0, 8)}-mobile`,
           os: pick(['iOS 18.2', 'Android 15'], uRng),
           osVersion: '18.2.1',
-          trustType: 'Entra Registered',
+          trustType: 'Directory Registered',
           isCompliant: true,
           isManaged: true,
-          mdm: 'Intune MAM',
+          mdm: 'Mobile App Management',
           bitLockerEscrowed: false,
           defenderOnboarded: true,
           lapsEnabled: false,
@@ -1293,7 +1293,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     ? [{ method: 'Workload Identity Federation (OIDC)', state: 'Enabled', isDefault: true, phishingResistant: true, detail: 'GitHub/AKS OIDC issuer trust (no static secret)', lastUsed: formatIsoOffset(baseMs, -20) }]
     : [
         {
-          method: isAdmin ? 'FIDO2 Security Key (Passkey)' : 'Microsoft Authenticator (Number Match)',
+          method: isAdmin ? 'FIDO2 Security Key (Passkey)' : 'Authenticator App (Number Match)',
           state: 'Enabled',
           isDefault: true,
           phishingResistant: isAdmin,
@@ -1301,7 +1301,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
           lastUsed: formatIsoOffset(baseMs, -45),
         },
         ...(isAdmin
-          ? [{ method: 'Microsoft Authenticator (Number Match)', state: 'Enabled' as const, isDefault: false, phishingResistant: false, detail: 'Backup push factor — restricted on Tier-0 portals', lastUsed: formatIsoOffset(baseMs, -4320) }]
+          ? [{ method: 'Authenticator App (Number Match)', state: 'Enabled' as const, isDefault: false, phishingResistant: false, detail: 'Backup push factor — restricted on Tier-0 portals', lastUsed: formatIsoOffset(baseMs, -4320) }]
           : [{ method: 'SMS Fallback (Legacy Policy Review)', state: 'Weak / Legacy' as const, isDefault: false, phishingResistant: false, detail: 'SIM-swap risk — candidate for migration to Passkey', lastUsed: formatIsoOffset(baseMs, -28800) }]),
       ]
 
@@ -1350,7 +1350,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       { key: 'extensionAttribute1 (CostCenter)', value: `CC-${100 + (sidTail % 800)}` },
       { key: 'extensionAttribute2 (Clearance)', value: privilegeTier === 'Tier-0' ? 'Restricted / PAM' : 'Standard Corporate' },
       { key: 'extensionAttribute3 (BadgeSite)', value: hr?.site || `${homeGeo.city} HQ` },
-      { key: 'extensionAttribute4 (VPNProfile)', value: isService ? 'None' : 'Corp-SplitTunnel-Intune' },
+      { key: 'extensionAttribute4 (VPNProfile)', value: isService ? 'None' : 'Corp-SplitTunnel-Managed' },
     ],
     employeeId: core.employeeId,
     employeeType: isGuest ? 'Contractor' : isAdmin ? 'Privileged Admin' : isService ? 'Service Account' : 'Member',
@@ -1368,19 +1368,19 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     lastPasswordChangeDateTime: idMeta?.passwordChangedAt || sessionsValidFrom,
     signInSessionsValidFromDateTime: sessionsValidFrom,
     refreshTokensValidFromDateTime: sessionsValidFrom,
-    passwordPolicies: isService ? 'DisablePasswordExpiration (review key rotation)' : 'Default (Entra Smart Lockout enabled)',
+    passwordPolicies: isService ? 'DisablePasswordExpiration (review key rotation)' : 'Default (Identity Smart Lockout enabled)',
     assignedLicenses: isService ? ['Workload Identity Premium'] : isAdmin ? [...LICENSES] : LICENSES.slice(0, 3),
     assignedPlans: [
-      { plan: 'Exchange Online (Plan 2)', service: 'exchange', capabilityStatus: isService ? 'PendingInput' : 'Enabled' },
-      { plan: 'Microsoft Defender for Endpoint P2', service: 'WinDefATP', capabilityStatus: 'Enabled' },
-      { plan: 'Entra ID Protection (P2)', service: 'AADPremiumService', capabilityStatus: 'Enabled' },
-      { plan: 'Teams Enterprise', service: 'TeamspaceAPI', capabilityStatus: 'Enabled' },
+      { plan: 'Cloud Mail (Plan 2)', service: 'mail', capabilityStatus: isService ? 'PendingInput' : 'Enabled' },
+      { plan: 'Endpoint Protection P2', service: 'endpoint-protection', capabilityStatus: 'Enabled' },
+      { plan: 'Identity Protection (P2)', service: 'identity-protection', capabilityStatus: 'Enabled' },
+      { plan: 'Team Chat Enterprise', service: 'team-chat', capabilityStatus: 'Enabled' },
     ],
     perUserMfaState: isAdmin ? 'Enforced' : isService ? 'Disabled' : 'Enabled',
     ssprRegistered: !isService,
     ssprCapable: !isService,
     passwordlessCapable: isAdmin || isService,
-    systemPreferredMfa: isAdmin ? 'FIDO2 Security Key' : isService ? 'OIDC Workload Federation' : 'Microsoft Authenticator (Number Match)',
+    systemPreferredMfa: isAdmin ? 'FIDO2 Security Key' : isService ? 'OIDC Workload Federation' : 'Authenticator App (Number Match)',
     userRiskLevel: rbaRiskScore >= 75 ? 'high' : rbaRiskScore >= 50 ? 'medium' : rbaRiskScore >= 25 ? 'low' : 'none',
     signInRiskLevel: alertGeoMismatch && !alertIsInternal ? 'high' : !alertIsInternal ? 'medium' : 'none',
     riskState: rbaRiskScore >= 50 ? 'needsReview' : rbaRiskScore >= 25 ? 'atRisk' : 'none',
@@ -1428,11 +1428,11 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
   ]
   const currentNetLocLabel = namedLocations.find((n) => n.matchedCurrentIp)?.name ?? 'Outside named locations'
 
-  // ---------- Sign-In Events (all 4 real Entra Sign-in tabs + Auth waterfall) ----------
+  // ---------- Sign-In Events (all 4 real identity Sign-in tabs + Auth waterfall) ----------
   const homeDevice = devices[0]!
   const signIns: EntraSignInEvent[] = []
   const baselineOffsets = [-4320, -2880, -1440, -720, -240]
-  const baselineApps = ['Microsoft 365', 'Microsoft Teams', 'Outlook Web', 'SharePoint Online', 'Corporate SSO Portal']
+  const baselineApps = ['Productivity Apps', 'Team Chat', 'Web Mail', 'Cloud Files', 'Corporate SSO Portal']
 
   baselineOffsets.forEach((offsetMin, i) => {
     const corr = detUuid(rng)
@@ -1444,7 +1444,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       correlationId: corr,
       sessionId: `sess-${corr.slice(0, 8)}`,
       uniqueTokenIdentifier: `utk-${corr.slice(0, 12)}`,
-      tokenIssuerDisplay: 'Microsoft Entra ID (Tenant)',
+      tokenIssuerDisplay: 'Identity Vault (Tenant)',
       incomingTokenType: nonInt ? 'primaryRefreshToken' : 'none',
       originalTransferMethod: 'none',
       caeStatus: 'evaluated',
@@ -1465,7 +1465,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       interactive: !nonInt,
       appDisplayName: app,
       appId: detUuid(uRng),
-      resourceDisplayName: app === 'Corporate SSO Portal' ? 'Corp-Internal-SAML' : 'Microsoft Graph',
+      resourceDisplayName: app === 'Corporate SSO Portal' ? 'Corp-Internal-SAML' : 'Identity Graph',
       resourceId: '00000003-0000-0000-c000-000000000000',
       homeTenantId: TENANT_ID,
       resourceTenantId: TENANT_ID,
@@ -1473,9 +1473,9 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       crossTenantAccessType: 'none',
       clientAppUsed: nonInt ? 'Mobile Apps and Desktop clients' : 'Browser',
       clientCredentialType: 'none',
-      userAgent: nonInt ? 'Microsoft Office/16.0 (Windows NT 10.0)' : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/131.0',
+      userAgent: nonInt ? 'Office Suite/16.0 (Windows NT 10.0)' : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/131.0',
       protocol: nonInt ? 'OAuth2 (Refresh Token)' : 'OIDC / OAuth2',
-      tokenIssuerType: 'AzureAD',
+      tokenIssuerType: 'Directory',
       networkLocationDetails: `NL-Office-${homeGeo.city} (Trusted)`,
       tokenProtectionStatus: 'bound',
       flaggedForReview: false,
@@ -1508,14 +1508,14 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     })
   })
 
-  // Real Entra Service Principal & Managed Identity rows so all 4 portal sign-in tabs carry real telemetry
+  // Real identity service principal & Managed Identity rows so all 4 portal sign-in tabs carry real telemetry
   const spCorr = detUuid(rng)
   signIns.push({
     id: 'si-sp-0',
     correlationId: spCorr,
     sessionId: `sess-${spCorr.slice(0, 8)}`,
     uniqueTokenIdentifier: `utk-${spCorr.slice(0, 12)}`,
-    tokenIssuerDisplay: 'Microsoft Entra ID (Tenant)',
+    tokenIssuerDisplay: 'Identity Vault (Tenant)',
     incomingTokenType: 'none',
     originalTransferMethod: 'none',
     caeStatus: 'evaluated',
@@ -1532,7 +1532,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     interactive: false,
     appDisplayName: isService ? displayName : 'Corp-HR-Sync-Connector',
     appId: detUuid(uRng),
-    resourceDisplayName: 'Microsoft Graph',
+    resourceDisplayName: 'Identity Graph',
     resourceId: '00000003-0000-0000-c000-000000000000',
     homeTenantId: TENANT_ID,
     resourceTenantId: TENANT_ID,
@@ -1542,8 +1542,8 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     clientCredentialType: 'federatedIdentityCredential',
     userAgent: 'azure-sdk-for-js/1.0',
     protocol: 'OAuth2 (Client Credentials)',
-    tokenIssuerType: 'AzureAD',
-    networkLocationDetails: 'Azure Datacenter (Trusted)',
+    tokenIssuerType: 'Directory',
+    networkLocationDetails: 'Cloud Datacenter (Trusted)',
     tokenProtectionStatus: 'notApplied',
     flaggedForReview: false,
     ipAddress: `${baseIpPrefix}.4`,
@@ -1563,7 +1563,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     deviceDisplayName: 'workload-pool',
     deviceOs: 'Linux',
     deviceBrowser: 'N/A',
-    deviceTrust: 'Entra Joined',
+    deviceTrust: 'Directory Joined',
     deviceCompliant: true,
     deviceManaged: true,
     riskLevelDuringSignIn: 'none',
@@ -1577,13 +1577,13 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     correlationId: miCorr,
     sessionId: `sess-${miCorr.slice(0, 8)}`,
     uniqueTokenIdentifier: `utk-${miCorr.slice(0, 12)}`,
-    tokenIssuerDisplay: 'Microsoft Entra ID (Tenant)',
+    tokenIssuerDisplay: 'Identity Vault (Tenant)',
     incomingTokenType: 'none',
     originalTransferMethod: 'none',
     caeStatus: 'evaluated',
     authenticationProcessingDetails: [{ key: 'Managed Identity', value: 'SystemAssigned' }],
     authenticationDetails: [
-      { stepDateTime: formatIsoOffset(baseMs, -155), method: 'Managed Identity Token', methodDetail: 'Azure IMDS attestation', succeeded: true, resultDetail: 'Key Vault read token granted.', requestSequence: 1, statusSequence: 1 },
+      { stepDateTime: formatIsoOffset(baseMs, -155), method: 'Managed Identity Token', methodDetail: 'cloud metadata attestation', succeeded: true, resultDetail: 'Key Vault read token granted.', requestSequence: 1, statusSequence: 1 },
     ],
     ts: formatIsoOffset(baseMs, -155),
     logTable: 'AADManagedIdentitySignInLogs',
@@ -1591,18 +1591,18 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     interactive: false,
     appDisplayName: 'mi-telemetry-collector-01',
     appId: detUuid(uRng),
-    resourceDisplayName: 'Azure Key Vault',
+    resourceDisplayName: 'Cloud Key Vault',
     resourceId: 'cfa8b339-82a2-471a-a3c9-0fc0be7a4093',
     homeTenantId: TENANT_ID,
     resourceTenantId: TENANT_ID,
     appOwnerTenantId: TENANT_ID,
     crossTenantAccessType: 'none',
-    clientAppUsed: 'Azure IMDS',
+    clientAppUsed: 'Cloud Metadata Service',
     clientCredentialType: 'certificate',
-    userAgent: 'Azure-IMDS/2021-02-01',
+    userAgent: 'Cloud-Metadata/2021-02-01',
     protocol: 'OAuth2 (MSI)',
-    tokenIssuerType: 'AzureAD',
-    networkLocationDetails: 'Azure Internal',
+    tokenIssuerType: 'Directory',
+    networkLocationDetails: 'Cloud Internal',
     tokenProtectionStatus: 'notApplied',
     flaggedForReview: false,
     ipAddress: `${baseIpPrefix}.5`,
@@ -1622,7 +1622,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     deviceDisplayName: 'vm-telemetry-01',
     deviceOs: 'Linux',
     deviceBrowser: 'N/A',
-    deviceTrust: 'Entra Joined',
+    deviceTrust: 'Directory Joined',
     deviceCompliant: true,
     deviceManaged: true,
     riskLevelDuringSignIn: 'none',
@@ -1642,7 +1642,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       correlationId: hCorr,
       sessionId: `sess-${hCorr.slice(0, 8)}`,
       uniqueTokenIdentifier: `utk-${hCorr.slice(0, 12)}`,
-      tokenIssuerDisplay: 'Microsoft Entra ID (Tenant)',
+      tokenIssuerDisplay: 'Identity Vault (Tenant)',
       incomingTokenType: h.result === 'success' ? 'primaryRefreshToken' : 'none',
       originalTransferMethod: 'none',
       caeStatus: 'evaluated',
@@ -1654,9 +1654,9 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       logTable: 'SigninLogs',
       signInEventType: 'interactiveUser',
       interactive: true,
-      appDisplayName: 'Microsoft 365',
+      appDisplayName: 'Productivity Apps',
       appId: detUuid(uRng),
-      resourceDisplayName: 'Microsoft Graph',
+      resourceDisplayName: 'Identity Graph',
       resourceId: '00000003-0000-0000-c000-000000000000',
       homeTenantId: TENANT_ID,
       resourceTenantId: TENANT_ID,
@@ -1666,7 +1666,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       clientCredentialType: 'none',
       userAgent: 'Mozilla/5.0 (Alert Evidence Sync)',
       protocol: h.method || 'OIDC / OAuth2',
-      tokenIssuerType: 'AzureAD',
+      tokenIssuerType: 'Directory',
       networkLocationDetails: hInternal ? `NL-Office-${homeGeo.city} (Trusted)` : 'Outside named locations',
       tokenProtectionStatus: hInternal ? 'bound' : 'unbound',
       flaggedForReview: false,
@@ -1705,7 +1705,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     correlationId: preCorr,
     sessionId: `sess-${preCorr.slice(0, 8)}`,
     uniqueTokenIdentifier: `utk-${preCorr.slice(0, 12)}`,
-    tokenIssuerDisplay: 'Microsoft Entra ID (Tenant)',
+    tokenIssuerDisplay: 'Identity Vault (Tenant)',
     incomingTokenType: 'none',
     originalTransferMethod: isDeviceCodeCase ? 'deviceCodeFlow' : 'none',
     caeStatus: alertIsInternal ? 'evaluated' : 'notSupported',
@@ -1726,9 +1726,9 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     logTable: 'SigninLogs',
     signInEventType: 'interactiveUser',
     interactive: true,
-    appDisplayName: alert.source === 'Email Gateway' ? 'Office 365 Exchange Online' : 'Microsoft 365',
+    appDisplayName: alert.source === 'Email Gateway' ? 'Cloud Mail' : 'Productivity Apps',
     appId: detUuid(uRng),
-    resourceDisplayName: 'Microsoft Graph',
+    resourceDisplayName: 'Identity Graph',
     resourceId: '00000003-0000-0000-c000-000000000000',
     homeTenantId: TENANT_ID,
     resourceTenantId: TENANT_ID,
@@ -1738,7 +1738,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     clientCredentialType: 'none',
     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0',
     protocol: 'OAuth2',
-    tokenIssuerType: 'AzureAD',
+    tokenIssuerType: 'Directory',
     networkLocationDetails: currentNetLocLabel,
     tokenProtectionStatus: 'unbound',
     flaggedForReview: !alertIsInternal,
@@ -1771,7 +1771,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
   })
 
   // FIX (v4 authenticity): when errorCode === 0 (Success), caStatus CANNOT be 'failure'!
-  // Real Microsoft Entra ID reports caStatus='success' when report-only policies evaluate alongside enforced passing policies.
+  // Real Identity Vault reports caStatus='success' when report-only policies evaluate alongside enforced passing policies.
   const alertCorr = detUuid(rng)
   const alertTs = formatIsoOffset(baseMs, 0)
   signIns.push({
@@ -1779,7 +1779,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     correlationId: alertCorr,
     sessionId: `sess-${alertCorr.slice(0, 8)}`,
     uniqueTokenIdentifier: `utk-${alertCorr.slice(0, 12)}`,
-    tokenIssuerDisplay: 'Microsoft Entra ID (Tenant)',
+    tokenIssuerDisplay: 'Identity Vault (Tenant)',
     incomingTokenType: isDeviceCodeCase ? 'deviceCode' : !alertIsInternal ? 'refreshToken' : 'primaryRefreshToken',
     originalTransferMethod: isDeviceCodeCase ? 'deviceCodeFlow' : 'none',
     caeStatus: alertIsInternal ? 'evaluated' : 'tokenRevocationEnforced',
@@ -1792,15 +1792,15 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     authenticationDetails: [
       { stepDateTime: formatIsoOffset(baseMs, -0.3), method: isDeviceCodeCase ? 'OAuth Device Code' : 'Password / Token', methodDetail: isDeviceCodeCase ? 'device_code exchanged' : 'Credential or token accepted', succeeded: true, resultDetail: 'Primary factor satisfied.', requestSequence: 1, statusSequence: 1 },
       { stepDateTime: formatIsoOffset(baseMs, -0.1), method: mfaMethods[0]?.method ?? 'Authenticator', methodDetail: alertIsInternal ? 'PRT claim satisfied' : 'Verify AuditLogs MFA event', succeeded: true, resultDetail: alertIsInternal ? 'Bound device claim accepted.' : 'Session satisfied MFA requirement.', requestSequence: 2, statusSequence: 2 },
-      { stepDateTime: alertTs, method: 'Conditional Access', methodDetail: alertIsInternal ? 'Enforced policies passed' : 'Strict policies in reportOnly mode', succeeded: true, resultDetail: alertIsInternal ? 'All enforced policies satisfied.' : 'Enforced CA01 passed; CA02/CA07 evaluated as reportOnly (did not block).', requestSequence: 3, statusSequence: 3 },
+      { stepDateTime: alertTs, method: 'Access Policy', methodDetail: alertIsInternal ? 'Enforced policies passed' : 'Strict policies in reportOnly mode', succeeded: true, resultDetail: alertIsInternal ? 'All enforced policies satisfied.' : 'Enforced CA01 passed; CA02/CA07 evaluated as reportOnly (did not block).', requestSequence: 3, statusSequence: 3 },
     ],
     ts: alertTs,
     logTable: alert.source === 'IAM' || alert.category === 'Identity Security' ? 'SigninLogs' : 'IdentityLogonEvents',
     signInEventType: 'interactiveUser',
     interactive: true,
-    appDisplayName: alert.source === 'Cloud Security' ? 'Azure Portal / Control Plane' : alert.source === 'Email Gateway' ? 'Exchange Online' : 'Microsoft 365 / Corporate SSO',
+    appDisplayName: alert.source === 'Cloud Security' ? 'Cloud Portal / Control Plane' : alert.source === 'Email Gateway' ? 'Cloud Mail' : 'Productivity Apps / Corporate SSO',
     appId: detUuid(uRng),
-    resourceDisplayName: alert.source === 'Cloud Security' ? 'Azure Resource Manager' : 'Corporate Tenant',
+    resourceDisplayName: alert.source === 'Cloud Security' ? 'Cloud Resource Manager' : 'Corporate Tenant',
     resourceId: alert.source === 'Cloud Security' ? '797f4846-ba00-4fd7-ba43-dac1f8f63013' : '00000003-0000-0000-c000-000000000000',
     homeTenantId: TENANT_ID,
     resourceTenantId: TENANT_ID,
@@ -1810,7 +1810,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     clientCredentialType: 'none',
     userAgent: alertIsInternal ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/131.0' : 'Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0',
     protocol: alert.protocol || 'HTTPS / OIDC',
-    tokenIssuerType: 'AzureAD',
+    tokenIssuerType: 'Directory',
     networkLocationDetails: currentNetLocLabel,
     tokenProtectionStatus: alertIsInternal ? 'bound' : 'unbound',
     flaggedForReview: !alertIsInternal || alertGeoMismatch,
@@ -1854,7 +1854,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
         id: s.id,
         startedAt: s.startedAt,
         expiresAt: formatIsoOffset(!Number.isNaN(Date.parse(s.startedAt)) ? Date.parse(s.startedAt) : baseMs, 1440),
-        app: 'Microsoft 365 / SSO',
+        app: 'Productivity Apps / SSO',
         clientType: 'Browser / Token',
         ip: s.src,
         geo: s.geo,
@@ -1864,8 +1864,8 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
         status: s.status,
       }))
     : [
-        { id: `sess-${alertCorr.slice(0, 8)}`, startedAt: alertTs, expiresAt: formatIsoOffset(baseMs, 1440), app: 'Microsoft 365 / Corporate SSO', clientType: 'Browser', ip: alertIp, geo: `${alertGeo.city}, ${alertGeo.countryCode}`, device: alertIsInternal ? homeDevice.displayName : 'unknown-device', trust: alertIsInternal ? homeDevice.trustType : 'Unmanaged', caeCapable: true, status: 'active' },
-        { id: `sess-${detUuid(uRng).slice(0, 8)}`, startedAt: formatIsoOffset(baseMs, -240), expiresAt: formatIsoOffset(baseMs, 1200), app: 'Microsoft Teams', clientType: 'Desktop App (PRT)', ip: `${baseIpPrefix}.10`, geo: `${homeGeo.city}, ${homeGeo.countryCode}`, device: homeDevice.displayName, trust: homeDevice.trustType, caeCapable: true, status: 'active' },
+        { id: `sess-${alertCorr.slice(0, 8)}`, startedAt: alertTs, expiresAt: formatIsoOffset(baseMs, 1440), app: 'Productivity Apps / Corporate SSO', clientType: 'Browser', ip: alertIp, geo: `${alertGeo.city}, ${alertGeo.countryCode}`, device: alertIsInternal ? homeDevice.displayName : 'unknown-device', trust: alertIsInternal ? homeDevice.trustType : 'Unmanaged', caeCapable: true, status: 'active' },
+        { id: `sess-${detUuid(uRng).slice(0, 8)}`, startedAt: formatIsoOffset(baseMs, -240), expiresAt: formatIsoOffset(baseMs, 1200), app: 'Team Chat', clientType: 'Desktop App (PRT)', ip: `${baseIpPrefix}.10`, geo: `${homeGeo.city}, ${homeGeo.countryCode}`, device: homeDevice.displayName, trust: homeDevice.trustType, caeCapable: true, status: 'active' },
       ]
 
   // ---------- Travel Legs (exclude workload service principal / managed identity rows!) ----------
@@ -1896,7 +1896,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     }
   }
 
-  // ---------- Risk Detections, OAuth Grants (NEVER reads verdict!), M365 Activity ----------
+  // ---------- Risk Detections, OAuth Grants (NEVER reads verdict!), Cloud-App Activity ----------
   const riskDetections: EntraRiskDetection[] = [
     ...(alertGeoMismatch
       ? [{
@@ -1909,7 +1909,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
           detectionTimingType: 'realtime' as const,
           ipAddress: alertIp,
           location: `${alertGeo.city}, ${alertGeo.countryCode}`,
-          source: 'Microsoft Entra ID Protection',
+          source: 'Identity Vault Protection',
           correlationId: alertCorr,
           additionalInfo: 'Compare against approved travel, VPN exit nodes, and carrier NAT before judging.',
         }]
@@ -1924,7 +1924,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       detectionTimingType: 'offline',
       ipAddress: alertIp,
       location: `${alertGeo.city}, ${alertGeo.countryCode}`,
-      source: 'Microsoft Entra ID Protection',
+      source: 'Identity Vault Protection',
       correlationId: preCorr,
       additionalInfo: 'Evaluated against 30-day rolling location, device, and client app baseline.',
     },
@@ -1988,7 +1988,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       id: 'm365-1',
       ts: formatIsoOffset(baseMs, -120),
       table: 'OfficeActivity',
-      workload: 'Teams',
+      workload: 'Chat',
       operation: 'MessageSent',
       clientIp: `${baseIpPrefix}.14`,
       objectId: `channel://${dept.toLowerCase().replace(/\s+/g, '-')}-ops`,
@@ -1999,7 +1999,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       id: 'm365-2',
       ts: formatIsoOffset(baseMs, -6),
       table: 'CloudAppEvents',
-      workload: alert.source === 'Email Gateway' ? 'Exchange' : 'SharePoint',
+      workload: alert.source === 'Email Gateway' ? 'Mail' : 'Files',
       operation: alert.source === 'Email Gateway' ? 'New-InboxRule (check parameters)' : 'FileDownloaded',
       clientIp: alertIp,
       objectId: alert.source === 'Email Gateway' ? `mailbox://${upn}` : `/sites/${dept.toLowerCase().replace(/\s+/g, '-')}/quarterly-export.xlsx`,
@@ -2016,7 +2016,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       category: 'GroupManagement',
       activityDisplayName: 'Add member to group',
       result: 'success',
-      initiatedBy: 'Entra Dynamic Group Engine',
+      initiatedBy: 'Dynamic Group Engine',
       target: groups[0]!.name,
       correlationId: detUuid(rng),
       detail: `Routine membership sync for ${dept}.`,
@@ -2072,7 +2072,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     ],
     peerComparison: [
       { metric: 'Typical sign-in city / ASN', peerBaseline: `${homeGeo.city}, ${homeGeo.countryCode} (${homeGeo.asn})`, observed: `${alertGeo.city}, ${alertGeo.countryCode} (${alertGeo.asn})`, status: alertGeoMismatch ? 'novel' : 'normal' },
-      { metric: 'Device trust posture', peerBaseline: 'Hybrid Entra Joined · Intune Compliant', observed: alertIsInternal ? `${homeDevice.trustType} · Compliant` : 'Unmanaged / Non-Compliant', status: alertIsInternal ? 'normal' : 'verify' },
+      { metric: 'Device trust posture', peerBaseline: 'Hybrid Directory Joined · Device Compliant', observed: alertIsInternal ? `${homeDevice.trustType} · Compliant` : 'Unmanaged / Non-Compliant', status: alertIsInternal ? 'normal' : 'verify' },
       { metric: 'Authentication flow', peerBaseline: 'Modern Auth + MFA (PRT)', observed: isDeviceCodeCase ? 'OAuth deviceCodeFlow' : !alertIsInternal ? 'MFA + CA Review Needed' : 'Modern Auth + MFA', status: isDeviceCodeCase || !alertIsInternal ? 'verify' : 'normal' },
       { metric: 'Privilege / Blast radius', peerBaseline: `${dept} peer average: Standard`, observed: `${privilegeTier} · ${blastRadius}`, status: privilegeTier === 'Tier-0' ? 'verify' : 'normal' },
     ],
@@ -2085,7 +2085,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     nodes: [
       { id: 'n-user', kind: 'user', label: displayName, sub: upn, elevated: privilegeTier === 'Tier-0' },
       { id: 'n-ip', kind: 'ip', label: alertIp, sub: `${alertGeo.city}, ${alertGeo.countryCode} (${alertGeo.asn})`, elevated: !alertIsInternal },
-      { id: 'n-dev', kind: 'device', label: alertIsInternal ? homeDevice.displayName : 'unregistered-client', sub: alertIsInternal ? 'Intune Compliant' : 'Unmanaged', elevated: !alertIsInternal },
+      { id: 'n-dev', kind: 'device', label: alertIsInternal ? homeDevice.displayName : 'unregistered-client', sub: alertIsInternal ? 'Device Compliant' : 'Unmanaged', elevated: !alertIsInternal },
       { id: 'n-role', kind: 'role', label: topRole.roleName, sub: topRole.assignmentType, elevated: topRole.privileged },
       { id: 'n-oauth', kind: 'oauth', label: topOAuth.appDisplayName, sub: `Risk: ${topOAuth.scopeRisk}`, elevated: topOAuth.scopeRisk === 'High' || topOAuth.scopeRisk === 'Critical' },
       { id: 'n-group', kind: 'group', label: groups[0]!.name, sub: groups[0]!.type, elevated: groups[0]!.privileged },
@@ -2185,10 +2185,10 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
   const ownedApps: EntraOwnedApp[] = isAdmin || isService
     ? [
         {
-          displayName: isService ? displayName : 'Entra-IAM-Automation-SP',
+          displayName: isService ? displayName : 'Identity-IAM-Automation-SP',
           appId: detUuid(uRng),
           objectId: detUuid(uRng),
-          signInAudience: 'AzureADMyOrg',
+          signInAudience: 'DirectoryMyOrg',
           credentialType: isService ? 'Federated OIDC' : 'Client Secret',
           secretExpiresAt: formatIsoOffset(baseMs, isService ? 365 * 1440 : 14 * 1440),
           daysUntilExpiry: isService ? 365 : 14,
@@ -2200,7 +2200,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
           displayName: 'Partner-Portal-Integration',
           appId: detUuid(uRng),
           objectId: detUuid(uRng),
-          signInAudience: 'AzureADMultipleOrgs',
+          signInAudience: 'DirectoryMultipleOrgs',
           credentialType: 'Certificate',
           secretExpiresAt: formatIsoOffset(baseMs, 118 * 1440),
           daysUntilExpiry: 118,
@@ -2214,7 +2214,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
           displayName: `${dept.replace(/[^A-Za-z0-9]/g, '').slice(0, 12)}-Report-Helper`,
           appId: detUuid(uRng),
           objectId: detUuid(uRng),
-          signInAudience: 'AzureADMyOrg',
+          signInAudience: 'DirectoryMyOrg',
           credentialType: 'Client Secret',
           secretExpiresAt: formatIsoOffset(baseMs, 190 * 1440),
           daysUntilExpiry: 190,

@@ -1,5 +1,5 @@
 // ============================================================
-// Entra ID v5 — Pure In-Blade KQL Runner, JWT Claims Decoder,
+// Identity Vault v5 — Pure In-Blade KQL Runner, JWT Claims Decoder,
 // Cross-Queue Spray/Campaign Analyzer & Portable Case Export.
 // Zero Node APIs, zero real secrets, 100% spoiler-free.
 // ============================================================
@@ -51,7 +51,7 @@ export const ENTRA_KQL_STARTERS: readonly KqlStarter[] = [
   },
   {
     id: 'mailbox-m365',
-    label: 'M365 & Workloads',
+    label: 'Cloud Apps & Workloads',
     query: 'OfficeActivity | union CloudAppEvents | project ts, table, workload, operation, clientIp, objectId, resultStatus | sort by ts desc',
     guideHint: 'Correlate post-authentication inbox rules, downloads, and cloud actions with the sign-in IP.',
   },
@@ -396,7 +396,7 @@ export function buildDecodedTokenClaims(
     deviceid: ev.deviceCompliant ? profile.devices[0]?.deviceId ?? 'unknown' : 'unmanaged-none',
     amr,
     acr: ev.authRequirement === 'multiFactorAuthentication' ? '1' : '0',
-    scp: ev.resourceDisplayName === 'Microsoft Graph' ? 'User.Read Mail.Read Files.Read' : 'user_impersonation',
+    scp: ev.resourceDisplayName === 'Identity Graph' ? 'User.Read Mail.Read Files.Read' : 'user_impersonation',
     sid: ev.sessionId,
     uti: ev.uniqueTokenIdentifier,
     xms_cae: ev.caeStatus,
@@ -424,7 +424,7 @@ export function buildDecodedTokenClaims(
     },
     {
       claim: 'wids',
-      label: wids.length ? `Elevated Entra role claim(s) present (${wids.length})` : 'Standard user scope (no Tier-0 wids)',
+      label: wids.length ? `Elevated identity role claim(s) present (${wids.length})` : 'Standard user scope (no Tier-0 wids)',
       tone: wids.length ? 'warn' : 'ok',
     },
   ]

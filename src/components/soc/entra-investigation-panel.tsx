@@ -1,7 +1,7 @@
 'use client'
 
 // ============================================================
-// Microsoft Entra ID Admin Center & Cross-SIEM Entity Workbench
+// Identity Vault & Cross-SIEM Entity Workbench
 // Version 6 — Search-First Portal UX (entra.microsoft.com style).
 //
 // CORE SECURITY & LEARNING CONTRACT:
@@ -262,8 +262,8 @@ export function EntraInvestigationPanel({
     if (onSendToProofBoard && matchesCurrentAlertUser) {
       onSendToProofBoard({
         id: `entra-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48)}`,
-        claim: `Entra ID (SIM): ${label}`.slice(0, 220),
-        source: 'Entra ID Workbench (SIM)',
+        claim: `Identity Vault (SIM): ${label}`.slice(0, 220),
+        source: 'Identity Vault Workbench (SIM)',
         sourceKind,
         timestamp: fmtUtc(activeAlertInput.createdAt || new Date().toISOString()),
         reliability: 'high',
@@ -297,7 +297,7 @@ export function EntraInvestigationPanel({
     tabRefs.current[nextId]?.focus()
   }
 
-  // ---------- LANDING VIEW: Search-First Project-Wide Entra ID Directory ----------
+  // ---------- LANDING VIEW: Search-First Project-Wide Identity Vault ----------
   if (!dossier || !activeAlertInput) {
     return (
       <EntraDirectoryHome
@@ -452,7 +452,7 @@ export function EntraInvestigationPanel({
 
   return (
     <div className="@container space-y-3">
-      {/* Clean Microsoft Entra ID User Blade Top Bar */}
+      {/* Clean Identity Vault User Blade Top Bar */}
       <div className="rounded-xl border border-sd-line bg-sd-surface px-4 py-3 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 font-mono text-sd-sec-dim">
@@ -464,7 +464,7 @@ export function EntraInvestigationPanel({
               <ArrowLeft className="h-3 w-3" aria-hidden /> Search Directory
             </button>
             <span>›</span>
-            <span>Entra ID</span>
+            <span>Identity Vault</span>
             <span>›</span>
             <span>Users</span>
             <span>›</span>
@@ -566,10 +566,10 @@ export function EntraInvestigationPanel({
         ) : null}
       </div>
 
-      {/* Responsive Entra Portal Shell */}
+      {/* Responsive Identity Vault Portal Shell */}
       <div className="grid gap-3 @3xl:grid-cols-[192px_minmax(0,1fr)]">
         {/* Horizontal tab strip for narrow containers */}
-        <div role="tablist" aria-label="Entra ID user blades" className="flex flex-wrap gap-1 rounded-xl border border-sd-line bg-sd-surface p-1.5 @3xl:hidden">
+        <div role="tablist" aria-label="Identity Vault user views" className="flex flex-wrap gap-1 rounded-xl border border-sd-line bg-sd-surface p-1.5 @3xl:hidden">
           {NAV_ITEMS.map((t, idx) => {
             const Icon = t.icon
             const active = blade === t.id
@@ -594,8 +594,8 @@ export function EntraInvestigationPanel({
           })}
         </div>
 
-        {/* Clean Microsoft Entra ID Left Navigation Rail */}
-        <nav aria-label="Entra ID user blade navigation" className="hidden h-fit rounded-xl border border-sd-line bg-sd-surface p-2 @3xl:block">
+        {/* Clean Identity Vault Left Navigation Rail */}
+        <nav aria-label="Identity Vault user navigation" className="hidden h-fit rounded-xl border border-sd-line bg-sd-surface p-2 @3xl:block">
           <div role="tablist" aria-orientation="vertical" className="space-y-3">
             {NAV_GROUPS.map((grp) => (
               <div key={grp}>
@@ -697,9 +697,9 @@ export function EntraInvestigationPanel({
                 {([
                   ['signins', KeyRound, 'Search Sign-in Logs', 'Query by date/time, location, IP, or error code'],
                   ['locations', Globe, 'Query Locations & Travel', 'Filter map arcs and Haversine velocity by window'],
-                  ['kql', Terminal, 'Run KQL Hunt Console', 'Execute KQL across Entra & M365 telemetry tables'],
+                  ['kql', Terminal, 'Run KQL Hunt Console', 'Execute KQL across identity & cloud-app telemetry tables'],
                   ['authmethods', Smartphone, 'Auth Methods & MFA', 'Inspect FIDO2, Authenticator, SMS, and SSPR'],
-                  ['devices', Laptop, 'Managed Devices', 'Check Intune compliance, BitLocker, and Defender'],
+                  ['devices', Laptop, 'Managed Devices', 'Check device compliance, disk encryption, and endpoint protection'],
                   ['apps', AppWindow, 'Apps & Secret Hygiene', 'Review SSO assignments and owned app credentials'],
                 ] as Array<[BladeId, React.ComponentType<{ className?: string }>, string, string]>).map(([id, Icon, title, desc]) => (
                   <button
@@ -911,7 +911,7 @@ export function EntraInvestigationPanel({
               {!tlFilter.applied ? (
                 <EntraSearchPromptState
                   heading="Specify a window to reconstruct the timeline"
-                  detail="Merged SigninLogs, AuditLogs, RiskEvents, OAuth grants, and M365 OfficeActivity appear after you run a search above."
+                  detail="Merged SigninLogs, AuditLogs, RiskEvents, OAuth grants, and cloud-app OfficeActivity appear after you run a search above."
                 />
               ) : (
                 <TimelinePlayback timeline={queriedTimeline} onPin={pinEvidence} />
@@ -972,7 +972,7 @@ export function EntraInvestigationPanel({
           {blade === 'oauth' ? (
             <div className="space-y-3">
               <EntraTelemetryQueryBar
-                title="Query Identity Protection Risks, OAuth Grants & M365 Activity"
+                title="Query Identity Protection Risks, OAuth Grants & Cloud-App Activity"
                 refTimestamp={refTs}
                 filter={riskFilter}
                 onChange={setRiskFilter}
@@ -981,7 +981,7 @@ export function EntraInvestigationPanel({
               />
               {!riskFilter.applied ? (
                 <EntraSearchPromptState
-                  heading="Run a search to retrieve Risk, OAuth & M365 records"
+                  heading="Run a search to retrieve Risk, OAuth & cloud-app records"
                   detail="Identity Protection risk detections, delegated OAuth2 permission grants, and OfficeActivity/CloudAppEvents stay hidden until queried."
                 />
               ) : (
@@ -1035,9 +1035,9 @@ export function EntraInvestigationPanel({
                   </div>
                   <div className="rounded-xl border border-sd-line bg-sd-surface p-3.5">
                     <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
-                      M365 Post-Authentication Activity ({queriedM365.length})
+                      Cloud-App Post-Authentication Activity ({queriedM365.length})
                     </div>
-                    {!queriedM365.length ? <p className="text-[11px] text-sd-sec-mid">No M365 activity records matched this window.</p> : (
+                    {!queriedM365.length ? <p className="text-[11px] text-sd-sec-mid">No cloud-app activity records matched this window.</p> : (
                       <ul className="space-y-1.5">
                         {queriedM365.map((m) => (
                           <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sd-line-soft bg-sd-base px-2.5 py-1.5 text-[11px]">
@@ -1045,7 +1045,7 @@ export function EntraInvestigationPanel({
                               <div className="font-medium text-sd-ink"><span className="font-mono text-[9.5px] text-sd-sec-dim">[{m.table} / {m.workload}]</span> {m.operation}</div>
                               <div className="font-mono text-[9.5px] text-sd-sec-mid">{fmtUtc(m.ts)} · {m.clientIp} · {m.objectId}</div>
                             </div>
-                            <PinButtons sourceKind="cloud" label={`M365 ${m.workload}: ${m.operation} (${m.clientIp})`} onPin={pinEvidence} />
+                            <PinButtons sourceKind="cloud" label={`Cloud app ${m.workload}: ${m.operation} (${m.clientIp})`} onPin={pinEvidence} />
                           </li>
                         ))}
                       </ul>
@@ -1086,7 +1086,7 @@ export function EntraInvestigationPanel({
                       </div>
                     </div>
                     <div className="rounded-xl border border-sd-line bg-sd-surface p-3.5">
-                      <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">Entra ID AuditLogs ({queriedAudits.length})</div>
+                      <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">Identity Audit Logs ({queriedAudits.length})</div>
                       {!queriedAudits.length ? <p className="text-[11px] text-sd-sec-mid">No audit events matched your window.</p> : (
                         <ul className="space-y-1.5">
                           {queriedAudits.map((a) => (
@@ -1222,7 +1222,7 @@ export function EntraInvestigationPanel({
               <div className="rounded-xl border border-sd-line bg-sd-surface p-3.5">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
-                    <AlertTriangle className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Entra ID Error Code Decoder ({filteredErrors.length}/{ENTRA_ERROR_CODES.length})
+                    <AlertTriangle className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Identity Error Code Decoder ({filteredErrors.length}/{ENTRA_ERROR_CODES.length})
                   </span>
                   <input
                     value={errorQuery}

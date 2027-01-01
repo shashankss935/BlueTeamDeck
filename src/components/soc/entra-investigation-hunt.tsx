@@ -1,9 +1,9 @@
 'use client'
 
 // ============================================================
-// Entra ID v5 Interactive Blades:
+// Identity Vault v5 Interactive Blades:
 //   • Live In-Blade KQL Hunt Console (runs against dossier tables)
-//   • Exchange Online Mailbox Rules & Forwarding Forensics
+//   • Cloud Mail Mailbox Rules & Forwarding Forensics
 //   • Owned App Registrations & Credential Hygiene Card
 //   • Cross-Queue Password Spray & Shared-Infrastructure Card
 // Strictly uses sd-* tokens (zero hardcoded hex) & guided={false}.
@@ -225,7 +225,7 @@ export function EntraMailboxBlade({
       <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
-            <Mail className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Exchange Online Forwarding &amp; Audit Posture (SIMULATED)
+            <Mail className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Cloud Mail Forwarding &amp; Audit Posture (SIMULATED)
           </span>
           <span className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 font-mono text-[9px] uppercase text-sd-mint-text">
             Mailbox Audit: {forensics.auditEnabled ? 'Enabled' : 'Disabled'}

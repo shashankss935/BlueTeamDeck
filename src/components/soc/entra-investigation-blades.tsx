@@ -1,14 +1,14 @@
 'use client'
 
 // ============================================================
-// Microsoft Entra ID Admin Center — Authentic User Blade Views
+// Identity Vault — Authentic User Blade Views
 //   • Properties (all Entra user attributes + proxyAddresses +
 //     extensionAttributes + assignedPlans + Hybrid AD Connect)
 //   • Org & Peers (click Manager / Direct Reports / Peers)
-//   • Roles, PIM Activation History & Azure RBAC Assignments
+//   • Roles, PIM Activation History & Cloud RBAC Assignments
 //   • Groups (Direct / Transitive / Dynamic) & Admin Units
 //   • Enterprise Applications (SSO assignments)
-//   • Devices (OS build, BitLocker, Defender EDR, LAPS)
+//   • Devices (OS build, disk encryption, Endpoint EDR, LAPS)
 //   • Authentication Methods (Per-user MFA, SSPR, Passwordless)
 //   • Live Containment Impact Simulator (active sessions +
 //     surviving OAuth offline_access grants warning)
@@ -90,7 +90,7 @@ export function EntraPropertiesBlade({ profile }: { profile: EntraInvestigationD
 
         <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
           <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
-            On-Premises Hybrid Sync (Entra Connect)
+            On-Premises Hybrid Sync (Directory Connect)
           </div>
           <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
             {[
@@ -191,7 +191,7 @@ export function EntraRolesBlade({ profile }: { profile: EntraInvestigationDossie
       <div className="grid gap-3 lg:grid-cols-2">
         <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
           <div className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
-            <ShieldAlert className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Entra Directory Roles &amp; PIM ({profile.roles.length})
+            <ShieldAlert className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Identity Vault Roles &amp; PIM ({profile.roles.length})
           </div>
           <ul className="space-y-1.5">
             {profile.roles.map((r) => (
@@ -213,7 +213,7 @@ export function EntraRolesBlade({ profile }: { profile: EntraInvestigationDossie
 
         <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
           <div className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
-            <Layers className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Azure RBAC Role Assignments ({profile.azureRbacAssignments.length})
+            <Layers className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Cloud RBAC Role Assignments ({profile.azureRbacAssignments.length})
           </div>
           <ul className="space-y-1.5">
             {profile.azureRbacAssignments.map((r) => (
@@ -367,8 +367,8 @@ export function EntraDevicesBlade({ profile }: { profile: EntraInvestigationDoss
             <div className="mt-1 flex flex-wrap gap-1.5 font-mono text-[9.5px]">
               <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 text-sd-ink">{d.trustType}</span>
               <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 text-sd-sec-strong">MDM: {d.mdm}</span>
-              <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 text-sd-sec-strong">BitLocker: {d.bitLockerEscrowed ? 'Escrowed' : 'N/A'}</span>
-              <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 text-sd-sec-strong">Defender EDR: {d.defenderOnboarded ? 'Onboarded' : 'Missing'}</span>
+              <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 text-sd-sec-strong">disk encryption: {d.bitLockerEscrowed ? 'Escrowed' : 'N/A'}</span>
+              <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 text-sd-sec-strong">Endpoint EDR: {d.defenderOnboarded ? 'Onboarded' : 'Missing'}</span>
               <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 text-sd-sec-strong">LAPS: {d.lapsEnabled ? 'Enabled' : 'N/A'}</span>
             </div>
             <div className="mt-1 font-mono text-[9px] text-sd-sec-dim">
@@ -438,7 +438,7 @@ export function EntraNamedLocationsCard({
     <div className="grid gap-3 lg:grid-cols-2">
       <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
         <div className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
-          <Globe className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Conditional Access Named Locations
+          <Globe className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Access Policy Named Locations
         </div>
         <ul className="space-y-1.5">
           {namedLocations.map((n) => (
