@@ -38,6 +38,7 @@ import { InvestigationCoach } from './investigation-coach'
 import { ProofBoardPanel } from './proof-board'
 import { evaluateProofGate, type ProofSubmission } from '@/lib/soc/proof-board'
 import { GuideLoopPanel, GuideModeSwitcher } from './guide-loop'
+import { EntraInvestigationPanel } from './entra-investigation-panel'
 import type { GroundTruth, Severity } from '@/lib/soc/shared/ids'
 import type { AnalystLevel } from '@/lib/soc/training/types'
 import { tierForAlert, tierQueue } from '@/lib/soc/tiers'
@@ -417,6 +418,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
     if (ev?.corp) t.push({ id: 'context', label: 'Context (HR/CMDB)' })
     if (ev?.email) t.push({ id: 'email', label: 'Email' })
     if (ev?.identity) t.push({ id: 'identity', label: 'Identity' })
+    if (a.username || ev?.identity) t.push({ id: 'entra', label: 'Entra ID' })
     if (ev?.endpoint) t.push({ id: 'endpoint', label: 'Endpoint' })
     if (ev?.network) t.push({ id: 'network', label: 'Network' })
     if (ev?.cloud) t.push({ id: 'cloud', label: 'Cloud' })
@@ -428,7 +430,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
     if (hasPeers) t.push({ id: 'related', label: `Campaign (${all.filter((x) => x.chainId === a.chainId).length})` })
     t.push({ id: 'notes', label: `Notes (${a.triageNotes.length})` })
     return t
-  }, [ev, hasPeers, all, a.chainId, a.triageNotes.length, a.packet])
+  }, [ev, hasPeers, all, a.chainId, a.triageNotes.length, a.packet, a.username])
 
   // track evidence viewing server-side (drives investigation scoring)
   const tracked = useRef<Set<string>>(new Set())
@@ -462,6 +464,11 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
         <TabsContent value="entities"><EntitiesTab a={a} all={all} onPivot={onPivot} /></TabsContent>
         {ev?.email ? <TabsContent value="email"><EmailTab e={ev.email} /></TabsContent> : null}
         {ev?.identity ? <TabsContent value="identity"><IdentityTab e={ev.identity} /></TabsContent> : null}
+        {a.username || ev?.identity ? (
+          <TabsContent value="entra">
+            <EntraInvestigationPanel alert={a} allAlerts={all} onPivot={onPivot} />
+          </TabsContent>
+        ) : null}
         {ev?.endpoint ? <TabsContent value="endpoint"><EndpointTab e={ev.endpoint} /></TabsContent> : null}
         {ev?.network ? <TabsContent value="network"><NetworkTab e={ev.network} /></TabsContent> : null}
         {ev?.cloud ? <TabsContent value="cloud"><CloudTab e={ev.cloud} /></TabsContent> : null}
