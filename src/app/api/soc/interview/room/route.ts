@@ -23,6 +23,10 @@ import { readResume } from '@/lib/soc/interview-resume-ai'
 // content-length ceiling that comfortably covers the 4 MiB resume cap.
 import { throttleOk, tooMany, clientIp } from '@/lib/soc/shared/rate-limit'
 import { userForRequest } from '@/lib/soc/auth'
+// AUDIT 2026-12-31 (MUST 11): per-account daily AI budget — panel grading
+// is post-answer, so an exhausted budget skips the AI call and the honest
+// deterministic rubric scores instead (never blocks the interview).
+import { aiBudgetTake } from '@/lib/soc/ai-budget'
 
 export const dynamic = 'force-dynamic'
 
@@ -579,6 +583,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (type === 'answer' || type === 'followup') {
+      // AUDIT 2026-12-31 (MUST 11): one unit of the per-account daily budget
+      // per graded answer; exhaustion degrades to the rubric, never blocks.
+      const aiBudgetOk = (await aiBudgetTake(wall.id)).ok
       const questionId = typeof body.questionId === 'string' ? body.questionId : ''
       const answer = typeof body.answer === 'string' ? body.answer.trim() : ''
       const q = session.process.questions.find((x) => x.id === questionId)
@@ -615,7 +622,7 @@ export async function POST(req: NextRequest) {
         // v40: ONE call returns the score, the coaching, the spoken ack that
         // references the candidate's answer, AND the follow-up probe
         // v78: the panelist has read the resume when one is on file
-        const verdict = await aiPanelTurn(session.level, q, kind, answer, { resumeLine: session.resumeLine })
+        const verdict = aiBudgetOk ? await aiPanelTurn(session.level, q, kind, answer, { resumeLine: session.resumeLine }) : null
         if (verdict) {
           score = verdict.score
           feedback = verdict.feedback
@@ -684,7 +691,7 @@ export async function POST(req: NextRequest) {
       let secondScore = 0
       let secondFeedback = ''
       let aiScored = false
-      const verdict = await aiPanelTurn(session.level, q, kind, answer, { followUp: open.text, resumeLine: session.resumeLine })
+      const verdict = aiBudgetOk ? await aiPanelTurn(session.level, q, kind, answer, { followUp: open.text, resumeLine: session.resumeLine }) : null
       if (verdict) {
         secondScore = verdict.score
         secondFeedback = verdict.feedback

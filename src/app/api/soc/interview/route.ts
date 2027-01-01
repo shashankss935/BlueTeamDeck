@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { aiChatDetailed } from '@/lib/soc/ai'
+// AUDIT 2026-12-31 (MUST 11): per-account daily AI budget — grading is
+// post-answer, so an exhausted budget skips the AI call and the honest
+// deterministic rubric scores instead (never blocks the panel).
+import { aiBudgetTake } from '@/lib/soc/ai-budget'
 import { guard } from '@/lib/soc/request-guard'
 import { userForRequest } from '@/lib/soc/auth'
 import {
@@ -125,7 +129,10 @@ NOTE: <one sentence of the single most valuable coaching point>`
       // Nemotron-first grading (aiChat ladder); ZAI bounded fallback,
       // deterministic rubric last. Post-answer grading, so Guide OFF
       // zero-help does not block scoring/feedback.
-      const { text, provider: pvd } = await aiChatDetailed({ system, user, prefer: 'nvidia', postVerdict: true, timeoutMs: 45_000 })
+      const aiBudget = await aiBudgetTake(g.actor?.id)
+      const { text, provider: pvd } = aiBudget.ok
+        ? await aiChatDetailed({ system, user, prefer: 'nvidia', postVerdict: true, timeoutMs: 45_000 })
+        : { text: null, provider: null as string | null }
       provider = pvd ?? 'deterministic'
       const reply = text ?? ''
       const m = /SCORE:\s*(\d{1,3})/i.exec(reply)
