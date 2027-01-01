@@ -54,9 +54,9 @@ async function assignmentDoneFor(userId: string, kind: string, refId: string): P
       return !!passed
     }
     case 'training': {
-      // Training Lab runs are graded rows keyed by scenarioKey
-      const r = await db.trainingAttempt.findFirst({ where: { scenarioKey: refId } })
-      return r ? true : null // shared-floor attempt exists (see Profile floor note)
+      // Training Lab runs are graded rows scoped by userId + scenarioKey
+      const r = await db.trainingAttempt.findFirst({ where: { userId, scenarioKey: refId } })
+      return r ? true : false
     }
     case 'hunt':
     case 'coldcase':

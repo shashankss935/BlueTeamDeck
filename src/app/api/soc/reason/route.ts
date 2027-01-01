@@ -12,6 +12,7 @@ import { aiChatDetailed } from '@/lib/soc/ai'
 import { serverGuideGate } from '@/lib/soc/server-guide-gate'
 import { getAlertById } from '@/lib/soc/store'
 import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
+import { checkAndConsumeAiBudget, aiBudgetExceededPayload } from '@/lib/soc/ai-budget'
 
 export const dynamic = 'force-dynamic'
 
@@ -78,6 +79,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, code: 'guide-off', error: 'Guide is OFF — zero AI coaching until after verdict submission.' }, { status: 403 })
   }
 
+  const budget = await checkAndConsumeAiBudget(g.actor)
+  if (!budget.allowed) {
+    return NextResponse.json(aiBudgetExceededPayload(budget), { status: 429 })
+  }
+
   const provider = normalizeProvider(body.provider)
   const systemPrompt = KIND_SYSTEM[kind]
 
@@ -110,6 +116,9 @@ export async function POST(req: Request) {
       guideMode: effectiveMode,
       postVerdict: guideGate.postVerdict,
       userId: g.actor?.id,
+      userRole: g.actor?.role,
+      isGuest: g.actor?.isGuest,
+      budgetChecked: true,
       timeoutMs: 30_000,
     })
     if (!r.text) {
@@ -162,6 +171,9 @@ export async function POST(req: Request) {
       guideMode: effectiveMode,
       postVerdict: guideGate.postVerdict,
       userId: g.actor?.id,
+      userRole: g.actor?.role,
+      isGuest: g.actor?.isGuest,
+      budgetChecked: true,
       timeoutMs: 25_000,
     })
     if (ladder.text) {

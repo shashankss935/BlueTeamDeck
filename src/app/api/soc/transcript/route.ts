@@ -54,8 +54,8 @@ export async function GET(req: Request) {
   try {
     const state = await getFullState()
     const [attempts, interviews, dailies] = await Promise.all([
-      history(200),
-      db.interviewRun.findMany({ orderBy: { completedAt: 'desc' }, take: 100 }).catch(() => [] as Awaited<ReturnType<typeof db.interviewRun.findMany>>),
+      history(200, g.actor!.id),
+      db.interviewRun.findMany({ where: { userId: g.actor!.id }, orderBy: { completedAt: 'desc' }, take: 100 }).catch(() => [] as Awaited<ReturnType<typeof db.interviewRun.findMany>>),
       db.dailyRun.findMany({ orderBy: { date: 'desc' }, take: 200 }).catch(() => [] as Awaited<ReturnType<typeof db.dailyRun.findMany>>),
     ])
     const p = state.progress

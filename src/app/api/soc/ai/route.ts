@@ -19,6 +19,8 @@ import { guard } from '@/lib/soc/request-guard'
 import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 import { serverGuideGate } from '@/lib/soc/server-guide-gate'
 import { getAlertById } from '@/lib/soc/store'
+import { checkAndConsumeAiBudget, aiBudgetExceededPayload } from '@/lib/soc/ai-budget'
+import { nvidiaStatus } from '@/lib/soc/nvidia'
 
 export const dynamic = 'force-dynamic'
 
@@ -70,8 +72,19 @@ export async function POST(req: Request) {
       error: 'AI assistant is locked while a certification exam attempt is open.',
     }, { status: 403 })
   }
+  const hasUpstream = nvidiaStatus().configured || Boolean(process.env.ZAI_API_KEY?.trim() || process.env.GLM_API_KEY?.trim())
+  const budgetChecked = hasUpstream && !guideGate.off && process.env.AI_DISABLED !== '1'
+  if (budgetChecked) {
+    const budget = await checkAndConsumeAiBudget(g.actor)
+    if (!budget.allowed) {
+      return NextResponse.json(aiBudgetExceededPayload(budget), { status: 429 })
+    }
+  }
   const outcome = await runAiTask(task as never, payload, {
     actorId: g.actor?.id,
+    actorRole: g.actor?.role,
+    actorIsGuest: g.actor?.isGuest,
+    budgetChecked,
     guideMode: guideGate.off ? 'off' : (req.headers.get(GUIDE_MODE_HEADER) ?? undefined),
     postVerdict: guideGate.postVerdict,
   })

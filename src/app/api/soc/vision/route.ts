@@ -3,6 +3,7 @@
 import { NextResponse } from 'next/server'
 import { guard } from '@/lib/soc/request-guard'
 import { nvidiaStatus, nvidiaVisionAnalyze } from '@/lib/soc/nvidia'
+import { checkAndConsumeAiBudget, aiBudgetExceededPayload } from '@/lib/soc/ai-budget'
 import { serverGuideGate } from '@/lib/soc/server-guide-gate'
 import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 
@@ -31,6 +32,10 @@ export async function POST(req: Request) {
       ? 'Screenshot AI analysis is locked while a certification exam attempt is open.'
       : 'Guide is OFF — screenshot AI analysis is disabled before verdict submission.'
     return NextResponse.json({ ok: false, code: 'guide-off', error: msg }, { status: 403 })
+  }
+  const budget = await checkAndConsumeAiBudget(g.actor)
+  if (!budget.allowed) {
+    return NextResponse.json(aiBudgetExceededPayload(budget), { status: 429 })
   }
   const result = await nvidiaVisionAnalyze(
     { imageBase64: body.imageBase64, mimeType: body.mimeType, question: body.question ?? '' },

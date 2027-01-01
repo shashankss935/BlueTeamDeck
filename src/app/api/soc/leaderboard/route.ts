@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   if (!g.ok) return g.response!
 
   try {
-    return NextResponse.json({ ok: true, board: await leaderboard() })
+    return NextResponse.json({ ok: true, board: await leaderboard(g.actor?.id) })
   } catch (e) {
     console.error('[api/soc/leaderboard GET]', e)
     return NextResponse.json({ ok: false, message: 'leaderboard unavailable' }, { status: 500 })

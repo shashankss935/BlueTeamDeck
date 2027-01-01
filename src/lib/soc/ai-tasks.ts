@@ -659,10 +659,10 @@ interface CareerCtx {
   techniqueTotal: number
 }
 
-async function careerCtx(): Promise<CareerCtx> {
+async function careerCtx(userId?: string): Promise<CareerCtx> {
   const state = await getFullState()
   const [skills, ready, recs, cal] = await Promise.all([
-    skillProfile(), readiness(), recommendNext(), calibrationReport(),
+    skillProfile(userId), readiness(userId), recommendNext(undefined, undefined, userId), calibrationReport(),
   ])
   const tech = await readTechniqueLog()
   const p = state.progress
@@ -1077,9 +1077,9 @@ export interface HomeGuideData {
   tip: string
 }
 
-async function homeGuideContext() {
+async function homeGuideContext(userId?: string) {
   const state = await getFullState()
-  const [ready, recs] = await Promise.all([readiness(), recommendNext()])
+  const [ready, recs] = await Promise.all([readiness(userId), recommendNext(undefined, undefined, userId)])
   const academy = academyCtx(state.progress)
   const openCrit = state.alerts.filter((a) => a.severity === 'Critical' && a.status !== 'Resolved').length
   const coldCount = await db.coldCase.count({ where: { status: 'cold' } }).catch(() => 0)
@@ -1728,6 +1728,9 @@ function MALWARE_FIRST(): { key: string; title: string; youLearn: string[] } {
 
 export interface AiTaskContext {
   actorId?: string
+  actorRole?: 'ADMIN' | 'LEARNER' | string | null
+  actorIsGuest?: boolean
+  budgetChecked?: boolean
   guideMode?: string
   postVerdict?: boolean
 }
@@ -1757,6 +1760,7 @@ export async function runAiTask(task: AiTask, payload: unknown, ctx?: AiTaskCont
 }
 
 async function runAiTaskInner(task: AiTask, payload: unknown, ctx?: AiTaskContext): Promise<TaskOutcome> {
+  const taskActorId = ctx?.actorId
   try {
     switch (task) {
       /* ---------- briefing ---------- */
@@ -1873,7 +1877,7 @@ ${JSON.stringify(d)}` })
 
       /* ---------- career-roadmap ---------- */
       case 'career-roadmap': {
-        const c = await careerCtx()
+        const c = await careerCtx(ctx?.actorId)
         const res = await aiJson<CareerRoadmapData>({ system: P.careerRoadmap.system, user: `Trainee data:\n${JSON.stringify({
           triages: c.triages, accuracy: c.accuracy, escalations: c.escalations, xp: c.xp, streak: c.streak, certsPassed: c.certsDone,
           skills: Object.entries(c.skills.skills).map(([n, s]) => ({ skill: n, pct: Math.round(((s?.got ?? 0) / Math.max(1, s?.max ?? 1)) * 100) })),
@@ -2069,7 +2073,7 @@ ${JSON.stringify(d)}` })
 
       /* ---------- v42: home-guide ---------- */
       case 'home-guide': {
-        const ctx = await homeGuideContext()
+        const ctx = await homeGuideContext(taskActorId)
         const res = await aiJson<HomeGuideData>({
           system: P.homeGuide.system,
           user: `Analyst snapshot:\n${JSON.stringify({
@@ -2259,7 +2263,8 @@ ${JSON.stringify(d)}`,
         const r = await aiChatDetailed({
           system: guideSystem, user,
           prefer: 'nvidia-voice', timeoutMs: 25_000,
-          guideMode: guide.mode, postVerdict: guide.postVerdict, userId: ctx?.actorId,
+          guideMode: guide.mode, postVerdict: guide.postVerdict,
+          userId: ctx?.actorId, userRole: ctx?.actorRole, isGuest: ctx?.actorIsGuest, budgetChecked: ctx?.budgetChecked,
         })
         if (!r.text) {
           // Answer-anything fallback: deterministic teaching answer,
@@ -2333,7 +2338,8 @@ ${JSON.stringify(d)}`,
           system: 'You are the ONE BlueTeamDeck assistant (voice + Copilot, same brain). Answer anything asked within SOC/cyber/IT learning and this project, and name the module to open when useful. Guide rules apply: concise Socratic help, evidence pivots, never reveal or imply a verdict/disposition before submission. You are AI enrichment only, not ground truth. Output JSON: {"answer": string, "study": [{course, lesson}], "terms": [{term, def}]}.',
           user: prompt,
           prefer: 'nvidia-voice', timeoutMs: 15_000,
-          guideMode: guide.mode, postVerdict: guide.postVerdict, userId: ctx?.actorId,
+          guideMode: guide.mode, postVerdict: guide.postVerdict,
+          userId: ctx?.actorId, userRole: ctx?.actorRole, isGuest: ctx?.actorIsGuest, budgetChecked: ctx?.budgetChecked,
         })
         if (res && typeof res.answer === 'string' && res.answer.trim()) {
           const data: AskQuestionData = {

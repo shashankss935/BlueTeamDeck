@@ -239,7 +239,7 @@ async function aiPanelTurn(
   q: BankQuestion,
   kind: RoundKind,
   answer: string,
-  opts?: { followUp?: string; resumeLine?: string },
+  opts?: { followUp?: string; resumeLine?: string; actor?: { id: string; role?: string | null; isGuest?: boolean } },
 ): Promise<PanelVerdict | null> {
   if (AI_FORCED_OFF) return null
   try {
@@ -282,6 +282,9 @@ ${secondTurn ? `Follow-up you asked: ${secondTurn}\nCandidate's follow-up answer
       prefer: 'nvidia',
       postVerdict: true,
       timeoutMs: 35_000,
+      userId: opts?.actor?.id,
+      userRole: opts?.actor?.role,
+      isGuest: opts?.actor?.isGuest,
     })
     const reply = text ?? ''
     const m = /SCORE:\s*(\d{1,3})/i.exec(reply)
@@ -423,9 +426,9 @@ export async function GET(req: NextRequest) {
  *  question — graded attempt count, average and weakest skill, the same
  *  signals the legacy Grill used. Returns nulls when the record is thin
  *  (the record question then simply does not generate). */
-async function simulationRecord(): Promise<{ attempts: number; avgPct: number; weakestSkill: string | null } | null> {
+async function simulationRecord(userId: string): Promise<{ attempts: number; avgPct: number; weakestSkill: string | null } | null> {
   try {
-    const rows = await db.trainingAttempt.findMany({ orderBy: { completedAt: 'desc' }, take: 12 })
+    const rows = await db.trainingAttempt.findMany({ where: { userId }, orderBy: { completedAt: 'desc' }, take: 12 })
     if (!rows.length) return null
     let got = 0, max = 0
     const skillAgg: Record<string, { got: number; max: number }> = {}
@@ -525,7 +528,7 @@ export async function POST(req: NextRequest) {
           const read = await readResume(text)
           resume = read.profile
           resumeReadMode = read.mode
-          const record = await simulationRecord()
+          const record = await simulationRecord(wall.id)
           resumeQs = resumeQuestions(resume, level, Math.random, record ?? undefined)
         } else if (resumeFile) {
           resumeError = 'could not read any text from that file — try a PDF or paste the text'
@@ -615,7 +618,7 @@ export async function POST(req: NextRequest) {
         // v40: ONE call returns the score, the coaching, the spoken ack that
         // references the candidate's answer, AND the follow-up probe
         // v78: the panelist has read the resume when one is on file
-        const verdict = await aiPanelTurn(session.level, q, kind, answer, { resumeLine: session.resumeLine })
+        const verdict = await aiPanelTurn(session.level, q, kind, answer, { resumeLine: session.resumeLine, actor: wall })
         if (verdict) {
           score = verdict.score
           feedback = verdict.feedback
@@ -684,7 +687,7 @@ export async function POST(req: NextRequest) {
       let secondScore = 0
       let secondFeedback = ''
       let aiScored = false
-      const verdict = await aiPanelTurn(session.level, q, kind, answer, { followUp: open.text, resumeLine: session.resumeLine })
+      const verdict = await aiPanelTurn(session.level, q, kind, answer, { followUp: open.text, resumeLine: session.resumeLine, actor: wall })
       if (verdict) {
         secondScore = verdict.score
         secondFeedback = verdict.feedback
@@ -788,7 +791,14 @@ export async function DELETE(req: NextRequest) {
   // v223 AUTH WALL: session required even for teardown.
   const wall = await userForRequest(req)
   if (!wall) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
-  const id = req.nextUrl.searchParams.get('session')
-  if (id) rooms().delete(id)
+  const id = req.nextUrl.searchParams.get('session')?.trim() ?? ''
+  if (!id) return NextResponse.json({ ok: false, message: 'session id required' }, { status: 400 })
+  const map = rooms()
+  const session = map.get(id)
+  if (!session) return NextResponse.json({ ok: false, message: 'Interview session not found.' }, { status: 404 })
+  if (session.ownerId !== wall.id && wall.role !== 'ADMIN') {
+    return NextResponse.json({ ok: false, message: 'This interview session belongs to another account.' }, { status: 403 })
+  }
+  map.delete(id)
   return NextResponse.json({ ok: true })
 }

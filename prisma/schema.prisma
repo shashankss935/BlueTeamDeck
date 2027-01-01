@@ -192,6 +192,10 @@ model InterviewRun {
 // v13 — completed training-lab scenario attempts (skill-based assessment)
 model TrainingAttempt {
   id              String    @id
+  /// Account owner (per-user isolation). Legacy rows created before
+  /// per-user scoping carry userId = "" and are excluded from individual
+  /// learner views so existing data is preserved safely.
+  userId          String    @default("")
   scenarioKey     String
   templateVersion String?  // v48 R7: TEMPLATE_VERSION at generation time (null on pre-v48 rows)
   level           String   // L1 | L2 | L3
@@ -208,6 +212,8 @@ model TrainingAttempt {
   hintsUsed       Int      @default(0)
   durationSec     Int      @default(0)
   completedAt     DateTime @default(now())
+
+  @@index([userId, completedAt])
 }
 
 // ============================================================
@@ -753,4 +759,18 @@ model ShiftHandover {
   open       Boolean   @default(true)
   updatedAt   DateTime @updatedAt
   @@index([userId])
+}
+
+/// Daily per-user AI usage ledger (server-side budget enforcement).
+/// Prevents open-signup cost exhaustion across LLM/vision/TTS routes.
+model AiUsageDay {
+  id        String   @id @default(cuid())
+  userId    String
+  day       String   // UTC YYYY-MM-DD
+  calls     Int      @default(0)
+  tokens    Int      @default(0)
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@unique([userId, day])
+  @@index([day])
 }

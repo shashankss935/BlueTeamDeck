@@ -94,7 +94,7 @@ export async function GET(req: NextRequest) {
       }
       case 'state': {
         const { getScenarioState } = await engine()
-        const st = getScenarioState()
+        const st = getScenarioState(g.actor!.id)
         // OBJECT contract: healthy + nothing running is { active: null,
         // report: null } — never bare null (the old shape read as
         // "service dead" on the client)
@@ -104,25 +104,25 @@ export async function GET(req: NextRequest) {
       }
       case 'history': {
         const { history } = await engine()
-        const res = NextResponse.json({ history: await history() })
+        const res = NextResponse.json({ history: await history(20, g.actor!.id) })
         logHit('GET history', 200, t0)
         return res
       }
       case 'profile': {
         const { skillProfile } = await engine()
-        const res = NextResponse.json(await skillProfile())
+        const res = NextResponse.json(await skillProfile(g.actor!.id))
         logHit('GET profile', 200, t0)
         return res
       }
       case 'readiness': {
         const { readiness } = await engine()
-        const res = NextResponse.json({ readiness: await readiness() })
+        const res = NextResponse.json({ readiness: await readiness(g.actor!.id) })
         logHit('GET readiness', 200, t0)
         return res
       }
       case 'recommend': {
         const { recommendNext } = await engine()
-        const res = NextResponse.json({ recommendations: await recommendNext() })
+        const res = NextResponse.json({ recommendations: await recommendNext(undefined, undefined, g.actor!.id) })
         logHit('GET recommend', 200, t0)
         return res
       }
@@ -151,6 +151,7 @@ export async function POST(req: NextRequest) {
     logHit('POST invalid-json', 400, t0)
     return NextResponse.json({ ok: false, message: 'invalid JSON' }, { status: 400 })
   }
+  const userId = g.actor!.id
   try {
     switch (body.type) {
       case 'start': {
@@ -159,7 +160,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ ok: false, message: 'level and mode are required' }, { status: 400 })
         }
         const { startScenario } = await engine()
-        const r = startScenario(body.selection)
+        const r = startScenario(body.selection, userId)
         const res = NextResponse.json({ ok: true, instance: r.instance, decisions: r.decisions })
         logHit('POST start', 200, t0)
         return res
@@ -172,6 +173,7 @@ export async function POST(req: NextRequest) {
           body.mode ?? 'guided',
           body.difficulty, // undefined → per-tier default (L1 standard / L2 intermediate / L3 advanced)
           body.length ?? 'standard',
+          userId,
         )
         const res = NextResponse.json({ ok: true, instance: r.instance, decisions: r.decisions })
         logHit('POST start-alert', 200, t0)
@@ -179,8 +181,8 @@ export async function POST(req: NextRequest) {
       }
       case 'decide': {
         const { decide, getScenarioState } = await engine()
-        const r = decide(body.decisionId, body.answer)
-        const state = getScenarioState()
+        const r = decide(body.decisionId, body.answer, userId)
+        const state = getScenarioState(userId)
         const allAnswered = state?.instance.decisions.every((d) => d.answered) ?? false
         const res = NextResponse.json({ ...r, allAnswered })
         logHit('POST decide', 200, t0)
@@ -188,19 +190,19 @@ export async function POST(req: NextRequest) {
       }
       case 'hint': {
         const { requestHint } = await engine()
-        const res = NextResponse.json(requestHint(body.decisionId))
+        const res = NextResponse.json(requestHint(body.decisionId, userId))
         logHit('POST hint', 200, t0)
         return res
       }
       case 'complete': {
         const { completeScenario } = await engine()
-        const res = NextResponse.json(await completeScenario())
+        const res = NextResponse.json(await completeScenario(userId))
         logHit('POST complete', 200, t0)
         return res
       }
       case 'abandon': {
         const { abandonScenario } = await engine()
-        const res = NextResponse.json(abandonScenario())
+        const res = NextResponse.json(abandonScenario(userId))
         logHit('POST abandon', 200, t0)
         return res
       }

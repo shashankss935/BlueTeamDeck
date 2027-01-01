@@ -215,6 +215,8 @@ export interface ScenarioQueueItem {
 
 export interface ScenarioInstance {
   id: string
+  /** Account owner for per-user training isolation. */
+  userId?: string
   scenarioKey: string
   /* v48 R7 — TEMPLATE_VERSION at generation time: template edits no longer
    * silently change what an old report refers to. */
