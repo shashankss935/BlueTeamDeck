@@ -1,7 +1,7 @@
 // ============================================================
 // Identity Vault & Cross-SIEM v4 — Pure Reference & Utility Module
 //   • 30 Identity Vault sign-in error codes (AADSTS*)
-//   • Authentic entra.microsoft.com User blade hierarchy
+//   • Identity Vault user blade hierarchy
 //   • 10 Cross-SIEM / IdP / CLI query playbooks (injection-safe)
 //   • 14-field Sign-In Diff engine
 //   • Full Identity SigninLogs raw JSON, formula-safe CSV, Ticket MD

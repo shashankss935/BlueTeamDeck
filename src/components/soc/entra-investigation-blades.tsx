@@ -2,7 +2,7 @@
 
 // ============================================================
 // Identity Vault — Authentic User Blade Views
-//   • Properties (all Entra user attributes + proxyAddresses +
+//   • Properties (all Identity Vault user attributes + proxyAddresses +
 //     extensionAttributes + assignedPlans + Hybrid AD Connect)
 //   • Org & Peers (click Manager / Direct Reports / Peers)
 //   • Roles, PIM Activation History & Cloud RBAC Assignments
@@ -35,7 +35,7 @@ export function EntraPropertiesBlade({ profile }: { profile: EntraInvestigationD
     <div className="space-y-3">
       <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
         <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
-          Identity &amp; Directory Properties (entra.microsoft.com)
+          Identity &amp; Directory Properties (Identity Vault)
         </div>
         <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
           {[

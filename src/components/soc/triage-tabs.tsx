@@ -15,6 +15,7 @@ import type {
   AlertEntity, HuntQuery, CorpContext,
 } from '@/lib/soc/shared/ids'
 import { huntQueriesFor } from '@/lib/soc/shared/siem'
+import { GUIDE_MODE_HEADER, storedGuideMode } from '@/lib/soc/shared/guide-modes'
 import { parseRawLogFields } from './training/siem-alert-record'
 import { SeverityBadge, StatusBadge, GroundTruthBadge, EmptyState } from './bits'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -1179,7 +1180,7 @@ export function AiAnalystTab({ a, initialLevel }: { a: AlertView; initialLevel?:
     try {
       const r = await fetch('/api/soc/ai-assist', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: storedGuideMode() },
         body: JSON.stringify({ alertId: a.id, question: q, level }),
       })
       const d = (await r.json()) as { reply?: string; error?: string }

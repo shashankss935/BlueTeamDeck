@@ -1335,7 +1335,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     displayName,
     objectId,
     mail: upn,
-    proxyAddresses: [`SMTP:${upn}`, `smtp:${sam}@corp.onmicrosoft.com`],
+    proxyAddresses: [`SMTP:${upn}`, `smtp:${sam}@corp.example`],
     userType: isGuest ? 'Guest' : 'Member',
     creationType: isGuest ? 'Invitation' : syncEnabled ? 'WindowsServerAD' : 'LocalAccount',
     companyName: 'Meridian Global Holdings (SIM)',

@@ -2,7 +2,7 @@
 
 // ============================================================
 // Identity Vault & Cross-SIEM Entity Workbench
-// Version 6 — Search-First Portal UX (entra.microsoft.com style).
+// Identity Vault — search-first portal UX.
 //
 // CORE SECURITY & LEARNING CONTRACT:
 //   • Opens to the clean, calm Project-Wide Directory Search Home.
@@ -426,7 +426,7 @@ export function EntraInvestigationPanel({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `entra-signins-${profile.employeeId}.csv`
+    a.download = `identity-vault-signins-${profile.employeeId}.csv`
     a.click()
     URL.revokeObjectURL(url)
     setExportOpen(false)
@@ -444,7 +444,7 @@ export function EntraInvestigationPanel({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `entra-case-${profile.employeeId}.json`
+    a.download = `identity-vault-case-${profile.employeeId}.json`
     a.click()
     URL.revokeObjectURL(url)
     setExportOpen(false)

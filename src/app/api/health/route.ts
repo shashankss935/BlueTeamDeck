@@ -11,22 +11,23 @@
 // time. The engine leg now reports what is ACTUALLY running: a
 // companion engine when SOC_ENGINE_URL is set, otherwise the
 // platform's serverless auto feed (engine:"up" while the feed is
-// enabled, with mode + telemetry attached for monitors).
+// enabled). AUDIT 2027-01-02: the public payload is trimmed to
+// status/engine/mode/db/checkedAt — uptime, db latency and feed
+// telemetry are internal detail an unauthenticated monitor does
+// not need. `mode` stays: the signed-in client probes it to tell
+// an engineless serverless host from a down companion engine.
 import { NextResponse } from 'next/server'
 import { feedStatus } from '@/lib/soc/serverless-feed'
-import { netFeedActive } from '@/lib/soc/serverless-net-feed'
 import { guard } from '@/lib/soc/request-guard'
 import { db } from '@/lib/db'
 
-/** 50x Part 4C.3: the DB leg — one cheap round-trip proving Prisma
- *  connectivity; the pool config stays name-only (never a credential). */
-async function dbLeg(): Promise<{ db: 'up' | 'down'; latencyMs: number }> {
-  const t0 = Date.now()
+/** DB leg — one cheap round-trip proving Prisma connectivity. */
+async function dbLeg(): Promise<'up' | 'down'> {
   try {
     await db.$queryRaw`SELECT 1`
-    return { db: 'up', latencyMs: Date.now() - t0 }
+    return 'up'
   } catch {
-    return { db: 'down', latencyMs: Date.now() - t0 }
+    return 'down'
   }
 }
 
@@ -54,14 +55,11 @@ export async function GET(req: Request) {
       const r = await fetch(SOC_ENGINE_URL, { signal: AbortSignal.timeout(1500) })
       engine = r.ok || r.status < 500 ? 'up' : 'down'
     } catch { engine = 'down' }
-    const dbState = await dbLeg()
     return NextResponse.json({
       status: 'ok',
-      uptimeSec: Math.round(process.uptime()),
       engine,
       mode: 'companion',
-      db: dbState.db,
-      dbLatencyMs: dbState.latencyMs,
+      db: await dbLeg(),
       checkedAt: new Date(now).toISOString(),
     }, { headers: SECURITY_HEADERS })
   }
@@ -72,16 +70,11 @@ export async function GET(req: Request) {
   // first state/stream request and re-derives deterministically per
   // wall-clock slot on every isolate.
   const feed = feedStatus()
-  const dbState = await dbLeg()
   return NextResponse.json({
     status: 'ok',
-    uptimeSec: Math.round(process.uptime()),
     engine: feed?.active ? 'up' : 'down',
     mode: 'serverless-auto-feed',
-    db: dbState.db,
-    dbLatencyMs: dbState.latencyMs,
-    feed: feed ? { active: feed.active, generated: feed.generated, intensity: feed.intensity } : null,
-    netFeed: netFeedActive(),
+    db: await dbLeg(),
     checkedAt: new Date(now).toISOString(),
   }, { headers: SECURITY_HEADERS })
 }

@@ -22,8 +22,13 @@
 //     (the verdict was submitted). A client asserting postVerdict
 //     without a classified alert gets the pre-verdict rules.
 //   • A missing/unknown mode keeps the normal learner default
-//     (guided) — that is a learner lane, not a security claim; the
-//     two rules above are what make OFF real.
+//     (guided) on general teaching surfaces — several legitimate
+//     voice/interview clients send no signal, so a blanket
+//     fail-closed would break them. Alert-scoped coaching surfaces
+//     (guide script, AI analyst) opt into requireSignal instead:
+//     there a missing/unknown signal fails closed (Solo), because
+//     their clients always send the mode and pre-verdict help is
+//     exactly what must never leak on a dropped header.
 // ============================================================
 
 import { guideSignal } from '@/lib/soc/shared/guide-modes'
@@ -39,6 +44,9 @@ export interface ServerGuideGateInput {
   alertId?: string | null
   /** server-side alert lookup — injected so tests can stub the store */
   alertClassified?: (alertId: string) => Promise<boolean>
+  /** alert-scoped coaching surfaces: a missing/unknown signal fails
+   *  closed (off) instead of defaulting to guided */
+  requireSignal?: boolean
 }
 
 export interface ServerGuideGateVerdict {
@@ -48,7 +56,7 @@ export interface ServerGuideGateVerdict {
   postVerdict: boolean
   /** the normalized wire mode (learn | guided | off) */
   mode: 'learn' | 'guided' | 'off'
-  reason: 'guide-off' | 'certification' | 'learner-default'
+  reason: 'guide-off' | 'certification' | 'learner-default' | 'missing-signal'
   /** present only when reason==='certification': the live attempt, so
    *  the UI can offer Resume / Abandon instead of a dead-end lock */
   certAttempt?: { id: string; examId: string; remainingSec: number }
@@ -93,6 +101,12 @@ export async function serverGuideGate(i: ServerGuideGateInput): Promise<ServerGu
 
   // Rule 3 — an explicit OFF signal is honoured exactly.
   if (wire === 'off') return { off: !postVerdict, postVerdict, mode: 'off', reason: 'guide-off' }
+
+  // Rule 4 — alert-scoped surfaces that require a signal fail closed
+  // when it is missing/unknown (postVerdict debrief still allowed).
+  if (i.requireSignal && !guideSignal(i.clientMode ?? undefined)) {
+    return { off: !postVerdict, postVerdict, mode: 'off', reason: 'missing-signal' }
+  }
 
   return { off: false, postVerdict, mode: wire, reason: 'learner-default' }
 }
