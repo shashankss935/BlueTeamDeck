@@ -1,50 +1,51 @@
 // ============================================================
 // Microsoft Sentinel / Entra ID & Cross-SIEM Entity Investigation
-// Pure, deterministic, 100% SPOILER-FREE builder.
+// Version 3 — pure, deterministic, 100% SPOILER-FREE engine.
 //
 // SECURITY CONTRACT:
 //   Reads ONLY public alert fields (id, username, hostname, srcIP,
 //   dstIP, createdAt, severity, source, category, mitreId, protocol,
 //   enrichment.srcGeo/srcASN, evidence.identity, evidence.corp.hr).
 //   NEVER reads groundTruth, why, triageGuide, actions, or verdict.
-//   All generated directory, sign-in, audit, and UEBA rows are
-//   clearly labeled SIMULATED and teach investigative workflow
-//   without leaking whether an alert is TP, BTP, or FP.
+//   All generated telemetry is labeled SIMULATED.
 // ============================================================
 
 import type { CorpContext, IdentityMeta } from './ids'
+import {
+  ENTRA_ERROR_CODES,
+  ENTRA_CONTAINMENT_ACTIONS,
+  IDENTITY_MITRE_COVERAGE,
+  buildSiemPlaybooks,
+  csvCell,
+  decodeEntraError,
+  diffSignInEvents,
+  formatInvestigationMarkdown,
+  formatSignInRawJson,
+  formatSignInsCsv,
+  sanitizeQueryValue,
+  type ContainmentAction,
+  type EntraErrorCodeInfo,
+  type MitreCoverageItem,
+  type SiemPivotBlock,
+  type SignInDiffRow,
+} from './entra-investigation-siems'
 
-export interface EntraErrorCodeInfo {
-  code: number
-  short: string
-  category: 'success' | 'credential' | 'mfa' | 'ca' | 'account' | 'session'
-  meaning: string
-  analystCheck: string
-}
-
-export const ENTRA_ERROR_CODES: readonly EntraErrorCodeInfo[] = [
-  { code: 0, short: 'Success', category: 'success', meaning: 'Sign-in succeeded; authentication and Conditional Access requirements were satisfied.', analystCheck: 'Verify whether the device, ASN, location, and client app match the employee baseline.' },
-  { code: 50126, short: 'Invalid credentials', category: 'credential', meaning: 'Invalid username or password (or wrong password sent against a valid account).', analystCheck: 'Compare failure volume across distinct usernames (spray) vs one user (brute force / stale client).' },
-  { code: 50074, short: 'Strong auth required', category: 'mfa', meaning: 'Password passed; MFA challenge was required by policy and not yet satisfied.', analystCheck: 'Valid password guess confirmed — check if a subsequent 0 or 500121 occurred right after.' },
-  { code: 50076, short: 'MFA required (policy)', category: 'mfa', meaning: 'Conditional Access or risk policy forced fresh MFA due to location, device, or session change.', analystCheck: 'Pivot to AuditLogs and MFA events: verify whether user approved, denied, or reported fraud.' },
-  { code: 500121, short: 'MFA failed / denied', category: 'mfa', meaning: 'User denied the MFA prompt, timed out, or failed verification.', analystCheck: 'Repeated 500121 followed by 0 strongly suggests MFA fatigue or push-approval hijacking.' },
-  { code: 53003, short: 'Blocked by CA', category: 'ca', meaning: 'Access blocked by a Conditional Access policy (location, unmanaged device, legacy auth, or risk).', analystCheck: 'Confirm which policy fired and whether the user retried via a compliant device or different app.' },
-  { code: 50053, short: 'Smart Lockout', category: 'account', meaning: 'Account temporarily locked out due to too many failed attempts from unfamiliar or repeated sources.', analystCheck: 'Correlate source IPs to separate external attack pressure from a stale cached mobile/VPN password.' },
-  { code: 50057, short: 'Account disabled', category: 'account', meaning: 'Sign-in attempted against a disabled Entra ID account.', analystCheck: 'Verify HR termination date; check for valid password tests or legacy service tokens still running.' },
-  { code: 70044, short: 'Session expired / revoked', category: 'session', meaning: 'Refresh token expired or was revoked due to password reset, CA sign-in frequency, or IR action.', analystCheck: 'Normal after revocation; confirm no fresh session issued from the suspicious ASN afterward.' },
-  { code: 50072, short: 'MFA registration required', category: 'mfa', meaning: 'User must enroll an MFA method before access is granted.', analystCheck: 'High-value check: verify the enrollment originates from a known corporate IP/device (not an attacker).' },
-  { code: 50158, short: 'External challenge unsatisfied', category: 'ca', meaning: 'External security challenge (e.g., third-party IdP or custom control) did not complete.', analystCheck: 'Check federation/IdP logs for corresponding assertions or device posture failures.' },
-  { code: 50034, short: 'Account does not exist', category: 'account', meaning: 'Target UPN was not found in the tenant directory.', analystCheck: 'Classic indicator of user-enumeration or uncalibrated password-spray wordlists.' },
-] as const
-
-export function decodeEntraError(code: number): EntraErrorCodeInfo {
-  return ENTRA_ERROR_CODES.find((e) => e.code === code) ?? {
-    code,
-    short: `AADSTS${code}`,
-    category: 'credential',
-    meaning: 'Entra ID authentication status code returned during sign-in processing.',
-    analystCheck: 'Look up AADSTS code in Microsoft Entra sign-in error reference and pivot by CorrelationId.',
-  }
+export {
+  ENTRA_ERROR_CODES,
+  ENTRA_CONTAINMENT_ACTIONS,
+  IDENTITY_MITRE_COVERAGE,
+  csvCell,
+  decodeEntraError,
+  diffSignInEvents,
+  formatInvestigationMarkdown,
+  formatSignInRawJson,
+  formatSignInsCsv,
+  sanitizeQueryValue,
+  type ContainmentAction,
+  type EntraErrorCodeInfo,
+  type MitreCoverageItem,
+  type SiemPivotBlock,
+  type SignInDiffRow,
 }
 
 export interface GeoPoint {
@@ -91,6 +92,17 @@ export interface EntraMfaMethod {
   lastUsed: string
 }
 
+export interface EntraHybridSyncStatus {
+  syncEnabled: boolean
+  adDomain: string
+  lastDirSyncTime: string
+  syncHealth: 'Healthy' | 'Warning' | 'Cloud-only'
+  onPremAccountAgeDays: number
+  adPasswordLastSet: string
+  adUserAccountControl: string
+  kerberosEncryption: 'AES-256' | 'AES-128 / RC4 Review' | 'N/A (Cloud-only)'
+}
+
 export interface EntraProfile {
   userPrincipalName: string
   displayName: string
@@ -99,6 +111,7 @@ export interface EntraProfile {
   onPremisesSamAccountName: string
   onPremisesSid: string
   onPremisesSyncEnabled: boolean
+  hybridSync: EntraHybridSyncStatus
   employeeId: string
   employeeType: 'Member' | 'Service Account' | 'Privileged Admin' | 'Contractor'
   jobTitle: string
@@ -112,7 +125,6 @@ export interface EntraProfile {
   lastPasswordChangeDateTime: string
   passwordPolicies: string
   assignedLicenses: string[]
-  // Sentinel UEBA + CrowdStrike IDP + Splunk ES Asset & Identity fields
   userRiskLevel: 'none' | 'low' | 'medium' | 'high'
   signInRiskLevel: 'none' | 'low' | 'medium' | 'high'
   riskState: 'none' | 'atRisk' | 'needsReview'
@@ -133,12 +145,21 @@ export interface EntraCaPolicyEval {
   name: string
   result: 'success' | 'failure' | 'notApplied' | 'reportOnly'
   grantControls: string
+  conditionsSatisfied: string
+  conditionsNotSatisfied: string
+  sessionControls: string[]
 }
 
 export interface EntraSignInEvent {
   id: string
   correlationId: string
   sessionId: string
+  uniqueTokenIdentifier: string
+  tokenIssuerDisplay: string
+  incomingTokenType: string
+  originalTransferMethod: 'none' | 'deviceCodeFlow' | 'authenticationTransfer'
+  caeStatus: 'evaluated' | 'tokenRevocationEnforced' | 'notSupported'
+  authenticationProcessingDetails: Array<{ key: string; value: string }>
   ts: string
   logTable: 'SigninLogs' | 'AADNonInteractiveUserSignInLogs' | 'IdentityLogonEvents'
   interactive: boolean
@@ -170,6 +191,47 @@ export interface EntraSignInEvent {
   riskLevelDuringSignIn: 'none' | 'low' | 'medium' | 'high'
   riskEventTypes: string[]
   isCurrentAlert: boolean
+}
+
+export interface EntraRiskDetection {
+  id: string
+  table: 'AADUserRiskEvents' | 'AADServicePrincipalRiskEvents'
+  detectedAt: string
+  riskEventType: string
+  riskLevel: 'low' | 'medium' | 'high'
+  riskState: 'atRisk' | 'confirmedSafe' | 'remediated' | 'dismissed'
+  detectionTimingType: 'realtime' | 'offline'
+  ipAddress: string
+  location: string
+  source: string
+  correlationId: string
+  additionalInfo: string
+}
+
+export interface EntraOAuthGrant {
+  id: string
+  appDisplayName: string
+  appId: string
+  consentType: 'AllPrincipals' | 'Principal'
+  publisherVerified: boolean
+  scopes: string[]
+  scopeRisk: 'Low' | 'Medium' | 'High' | 'Critical'
+  offlineAccess: boolean
+  grantedAt: string
+  replyUrl: string
+  reviewNote: string
+}
+
+export interface M365ActivityEvent {
+  id: string
+  ts: string
+  table: 'OfficeActivity' | 'CloudAppEvents'
+  workload: 'Exchange' | 'SharePoint' | 'OneDrive' | 'Teams' | 'AzureAD'
+  operation: string
+  clientIp: string
+  objectId: string
+  resultStatus: 'Succeeded' | 'Failed'
+  detail: string
 }
 
 export interface TravelLeg {
@@ -211,22 +273,64 @@ export interface UebaSummary {
   peerComparison: UebaComparisonRow[]
 }
 
-export interface SiemPivotBlock {
-  platformId: 'sentinel' | 'splunk' | 'secops' | 'crowdstrike' | 'elastic'
-  platform: string
-  language: string
-  workflowSummary: string
-  checks: string[]
-  query: string
+export interface EntityGraphNode {
+  id: string
+  kind: 'user' | 'ip' | 'device' | 'role' | 'oauth' | 'group' | 'app'
+  label: string
+  sub: string
+  elevated: boolean
+}
+
+export interface EntityGraphEdge {
+  from: string
+  to: string
+  relation: string
+}
+
+export interface EntityGraph {
+  nodes: EntityGraphNode[]
+  edges: EntityGraphEdge[]
+}
+
+export interface UnifiedTimelineEntry {
+  id: string
+  ts: string
+  relativeLabel: string
+  source: 'SigninLogs' | 'NonInteractive' | 'AuditLogs' | 'RiskEvents' | 'OAuth' | 'OfficeActivity'
+  title: string
+  summary: string
+  actor: string
+  ip: string
+  tone: 'neutral' | 'info' | 'warn' | 'alert'
+}
+
+export interface CaWhatIfOverrides {
+  enforceLegacyBlock: boolean
+  enforceCompliantDevice: boolean
+  enforcePhishingResistantMfa: boolean
+  enforceTokenProtection: boolean
+}
+
+export interface CaSimulationResult {
+  policy: string
+  baseline: 'pass' | 'block' | 'reportOnly' | 'notApplied'
+  simulated: 'pass' | 'block' | 'notApplied'
+  reason: string
 }
 
 export interface EntraInvestigationDossier {
   simulated: true
+  version: 3
   profile: EntraProfile
   signIns: EntraSignInEvent[]
+  riskDetections: EntraRiskDetection[]
+  oauthGrants: EntraOAuthGrant[]
+  m365Activities: M365ActivityEvent[]
   travelLegs: TravelLeg[]
   auditLogs: EntraAuditEvent[]
   ueba: UebaSummary
+  entityGraph: EntityGraph
+  timeline: UnifiedTimelineEntry[]
   siemPlaybooks: SiemPivotBlock[]
   investigationChecklist: string[]
 }
@@ -247,7 +351,7 @@ export interface EntraAlertInput {
   evidence?: { identity?: IdentityMeta | null; corp?: CorpContext | null } | null
 }
 
-// ---------- deterministic PRNG (FNV-1a + mulberry32) ----------
+// ---------- deterministic PRNG ----------
 
 function hashSeed(input: string): number {
   let h = 2166136261
@@ -278,7 +382,7 @@ function pick<T>(arr: readonly T[], rng: () => number): T {
   return arr[Math.floor(rng() * arr.length)]!
 }
 
-// ---------- geo catalog & Haversine ----------
+// ---------- Geo & Haversine ----------
 
 const OFFICE_GEOS: readonly GeoPoint[] = [
   { city: 'Bengaluru', country: 'India', countryCode: 'IN', lat: 12.9716, lon: 77.5946, asn: 'AS55836', org: 'Corporate Fiber (Reliance Jio)' },
@@ -338,6 +442,66 @@ export function evaluateTravelVelocity(
   return { speedKmh, assessment: 'impossible', note: 'Exceeds commercial flight speed — verify token/session replay, proxy exit, or concurrent device usage.' }
 }
 
+/** Pure Conditional Access What-If policy simulator. */
+export function simulateConditionalAccess(
+  ev: EntraSignInEvent,
+  overrides: CaWhatIfOverrides,
+  hasPhishingResistantMfa: boolean,
+): CaSimulationResult[] {
+  const legacy = /legacy|pop|imap|smtp|basic/i.test(`${ev.clientAppUsed} ${ev.protocol}`)
+  const hasDeviceCode = ev.originalTransferMethod === 'deviceCodeFlow'
+  const tokenBound = ev.caeStatus === 'evaluated' && ev.deviceCompliant
+
+  return [
+    {
+      policy: 'CA01 · Require MFA (All Users)',
+      baseline: ev.authRequirement === 'multiFactorAuthentication' && ev.errorCode === 0 ? 'pass' : ev.errorCode === 50074 ? 'block' : 'notApplied',
+      simulated: ev.authRequirement === 'multiFactorAuthentication' ? 'pass' : 'block',
+      reason: ev.authRequirement === 'multiFactorAuthentication' ? 'MFA claim satisfied in session.' : 'Single-factor attempt challenged by CA01.',
+    },
+    {
+      policy: 'CA02 · Require Compliant Device',
+      baseline: ev.deviceCompliant ? 'pass' : ev.caStatus === 'failure' ? 'block' : 'reportOnly',
+      simulated: ev.deviceCompliant ? 'pass' : overrides.enforceCompliantDevice ? 'block' : 'pass',
+      reason: ev.deviceCompliant
+        ? `${ev.deviceDisplayName} reports Intune compliant.`
+        : overrides.enforceCompliantDevice
+          ? `Blocked: ${ev.deviceTrust} fails enforced Intune compliance check (AADSTS53000).`
+          : 'Permitted under current exception / report-only state.',
+    },
+    {
+      policy: 'CA03 · Phishing-Resistant MFA (FIDO2 / WHfB)',
+      baseline: hasPhishingResistantMfa ? 'pass' : 'reportOnly',
+      simulated: hasPhishingResistantMfa ? 'pass' : overrides.enforcePhishingResistantMfa ? 'block' : 'pass',
+      reason: hasPhishingResistantMfa
+        ? 'Hardware-bound FIDO2 / OIDC credential satisfied.'
+        : overrides.enforcePhishingResistantMfa
+          ? 'Blocked: push/SMS method does not meet phishing-resistant auth strength.'
+          : 'Permitted while push MFA remains allowed.',
+    },
+    {
+      policy: 'CA04 · Block Legacy Auth & Device Code Flow',
+      baseline: legacy || hasDeviceCode ? 'reportOnly' : 'notApplied',
+      simulated: legacy || hasDeviceCode ? (overrides.enforceLegacyBlock ? 'block' : 'pass') : 'notApplied',
+      reason: legacy
+        ? overrides.enforceLegacyBlock ? 'Blocked: legacy protocol rejected (AADSTS53003).' : 'Allowed until CA04 moves from report-only to enforced.'
+        : hasDeviceCode
+          ? overrides.enforceLegacyBlock ? 'Blocked: OAuth deviceCodeFlow denied by policy.' : 'deviceCodeFlow allowed — review T1528 exposure.'
+          : 'Modern interactive OAuth2 / OIDC flow.',
+    },
+    {
+      policy: 'CA06 · Token Protection & CAE Enforcement',
+      baseline: tokenBound ? 'pass' : 'reportOnly',
+      simulated: tokenBound ? 'pass' : overrides.enforceTokenProtection ? 'block' : 'pass',
+      reason: tokenBound
+        ? 'PRT-bound token with CAE active.'
+        : overrides.enforceTokenProtection
+          ? 'Blocked: unbound bearer token rejected (AADSTS50097).'
+          : 'Unbound bearer token permitted without hardware binding.',
+    },
+  ]
+}
+
 function resolveGeo(geoHint: string | null | undefined, asnHint: string | null | undefined, fallback: GeoPoint, rng: () => number): GeoPoint {
   const raw = (geoHint ?? '').trim()
   const asnParts = (asnHint ?? '').trim().split(/\s+/)
@@ -348,11 +512,8 @@ function resolveGeo(geoHint: string | null | undefined, asnHint: string | null |
     return { ...fallback, asn: asnHint?.trim() ? asnCode : fallback.asn, org: asnHint?.trim() ? asnOrg : fallback.org }
   }
   for (const row of ALT_GEO_LOOKUP) {
-    if (row.re.test(raw)) {
-      return { ...row.pt, asn: asnCode, org: asnOrg }
-    }
+    if (row.re.test(raw)) return { ...row.pt, asn: asnCode, org: asnOrg }
   }
-  // Pick a distinct geo consistently if unknown external label provided
   const alt = pick(OFFICE_GEOS, rng)
   return { city: raw.split(',')[0]?.trim() || alt.city, country: raw, countryCode: alt.countryCode, lat: alt.lat, lon: alt.lon, asn: asnCode, org: asnOrg }
 }
@@ -366,7 +527,14 @@ function formatIsoOffset(baseMs: number, deltaMinutes: number): string {
   return new Date(baseMs + deltaMinutes * 60_000).toISOString()
 }
 
-// ---------- main pure builder ----------
+function fmtRelative(deltaMin: number): string {
+  if (deltaMin === 0) return 'T+0m'
+  const abs = Math.abs(deltaMin)
+  const sign = deltaMin < 0 ? '-' : '+'
+  if (abs < 60) return `T${sign}${abs}m`
+  if (abs < 1440) return `T${sign}${(abs / 60).toFixed(1).replace(/\.0$/, '')}h`
+  return `T${sign}${Math.round(abs / 1440)}d`
+}
 
 const DEPARTMENTS = ['Finance Operations', 'Enterprise Sales', 'Platform Engineering', 'IT Operations', 'Customer Support', 'Human Resources', 'Legal & Compliance', 'Marketing'] as const
 const TITLES = ['Financial Analyst', 'Account Executive', 'Systems Engineer', 'IT Support Specialist', 'Identity Administrator', 'Security Analyst', 'Operations Manager', 'DevOps Engineer'] as const
@@ -406,10 +574,10 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
   const sidTail = 1100 + Math.floor(uRng() * 8800)
   const createdDaysAgo = 90 + Math.floor(uRng() * 900)
   const pwDaysAgo = isService ? 180 + Math.floor(uRng() * 180) : 12 + Math.floor(uRng() * 75)
+  const syncEnabled = !isService || rng() > 0.5
 
   const privilegeTier: EntraProfile['privilegeTier'] = isAdmin ? 'Tier-0' : isService ? 'Service' : /finance|hr|legal|exec|security/i.test(dept) ? 'Tier-1' : 'Standard'
 
-  // Determine alert geo cleanly from PUBLIC enrichment + IP only (no verdict!)
   const alertIp = (alert.srcIP ?? '').trim() || '198.51.100.42'
   const alertIsInternal = isPrivateIp(alertIp)
   const alertGeo = alertIsInternal
@@ -418,8 +586,8 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
 
   const alertGeoMismatch = alertGeo.city !== homeGeo.city || alertGeo.countryCode !== homeGeo.countryCode
   const sev = (alert.severity ?? 'Medium').toLowerCase()
+  const isDeviceCodeCase = /T1528/i.test(alert.mitreId ?? '') && !alertIsInternal
 
-  // Neutral additive Risk-Based Alerting (RBA) score breakdown (public signals only)
   const rbaFactors: Array<{ label: string; points: number }> = []
   if (privilegeTier === 'Tier-0') rbaFactors.push({ label: 'Tier-0 privileged role / admin identity', points: 35 })
   else if (privilegeTier === 'Tier-1') rbaFactors.push({ label: 'Sensitive business unit (Tier-1)', points: 20 })
@@ -432,17 +600,12 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
 
   if (!alertIsInternal) rbaFactors.push({ label: 'External source IP observed', points: 10 })
   if (alertGeoMismatch) rbaFactors.push({ label: 'Sign-in city/country differs from home office', points: 15 })
+  if (isDeviceCodeCase) rbaFactors.push({ label: 'External OAuth deviceCodeFlow transfer', points: 15 })
   if (idMeta?.riskSignals?.length) rbaFactors.push({ label: `${idMeta.riskSignals.length} identity risk signal(s) on alert`, points: Math.min(20, idMeta.riskSignals.length * 5) })
 
   const rbaRiskScore = Math.min(100, rbaFactors.reduce((s, f) => s + f.points, 0))
   const blastRadius: EntraProfile['blastRadius'] =
-    privilegeTier === 'Tier-0' ? 'Critical' : privilegeTier === 'Tier-1' ? 'High' : isService ? 'High' : 'Low'
-
-  const blastRadiusFactors: string[] = [
-    privilegeTier === 'Tier-0' ? 'Directory role scope reaches tenant-wide identity or security settings' : `Scoped primarily to ${dept} resources`,
-    isService ? 'Automated credentials may hold broad non-interactive API permissions' : `Reports to ${manager} (${homeGeo.city} office)`,
-    alert.hostname ? `Associated host observed: ${alert.hostname}` : 'No bound endpoint hostname in alert payload',
-  ]
+    privilegeTier === 'Tier-0' ? 'Critical' : privilegeTier === 'Tier-1' || isService ? 'High' : 'Low'
 
   const roles: EntraDirectoryRole[] = isAdmin
     ? [
@@ -451,12 +614,8 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
         { roleName: 'Conditional Access Administrator', assignmentType: 'Eligible (PIM)', scope: '/', privileged: true, lastActivated: formatIsoOffset(baseMs, -21600) },
       ]
     : isService
-      ? [
-          { roleName: 'Application Read/Write (Scoped)', assignmentType: 'Active', scope: '/applications', privileged: true, lastActivated: formatIsoOffset(baseMs, -720) },
-        ]
-      : [
-          { roleName: 'Directory Reader (Inherited)', assignmentType: 'Active', scope: '/', privileged: false, lastActivated: formatIsoOffset(baseMs, -createdDaysAgo * 1440) },
-        ]
+      ? [{ roleName: 'Application Read/Write (Scoped)', assignmentType: 'Active', scope: '/applications', privileged: true, lastActivated: formatIsoOffset(baseMs, -720) }]
+      : [{ roleName: 'Directory Reader (Inherited)', assignmentType: 'Active', scope: '/', privileged: false, lastActivated: formatIsoOffset(baseMs, -createdDaysAgo * 1440) }]
 
   const groups: EntraGroup[] = [
     { name: `SG-${dept.replace(/[^A-Za-z0-9]/g, '').slice(0, 12)}-Users`, type: 'Dynamic', privileged: false, purpose: 'Department SaaS & SharePoint access' },
@@ -470,9 +629,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     : `${homeGeo.countryCode}-LT-${100 + Math.floor(uRng() * 890)}`
 
   const devices: EntraDevice[] = isService
-    ? [
-        { deviceId: detUuid(uRng), displayName: alert.hostname || 'cloud-runner-pool-01', os: 'Linux (Ubuntu 24.04)', trustType: 'Hybrid Entra Joined', isCompliant: true, isManaged: true, mdm: 'Fleet MDM / Ansible', lastActivity: formatIsoOffset(baseMs, -15) },
-      ]
+    ? [{ deviceId: detUuid(uRng), displayName: alert.hostname || 'cloud-runner-pool-01', os: 'Linux (Ubuntu 24.04)', trustType: 'Hybrid Entra Joined', isCompliant: true, isManaged: true, mdm: 'Fleet MDM / Ansible', lastActivity: formatIsoOffset(baseMs, -15) }]
     : [
         { deviceId: detUuid(uRng), displayName: managedHost, os: pick(['Windows 11 24H2', 'macOS 15.2'], uRng), trustType: 'Hybrid Entra Joined', isCompliant: true, isManaged: true, mdm: 'Microsoft Intune', lastActivity: formatIsoOffset(baseMs, -30) },
         { deviceId: detUuid(uRng), displayName: `${cleanUser.slice(0, 8)}-mobile`, os: pick(['iOS 18.2', 'Android 15'], uRng), trustType: 'Entra Registered', isCompliant: true, isManaged: true, mdm: 'Intune MAM', lastActivity: formatIsoOffset(baseMs, -195) },
@@ -482,8 +639,21 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     ? [{ method: 'Workload Identity Federation (OIDC)', state: 'Enabled', isDefault: true, phishingResistant: true, lastUsed: formatIsoOffset(baseMs, -20) }]
     : [
         { method: isAdmin ? 'FIDO2 Security Key' : 'Microsoft Authenticator (Number Match)', state: 'Enabled', isDefault: true, phishingResistant: isAdmin, lastUsed: formatIsoOffset(baseMs, -45) },
-        ...(isAdmin ? [{ method: 'Microsoft Authenticator (Number Match)', state: 'Enabled' as const, isDefault: false, phishingResistant: false, lastUsed: formatIsoOffset(baseMs, -4320) }] : [{ method: 'SMS Fallback (Legacy Policy Review)', state: 'Weak / Legacy' as const, isDefault: false, phishingResistant: false, lastUsed: formatIsoOffset(baseMs, -28800) }]),
+        ...(isAdmin
+          ? [{ method: 'Microsoft Authenticator (Number Match)', state: 'Enabled' as const, isDefault: false, phishingResistant: false, lastUsed: formatIsoOffset(baseMs, -4320) }]
+          : [{ method: 'SMS Fallback (Legacy Policy Review)', state: 'Weak / Legacy' as const, isDefault: false, phishingResistant: false, lastUsed: formatIsoOffset(baseMs, -28800) }]),
       ]
+
+  const hybridSync: EntraHybridSyncStatus = {
+    syncEnabled,
+    adDomain: syncEnabled ? 'CORP.INTERNAL' : 'None (cloud-native)',
+    lastDirSyncTime: formatIsoOffset(baseMs, -24),
+    syncHealth: syncEnabled ? 'Healthy' : 'Cloud-only',
+    onPremAccountAgeDays: createdDaysAgo,
+    adPasswordLastSet: idMeta?.passwordChangedAt || formatIsoOffset(baseMs, -pwDaysAgo * 1440),
+    adUserAccountControl: isService ? 'NORMAL_ACCOUNT | DONT_EXPIRE_PASSWORD' : 'NORMAL_ACCOUNT',
+    kerberosEncryption: syncEnabled ? (isService ? 'AES-128 / RC4 Review' : 'AES-256') : 'N/A (Cloud-only)',
+  }
 
   const profile: EntraProfile = {
     userPrincipalName: upn,
@@ -492,7 +662,8 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     mail: upn,
     onPremisesSamAccountName: sam,
     onPremisesSid: `S-1-5-21-394810224-1109283741-88412093-${sidTail}`,
-    onPremisesSyncEnabled: !isService || rng() > 0.5,
+    onPremisesSyncEnabled: syncEnabled,
+    hybridSync,
     employeeId: isService ? `SVC-${sidTail}` : `EMP-${10000 + sidTail}`,
     employeeType: isAdmin ? 'Privileged Admin' : isService ? 'Service Account' : 'Member',
     jobTitle: title,
@@ -510,7 +681,11 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     signInRiskLevel: alertGeoMismatch && !alertIsInternal ? 'high' : !alertIsInternal ? 'medium' : 'none',
     riskState: rbaRiskScore >= 50 ? 'needsReview' : rbaRiskScore >= 25 ? 'atRisk' : 'none',
     blastRadius,
-    blastRadiusFactors,
+    blastRadiusFactors: [
+      privilegeTier === 'Tier-0' ? 'Directory role scope reaches tenant-wide identity or security settings' : `Scoped primarily to ${dept} resources`,
+      isService ? 'Automated credentials may hold broad non-interactive API permissions' : `Reports to ${manager} (${homeGeo.city} office)`,
+      alert.hostname ? `Associated host observed: ${alert.hostname}` : 'No bound endpoint hostname in alert payload',
+    ],
     rbaRiskScore,
     rbaFactors,
     privilegeTier,
@@ -522,14 +697,13 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     mfaMethods,
   }
 
-  // ---------- sign-in timeline (baseline + non-interactive + alert event) ----------
+  // ---------- Sign-In Events ----------
   const homeDevice = devices[0]!
   const signIns: EntraSignInEvent[] = []
   const baseIpPrefix = `10.${10 + Math.floor(uRng() * 120)}.${20 + Math.floor(uRng() * 180)}`
-
-  // 1) Normal baseline sign-ins over prior days
   const baselineOffsets = [-4320, -2880, -1440, -720, -240]
   const baselineApps = ['Microsoft 365', 'Microsoft Teams', 'Outlook Web', 'SharePoint Online', 'Corporate SSO Portal']
+
   baselineOffsets.forEach((offsetMin, i) => {
     const corr = detUuid(rng)
     const app = baselineApps[i % baselineApps.length]!
@@ -538,6 +712,16 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       id: `si-base-${i}`,
       correlationId: corr,
       sessionId: `sess-${corr.slice(0, 8)}`,
+      uniqueTokenIdentifier: `utk-${corr.slice(0, 12)}`,
+      tokenIssuerDisplay: 'Microsoft Entra ID (Tenant)',
+      incomingTokenType: nonInt ? 'primaryRefreshToken' : 'none',
+      originalTransferMethod: 'none',
+      caeStatus: 'evaluated',
+      authenticationProcessingDetails: [
+        { key: 'Legacy TLS', value: 'False' },
+        { key: 'Is CAE Token', value: 'True' },
+        { key: 'PRT Bound', value: nonInt ? 'True' : 'Issued' },
+      ],
       ts: formatIsoOffset(baseMs, offsetMin),
       logTable: nonInt ? 'AADNonInteractiveUserSignInLogs' : 'SigninLogs',
       interactive: !nonInt,
@@ -560,8 +744,8 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       mfaDetail: nonInt ? 'Previously satisfied (PRT / refresh token)' : `${mfaMethods[0]?.method ?? 'Authenticator'} — satisfied`,
       caStatus: 'success',
       caPolicies: [
-        { name: 'CA01-Require-MFA-AllUsers', result: 'success', grantControls: 'MFA' },
-        { name: 'CA02-Require-Compliant-Device', result: 'success', grantControls: 'CompliantDevice' },
+        { name: 'CA01-Require-MFA-AllUsers', result: 'success', grantControls: 'MFA', conditionsSatisfied: 'allUsers,allApps', conditionsNotSatisfied: 'none', sessionControls: ['continuousAccessEvaluation'] },
+        { name: 'CA02-Require-Compliant-Device', result: 'success', grantControls: 'CompliantDevice', conditionsSatisfied: 'allUsers,devicePlatform', conditionsNotSatisfied: 'none', sessionControls: ['signInFrequency: 24h'] },
       ],
       deviceDisplayName: homeDevice.displayName,
       deviceOs: homeDevice.os,
@@ -575,13 +759,22 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     })
   })
 
-  // 2) Pre-alert MFA / credential signal row (if alert has external IP or identity category)
   const preCorr = detUuid(rng)
   const preError = !alertIsInternal ? 50074 : 50126
   signIns.push({
     id: 'si-pre-alert',
     correlationId: preCorr,
     sessionId: `sess-${preCorr.slice(0, 8)}`,
+    uniqueTokenIdentifier: `utk-${preCorr.slice(0, 12)}`,
+    tokenIssuerDisplay: 'Microsoft Entra ID (Tenant)',
+    incomingTokenType: 'none',
+    originalTransferMethod: isDeviceCodeCase ? 'deviceCodeFlow' : 'none',
+    caeStatus: alertIsInternal ? 'evaluated' : 'notSupported',
+    authenticationProcessingDetails: [
+      { key: 'Legacy TLS', value: 'False' },
+      { key: 'Is CAE Token', value: alertIsInternal ? 'True' : 'False' },
+      { key: 'Device Flow', value: isDeviceCodeCase ? 'True' : 'False' },
+    ],
     ts: formatIsoOffset(baseMs, -18),
     logTable: 'SigninLogs',
     interactive: true,
@@ -604,8 +797,8 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     mfaDetail: preError === 50074 ? 'MFA challenge initiated — awaiting user response' : 'Credential check failed prior to MFA',
     caStatus: 'notApplied',
     caPolicies: [
-      { name: 'CA01-Require-MFA-AllUsers', result: 'notApplied', grantControls: 'MFA' },
-      { name: 'CA04-Block-Legacy-Auth', result: 'notApplied', grantControls: 'Block' },
+      { name: 'CA01-Require-MFA-AllUsers', result: 'notApplied', grantControls: 'MFA', conditionsSatisfied: 'allUsers', conditionsNotSatisfied: 'signInIncomplete', sessionControls: [] },
+      { name: 'CA04-Block-Legacy-Auth', result: 'notApplied', grantControls: 'Block', conditionsSatisfied: 'none', conditionsNotSatisfied: 'clientAppType', sessionControls: [] },
     ],
     deviceDisplayName: alertIsInternal ? homeDevice.displayName : 'unregistered-client',
     deviceOs: alertIsInternal ? homeDevice.os : 'Windows 10',
@@ -618,12 +811,22 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     isCurrentAlert: false,
   })
 
-  // 3) Current alert event row (neutral telemetry — no TP/FP/BTP conclusion!)
   const alertCorr = detUuid(rng)
   signIns.push({
     id: 'si-current-alert',
     correlationId: alertCorr,
     sessionId: `sess-${alertCorr.slice(0, 8)}`,
+    uniqueTokenIdentifier: `utk-${alertCorr.slice(0, 12)}`,
+    tokenIssuerDisplay: 'Microsoft Entra ID (Tenant)',
+    incomingTokenType: isDeviceCodeCase ? 'deviceCode' : !alertIsInternal ? 'refreshToken' : 'primaryRefreshToken',
+    originalTransferMethod: isDeviceCodeCase ? 'deviceCodeFlow' : 'none',
+    caeStatus: alertIsInternal ? 'evaluated' : 'tokenRevocationEnforced',
+    authenticationProcessingDetails: [
+      { key: 'Legacy TLS', value: 'False' },
+      { key: 'Is CAE Token', value: 'True' },
+      { key: 'Original Transfer', value: isDeviceCodeCase ? 'deviceCodeFlow' : 'none' },
+      { key: 'Token Protection', value: alertIsInternal ? 'Bound' : 'Unbound' },
+    ],
     ts: formatIsoOffset(baseMs, 0),
     logTable: alert.source === 'IAM' || alert.category === 'Identity Security' ? 'SigninLogs' : 'IdentityLogonEvents',
     interactive: true,
@@ -643,17 +846,17 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     errorCode: 0,
     statusLabel: 'Success (Alert Triggered)',
     authRequirement: 'multiFactorAuthentication',
-    mfaDetail: alertIsInternal ? 'Satisfied via registered device / PRT' : 'Check MFA event log & token replay evidence',
+    mfaDetail: alertIsInternal ? 'Satisfied via registered device / PRT' : 'Verify MFA event log & token replay evidence',
     caStatus: alertIsInternal ? 'success' : 'failure',
     caPolicies: alertIsInternal
       ? [
-          { name: 'CA01-Require-MFA-AllUsers', result: 'success', grantControls: 'MFA' },
-          { name: 'CA02-Require-Compliant-Device', result: 'success', grantControls: 'CompliantDevice' },
+          { name: 'CA01-Require-MFA-AllUsers', result: 'success', grantControls: 'MFA', conditionsSatisfied: 'allUsers,allApps', conditionsNotSatisfied: 'none', sessionControls: ['continuousAccessEvaluation'] },
+          { name: 'CA02-Require-Compliant-Device', result: 'success', grantControls: 'CompliantDevice', conditionsSatisfied: 'allUsers,devicePlatform', conditionsNotSatisfied: 'none', sessionControls: ['signInFrequency: 24h'] },
         ]
       : [
-          { name: 'CA01-Require-MFA-AllUsers', result: 'success', grantControls: 'MFA' },
-          { name: 'CA02-Require-Compliant-Device', result: 'failure', grantControls: 'CompliantDevice (verify exception/bypass)' },
-          { name: 'CA07-Risk-Based-SignIn', result: 'reportOnly', grantControls: 'RequirePasswordChange + MFA' },
+          { name: 'CA01-Require-MFA-AllUsers', result: 'success', grantControls: 'MFA', conditionsSatisfied: 'allUsers,allApps', conditionsNotSatisfied: 'none', sessionControls: [] },
+          { name: 'CA02-Require-Compliant-Device', result: 'failure', grantControls: 'CompliantDevice', conditionsSatisfied: 'allUsers', conditionsNotSatisfied: 'deviceCompliance', sessionControls: ['appEnforcedRestrictions'] },
+          { name: 'CA07-Risk-Based-SignIn', result: 'reportOnly', grantControls: 'RequirePasswordChange + MFA', conditionsSatisfied: 'signInRisk:medium+', conditionsNotSatisfied: 'reportOnlyMode', sessionControls: ['signInFrequency: everyTime'] },
         ],
     deviceDisplayName: alertIsInternal ? homeDevice.displayName : 'unknown-device',
     deviceOs: alertIsInternal ? homeDevice.os : 'Unknown / Spoofable UA',
@@ -662,15 +865,11 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     deviceCompliant: alertIsInternal,
     deviceManaged: alertIsInternal,
     riskLevelDuringSignIn: alertGeoMismatch ? 'high' : !alertIsInternal ? 'medium' : 'low',
-    riskEventTypes: alertGeoMismatch
-      ? ['impossibleTravel', 'unfamiliarFeatures']
-      : !alertIsInternal
-        ? ['unfamiliarFeatures']
-        : [],
+    riskEventTypes: alertGeoMismatch ? ['impossibleTravel', 'unfamiliarFeatures'] : !alertIsInternal ? ['unfamiliarFeatures'] : [],
     isCurrentAlert: true,
   })
 
-  // Sort oldest → newest for velocity math, then return newest-first for UI table
+  // ---------- Travel Legs ----------
   const chronological = [...signIns].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts))
   const travelLegs: TravelLeg[] = []
   for (let i = 1; i < chronological.length; i++) {
@@ -695,6 +894,96 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
       })
     }
   }
+
+  // ---------- Risk Detections, OAuth Grants, M365 Activity ----------
+  const riskDetections: EntraRiskDetection[] = [
+    ...(alertGeoMismatch
+      ? [{
+          id: `rd-${detUuid(rng).slice(0, 8)}`,
+          table: (isService ? 'AADServicePrincipalRiskEvents' : 'AADUserRiskEvents') as EntraRiskDetection['table'],
+          detectedAt: formatIsoOffset(baseMs, -1),
+          riskEventType: 'impossibleTravel',
+          riskLevel: 'high' as const,
+          riskState: 'atRisk' as const,
+          detectionTimingType: 'realtime' as const,
+          ipAddress: alertIp,
+          location: `${alertGeo.city}, ${alertGeo.countryCode}`,
+          source: 'Microsoft Entra ID Protection',
+          correlationId: alertCorr,
+          additionalInfo: 'Compare against approved travel, VPN exit nodes, and carrier NAT before judging.',
+        }]
+      : []),
+    {
+      id: `rd-${detUuid(rng).slice(0, 8)}`,
+      table: isService ? 'AADServicePrincipalRiskEvents' : 'AADUserRiskEvents',
+      detectedAt: formatIsoOffset(baseMs, -14),
+      riskEventType: !alertIsInternal ? 'unfamiliarFeatures' : 'anomalousToken',
+      riskLevel: !alertIsInternal ? 'medium' : 'low',
+      riskState: 'atRisk',
+      detectionTimingType: 'offline',
+      ipAddress: alertIp,
+      location: `${alertGeo.city}, ${alertGeo.countryCode}`,
+      source: 'Microsoft Entra ID Protection',
+      correlationId: preCorr,
+      additionalInfo: 'Evaluated against 30-day rolling location, device, and client app baseline.',
+    },
+  ]
+
+  const oauthGrants: EntraOAuthGrant[] = [
+    {
+      id: `oa-${detUuid(rng).slice(0, 8)}`,
+      appDisplayName: 'DocSync Productivity Helper',
+      appId: detUuid(rng),
+      consentType: 'Principal',
+      publisherVerified: true,
+      scopes: ['User.Read', 'Calendars.Read'],
+      scopeRisk: 'Low',
+      offlineAccess: false,
+      grantedAt: formatIsoOffset(baseMs, -43200),
+      replyUrl: 'https://docsync-app.example/callback',
+      reviewNote: 'Standard user-consented calendar helper; publisher verified.',
+    },
+    ...(isService || !alertIsInternal || /oauth|token|T1528/i.test(alert.mitreId ?? '')
+      ? [{
+          id: `oa-${detUuid(rng).slice(0, 8)}`,
+          appDisplayName: isService ? 'CI Automation Connector' : 'MailArchive Connector',
+          appId: detUuid(rng),
+          consentType: (isAdmin ? 'AllPrincipals' : 'Principal') as EntraOAuthGrant['consentType'],
+          publisherVerified: false,
+          scopes: ['Mail.Read', 'Files.ReadWrite.All', 'offline_access'],
+          scopeRisk: 'High' as const,
+          offlineAccess: true,
+          grantedAt: formatIsoOffset(baseMs, -45),
+          replyUrl: 'https://oauth-relay.example/redirect',
+          reviewNote: 'Unverified publisher with offline_access — confirm business owner and approval ticket.',
+        }]
+      : []),
+  ]
+
+  const m365Activities: M365ActivityEvent[] = [
+    {
+      id: 'm365-1',
+      ts: formatIsoOffset(baseMs, -120),
+      table: 'OfficeActivity',
+      workload: 'Teams',
+      operation: 'MessageSent',
+      clientIp: `${baseIpPrefix}.14`,
+      objectId: `channel://${dept.toLowerCase().replace(/\s+/g, '-')}-ops`,
+      resultStatus: 'Succeeded',
+      detail: 'Routine internal team communication from corporate subnet.',
+    },
+    {
+      id: 'm365-2',
+      ts: formatIsoOffset(baseMs, -6),
+      table: 'CloudAppEvents',
+      workload: alert.source === 'Email Gateway' ? 'Exchange' : 'SharePoint',
+      operation: alert.source === 'Email Gateway' ? 'New-InboxRule (check parameters)' : 'FileDownloaded',
+      clientIp: alertIp,
+      objectId: alert.source === 'Email Gateway' ? `mailbox://${upn}` : `/sites/${dept.toLowerCase().replace(/\s+/g, '-')}/quarterly-export.xlsx`,
+      resultStatus: 'Succeeded',
+      detail: 'Post-sign-in workload activity correlated within ±15m — verify authorization.',
+    },
+  ]
 
   // ---------- AuditLogs ----------
   const auditLogs: EntraAuditEvent[] = [
@@ -733,7 +1022,7 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     },
   ]
 
-  // ---------- Sentinel UEBA (BehaviorAnalytics) ----------
+  // ---------- UEBA ----------
   const ueba: UebaSummary = {
     usersInsights: [
       { label: 'IsDormantAccount (>180d idle)', value: 'false', flag: false },
@@ -750,100 +1039,135 @@ export function buildEntraInvestigation(alert: EntraAlertInput): EntraInvestigat
     peerComparison: [
       { metric: 'Typical sign-in city / ASN', peerBaseline: `${homeGeo.city}, ${homeGeo.countryCode} (${homeGeo.asn})`, observed: `${alertGeo.city}, ${alertGeo.countryCode} (${alertGeo.asn})`, status: alertGeoMismatch ? 'novel' : 'normal' },
       { metric: 'Device trust posture', peerBaseline: 'Hybrid Entra Joined · Intune Compliant', observed: alertIsInternal ? `${homeDevice.trustType} · Compliant` : 'Unmanaged / Non-Compliant', status: alertIsInternal ? 'normal' : 'verify' },
-      { metric: 'Authentication flow', peerBaseline: 'Modern Auth + MFA (PRT)', observed: !alertIsInternal ? 'MFA + CA Review Needed' : 'Modern Auth + MFA', status: !alertIsInternal ? 'verify' : 'normal' },
+      { metric: 'Authentication flow', peerBaseline: 'Modern Auth + MFA (PRT)', observed: isDeviceCodeCase ? 'OAuth deviceCodeFlow' : !alertIsInternal ? 'MFA + CA Review Needed' : 'Modern Auth + MFA', status: isDeviceCodeCase || !alertIsInternal ? 'verify' : 'normal' },
       { metric: 'Privilege / Blast radius', peerBaseline: `${dept} peer average: Standard`, observed: `${privilegeTier} · ${blastRadius}`, status: privilegeTier === 'Tier-0' ? 'verify' : 'normal' },
     ],
   }
 
-  // ---------- Cross-SIEM Pivot Queries (5 real platforms) ----------
-  const safeIp = alertIp.replace(/"/g, '')
-  const safeUpn = upn.replace(/"/g, '')
-  const safeSam = sam.replace(/"/g, '')
-  const siemPlaybooks: SiemPivotBlock[] = [
-    {
-      platformId: 'sentinel',
-      platform: 'Microsoft Sentinel / Defender XDR',
-      language: 'KQL',
-      workflowSummary: 'Open User Entity Page → inspect SigninLogs + NonInteractive + AuditLogs + BehaviorAnalytics within ±24h.',
-      checks: ['Verify ConditionalAccessPolicies evaluated & ErrorCode', 'Join CorrelationId against AuditLogs & OfficeActivity', 'Check BehaviorAnalytics UsersInsights / ActivityInsights'],
-      query: `let targetUpn = "${safeUpn}";
-let lookback = 7d;
-SigninLogs
-| where TimeGenerated > ago(lookback)
-| where UserPrincipalName =~ targetUpn or IPAddress == "${safeIp}"
-| project TimeGenerated, UserPrincipalName, IPAddress, Location, AppDisplayName,
-          ClientAppUsed, ResultType, ResultDescription, ConditionalAccessStatus,
-          DeviceDetail.isCompliant, DeviceDetail.trustType, CorrelationId, RiskLevelDuringSignIn
-| order by TimeGenerated desc`,
-    },
-    {
-      platformId: 'splunk',
-      platform: 'Splunk Enterprise Security',
-      language: 'SPL',
-      workflowSummary: 'Enrich via Asset & Identity lookup, then inspect Risk-Based Alerting (RBA) risk score accumulation.',
-      checks: ['Confirm identity priority, bunit, managedBy & watch_list', 'Inspect risk_object contributors over 24h in index=risk', 'Pivot src_ip across firewall/proxy/email indexes'],
-      query: `index=entra OR index=risk (user="${safeSam}" OR user="${safeUpn}" OR src_ip="${safeIp}") earliest=-7d
-| lookup identity_lookup_expanded identity AS user OUTPUT priority bunit managedBy watch_list
-| stats count values(risk_message) AS risk_signals values(src_country) AS countries sum(risk_score) AS total_rba by user priority bunit
-| sort - total_rba`,
-    },
-    {
-      platformId: 'secops',
-      platform: 'Google SecOps (Chronicle)',
-      language: 'UDM / YARA-L',
-      workflowSummary: 'Use the Entity Context Graph to check first-seen prevalence, related alerts, and UDM timeline pivots.',
-      checks: ['Inspect principal.user entity graph edges (hosts, IPs, OAuth apps)', 'Compare ASN prevalence across the tenant (rare vs common)', 'Review linked UDM USER_LOGIN & RESOURCE_ACCESS events'],
-      query: `metadata.event_type = "USER_LOGIN"
-AND (principal.user.email_addresses = "${safeUpn}" OR principal.ip = "${safeIp}")
-// Entity Graph pivot: check target.location.country_or_region,
-// security_result.action, and network.tls.ja3 prevalence (30d).`,
-    },
-    {
-      platformId: 'crowdstrike',
-      platform: 'CrowdStrike Falcon Identity Protection',
-      language: 'CQL',
-      workflowSummary: 'Verify privilege tier, auth protocol hygiene (NTLM/Kerberos/OIDC), and potential lateral movement paths.',
-      checks: ['Check privileged account flags & active directory group changes', 'Review risk score factor weights & abnormal geo alerts', 'Confirm endpoint sensor health on associated host'],
-      query: `#event_simpleName=UserLogon
-| (UserName="${safeSam}" OR RemoteAddressIP4="${safeIp}")
-| groupBy([UserName, RemoteAddressIP4, LogonType, AuthenticationPackage], function=[count(), max(@timestamp)])
-| sort(_count, order=desc)`,
-    },
-    {
-      platformId: 'elastic',
-      platform: 'Elastic Security / IBM QRadar',
-      language: 'EQL / AQL',
-      workflowSummary: 'Pivot user entity timeline across authentication, endpoint, and proxy events for correlated anomalies.',
-      checks: ['Correlate sequence: auth failure/MFA -> successful login -> sensitive action', 'Compare source geo ASN against 30-day user baseline', 'Attach CorrelationId and IP hashes to the case record'],
-      query: `// Elastic EQL (user sequence check)
-sequence by user.name with maxspan=15m
-  [authentication where event.outcome == "failure" and user.name == "${safeSam}"]
-  [authentication where event.outcome == "success" and source.ip == "${safeIp}"]
+  // ---------- Entity Blast-Radius Graph (7 nodes, 6 edges) ----------
+  const topRole = roles[0]!
+  const topOAuth = oauthGrants[oauthGrants.length - 1]!
+  const entityGraph: EntityGraph = {
+    nodes: [
+      { id: 'n-user', kind: 'user', label: displayName, sub: upn, elevated: privilegeTier === 'Tier-0' },
+      { id: 'n-ip', kind: 'ip', label: alertIp, sub: `${alertGeo.city}, ${alertGeo.countryCode} (${alertGeo.asn})`, elevated: !alertIsInternal },
+      { id: 'n-dev', kind: 'device', label: alertIsInternal ? homeDevice.displayName : 'unregistered-client', sub: alertIsInternal ? 'Intune Compliant' : 'Unmanaged', elevated: !alertIsInternal },
+      { id: 'n-role', kind: 'role', label: topRole.roleName, sub: topRole.assignmentType, elevated: topRole.privileged },
+      { id: 'n-oauth', kind: 'oauth', label: topOAuth.appDisplayName, sub: `Risk: ${topOAuth.scopeRisk}`, elevated: topOAuth.scopeRisk === 'High' || topOAuth.scopeRisk === 'Critical' },
+      { id: 'n-group', kind: 'group', label: groups[0]!.name, sub: groups[0]!.type, elevated: groups[0]!.privileged },
+      { id: 'n-app', kind: 'app', label: m365Activities[1]!.workload, sub: m365Activities[1]!.operation, elevated: alertGeoMismatch },
+    ],
+    edges: [
+      { from: 'n-ip', to: 'n-user', relation: 'signed in as' },
+      { from: 'n-dev', to: 'n-user', relation: 'bound device' },
+      { from: 'n-user', to: 'n-role', relation: 'holds role' },
+      { from: 'n-user', to: 'n-oauth', relation: 'consented' },
+      { from: 'n-user', to: 'n-group', relation: 'member of' },
+      { from: 'n-user', to: 'n-app', relation: 'accessed' },
+    ],
+  }
 
--- QRadar AQL equivalent
-SELECT UTF8(payload), sourceip, destinationip, QIDNAME(qid)
-FROM events
-WHERE username = '${safeSam}' OR sourceip = '${safeIp}'
-LAST 7 DAYS`,
-    },
+  // ---------- Unified Chronological Timeline ----------
+  const rawTimeline: Array<UnifiedTimelineEntry & { ms: number }> = [
+    ...signIns.map((s) => ({
+      id: `tl-${s.id}`,
+      ms: Date.parse(s.ts),
+      ts: s.ts,
+      relativeLabel: fmtRelative(Math.round((Date.parse(s.ts) - baseMs) / 60_000)),
+      source: (s.interactive ? 'SigninLogs' : 'NonInteractive') as UnifiedTimelineEntry['source'],
+      title: `${s.appDisplayName} — ${s.statusLabel}`,
+      summary: `${s.city}, ${s.countryCode} · ${s.deviceDisplayName} (${s.deviceTrust}) · CA: ${s.caStatus}`,
+      actor: upn,
+      ip: s.ipAddress,
+      tone: (s.isCurrentAlert ? 'alert' : s.errorCode !== 0 ? 'warn' : 'neutral') as UnifiedTimelineEntry['tone'],
+    })),
+    ...auditLogs.map((a) => ({
+      id: `tl-${a.id}`,
+      ms: Date.parse(a.ts),
+      ts: a.ts,
+      relativeLabel: fmtRelative(Math.round((Date.parse(a.ts) - baseMs) / 60_000)),
+      source: 'AuditLogs' as const,
+      title: a.activityDisplayName,
+      summary: `${a.category} → ${a.target}`,
+      actor: a.initiatedBy,
+      ip: 'directory',
+      tone: 'info' as const,
+    })),
+    ...riskDetections.map((r) => ({
+      id: `tl-${r.id}`,
+      ms: Date.parse(r.detectedAt),
+      ts: r.detectedAt,
+      relativeLabel: fmtRelative(Math.round((Date.parse(r.detectedAt) - baseMs) / 60_000)),
+      source: 'RiskEvents' as const,
+      title: `ID Protection: ${r.riskEventType} (${r.riskLevel})`,
+      summary: `${r.location} · ${r.detectionTimingType}`,
+      actor: upn,
+      ip: r.ipAddress,
+      tone: (r.riskLevel === 'high' ? 'alert' : 'warn') as UnifiedTimelineEntry['tone'],
+    })),
+    ...oauthGrants.map((g) => ({
+      id: `tl-${g.id}`,
+      ms: Date.parse(g.grantedAt),
+      ts: g.grantedAt,
+      relativeLabel: fmtRelative(Math.round((Date.parse(g.grantedAt) - baseMs) / 60_000)),
+      source: 'OAuth' as const,
+      title: `OAuth consent: ${g.appDisplayName}`,
+      summary: `Scopes: ${g.scopes.join(', ')} · verified: ${g.publisherVerified}`,
+      actor: upn,
+      ip: 'oauth',
+      tone: (g.scopeRisk === 'High' || g.scopeRisk === 'Critical' ? 'warn' : 'neutral') as UnifiedTimelineEntry['tone'],
+    })),
+    ...m365Activities.map((m) => ({
+      id: `tl-${m.id}`,
+      ms: Date.parse(m.ts),
+      ts: m.ts,
+      relativeLabel: fmtRelative(Math.round((Date.parse(m.ts) - baseMs) / 60_000)),
+      source: 'OfficeActivity' as const,
+      title: `${m.workload}: ${m.operation}`,
+      summary: m.objectId,
+      actor: upn,
+      ip: m.clientIp,
+      tone: (m.clientIp === alertIp ? 'warn' : 'neutral') as UnifiedTimelineEntry['tone'],
+    })),
   ]
+
+  const timeline: UnifiedTimelineEntry[] = rawTimeline
+    .sort((a, b) => a.ms - b.ms)
+    .map(({ ms: _ms, ...rest }) => {
+      void _ms
+      return rest
+    })
+
+  const siemPlaybooks = buildSiemPlaybooks({
+    upn,
+    sam,
+    ip: alertIp,
+    correlationId: alertCorr,
+    hostname: alert.hostname,
+  })
 
   const investigationChecklist = [
     'Confirm employee role, manager, department, and privilege tier (Tier-0 / service / standard) before sizing risk.',
     'Check HR status / travel / change tickets independently — do NOT assume an unfamiliar city is automatically hostile.',
-    'Compare SigninLogs IP, ASN, client app, and device trust against the 30-day baseline (non-interactive token refreshes too).',
+    'Compare SigninLogs IP, ASN, client app, token transfer method, and device trust against the 30-day baseline.',
     'Inspect Haversine travel velocity: >1,400 km/h may be token replay, corporate VPN egress, or carrier NAT — prove which.',
-    'Check AuditLogs within ±24h for MFA registration changes, group additions, PIM activations, or inbox forwarding rules.',
-    'Record CorrelationId, SessionId, and evidence FOR and AGAINST compromise before classifying TP / BTP / FP.',
+    'Review OAuth2 grants (publisherVerified, offline_access), AuditLogs, and M365 OfficeActivity within ±24h.',
+    'Pin evidence FOR / AGAINST / UNKNOWN and record CorrelationId before classifying TP / BTP / FP.',
   ]
 
   return {
     simulated: true,
+    version: 3,
     profile,
     signIns: [...signIns].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts)),
+    riskDetections,
+    oauthGrants,
+    m365Activities,
     travelLegs,
     auditLogs: [...auditLogs].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts)),
     ueba,
+    entityGraph,
+    timeline,
     siemPlaybooks,
     investigationChecklist,
   }

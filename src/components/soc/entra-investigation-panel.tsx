@@ -2,27 +2,58 @@
 
 // ============================================================
 // Microsoft Sentinel / Entra ID & Cross-SIEM Entity Workbench
-// Rendered inside Alert Triage for any alert with a username or
-// Identity evidence. Uses ONLY public alert fields (spoiler-free,
-// clearly labeled SIMULATED).
+// Version 3 — 11 accessible sub-tabs, offline SVG map & graph,
+// Unified Timeline Playback, CA What-If Simulator, Evidence Pins,
+// 10 SIEM/IdP/CLI playbooks, 24 Entra error codes, raw JSON/CSV/MD.
+// Uses ONLY public alert fields (100% spoiler-free, SIMULATED).
+// Strictly enforces guided={false} by hiding checklists, tips,
+// travel notes, and playbook checks while keeping raw telemetry.
 // ============================================================
 
 import { useMemo, useState } from 'react'
 import {
-  AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronRight,
-  Copy, Fingerprint, Globe, KeyRound, Laptop, Layers, MapPin,
-  Search, Shield, ShieldAlert, Smartphone, Users, XCircle,
+  Activity, AlertTriangle, CheckCircle2, ChevronDown, ChevronRight,
+  Clock, Download, FileText, Fingerprint, GitCompare, Globe,
+  KeyRound, Laptop, Layers, Lock, MapPin, Network, Search,
+  Shield, ShieldAlert, Smartphone, Users, X, XCircle,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
+  ENTRA_CONTAINMENT_ACTIONS,
   ENTRA_ERROR_CODES,
+  IDENTITY_MITRE_COVERAGE,
   buildEntraInvestigation,
-  decodeEntraError,
+  diffSignInEvents,
+  formatInvestigationMarkdown,
+  formatSignInsCsv,
   type EntraAlertInput,
-  type EntraSignInEvent,
+  type SiemPivotBlock,
 } from '@/lib/soc/shared/entra-investigation'
+import {
+  BlastRadiusGraph,
+  CopyMini,
+  GeoTravelMap,
+  PinButtons,
+  RiskChip,
+  SignInDetail,
+  TimelinePlayback,
+  fmtUtc,
+  type EvidenceStance,
+} from './entra-investigation-views'
 
-type SubTab = 'profile' | 'signins' | 'locations' | 'ueba' | 'siems' | 'queue'
+type SubTab =
+  | 'profile'
+  | 'signins'
+  | 'diff'
+  | 'timeline'
+  | 'locations'
+  | 'oauth'
+  | 'ueba'
+  | 'graph'
+  | 'contain'
+  | 'siems'
+  | 'queue'
+
 type SignInFilter = 'all' | 'interactive' | 'noninteractive' | 'failures' | 'alert'
 
 interface QueueAlertLite extends EntraAlertInput {
@@ -31,254 +62,52 @@ interface QueueAlertLite extends EntraAlertInput {
   type?: string
 }
 
-function fmtUtc(ts: string): string {
-  const d = new Date(ts)
-  if (Number.isNaN(d.getTime())) return ts
-  return d.toISOString().replace('T', ' ').slice(0, 19) + 'Z'
-}
-
-function CopyMini({ text, label = 'Copy' }: { text: string; label?: string }) {
-  const [ok, setOk] = useState(false)
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation()
-        void navigator.clipboard?.writeText(text).then(() => {
-          setOk(true)
-          window.setTimeout(() => setOk(false), 1200)
-        }).catch(() => {})
-      }}
-      className="inline-flex items-center gap-1 rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 font-mono text-[9.5px] text-sd-sec hover:border-sd-line-hi hover:text-sd-ink"
-      title={label}
-    >
-      {ok ? <Check className="h-2.5 w-2.5 text-sd-mint-text" aria-hidden /> : <Copy className="h-2.5 w-2.5" aria-hidden />}
-      {ok ? 'Copied' : label}
-    </button>
-  )
-}
-
-function RiskChip({ level }: { level: 'none' | 'low' | 'medium' | 'high' | 'critical' | 'Low' | 'Medium' | 'High' | 'Critical' }) {
-  const l = level.toLowerCase()
-  const cls =
-    l === 'critical' || l === 'high'
-      ? 'border-sd-sevcrit/35 bg-sd-sevcrit/10 text-sd-sevcrit'
-      : l === 'medium'
-        ? 'border-sd-sevmed/35 bg-sd-sevmed/10 text-sd-sevmed'
-        : l === 'low'
-          ? 'border-sd-cobalt/30 bg-sd-cobalt/10 text-sd-cobalt-text'
-          : 'border-sd-line bg-sd-surface2 text-sd-sec-mid'
-  return (
-    <span className={cn('inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.04em]', cls)}>
-      {level}
-    </span>
-  )
-}
-
-// ---------- minimalist offline SVG world geo-plot ----------
-
-const WORLD_LAND_PATHS = [
-  // North America
-  'M 48,54 L 84,36 L 146,34 L 178,52 L 174,80 L 142,102 L 128,128 L 116,128 L 106,108 L 80,92 L 58,76 Z',
-  // Greenland
-  'M 186,20 L 228,18 L 236,38 L 210,50 L 188,42 Z',
-  // South America
-  'M 134,132 L 166,136 L 186,162 L 172,202 L 154,228 L 142,226 L 136,184 L 126,154 Z',
-  // Europe
-  'M 252,40 L 306,36 L 320,56 L 310,78 L 278,86 L 254,78 L 246,56 Z',
-  // Africa
-  'M 252,92 L 304,90 L 328,122 L 318,164 L 296,204 L 274,198 L 260,152 L 246,120 Z',
-  // Eurasia / Asia
-  'M 316,34 L 420,30 L 494,48 L 512,78 L 486,108 L 444,126 L 404,138 L 368,128 L 332,104 L 314,76 Z',
-  // India peninsula highlight contour
-  'M 382,118 L 406,118 L 400,150 L 390,156 L 378,136 Z',
-  // Japan / SE Asia islands
-  'M 498,74 L 510,78 L 506,96 L 494,94 Z M 438,140 L 466,144 L 462,156 L 434,152 Z',
-  // Australia
-  'M 456,168 L 510,166 L 520,192 L 498,210 L 462,204 L 448,186 Z',
-]
-
-function project(lat: number, lon: number): { x: number; y: number } {
-  // Equirectangular projection into 560x260 viewBox
-  const x = ((lon + 180) / 360) * 560
-  const y = ((90 - lat) / 180) * 260
-  return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) }
-}
-
-function GeoTravelMap({
-  home,
-  events,
-  legs,
-}: {
-  home: { city: string; countryCode: string; lat: number; lon: number }
-  events: EntraSignInEvent[]
-  legs: ReturnType<typeof buildEntraInvestigation>['travelLegs']
-}) {
-  const homePt = project(home.lat, home.lon)
-  const uniquePins = useMemo(() => {
-    const map = new Map<string, { label: string; lat: number; lon: number; isAlert: boolean; isHome: boolean; count: number }>()
-    const homeKey = `${home.city}|${home.countryCode}`
-    map.set(homeKey, { label: `${home.city}, ${home.countryCode} (home)`, lat: home.lat, lon: home.lon, isAlert: false, isHome: true, count: 0 })
-    for (const ev of events) {
-      const k = `${ev.city}|${ev.countryCode}`
-      const existing = map.get(k)
-      if (existing) {
-        existing.count += 1
-        if (ev.isCurrentAlert) existing.isAlert = true
-      } else {
-        map.set(k, { label: `${ev.city}, ${ev.countryCode}`, lat: ev.lat, lon: ev.lon, isAlert: ev.isCurrentAlert, isHome: false, count: 1 })
-      }
-    }
-    return [...map.values()]
-  }, [home, events])
-
-  const arcs = legs.filter((l) => l.distanceKm >= 50).map((l) => {
-    const fromEv = events.find((e) => e.id === l.fromEventId)
-    const toEv = events.find((e) => e.id === l.toEventId)
-    if (!fromEv || !toEv) return null
-    const p1 = project(fromEv.lat, fromEv.lon)
-    const p2 = project(toEv.lat, toEv.lon)
-    const midX = (p1.x + p2.x) / 2
-    const midY = Math.min(p1.y, p2.y) - Math.min(48, Math.max(16, Math.abs(p2.x - p1.x) * 0.16))
-    return {
-      key: `${l.fromEventId}-${l.toEventId}`,
-      d: `M ${p1.x} ${p1.y} Q ${midX} ${midY} ${p2.x} ${p2.y}`,
-      assessment: l.assessment,
-    }
-  }).filter(Boolean) as Array<{ key: string; d: string; assessment: string }>
-
-  return (
-    <div className="overflow-hidden rounded-lg border border-sd-line bg-sd-base p-2">
-      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 px-1">
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
-          Sign-in geography &amp; travel arcs (offline equirectangular plot)
-        </span>
-        <div className="flex flex-wrap items-center gap-3 font-mono text-[9.5px] text-sd-sec-mid">
-          <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-sd-mint" /> Home office</span>
-          <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-sd-cobalt" /> Baseline</span>
-          <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-sd-sevcrit" /> Alert event</span>
-        </div>
-      </div>
-      <svg viewBox="0 0 560 260" className="h-44 w-full sm:h-56" role="img" aria-label="Employee sign-in location map">
-        <rect x="0" y="0" width="560" height="260" fill="transparent" />
-        {[65, 130, 195].map((y) => (
-          <line key={y} x1="0" y1={y} x2="560" y2={y} stroke="currentColor" strokeOpacity="0.08" strokeDasharray="3 3" className="text-sd-line" />
-        ))}
-        {[140, 280, 420].map((x) => (
-          <line key={x} x1={x} y1="0" x2={x} y2="260" stroke="currentColor" strokeOpacity="0.08" strokeDasharray="3 3" className="text-sd-line" />
-        ))}
-        {WORLD_LAND_PATHS.map((d, i) => (
-          <path key={i} d={d} className="fill-sd-surface2 stroke-sd-line" strokeWidth="0.9" />
-        ))}
-        {arcs.map((a) => (
-          <path
-            key={a.key}
-            d={a.d}
-            fill="none"
-            strokeWidth={a.assessment === 'impossible' ? 2 : 1.4}
-            strokeDasharray={a.assessment === 'impossible' ? '4 3' : '2 2'}
-            className={a.assessment === 'impossible' ? 'stroke-sd-sevcrit' : a.assessment === 'borderline' ? 'stroke-sd-sevmed' : 'stroke-sd-cobalt'}
-          />
-        ))}
-        {uniquePins.map((p) => {
-          const pt = project(p.lat, p.lon)
-          const colorCls = p.isAlert ? 'fill-sd-sevcrit' : p.isHome ? 'fill-sd-mint' : 'fill-sd-cobalt'
-          return (
-            <g key={p.label}>
-              {p.isAlert ? <circle cx={pt.x} cy={pt.y} r="9" className="fill-sd-sevcrit/20" /> : null}
-              <circle cx={pt.x} cy={pt.y} r={p.isAlert || p.isHome ? 4.5 : 3.5} className={cn(colorCls, 'stroke-sd-base')} strokeWidth="1.2" />
-              <text x={Math.min(475, pt.x + 7)} y={Math.max(12, pt.y + 3)} className="fill-sd-ink font-mono text-[8.5px] font-medium">
-                {p.label}{p.count > 0 ? ` (${p.count})` : ''}
-              </text>
-            </g>
-          )
-        })}
-        {uniquePins.length === 1 ? (
-          <text x={homePt.x} y={Math.min(248, homePt.y + 20)} textAnchor="middle" className="fill-sd-sec-dim font-mono text-[8px]">
-            All observed sign-ins within home metro
-          </text>
-        ) : null}
-      </svg>
-    </div>
-  )
-}
-
-function SignInDetail({ ev }: { ev: EntraSignInEvent }) {
-  const err = decodeEntraError(ev.errorCode)
-  return (
-    <div className="mt-2 space-y-2.5 border-t border-sd-line-soft pt-2.5 text-[11px]">
-      <div className="grid gap-1.5 sm:grid-cols-3">
-        <div className="rounded border border-sd-line-soft bg-sd-surface p-2">
-          <div className="font-mono text-[9.5px] uppercase text-sd-sec-dim">Correlation / Session</div>
-          <div className="mt-0.5 flex items-center justify-between gap-1 font-mono text-[10px] text-sd-ink">
-            <span className="truncate">{ev.correlationId}</span>
-            <CopyMini text={ev.correlationId} label="ID" />
-          </div>
-          <div className="mt-0.5 font-mono text-[9.5px] text-sd-sec-mid">session: {ev.sessionId}</div>
-        </div>
-        <div className="rounded border border-sd-line-soft bg-sd-surface p-2">
-          <div className="font-mono text-[9.5px] uppercase text-sd-sec-dim">Device &amp; Posture</div>
-          <div className="mt-0.5 font-mono text-[10.5px] text-sd-ink">{ev.deviceDisplayName} · {ev.deviceTrust}</div>
-          <div className="mt-0.5 text-[10px] text-sd-sec-mid">
-            {ev.deviceOs} · {ev.deviceBrowser} · compliant: {String(ev.deviceCompliant)} · managed: {String(ev.deviceManaged)}
-          </div>
-        </div>
-        <div className="rounded border border-sd-line-soft bg-sd-surface p-2">
-          <div className="font-mono text-[9.5px] uppercase text-sd-sec-dim">Auth &amp; MFA Detail</div>
-          <div className="mt-0.5 font-mono text-[10px] text-sd-ink">{ev.authRequirement}</div>
-          <div className="mt-0.5 text-[10px] text-sd-sec-mid">{ev.mfaDetail}</div>
-        </div>
-      </div>
-
-      <div className="rounded border border-sd-line-soft bg-sd-surface p-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono text-[9.5px] uppercase text-sd-sec-dim">
-            Error Code {err.code} ({err.short}) — {err.category}
-          </span>
-          <span className="font-mono text-[9.5px] text-sd-sec-mid">Token issuer: {ev.tokenIssuerType}</span>
-        </div>
-        <p className="mt-1 text-[11px] text-sd-ink">{err.meaning}</p>
-        <p className="mt-0.5 text-[10.5px] text-sd-sec-mid"><strong className="text-sd-sec-strong">Analyst check:</strong> {err.analystCheck}</p>
-      </div>
-
-      <div>
-        <div className="mb-1 font-mono text-[9.5px] uppercase text-sd-sec-dim">Conditional Access policies evaluated ({ev.caPolicies.length})</div>
-        <div className="grid gap-1 sm:grid-cols-2">
-          {ev.caPolicies.map((p) => (
-            <div key={p.name} className="flex items-center justify-between gap-2 rounded border border-sd-line-soft bg-sd-surface px-2 py-1 font-mono text-[10px]">
-              <span className="truncate text-sd-ink">{p.name}</span>
-              <span className={cn(
-                'shrink-0 font-semibold uppercase',
-                p.result === 'success' ? 'text-sd-mint-text' : p.result === 'failure' ? 'text-sd-sevcrit' : 'text-sd-sevmed',
-              )}>
-                {p.result}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export function EntraInvestigationPanel({
   alert,
   allAlerts = [],
   onPivot,
+  guided = true,
 }: {
   alert: QueueAlertLite
   allAlerts?: QueueAlertLite[]
   onPivot?: (value: string) => void
+  guided?: boolean
 }) {
   const [subTab, setSubTab] = useState<SubTab>('profile')
   const [signInFilter, setSignInFilter] = useState<SignInFilter>('all')
   const [signInSearch, setSignInSearch] = useState('')
   const [expandedId, setExpandedId] = useState<string | null>('si-current-alert')
-  const [siemId, setSiemId] = useState<'sentinel' | 'splunk' | 'secops' | 'crowdstrike' | 'elastic'>('sentinel')
+  const [diffBaseId, setDiffBaseId] = useState('si-base-0')
+  const [diffTargetId, setDiffTargetId] = useState('si-current-alert')
+  const [siemId, setSiemId] = useState<SiemPivotBlock['platformId']>('sentinel')
   const [errorQuery, setErrorQuery] = useState('')
+  const [errCat, setErrCat] = useState<string>('all')
+  const [pinned, setPinned] = useState<Array<{ id: string; label: string; stance: EvidenceStance }>>([])
+  const [checkedContain, setCheckedContain] = useState<Set<string>>(() => new Set())
+  const [mdCopied, setMdCopied] = useState(false)
 
   const dossier = useMemo(() => buildEntraInvestigation(alert), [alert])
-  const { profile, signIns, travelLegs, auditLogs, ueba, siemPlaybooks, investigationChecklist } = dossier
+  const {
+    profile, signIns, riskDetections, oauthGrants, m365Activities,
+    travelLegs, auditLogs, ueba, entityGraph, timeline, siemPlaybooks,
+    investigationChecklist,
+  } = dossier
+
+  const hasPhishingResistantMfa = profile.mfaMethods.some((m) => m.phishingResistant)
+
+  const pinEvidence = (label: string, stance: EvidenceStance) => {
+    setPinned((prev) => {
+      const idx = prev.findIndex((p) => p.label === label)
+      if (idx >= 0) {
+        const next = [...prev]
+        next[idx] = { ...next[idx]!, stance }
+        return next
+      }
+      return [...prev, { id: `pin-${prev.length}-${Date.now()}`, label, stance }]
+    })
+  }
+
+  const removePin = (id: string) => setPinned((prev) => prev.filter((p) => p.id !== id))
 
   const filteredSignIns = useMemo(() => {
     const q = signInSearch.trim().toLowerCase()
@@ -288,12 +117,19 @@ export function EntraInvestigationPanel({
       if (signInFilter === 'failures' && s.errorCode === 0) return false
       if (signInFilter === 'alert' && !s.isCurrentAlert) return false
       if (q) {
-        const blob = `${s.ipAddress} ${s.asn} ${s.city} ${s.country} ${s.appDisplayName} ${s.errorCode} ${s.statusLabel} ${s.deviceDisplayName} ${s.correlationId}`.toLowerCase()
+        const blob = `${s.ipAddress} ${s.asn} ${s.city} ${s.country} ${s.appDisplayName} ${s.errorCode} ${s.statusLabel} ${s.deviceDisplayName} ${s.correlationId} ${s.uniqueTokenIdentifier} ${s.originalTransferMethod}`.toLowerCase()
         if (!blob.includes(q)) return false
       }
       return true
     })
   }, [signIns, signInFilter, signInSearch])
+
+  const diffRows = useMemo(() => {
+    const b = signIns.find((s) => s.id === diffBaseId) ?? signIns[signIns.length - 1]
+    const t = signIns.find((s) => s.id === diffTargetId) ?? signIns[0]
+    if (!b || !t) return []
+    return diffSignInEvents(b, t)
+  }, [signIns, diffBaseId, diffTargetId])
 
   const relatedQueue = useMemo(() => {
     const u = (alert.username ?? '').toLowerCase()
@@ -308,27 +144,81 @@ export function EntraInvestigationPanel({
 
   const filteredErrors = useMemo(() => {
     const q = errorQuery.trim().toLowerCase()
-    if (!q) return ENTRA_ERROR_CODES
-    return ENTRA_ERROR_CODES.filter((e) =>
-      `${e.code} ${e.short} ${e.category} ${e.meaning} ${e.analystCheck}`.toLowerCase().includes(q),
-    )
-  }, [errorQuery])
+    return ENTRA_ERROR_CODES.filter((e) => {
+      if (errCat !== 'all' && e.category !== errCat) return false
+      if (!q) return true
+      // Strict Guide OFF enforcement: never match hidden analystCheck tips when guided=false
+      const hay = guided
+        ? `${e.code} ${e.short} ${e.category} ${e.meaning} ${e.analystCheck}`
+        : `${e.code} ${e.short} ${e.category} ${e.meaning}`
+      return hay.toLowerCase().includes(q)
+    })
+  }, [errorQuery, errCat, guided])
 
   const activeSiem = siemPlaybooks.find((s) => s.platformId === siemId) ?? siemPlaybooks[0]!
   const impossibleCount = travelLegs.filter((l) => l.assessment === 'impossible').length
+  const highOAuthCount = oauthGrants.filter((g) => g.scopeRisk === 'High' || g.scopeRisk === 'Critical').length
+  const currentSignIn = signIns.find((s) => s.isCurrentAlert) ?? signIns[0]
+
+  const copyTicketMd = () => {
+    const md = formatInvestigationMarkdown({
+      alertId: alert.id,
+      upn: profile.userPrincipalName,
+      displayName: profile.displayName,
+      department: profile.department,
+      privilegeTier: profile.privilegeTier,
+      blastRadius: profile.blastRadius,
+      rbaRiskScore: profile.rbaRiskScore,
+      currentIp: currentSignIn?.ipAddress ?? '—',
+      currentLocation: currentSignIn ? `${currentSignIn.city}, ${currentSignIn.countryCode}` : '—',
+      impossibleLegs: impossibleCount,
+      oauthHighRiskCount: highOAuthCount,
+      pinnedEvidence: pinned.map((p) => ({ label: p.label, stance: p.stance })),
+    })
+    void navigator.clipboard?.writeText(md).then(() => {
+      setMdCopied(true)
+      window.setTimeout(() => setMdCopied(false), 1400)
+    }).catch(() => {})
+  }
+
+  const downloadCsv = () => {
+    const csv = formatSignInsCsv(signIns, profile.userPrincipalName)
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `entra-signins-${alert.id.replace(/[^a-zA-Z0-9_-]/g, '')}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
   const SUBTABS: Array<{ id: SubTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-    { id: 'profile', label: 'Profile & Roles', icon: Users },
+    { id: 'profile', label: 'Profile', icon: Users },
     { id: 'signins', label: `Sign-ins (${signIns.length})`, icon: KeyRound },
+    { id: 'diff', label: 'Diff', icon: GitCompare },
+    { id: 'timeline', label: `Timeline (${timeline.length})`, icon: Clock },
     { id: 'locations', label: impossibleCount ? `Locations (${impossibleCount}!)` : 'Locations', icon: Globe },
+    { id: 'oauth', label: `OAuth & Risk (${oauthGrants.length + riskDetections.length})`, icon: Activity },
     { id: 'ueba', label: 'Audit & UEBA', icon: Shield },
-    { id: 'siems', label: 'Other SIEMs (5)', icon: Layers },
+    { id: 'graph', label: 'Graph', icon: Network },
+    { id: 'contain', label: 'Contain', icon: Lock },
+    { id: 'siems', label: `SIEMs (${siemPlaybooks.length})`, icon: Layers },
     { id: 'queue', label: `Queue (${relatedQueue.length})`, icon: Search },
   ]
 
+  const onTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+    e.preventDefault()
+    e.stopPropagation()
+    const nextIdx = e.key === 'ArrowRight'
+      ? (idx + 1) % SUBTABS.length
+      : (idx - 1 + SUBTABS.length) % SUBTABS.length
+    setSubTab(SUBTABS[nextIdx]!.id)
+  }
+
   return (
     <div className="space-y-3">
-      {/* Header identity summary card */}
+      {/* Header identity card + export toolbar */}
       <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
@@ -336,11 +226,16 @@ export function EntraInvestigationPanel({
               <Fingerprint className="h-4 w-4 text-sd-cobalt" aria-hidden />
               <h3 className="truncate text-[13.5px] font-semibold text-sd-ink">{profile.displayName}</h3>
               <span className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.06em] text-sd-sec-mid">
-                SIMULATED · Entra ID
+                SIMULATED · Entra ID v3
               </span>
               {profile.splunkWatchList ? (
                 <span className="rounded border border-sd-sevmed/40 bg-sd-sevmed/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-sd-sevmed">
                   Watchlist
+                </span>
+              ) : null}
+              {!guided ? (
+                <span className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 font-mono text-[9px] uppercase text-sd-sec-dim">
+                  Guide OFF · Raw telemetry only
                 </span>
               ) : null}
             </div>
@@ -353,37 +248,93 @@ export function EntraInvestigationPanel({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-right font-mono text-[10px]">
-            <div className="rounded border border-sd-line-soft bg-sd-surface2/60 px-2 py-1">
-              <div className="text-[8.5px] uppercase text-sd-sec-dim">Tier / Blast</div>
-              <div className="font-semibold text-sd-ink">{profile.privilegeTier} · {profile.blastRadius}</div>
-            </div>
-            <div className="rounded border border-sd-line-soft bg-sd-surface2/60 px-2 py-1">
-              <div className="text-[8.5px] uppercase text-sd-sec-dim">RBA Score</div>
-              <div className="font-semibold tabular-nums text-sd-ink">{profile.rbaRiskScore}/100</div>
-            </div>
-            <div className="rounded border border-sd-line-soft bg-sd-surface2/60 px-2 py-1">
-              <div className="mb-0.5 text-[8.5px] uppercase text-sd-sec-dim">User / Sign-In Risk</div>
-              <div className="flex items-center gap-1">
-                <RiskChip level={profile.userRiskLevel} />
-                <RiskChip level={profile.signInRiskLevel} />
-              </div>
-            </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={copyTicketMd}
+              className="inline-flex items-center gap-1 rounded border border-sd-line bg-sd-surface2 px-2 py-1 font-mono text-[10px] font-medium text-sd-ink hover:border-sd-line-hi focus-visible:outline focus-visible:outline-2 focus-visible:outline-sd-cobalt"
+            >
+              <FileText className="h-3 w-3" aria-hidden />
+              {mdCopied ? 'Copied MD' : 'Copy Ticket MD'}
+            </button>
+            <button
+              type="button"
+              onClick={downloadCsv}
+              className="inline-flex items-center gap-1 rounded border border-sd-line bg-sd-surface2 px-2 py-1 font-mono text-[10px] font-medium text-sd-ink hover:border-sd-line-hi focus-visible:outline focus-visible:outline-2 focus-visible:outline-sd-cobalt"
+            >
+              <Download className="h-3 w-3" aria-hidden /> CSV
+            </button>
           </div>
         </div>
 
-        {/* Sub-tab bar */}
-        <div className="mt-3 flex flex-wrap gap-1 border-t border-sd-line-soft pt-2.5">
-          {SUBTABS.map((t) => {
+        {/* Summary KPI strip + MITRE jump pills */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-sd-line-soft pt-2">
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+            <span className="rounded border border-sd-line-soft bg-sd-surface2/60 px-2 py-0.5 text-sd-ink">
+              Tier: <strong>{profile.privilegeTier}</strong> · Blast: <strong>{profile.blastRadius}</strong>
+            </span>
+            <span className="rounded border border-sd-line-soft bg-sd-surface2/60 px-2 py-0.5 tabular-nums text-sd-ink">
+              RBA: <strong>{profile.rbaRiskScore}/100</strong>
+            </span>
+            <span className="inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface2/60 px-2 py-0.5">
+              User <RiskChip level={profile.userRiskLevel} /> Sign-In <RiskChip level={profile.signInRiskLevel} />
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {IDENTITY_MITRE_COVERAGE.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setSubTab(m.targetSubTab)}
+                title={`${m.name} (${m.tactic}) — ${m.telemetry}`}
+                className="rounded border border-sd-line-soft bg-sd-surface2/40 px-1.5 py-0.5 font-mono text-[9px] text-sd-sec-strong hover:border-sd-cobalt hover:text-sd-cobalt-text"
+              >
+                {m.id}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Pinned Evidence Tray */}
+        {pinned.length ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-sd-line-soft pt-2">
+            <span className="font-mono text-[9.5px] font-semibold uppercase text-sd-sec-dim">Pinned ({pinned.length}):</span>
+            {pinned.map((p) => (
+              <span
+                key={p.id}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9.5px]',
+                  p.stance === 'FOR'
+                    ? 'border-sd-sevcrit/35 bg-sd-sevcrit/10 text-sd-sevcrit'
+                    : p.stance === 'AGAINST'
+                      ? 'border-sd-mint/35 bg-sd-mint/10 text-sd-mint-text'
+                      : 'border-sd-line bg-sd-surface2 text-sd-sec-strong',
+                )}
+              >
+                <strong>{p.stance}</strong> <span className="max-w-[200px] truncate">{p.label}</span>
+                <button type="button" onClick={() => removePin(p.id)} aria-label="Remove pin" className="opacity-70 hover:opacity-100">
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        {/* Accessible sub-tab bar */}
+        <div role="tablist" aria-label="Entra ID investigation views" className="mt-2.5 flex flex-wrap gap-1 border-t border-sd-line-soft pt-2.5">
+          {SUBTABS.map((t, idx) => {
             const Icon = t.icon
             const active = subTab === t.id
             return (
               <button
                 key={t.id}
+                role="tab"
                 type="button"
+                aria-selected={active}
+                onKeyDown={(e) => onTabKeyDown(e, idx)}
                 onClick={() => setSubTab(t.id)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sd-cobalt',
                   active
                     ? 'border-sd-ink bg-sd-ink text-sd-base'
                     : 'border-sd-line bg-sd-surface2/50 text-sd-sec hover:border-sd-line-hi hover:text-sd-ink',
@@ -397,19 +348,19 @@ export function EntraInvestigationPanel({
         </div>
       </div>
 
-      {/* ---- Profile & Roles ---- */}
+      {/* ---- Profile & Hybrid Sync ---- */}
       {subTab === 'profile' ? (
-        <div className="space-y-3">
+        <div role="tabpanel" className="space-y-3">
           <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
             {[
               ['Object ID', profile.objectId, true],
               ['SAM Account', profile.onPremisesSamAccountName, true],
               ['On-Prem SID', profile.onPremisesSid, true],
               ['Employee ID / Type', `${profile.employeeId} · ${profile.employeeType}`, false],
-              ['Hybrid Sync', profile.onPremisesSyncEnabled ? 'Enabled (AD → Entra)' : 'Cloud-only', false],
-              ['Account Enabled', profile.accountEnabled ? 'Yes' : 'Disabled', false],
+              ['Hybrid Sync', `${profile.hybridSync.syncHealth} · ${profile.hybridSync.adDomain}`, false],
+              ['Kerberos / UAC', `${profile.hybridSync.kerberosEncryption}`, false],
               ['Password Changed', fmtUtc(profile.lastPasswordChangeDateTime), true],
-              ['Splunk ES Priority', `${profile.splunkPriority.toUpperCase()} · ${profile.department}`, false],
+              ['Last DirSync', fmtUtc(profile.hybridSync.lastDirSyncTime), true],
             ].map(([k, v, mono]) => (
               <div key={String(k)} className="rounded border border-sd-line-soft bg-sd-surface p-2">
                 <div className="font-mono text-[9px] uppercase tracking-[0.06em] text-sd-sec-dim">{k}</div>
@@ -423,7 +374,7 @@ export function EntraInvestigationPanel({
           <div className="grid gap-3 lg:grid-cols-2">
             <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
               <div className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
-                <ShieldAlert className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Entra Directory Roles &amp; PIM ({profile.roles.length})
+                <ShieldAlert className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Directory Roles &amp; PIM ({profile.roles.length})
               </div>
               <ul className="space-y-1.5">
                 {profile.roles.map((r) => (
@@ -503,7 +454,7 @@ export function EntraInvestigationPanel({
 
           <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
             <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
-              Risk-Based Alerting (RBA) breakdown — neutral public signals only
+              Risk-Based Alerting (RBA) breakdown — neutral public signals
             </div>
             <div className="flex flex-wrap gap-1.5">
               {profile.rbaFactors.map((f) => (
@@ -512,21 +463,23 @@ export function EntraInvestigationPanel({
                 </span>
               ))}
             </div>
-            <ul className="mt-2.5 space-y-1 border-t border-sd-line-soft pt-2 text-[11px] text-sd-sec-mid">
-              {investigationChecklist.map((step, i) => (
-                <li key={step} className="flex gap-2">
-                  <span className="font-mono text-[10px] text-sd-cobalt-text">{i + 1}.</span>
-                  <span>{step}</span>
-                </li>
-              ))}
-            </ul>
+            {guided ? (
+              <ul className="mt-2.5 space-y-1 border-t border-sd-line-soft pt-2 text-[11px] text-sd-sec-mid">
+                {investigationChecklist.map((step, i) => (
+                  <li key={step} className="flex gap-2">
+                    <span className="font-mono text-[10px] text-sd-cobalt-text">{i + 1}.</span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         </div>
       ) : null}
 
-      {/* ---- Sign-ins & Logs ---- */}
+      {/* ---- Sign-ins ---- */}
       {subTab === 'signins' ? (
-        <div className="space-y-2.5">
+        <div role="tabpanel" className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1">
               {([
@@ -549,12 +502,12 @@ export function EntraInvestigationPanel({
                 </button>
               ))}
             </div>
-            <div className="relative w-full sm:w-56">
+            <div className="relative w-full sm:w-60">
               <Search className="absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-sd-sec-dim" aria-hidden />
               <input
                 value={signInSearch}
                 onChange={(e) => setSignInSearch(e.target.value)}
-                placeholder="Filter IP, ASN, city, code…"
+                placeholder="Filter IP, ASN, city, token, code…"
                 className="h-7 w-full rounded border border-sd-line bg-sd-base pl-7 pr-2 font-mono text-[10.5px] text-sd-ink outline-none focus:border-sd-cobalt"
               />
             </div>
@@ -587,20 +540,82 @@ export function EntraInvestigationPanel({
                       <RiskChip level={ev.riskLevelDuringSignIn} />
                     </span>
                   </button>
-                  {open ? <SignInDetail ev={ev} /> : null}
+                  {open ? (
+                    <SignInDetail
+                      ev={ev}
+                      upn={profile.userPrincipalName}
+                      guided={guided}
+                      hasPhishingResistantMfa={hasPhishingResistantMfa}
+                      onPin={pinEvidence}
+                    />
+                  ) : null}
                 </div>
               )
             })}
-            {!filteredSignIns.length ? (
-              <p className="rounded border border-dashed border-sd-line p-4 text-center text-[11.5px] text-sd-sec-mid">No sign-in rows match the current filter.</p>
-            ) : null}
           </div>
+        </div>
+      ) : null}
+
+      {/* ---- Sign-in Diff ---- */}
+      {subTab === 'diff' ? (
+        <div role="tabpanel" className="space-y-2.5 rounded-lg border border-sd-line bg-sd-surface p-3">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
+            <label className="flex items-center gap-1.5 text-sd-sec-strong">
+              Baseline:
+              <select value={diffBaseId} onChange={(e) => setDiffBaseId(e.target.value)} className="rounded border border-sd-line bg-sd-base px-2 py-1 text-sd-ink">
+                {signIns.map((s) => (
+                  <option key={s.id} value={s.id}>{s.id} · {s.city} ({s.errorCode})</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5 text-sd-sec-strong">
+              Target:
+              <select value={diffTargetId} onChange={(e) => setDiffTargetId(e.target.value)} className="rounded border border-sd-line bg-sd-base px-2 py-1 text-sd-ink">
+                {signIns.map((s) => (
+                  <option key={s.id} value={s.id}>{s.id} · {s.city} ({s.errorCode})</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-[11px]">
+              <thead className="border-b border-sd-line font-mono text-[9.5px] uppercase text-sd-sec-dim">
+                <tr>
+                  <th className="py-1.5 pr-3">Field</th>
+                  <th className="py-1.5 pr-3">Baseline</th>
+                  <th className="py-1.5 pr-3">Target</th>
+                  <th className="py-1.5">Delta</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-sd-line-soft">
+                {diffRows.map((r) => (
+                  <tr key={r.field} className={r.changed ? 'bg-sd-sevmed/5' : ''}>
+                    <td className="py-1.5 pr-3 font-medium text-sd-ink">{r.field}</td>
+                    <td className="py-1.5 pr-3 font-mono text-[10px] text-sd-sec-mid">{r.baseline}</td>
+                    <td className="py-1.5 pr-3 font-mono text-[10px] text-sd-ink">{r.target}</td>
+                    <td className="py-1.5 font-mono text-[9.5px] uppercase">
+                      <span className={r.changed ? 'font-bold text-sd-sevmed' : 'text-sd-sec-dim'}>
+                        {r.changed ? 'Changed' : 'Same'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
+      {/* ---- Unified Chronological Timeline Playback ---- */}
+      {subTab === 'timeline' ? (
+        <div role="tabpanel">
+          <TimelinePlayback timeline={timeline} onPin={pinEvidence} />
         </div>
       ) : null}
 
       {/* ---- Locations & Travel ---- */}
       {subTab === 'locations' ? (
-        <div className="space-y-3">
+        <div role="tabpanel" className="space-y-3">
           <GeoTravelMap home={profile.homeGeo} events={signIns} legs={travelLegs} />
           <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
             <div className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
@@ -611,21 +626,24 @@ export function EntraInvestigationPanel({
                 <div key={`${l.fromEventId}-${l.toEventId}`} className="rounded border border-sd-line-soft bg-sd-surface2/50 p-2.5 text-[11px]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium text-sd-ink">{l.fromLabel} → {l.toLabel}</span>
-                    <span className={cn(
-                      'rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase',
-                      l.assessment === 'impossible'
-                        ? 'border-sd-sevcrit/40 bg-sd-sevcrit/10 text-sd-sevcrit'
-                        : l.assessment === 'borderline'
-                          ? 'border-sd-sevmed/40 bg-sd-sevmed/10 text-sd-sevmed'
-                          : 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text',
-                    )}>
-                      {l.assessment}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <PinButtons label={`Travel ${l.fromLabel} → ${l.toLabel} (${l.impliedSpeedKmh} km/h)`} onPin={pinEvidence} />
+                      <span className={cn(
+                        'rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase',
+                        l.assessment === 'impossible'
+                          ? 'border-sd-sevcrit/40 bg-sd-sevcrit/10 text-sd-sevcrit'
+                          : l.assessment === 'borderline'
+                            ? 'border-sd-sevmed/40 bg-sd-sevmed/10 text-sd-sevmed'
+                            : 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text',
+                      )}>
+                        {l.assessment}
+                      </span>
+                    </div>
                   </div>
                   <div className="mt-0.5 font-mono text-[10px] text-sd-sec-strong">
                     {l.distanceKm.toLocaleString()} km · {l.elapsedHours}h elapsed · implied {l.impliedSpeedKmh.toLocaleString()} km/h
                   </div>
-                  <p className="mt-1 text-[10.5px] text-sd-sec-mid">{l.analystNote}</p>
+                  {guided ? <p className="mt-1 text-[10.5px] text-sd-sec-mid">{l.analystNote}</p> : null}
                 </div>
               ))}
             </div>
@@ -633,9 +651,80 @@ export function EntraInvestigationPanel({
         </div>
       ) : null}
 
+      {/* ---- OAuth, Risk Detections & M365 OfficeActivity ---- */}
+      {subTab === 'oauth' ? (
+        <div role="tabpanel" className="space-y-3">
+          <div className="grid gap-3 lg:grid-cols-2">
+            <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
+              <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
+                Identity Protection Risk Detections ({riskDetections.length})
+              </div>
+              <ul className="space-y-1.5">
+                {riskDetections.map((r) => (
+                  <li key={r.id} className="rounded border border-sd-line-soft bg-sd-surface2/50 p-2.5 text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono font-semibold text-sd-ink">{r.riskEventType}</span>
+                      <RiskChip level={r.riskLevel} />
+                    </div>
+                    <div className="mt-0.5 font-mono text-[9.5px] text-sd-sec-mid">{r.table} · {r.detectionTimingType} · {r.ipAddress} ({r.location})</div>
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                      {guided ? <span className="text-[10px] text-sd-sec-mid">{r.additionalInfo}</span> : <span />}
+                      <PinButtons label={`RiskDetection: ${r.riskEventType} (${r.riskLevel}) ${r.ipAddress}`} onPin={pinEvidence} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
+              <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
+                OAuth2 Permission Grants ({oauthGrants.length})
+              </div>
+              <ul className="space-y-1.5">
+                {oauthGrants.map((g) => (
+                  <li key={g.id} className="rounded border border-sd-line-soft bg-sd-surface2/50 p-2.5 text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-sd-ink">{g.appDisplayName}</span>
+                      <RiskChip level={g.scopeRisk} />
+                    </div>
+                    <div className="mt-0.5 font-mono text-[9.5px] text-sd-sec-mid">
+                      {g.consentType} · verified: {String(g.publisherVerified)} · offline_access: {String(g.offlineAccess)}
+                    </div>
+                    <div className="mt-0.5 font-mono text-[9.5px] text-sd-sec-strong">scopes: {g.scopes.join(', ')}</div>
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                      {guided ? <span className="text-[10px] text-sd-sec-mid">{g.reviewNote}</span> : <span />}
+                      <PinButtons label={`OAuth: ${g.appDisplayName} (${g.scopeRisk})`} onPin={pinEvidence} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
+            <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
+              M365 Post-Authentication Activity ({m365Activities.length})
+            </div>
+            <ul className="space-y-1.5">
+              {m365Activities.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-sd-line-soft bg-sd-surface2/50 px-2.5 py-1.5 text-[11px]">
+                  <div>
+                    <div className="font-medium text-sd-ink">
+                      <span className="font-mono text-[9.5px] text-sd-sec-dim">[{m.table} / {m.workload}]</span> {m.operation}
+                    </div>
+                    <div className="font-mono text-[9.5px] text-sd-sec-mid">{fmtUtc(m.ts)} · {m.clientIp} · {m.objectId}</div>
+                  </div>
+                  <PinButtons label={`M365 ${m.workload}: ${m.operation} (${m.clientIp})`} onPin={pinEvidence} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : null}
+
       {/* ---- Audit & UEBA ---- */}
       {subTab === 'ueba' ? (
-        <div className="space-y-3">
+        <div role="tabpanel" className="space-y-3">
           <div className="grid gap-3 lg:grid-cols-2">
             <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
               <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
@@ -718,9 +807,74 @@ export function EntraInvestigationPanel({
         </div>
       ) : null}
 
-      {/* ---- Cross-SIEM Playbooks ---- */}
+      {/* ---- Blast-Radius Graph ---- */}
+      {subTab === 'graph' ? (
+        <div role="tabpanel">
+          <BlastRadiusGraph graph={entityGraph} />
+        </div>
+      ) : null}
+
+      {/* ---- Containment Impact Simulator ---- */}
+      {subTab === 'contain' ? (
+        <div role="tabpanel" className="rounded-lg border border-sd-line bg-sd-surface p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
+              Entra Containment Planning Checklist (Simulation — no tenant mutations)
+            </span>
+            <span className="font-mono text-[9.5px] text-sd-sec-dim">
+              {checkedContain.size}/{ENTRA_CONTAINMENT_ACTIONS.length} planned
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {ENTRA_CONTAINMENT_ACTIONS.map((c) => {
+              const checked = checkedContain.has(c.id)
+              return (
+                <label
+                  key={c.id}
+                  className={cn(
+                    'flex cursor-pointer items-start gap-2.5 rounded border p-2.5 text-[11px]',
+                    checked ? 'border-sd-cobalt/50 bg-sd-cobalt/5' : 'border-sd-line-soft bg-sd-surface2/40',
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => setCheckedContain((prev) => {
+                      const next = new Set(prev)
+                      if (next.has(c.id)) next.delete(c.id)
+                      else next.add(c.id)
+                      return next
+                    })}
+                    className="mt-0.5 h-3.5 w-3.5"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-sd-ink">{c.action}</span>
+                      <span className={cn(
+                        'rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase',
+                        c.reversibility === 'reversible'
+                          ? 'border-sd-mint/40 text-sd-mint-text'
+                          : c.reversibility === 'high-impact'
+                            ? 'border-sd-sevcrit/40 text-sd-sevcrit'
+                            : 'border-sd-sevmed/40 text-sd-sevmed',
+                      )}>
+                        {c.reversibility}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 font-mono text-[9.5px] text-sd-sec-mid">Propagation: {c.propagation}</div>
+                    <p className="mt-0.5 text-[10.5px] text-sd-ink">{c.impact}</p>
+                    {guided ? <p className="mt-0.5 text-[10px] text-sd-sec-mid">Prerequisite: {c.prerequisite}</p> : null}
+                  </div>
+                </label>
+              )
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {/* ---- 10 Cross-SIEM / IdP / CLI Playbooks ---- */}
       {subTab === 'siems' ? (
-        <div className="space-y-3">
+        <div role="tabpanel" className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
             {siemPlaybooks.map((s) => (
               <button
@@ -728,7 +882,7 @@ export function EntraInvestigationPanel({
                 type="button"
                 onClick={() => setSiemId(s.platformId)}
                 className={cn(
-                  'rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  'rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sd-cobalt',
                   siemId === s.platformId
                     ? 'border-sd-cobalt bg-sd-cobalt/12 text-sd-cobalt-text'
                     : 'border-sd-line bg-sd-surface text-sd-sec hover:text-sd-ink',
@@ -750,21 +904,23 @@ export function EntraInvestigationPanel({
             <pre className="mt-2.5 overflow-x-auto rounded-md border border-sd-line bg-sd-base p-3 font-mono text-[10.5px] leading-relaxed text-sd-ink">
               {activeSiem.query}
             </pre>
-            <ul className="mt-2.5 space-y-1 text-[11px] text-sd-sec-strong">
-              {activeSiem.checks.map((c) => (
-                <li key={c} className="flex gap-1.5">
-                  <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-sd-cobalt" aria-hidden />
-                  <span>{c}</span>
-                </li>
-              ))}
-            </ul>
+            {guided ? (
+              <ul className="mt-2.5 space-y-1 text-[11px] text-sd-sec-strong">
+                {activeSiem.checks.map((c) => (
+                  <li key={c} className="flex gap-1.5">
+                    <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-sd-cobalt" aria-hidden />
+                    <span>{c}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         </div>
       ) : null}
 
-      {/* ---- Queue Correlation & Entra Error Code Decoder ---- */}
+      {/* ---- Queue Correlation & 24-Code Error Decoder ---- */}
       {subTab === 'queue' ? (
-        <div className="space-y-3">
+        <div role="tabpanel" className="space-y-3">
           <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
             <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
               Other live queue alerts sharing user or source IP ({relatedQueue.length})
@@ -797,14 +953,29 @@ export function EntraInvestigationPanel({
           <div className="rounded-lg border border-sd-line bg-sd-surface p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
-                <AlertTriangle className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Entra ID Error Code Decoder ({filteredErrors.length})
+                <AlertTriangle className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden /> Entra ID Error Code Decoder ({filteredErrors.length}/{ENTRA_ERROR_CODES.length})
               </span>
               <input
                 value={errorQuery}
                 onChange={(e) => setErrorQuery(e.target.value)}
-                placeholder="Search e.g. 50074, MFA, CA…"
-                className="h-7 w-full rounded border border-sd-line bg-sd-base px-2.5 font-mono text-[10.5px] text-sd-ink outline-none focus:border-sd-cobalt sm:w-52"
+                placeholder="Search e.g. 50074, device, OAuth…"
+                className="h-7 w-full rounded border border-sd-line bg-sd-base px-2.5 font-mono text-[10.5px] text-sd-ink outline-none focus:border-sd-cobalt sm:w-56"
               />
+            </div>
+            <div className="mb-2 flex flex-wrap gap-1">
+              {['all', 'mfa', 'ca', 'device', 'oauth', 'session', 'credential', 'account'].map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setErrCat(c)}
+                  className={cn(
+                    'rounded border px-1.5 py-0.5 font-mono text-[9.5px] uppercase',
+                    errCat === c ? 'border-sd-cobalt bg-sd-cobalt/12 font-semibold text-sd-cobalt-text' : 'border-sd-line bg-sd-surface2 text-sd-sec hover:text-sd-ink',
+                  )}
+                >
+                  {c}
+                </button>
+              ))}
             </div>
             <div className="grid gap-1.5 sm:grid-cols-2">
               {filteredErrors.map((e) => (
@@ -814,7 +985,7 @@ export function EntraInvestigationPanel({
                     <span className="uppercase text-sd-sec-dim">{e.category}</span>
                   </div>
                   <p className="mt-1 text-[10.5px] text-sd-ink">{e.meaning}</p>
-                  <p className="mt-0.5 text-[10px] text-sd-sec-mid">{e.analystCheck}</p>
+                  {guided ? <p className="mt-0.5 text-[10px] text-sd-sec-mid">{e.analystCheck}</p> : null}
                 </div>
               ))}
             </div>

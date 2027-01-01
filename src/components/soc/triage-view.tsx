@@ -466,7 +466,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
         {ev?.identity ? <TabsContent value="identity"><IdentityTab e={ev.identity} /></TabsContent> : null}
         {a.username || ev?.identity ? (
           <TabsContent value="entra">
-            <EntraInvestigationPanel alert={a} allAlerts={all} onPivot={onPivot} />
+            <EntraInvestigationPanel alert={a} allAlerts={all} onPivot={onPivot} guided={guided} />
           </TabsContent>
         ) : null}
         {ev?.endpoint ? <TabsContent value="endpoint"><EndpointTab e={ev.endpoint} /></TabsContent> : null}
