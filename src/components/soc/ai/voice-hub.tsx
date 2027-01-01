@@ -2384,7 +2384,6 @@ export function VoiceHub(): React.ReactElement | null {
     // Cert lock: UI hides during exam, but the hook/mic would keep
     // running behind it — stop speech + mic immediately.
     if (examLive) a.stopEverything()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examLive])
   useEffect(() => {
     let live = true

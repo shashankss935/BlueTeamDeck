@@ -554,6 +554,31 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
             <ExamCard key={exam.id} exam={exam} scores={scores} readiness={readinessFor(exam.certifies)} onOpen={() => onOpenExam(exam.id)} />
           ))}
         </div>
+        <div className="mt-3 rounded-lg border border-sd-line bg-sd-surface p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-sd-sec-strong">
+              Practice vs cert pool audit (60-Q target paper)
+            </span>
+            <span className="font-mono text-[10px] text-sd-sec-dim">
+              Shared pool disclosed until bank ≥ 220 MCQs per exam
+            </span>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">
+            {EXAMS_BY_TIER.map((exam) => {
+              const half = Math.floor(exam.count / 2)
+              const need = Math.max(0, 120 - exam.count)
+              return (
+                <div key={exam.id} className="rounded border border-sd-line-soft bg-sd-surface2/60 px-2.5 py-1.5 font-mono text-[10px]">
+                  <div className="font-semibold uppercase text-sd-ink">{exam.id}</div>
+                  <div className="tabular-nums text-sd-sec-strong">{exam.count} MCQs</div>
+                  <div className="text-[9.5px] text-sd-sec-dim">
+                    {need === 0 ? `split ${half}/${half}` : `+${need} for 0% @60`}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
       </div>
 
       <section className="space-y-2.5 border-t border-sd-line pt-5">

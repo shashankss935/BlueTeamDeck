@@ -25,6 +25,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useDeskDialog } from './confirm-dialog'
+import { AiFleetPanel } from './ai-fleet-panel'
 import { Panel } from './bits'
 import { RangeMark } from './logo'
 import { Button } from '@/components/ui/button'
@@ -553,6 +554,7 @@ export function AdminConsole() {
                 Google sign-in lights up when GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET are set; Apple needs its four values. ADMIN_EMAIL is the one-time sole-admin bootstrap claim (promoted only via verified OAuth sign-in, or password signup if ADMIN_ALLOW_PASSWORD_BOOTSTRAP=1 is temporarily set). Set them in your deploy platform&apos;s environment and redeploy — the login screen updates itself, honestly.
               </p>
             </div>
+            <AiFleetPanel />
             <p className="font-mono text-[9px] text-sd-sec-dim">runtime-error summaries and the audit ledger live in the panels below / the admin ledger surface — the counts here come from the same canonical rows.</p>
           </div>
         )

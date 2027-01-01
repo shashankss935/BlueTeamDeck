@@ -5,7 +5,7 @@
 // relying on paid LLM grading or copying external exam labs.
 // ============================================================
 
-export type ReportTier = 'L1' | 'L2' | 'L3'
+export type ReportTier = 'L1' | 'L2' | 'L3' | 'NET' | 'CTI'
 
 export interface ReportScenario {
   id: string
@@ -122,6 +122,56 @@ export const REPORT_SCENARIOS: readonly ReportScenario[] = [
     },
     modelOutline:
       'BLUF (High Confidence): Cross-account IAM role chaining resulted in 4.2 GB exfiltration from corp-settlement-archive and a 3-minute CloudTrail blind spot. Legal/privacy review recommended.\nTimeline (UTC): 21:40Z AssumeRole (203.0.113.19) → 21:44Z iam:PassRole escalation → 21:49Z StopLogging (T1685) → 21:52Z S3 GetObject burst.\nScope & Impact: CI token, prod-data-reader role, settlement archive bucket; confirm whether PII triggered notification obligations.\nEvidence: CloudTrail IAM + data events, GuardDuty finding, S3 access logs.\nContainment: Revoke role sessions, rotate CI secrets, re-enable CloudTrail, apply explicit Deny SCP, preserve forensic logs.\nPreventive Controls: Replace long-lived CI keys with short-lived OIDC, enforce Organization Trail with SCP denying StopLogging, tighten iam:PassRole resource scoping.',
+  },
+  {
+    id: 'rep-net-ja4-beacon',
+    tier: 'NET',
+    title: 'Network Forensics Brief — JA4+ Beacon & DNS Tunnel',
+    alignment: 'NET-401 / BTL2 / Wireshark & Zeek reporting',
+    audience: 'L3 Hunter & Network Security Lead',
+    brief:
+      'Zeek conn/ssl/dns telemetry captured workstation ENG-WS-109 emitting 300s HTTPS callbacks (jitter <4%) to 198.51.100.212 with an unmatched JA4 fingerprint, followed by 680 high-entropy TXT DNS queries to telemetry-cdn.example carrying base32-encoded labels.',
+    evidenceFacts: [
+      '03:10Z — Zeek ssl.log recorded JA4 t13d1516h2_8daaf6152771_e5627efa2ab1 to 198.51.100.212:443',
+      '03:15Z–05:15Z — Regular 300s beacon interval (jitter 3.2%), SNI mismatch vs cert CN',
+      '05:18Z — Zeek dns.log logged 680 TXT queries to *.telemetry-cdn.example (entropy 4.8)',
+      '05:22Z — Full PCAP carved and SHA-256 preserved for evidence chain of custody',
+    ],
+    requiredTerms: {
+      bluf: ['beacon', 'tunnel', 'c2', 'exfil', 'confirmed', 'true positive', 'network'],
+      timeline: ['03:10', '03:15', '05:15', '05:18', '05:22', 'utc', 'z'],
+      scope: ['eng-ws-109', '198.51.100.212', 'telemetry-cdn.example', '443', 'txt'],
+      evidence: ['zeek', 'ja4', 'pcap', 'entropy', 'jitter', 'sni', 'dns.log'],
+      containment: ['isolate', 'block', 'sinkhole', 'capture', 'preserve', 'sha-256', 'revoke'],
+      lessons: ['t1071', 'egress', 'rpz', 'proxy', 'detection', 'baseline', 'allowlist'],
+    },
+    modelOutline:
+      'BLUF: True Positive dual-channel C2 activity from ENG-WS-109 combining HTTPS beaconing and DNS TXT tunneling; PCAP preserved and containment recommended.\nTimeline (UTC): 03:10Z JA4 TLS connection (198.51.100.212:443) → 03:15Z–05:15Z 300s beacon (3.2% jitter, SNI mismatch) → 05:18Z 680 high-entropy TXT queries (telemetry-cdn.example) → 05:22Z PCAP hashed (SHA-256).\nScope: ENG-WS-109, external IP 198.51.100.212:443, domain telemetry-cdn.example.\nEvidence: Zeek ssl.log JA4 fingerprint, dns.log entropy 4.8 / base32 labels, SNI-vs-CN mismatch.\nContainment: Isolate ENG-WS-109, block/sinkhole destination IP and domain, preserve PCAP SHA-256.\nDetection & Hardening: Enforce egress DNS through internal resolver/RPZ, alert on T1071.001 / T1071.004 beacon regularity and entropy anomalies.',
+  },
+  {
+    id: 'rep-cti-diamond-brief',
+    tier: 'CTI',
+    title: 'CTI Intelligence Brief — Diamond Model & Attribution',
+    alignment: 'CTI-401 / ICD 203 & TLP 2.0 reporting',
+    audience: 'SOC Leadership & Threat Intel Consumers',
+    brief:
+      'A TLP:AMBER partner feed reported newly registered lookalike SSO domains targeting freight/logistics finance teams using Adversary-in-the-Middle reverse proxies. Two internal DNS blocks matched the cluster, though no successful sign-in occurred; attribution to a named group remains unproven.',
+    evidenceFacts: [
+      'Source: Partner ISAC advisory rated Admiralty B2 (usually reliable, probably true)',
+      'Infrastructure: 3 freshly registered domains on bulletproof ASN 198.51.100.0/24',
+      'Capability: Reverse-proxy AiTM kit stealing session cookies + MFA tokens (T1557 / T1539)',
+      'Internal match: 2 blocked DNS requests; 0 completed Entra ID sessions from cluster IPs',
+    ],
+    requiredTerms: {
+      bluf: ['tlp', 'amber', 'confidence', 'moderate', 'aitm', 'targeting', 'bluf', 'no compromise'],
+      timeline: ['recent', 'day', 'utc', 'current', 'block', 'registered', '0'],
+      scope: ['logistics', 'freight', 'finance', '198.51.100.0/24', 'dns', 'entra'],
+      evidence: ['admiralty', 'b2', 'diamond', 'isac', 'asn', 'icd 203', 'cluster'],
+      containment: ['block', 'sinkhole', 'hunt', 'monitor', 'alert', 'fido', 'conditional access'],
+      lessons: ['attribution', 'gap', 'confidence', 't1539', 't1557', 'pivot', 'pir'],
+    },
+    modelOutline:
+      'BLUF (TLP:AMBER | Moderate Confidence): Likely AiTM credential-harvesting campaign targeting logistics finance teams; 2 internal DNS hits blocked with no compromise confirmed. Attribution to a named actor remains low confidence.\nDiamond Model: Adversary (unattributed, low confidence) — Capability (AiTM reverse-proxy kit, T1557/T1539) — Infrastructure (3 fresh domains, 198.51.100.0/24) — Victim (freight/logistics finance sector).\nSource & Analytic Rating: Admiralty B2 partner ISAC advisory; ICD 203 confidence moderated by lack of host-level payload forensics and incomplete registrar WHOIS.\nCurrent Impact: 2 blocked DNS requests, 0 Entra ID sessions observed.\nActions: Keep DNS blocks active, hunt historical proxy/email logs for cluster domains, monitor PIR updates, accelerate FIDO2 / Conditional Access deployment.\nCollection Gaps: Obtain passive DNS expansion and verify whether any external vendor threads carried these domains.',
   },
 ] as const
 

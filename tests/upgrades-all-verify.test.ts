@@ -42,16 +42,17 @@ describe('batch upgrades verification', () => {
   })
 
   test('incident report writing lab grades structured reports accurately and blocks short stuffing', () => {
-    expect(REPORT_SCENARIOS.length).toBe(3)
+    expect(REPORT_SCENARIOS.length).toBe(5)
+    expect(REPORT_SCENARIOS.map((s) => s.tier)).toEqual(['L1', 'L2', 'L3', 'NET', 'CTI'])
     const shortRes = gradeIncidentReport('rep-l1-mfa-aitm', 'aitm spf dmarc 09:14 revoke fido')
     expect(shortRes.passed).toBe(false)
     expect(shortRes.totalScore).toBeLessThan(75)
 
-    const strongDraft = REPORT_SCENARIOS[0].modelOutline + ' Recommend auditing all mailboxes for similar sender domain patterns and verifying Conditional Access policies.'
-    const strongRes = gradeIncidentReport('rep-l1-mfa-aitm', strongDraft)
-    expect(strongRes.passed).toBe(true)
-    expect(strongRes.totalScore).toBeGreaterThanOrEqual(85)
-    expect(strongRes.band).toBe('strong')
+    for (const s of REPORT_SCENARIOS) {
+      const res = gradeIncidentReport(s.id, s.modelOutline)
+      expect(res.passed, `${s.id} score=${res.totalScore} words=${res.wordCount}`).toBe(true)
+      expect(res.totalScore, `${s.id} model outline score`).toBeGreaterThanOrEqual(85)
+    }
   })
 
   test('exam bank split audit honestly reports overlap math across all 7 exams', () => {
