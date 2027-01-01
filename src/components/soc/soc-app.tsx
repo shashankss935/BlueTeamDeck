@@ -37,7 +37,7 @@ import { SEATS } from '@/lib/soc/shared/seat-modes'
 import { ESTATES } from '@/lib/soc/shared/estates'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles, ChevronDown, Loader2, Maximize2, Minimize2, Rows3, Rows4, Settings2, UserRound, LogOut,
+  Terminal, GraduationCap, TrendingUp, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles, ChevronDown, Loader2, Maximize2, Minimize2, Rows3, Rows4, Settings2, UserRound, LogOut, ArrowLeft, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur, Spark } from './bits'
@@ -333,7 +333,7 @@ export function SocApp() {
     ready, view, setView, init, refresh, progress, shift, engine, autoFeed,
     act, setIntensity, alerts, reconnectEngine, reconnectStream, streamOnline,
     seatMode, estateMode, guideMode, setGuideMode,
-    selectAlert, setAcademySeed,
+    selectAlert, setAcademySeed, lessonReturn, setLessonReturn,
     metrics, incidents, user, setUser } = useSoc(
     useShallow((s) => ({
       ready: s.ready, view: s.view, setView: s.setView, init: s.init, refresh: s.refresh,
@@ -345,6 +345,7 @@ export function SocApp() {
       estateMode: s.estateMode,
       guideMode: s.guideMode, setGuideMode: s.setGuideMode,
       selectAlert: s.selectAlert, setAcademySeed: s.setAcademySeed,
+      lessonReturn: s.lessonReturn, setLessonReturn: s.setLessonReturn,
       metrics: s.metrics, incidents: s.incidents,
       user: s.user, setUser: s.setUser,
     })),
@@ -455,15 +456,16 @@ export function SocApp() {
       }
       // BATCH 12: Escape leaves focus mode (the one-key exit)
       if (e.key === 'Escape' && focusMode) {
-        const tag = (e.target as HTMLElement | null)?.tagName
-        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') toggleFocus(false)
+        const el = e.target as HTMLElement | null
+        const tag = el?.tagName
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !el?.closest('[role="dialog"]')) toggleFocus(false)
       }
       // ---- v221 Live-Ops: two-key goto (g then a module letter) ----
       // The GOTO_KEYS map is the shared source of truth (shortcuts.ts)
       // — the '?' sheet advertises the same table.
       const tgt = (e.target as HTMLElement | null)
       const tag = tgt?.tagName
-      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tgt?.isContentEditable === true
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tgt?.isContentEditable === true || !!tgt?.closest('[role="dialog"]')
       if (e.metaKey || e.ctrlKey || e.altKey || typing) return
       const k = e.key.toLowerCase()
       if (gotoArmed) {
@@ -1018,6 +1020,31 @@ export function SocApp() {
             </div>
           ) : (
             <div key={view} className="view-sweep mx-auto max-w-[1600px] p-3 pb-20 sm:p-4 sm:pb-20 lg:p-5 lg:pb-5">
+              {view !== 'academy' && lessonReturn ? (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sd-cobalt/40 bg-sd-cobalt-wash/50 px-3.5 py-2 text-[12px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ret = lessonReturn
+                      setLessonReturn(null)
+                      setAcademySeed({ trackCode: ret.trackCode, lessonId: ret.lessonId })
+                      setView('academy')
+                    }}
+                    className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-sd-cobalt-text hover:underline"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                    <span className="truncate">Back to lesson: {lessonReturn.trackCode} · {lessonReturn.lessonTitle}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLessonReturn(null)}
+                    aria-label="Dismiss return to lesson bar"
+                    className="rounded p-1 text-sd-sec-dim hover:bg-sd-surface2 hover:text-sd-ink"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden />
+                  </button>
+                </div>
+              ) : null}
               {view !== 'investigations' ? <GuideOverlay view={view} /> : null}
               {view !== 'investigations' && view !== 'home' ? <GuideHint view={view} /> : null}
               <div className="mt-3 space-y-3">

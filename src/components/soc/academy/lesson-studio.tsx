@@ -241,7 +241,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const t = e.target as HTMLElement | null
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || t.closest('[role="dialog"]'))) return
       // BATCH 7: the reader dispatches on the shared machine map the
       // shortcuts overlay renders (lib/soc/shared/shortcuts.ts).
       if (e.key.toLowerCase() === ACADEMY_KEYBINDS.prev && lessonIdx > 0) jump(lessonIdx - 1)
@@ -623,7 +623,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                     ) : null}
 
                     {sec.kind === 'live' ? (
-                      <LiveExamplePanel trackCode={track.code} lessonId={lesson.id} />
+                      <LiveExamplePanel trackCode={track.code} lessonId={lesson.id} lessonTitle={lesson.title} />
                     ) : null}
 
                     {sec.kind === 'baseline' && lesson.baseline?.length ? <BaselinePanel baseline={lesson.baseline} /> : null}

@@ -150,6 +150,10 @@ interface SocState {
   academySeed: { examId?: string; lessonId?: string; trackCode?: string } | null
   setAcademySeed: (s: { examId?: string; lessonId?: string; trackCode?: string } | null) => void
 
+  /** Return banner state when leaving a lesson for a workspace view */
+  lessonReturn: { trackCode: string; lessonId: string; lessonTitle: string } | null
+  setLessonReturn: (r: { trackCode: string; lessonId: string; lessonTitle: string } | null) => void
+
   /** v213 (MULTIUSER): the signed-in learner, or null (anonymous — the
    *  shared singleton experience). Boot-fetched from GET /api/soc/auth;
    *  academy progress swaps to the learner's namespace server-side. */
@@ -429,6 +433,9 @@ export const useSoc = create<SocState>((set, get) => ({
 
   academySeed: null,
   setAcademySeed: (s) => set({ academySeed: s }),
+
+  lessonReturn: null,
+  setLessonReturn: (r) => set({ lessonReturn: r }),
 
   user: null,
   setUser: (u) => set({ user: u }),

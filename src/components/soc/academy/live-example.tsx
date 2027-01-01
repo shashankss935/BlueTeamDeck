@@ -8,13 +8,21 @@
 //   • What to spot (tone-filtered clues with Copy + Locate in console)
 //   • Analyst flow (interactive step-by-step checklist)
 //   • Run next (copyable KQL/SPL/CLI/Wireshark/Sigma pivot + Trap myth/reality)
+//   • Non-destructive "Try it live":
+//       - SIEM Terminal opens in an in-lesson lazy slide-over drawer so the
+//         learner stays right inside their lesson (Esc closes, Full page saves
+//         lessonReturn banner, New tab keeps the lesson untouched).
+//       - Other workspace views open in a new tab by default, with a compact
+//         "Open here" button that saves lessonReturn for one-click return.
 //
 // Zero hardcoded hex colors (design-token strict). Keyed on
 // `${trackCode}:${lessonId}` so lesson switches reset cleanly without
 // synchronous setState inside useEffect (React Compiler safe).
 // ============================================================
 
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import {
   loadLiveExample,
@@ -35,6 +43,7 @@ import {
   ChevronRight,
   Copy,
   Crosshair,
+  ExternalLink,
   Eye,
   EyeOff,
   ListChecks,
@@ -43,7 +52,12 @@ import {
   Sparkles,
   Target,
   Terminal,
+  X,
 } from 'lucide-react'
+
+const LazyTerminalView = lazy(() =>
+  import('../terminal-view').then((m) => ({ default: m.TerminalView })),
+)
 
 type TabId = 'console' | 'spots' | 'flow' | 'next'
 const TAB_ORDER: TabId[] = ['console', 'spots', 'flow', 'next']
@@ -82,13 +96,31 @@ const CALIBRATION_STYLE = {
   developing: 'border-sd-sevhigh-btn/45 bg-sd-sevhigh-btn/10 text-sd-sevhigh',
 } as const
 
-export function LiveExamplePanel({ trackCode, lessonId }: { trackCode: string; lessonId: string }) {
+export function LiveExamplePanel({
+  trackCode,
+  lessonId,
+  lessonTitle,
+}: {
+  trackCode: string
+  lessonId: string
+  lessonTitle?: string
+}) {
   const key = `${trackCode}:${lessonId}`
-  return <LiveExampleInner key={key} trackCode={trackCode} lessonId={lessonId} />
+  return <LiveExampleInner key={key} trackCode={trackCode} lessonId={lessonId} lessonTitle={lessonTitle} />
 }
 
-function LiveExampleInner({ trackCode, lessonId }: { trackCode: string; lessonId: string }) {
-  const setView = useSoc((s) => s.setView)
+function LiveExampleInner({
+  trackCode,
+  lessonId,
+  lessonTitle,
+}: {
+  trackCode: string
+  lessonId: string
+  lessonTitle?: string
+}) {
+  const { setView, setLessonReturn } = useSoc(
+    useShallow((s) => ({ setView: s.setView, setLessonReturn: s.setLessonReturn })),
+  )
   const [data, setData] = useState<LiveExample | null>(null)
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'missing'>('loading')
 
@@ -100,6 +132,7 @@ function LiveExampleInner({ trackCode, lessonId }: { trackCode: string; lessonId
   const [flowStep, setFlowStep] = useState(0)
   const [checkedSteps, setCheckedSteps] = useState<number[]>([])
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [drawerOpen, setDrawerOpen] = useState(false)
 
   // Hunt challenge state (client-side practice only — no XP/cert credit)
   const [picked, setPicked] = useState<number[]>([])
@@ -129,12 +162,41 @@ function LiveExampleInner({ trackCode, lessonId }: { trackCode: string; lessonId
     }
   }, [trackCode, lessonId])
 
+  // Escape closes the in-lesson SIEM Terminal drawer and restores main scroll
+  useEffect(() => {
+    if (!drawerOpen) return
+    const main = document.querySelector('main[role="main"]') as HTMLElement | null
+    const prevOverflow = main?.style.overflow ?? ''
+    if (main) main.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setDrawerOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      if (main) main.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [drawerOpen])
+
   const copyText = (id: string, text: string) => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(text).catch(() => { /* ignore clipboard denial */ })
     }
     setCopiedId(id)
     window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1400)
+  }
+
+  const openFullWorkspace = (targetView: NonNullable<LiveExample['tryView']>['view']) => {
+    setLessonReturn({
+      trackCode,
+      lessonId,
+      lessonTitle: lessonTitle ?? data?.title ?? lessonId,
+    })
+    setDrawerOpen(false)
+    setView(targetView)
   }
 
   const lines = useMemo(() => (data ? data.artifact.split('\n') : []), [data])
@@ -203,6 +265,9 @@ function LiveExampleInner({ trackCode, lessonId }: { trackCode: string; lessonId
       : TAB_ORDER[(i - 1 + TAB_ORDER.length) % TAB_ORDER.length]
     setTab(next)
   }
+
+  const tryTarget = data.tryView
+  const isTerminalTry = tryTarget?.view === 'terminal'
 
   return (
     <div className="overflow-hidden rounded-lg border border-sd-line bg-sd-surface">
@@ -735,23 +800,142 @@ function LiveExampleInner({ trackCode, lessonId }: { trackCode: string; lessonId
         ) : null}
       </div>
 
-      {/* Footer takeaway + live jump */}
+      {/* Footer takeaway + non-destructive live practice */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-sd-line bg-sd-surface2/60 px-4 py-3 sm:px-5">
         <p className="min-w-0 flex-1 text-[12px] leading-relaxed text-sd-sec-strong">
           <strong className="font-mono text-[10px] uppercase tracking-[0.1em] text-sd-mint-text">Why this matters: </strong>
           {masked ? 'Complete the Hunt challenge above to reveal the key takeaway.' : data.takeaway}
         </p>
-        {data.tryView ? (
-          <Button
-            size="sm"
-            className="h-8 shrink-0 bg-sd-cobalt-btn px-3 text-[11.5px] font-semibold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep"
-            onClick={() => setView(data.tryView!.view)}
-          >
-            Try it live: {data.tryView.label}
-            <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-          </Button>
+        {tryTarget ? (
+          isTerminalTry ? (
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              <Button
+                size="sm"
+                className="h-8 bg-sd-cobalt-btn px-3 text-[11.5px] font-semibold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep"
+                onClick={() => setDrawerOpen(true)}
+                title="Open SIEM Terminal right inside this lesson without leaving your place"
+              >
+                <Terminal className="mr-1.5 h-3.5 w-3.5" />
+                Try it live: Open SIEM Terminal
+              </Button>
+            </div>
+          ) : (
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              <a
+                href={`#/${tryTarget.view}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-8 items-center rounded-md bg-sd-cobalt-btn px-3 text-[11.5px] font-semibold text-sd-on-cobalt transition-colors hover:bg-sd-cobalt-btn-deep"
+                title="Open in a new tab so you stay in this lesson"
+              >
+                Try it live: {tryTarget.label}
+                <ExternalLink className="ml-1.5 h-3.5 w-3.5" aria-hidden />
+              </a>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 border-sd-line px-2.5 text-[11px] text-sd-sec hover:text-sd-ink"
+                onClick={() => openFullWorkspace(tryTarget.view)}
+                title="Switch here with a Back to lesson bar"
+              >
+                Open here
+              </Button>
+            </div>
+          )
         ) : null}
       </div>
+
+      {/* In-lesson SIEM Terminal slide-over drawer — never exits the lesson */}
+      {drawerOpen && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-50 flex justify-end"
+              role="dialog"
+              aria-modal="true"
+              aria-label="In-lesson SIEM Terminal practice"
+            >
+              <button
+                type="button"
+                aria-label="Close SIEM Terminal drawer"
+                onClick={() => setDrawerOpen(false)}
+                className="absolute inset-0 h-full w-full cursor-default bg-black/55"
+              />
+              <div className="relative z-10 flex h-full w-full max-w-[1120px] flex-col border-l border-sd-line bg-sd-base shadow-2xl">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-sd-line bg-sd-surface2 px-4 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Terminal className="h-4 w-4 shrink-0 text-sd-cobalt-text" aria-hidden />
+                    <span className="truncate text-[13px] font-semibold text-sd-ink">
+                      SIEM Terminal — staying inside {trackCode}
+                    </span>
+                    <span className="hidden rounded border border-sd-line bg-sd-surface px-1.5 py-px font-mono text-[9.5px] text-sd-sec-dim sm:inline">
+                      Esc closes back to your exact spot
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <a
+                      href="#/terminal"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-7 items-center rounded-md border border-sd-line bg-sd-surface px-2.5 text-[11px] font-medium text-sd-sec transition-colors hover:text-sd-ink"
+                    >
+                      New tab
+                      <ExternalLink className="ml-1 h-3 w-3" aria-hidden />
+                    </a>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 border-sd-line px-2.5 text-[11px]"
+                      onClick={() => openFullWorkspace('terminal')}
+                    >
+                      Full page
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="h-7 bg-sd-cobalt-btn px-2.5 text-[11px] font-semibold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep"
+                      onClick={() => setDrawerOpen(false)}
+                    >
+                      <X className="mr-1 h-3.5 w-3.5" /> Back to lesson
+                    </Button>
+                  </div>
+                </div>
+
+                {!masked ? (
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-sd-line bg-sd-cobalt-wash/40 px-4 py-2 text-[11.5px]">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 rounded border border-sd-cobalt/40 bg-sd-cobalt/15 px-1.5 py-px font-mono text-[9.5px] font-bold text-sd-cobalt-text">
+                        {data.pivotQuery.dialect}
+                      </span>
+                      <code className="truncate font-mono text-[11px] text-sd-ink">{data.pivotQuery.query}</code>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 shrink-0 border-sd-line bg-sd-surface px-2 text-[10.5px]"
+                      onClick={() => copyText('drawer-pivot', data.pivotQuery.query)}
+                    >
+                      {copiedId === 'drawer-pivot' ? <Check className="mr-1 h-3 w-3 text-sd-mint-text" /> : <Copy className="mr-1 h-3 w-3" />}
+                      {copiedId === 'drawer-pivot' ? 'Copied' : 'Copy query'}
+                    </Button>
+                  </div>
+                ) : null}
+
+                <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+                  <Suspense
+                    fallback={
+                      <div className="flex items-center gap-2 rounded-lg border border-sd-line bg-sd-surface p-5 font-mono text-[12px] text-sd-sec-dim">
+                        <Terminal className="h-4 w-4 animate-pulse text-sd-cobalt-text" />
+                        Loading SIEM Terminal…
+                      </div>
+                    }
+                  >
+                    <LazyTerminalView />
+                  </Suspense>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   )
 }
