@@ -97,6 +97,12 @@ export async function POST(req: NextRequest) {
   // exactly the graceful degradation the route already promises.
   const gate = await guard(req, { route: 'tutor-ask', limit: 20, windowMs: 60_000, maxBodyBytes: 17 * 1024 * 1024 })
   if (!gate.ok) return gate.response!
+  const { serverGuideGate } = await import('@/lib/soc/server-guide-gate')
+  const { GUIDE_MODE_HEADER } = await import('@/lib/soc/shared/guide-modes')
+  const guideGate = await serverGuideGate({ clientMode: req.headers.get(GUIDE_MODE_HEADER), actor: gate.actor ?? null })
+  if (guideGate.off && guideGate.reason === 'certification') {
+    return NextResponse.json({ ok: false, code: 'guide-off', message: 'Voice tutor is locked while a certification exam attempt is open.' }, { status: 403 })
+  }
   try {
     const body = (gate.body ?? {}) as { audio_base64?: unknown }
     const audio = typeof body.audio_base64 === 'string' ? body.audio_base64 : ''

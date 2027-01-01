@@ -80,9 +80,9 @@ export function ModuleConclusionLab({ module, guideMode }: { module: string; gui
         <ProofGauge pct={pct} ok={gate.ok} />
         <div className="min-w-0">
           <h3 className="text-[11px] font-bold uppercase tracking-wider text-sd-sec-strong">
-            Conclusion lab — prove it before you conclude <span className="font-mono text-[9px] text-sd-sec-dim">Batch {lab.batch} · {lab.seat} seat · {lab.estate} · SIM</span>
+            Conclusion lab — check proof before you decide <span className="font-mono text-[9px] text-sd-sec-dim">{lab.seat} role · {lab.estate} · practice data</span>
           </h3>
-          <p className="text-[10px] text-sd-sec-dim">Decide only after you collect proof. Goal: {std.conclusion}.</p>
+          <p className="text-[10px] text-sd-sec-dim">Collect proof first, then choose your answer. Goal: {std.conclusion}.</p>
         </div>
         {labs.length > 1 ? (
           <div className="ml-auto flex flex-wrap gap-1" role="tablist" aria-label="Lab exercises">
@@ -108,10 +108,10 @@ export function ModuleConclusionLab({ module, guideMode }: { module: string; gui
               <li><b>Check:</b> click the check buttons below (identity, host, network…). Each check shows facts.</li>
               <li><b>Sort facts:</b> FOR = looks bad. AGAINST = looks safe / normal. UNKNOWN = not sure yet, check more.</li>
               <li><b>Try to prove yourself wrong:</b> write one safe explanation and check it. This stops guessing.</li>
-              <li><b>Decide:</b> set confidence (how sure you are), then pick your answer. Buttons unlock when proof is enough.</li>
+              <li><b>Decide:</b> set confidence (how sure you are), then pick your answer. Buttons unlock when you have enough proof.</li>
             </ol>
             <p className="mt-1.5"><b>Example:</b> login from a new country (FOR) + user on approved travel (AGAINST) + device unknown (UNKNOWN) → check the device before deciding.</p>
-            <p className="mt-1"><b>Common mistakes:</b> deciding from the alert name alone · only collecting FOR facts · 100% confidence with UNKNOWNs left.</p>
+            <p className="mt-1"><b>Common mistakes:</b> deciding from the alert name alone · only collecting FOR facts · picking 100% confidence when unknowns remain.</p>
           </details>
         ) : null}
 
@@ -134,7 +134,7 @@ export function ModuleConclusionLab({ module, guideMode }: { module: string; gui
             </button>
           ))}
         </div>
-        {!gate.ok ? <p className="text-[10px] text-sd-sec-dim">Answer buttons unlock after enough proof. That is the rule here: proof first, answer second.</p> : null}
+        {!gate.ok ? <p className="text-[10px] text-sd-sec-dim">Answer buttons unlock once you pin enough proof above. Proof first, decision second.</p> : null}
 
         {busy ? (
           <div aria-label="Grading in progress" className="space-y-1.5">

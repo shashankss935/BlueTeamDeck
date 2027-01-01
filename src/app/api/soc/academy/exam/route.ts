@@ -154,6 +154,8 @@ export async function GET(req: NextRequest) {
   let served: ServedPaper | null = null
   let attemptId: string | null = null
   let reused = false
+  let openStartedAtMs: number | null = null
+  let remainingSec: number | null = mode === 'cert' ? CERT_TIME_LIMIT_SEC : null
   if (actor && mode === 'cert') {
     const open = (await examAttemptsFor(actor, exam.id)).find((r) => r.mode === 'cert' && r.status === 'open')
     if (open) {
@@ -166,6 +168,8 @@ export async function GET(req: NextRequest) {
             seed = open.seed
             attemptId = open.id
             reused = true
+            openStartedAtMs = open.startedAt.getTime()
+            remainingSec = Math.max(0, Math.round(CERT_TIME_LIMIT_SEC - elapsedSec))
           }
         } catch { /* corrupt row — fall through to a fresh attempt */ }
       } else {
@@ -194,6 +198,7 @@ export async function GET(req: NextRequest) {
     // the attempt row is the autosave target + the history entry (G4);
     // it pins the served set so POST grades EXACTLY what was served
     attemptId = await createExamAttempt(actor, exam.id, mode, seed, served).catch(() => null)
+    openStartedAtMs = Date.now()
   }
   return NextResponse.json({
     ok: true,
@@ -203,8 +208,11 @@ export async function GET(req: NextRequest) {
     difficulty: exam.difficulty,
     tier: exam.tier,
     mode,
+    reused,
     paperLevel: paperLvl,
     attemptId,
+    startedAt: mode === 'cert' && openStartedAtMs ? new Date(openStartedAtMs).toISOString() : null,
+    remainingSec,
     // AUDIT 2026-12-31 (MUST 2): the truth about mode separation at this
     // catalogue depth — the UI must not claim disjoint banks when the
     // flag is false (real banks today: mcq false / pbq false).

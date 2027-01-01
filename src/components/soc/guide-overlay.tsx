@@ -59,13 +59,21 @@ function saveHidden(s: Set<string>) {
  *  always means "teaching is visible" again. */
 export function GuidePin() {
   // v211 PERF: selective subscription (was selector-less → re-rendered on
-  // every telemetry tick; renders only these three slices).
-  const { progress, act, view } = useSoc(
-    useShallow((s) => ({ progress: s.progress, act: s.act, view: s.view })),
+  // every telemetry tick; renders only these slices).
+  const { progress, act, view, guideMode, setGuideMode } = useSoc(
+    useShallow((s) => ({
+      progress: s.progress,
+      act: s.act,
+      view: s.view,
+      guideMode: s.guideMode,
+      setGuideMode: s.setGuideMode,
+    })),
   )
-  const guided = progress?.guidedMode ?? true
+  const soloOrReview = guideMode === 'solo' || guideMode === 'review'
+  const guided = (progress?.guidedMode ?? true) && !soloOrReview
   const toggle = (v: boolean) => {
     if (v) reopenGuide(view)
+    setGuideMode(v ? 'guided' : 'solo')
     void act({ type: 'guided-mode', enabled: v })
   }
   return (
@@ -92,8 +100,11 @@ export function GuidePin() {
  *  above every view; renders NOTHING when guide mode is off or the
  *  analyst dismissed it for this view (re-open via the Guide button). */
 export function GuideOverlay({ view }: { view: SocView }) {
-  const progress = useSoc((s) => s.progress)
-  const guided = progress?.guidedMode ?? true
+  const { progress, guideMode } = useSoc(
+    useShallow((s) => ({ progress: s.progress, guideMode: s.guideMode })),
+  )
+  const soloOrReview = guideMode === 'solo' || guideMode === 'review'
+  const guided = (progress?.guidedMode ?? true) && !soloOrReview
   const cur = GUIDES[view]
   const [dismissed, setDismissed] = useState(false)
   const [restored, setRestored] = useState(false)
@@ -268,8 +279,11 @@ export function GuideOverlay({ view }: { view: SocView }) {
  *  guide is the slim strip above). Kept for the v200 test contract (the
  *  early-return is pinned); do not mount it anywhere. */
 export function GuideHint({ view }: { view: SocView }) {
-  const progress = useSoc((s) => s.progress)
+  const { progress, guideMode } = useSoc(
+    useShallow((s) => ({ progress: s.progress, guideMode: s.guideMode })),
+  )
   if (!(progress?.guidedMode ?? true)) return null
+  if (guideMode === 'solo' || guideMode === 'review') return null
   const cur = GUIDES[view]
   if (!cur) return null
   return (
