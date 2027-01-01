@@ -6,6 +6,8 @@ import { describe, test, expect, beforeEach } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { speakSentenceQueueBrowser } from '../src/lib/soc/browser-tts'
 import { claimSpeech, stopAllSpeech, __resetSpeechArbiterForTests } from '../src/lib/soc/speech-arbiter'
+import { splitSpokenSentences } from '../src/lib/soc/voice-pipeline'
+import { isBargeIn } from '../src/lib/soc/barge-in'
 
 class FakeUtterance {
   rate = 1; pitch = 1; lang = ''; voice: unknown = null
@@ -14,11 +16,11 @@ class FakeUtterance {
   constructor(public text: string) {}
 }
 
-function installEngine(mode: 'end' | 'cancel-on-stop' = 'end') {
+function installEngine(mode: 'end' | 'cancel-on-stop' | 'cancel-first' = 'end') {
   const spoken: string[] = []
   let current: FakeUtterance | null = null
   const engine = {
-    speaking: false, paused: false,
+    speaking: false, paused: false, pending: false,
     getVoices: () => [],
     resume: () => { engine.paused = false },
     pause: () => { engine.paused = true },
@@ -28,7 +30,12 @@ function installEngine(mode: 'end' | 'cancel-on-stop' = 'end') {
     },
     speak: (u: FakeUtterance) => {
       spoken.push(u.text); current = u; engine.speaking = true
-      if (mode === 'end') queueMicrotask(() => { engine.speaking = false; u.onend?.() })
+      if (mode === 'cancel-first' && spoken.length === 1) {
+        // Chrome cancel-then-speak race: new utterance errors canceled
+        queueMicrotask(() => { engine.speaking = false; u.onerror?.({ error: 'canceled' }) })
+      } else if (mode !== 'cancel-on-stop') {
+        queueMicrotask(() => { engine.speaking = false; u.onend?.() })
+      }
     },
   }
   ;(globalThis as Record<string, unknown>).window = {
@@ -64,6 +71,42 @@ describe('voice TTS queue + STOP regression', () => {
     stopAllSpeech()
     expect(await p).toBe('halted')
     expect(spoken).toEqual(['One.'])
+  })
+
+
+  const PARAGRAPH = 'Stage one, intake: write what fired, when, which user and host, and the exact evidence. Do not judge yet. Keep proof in three columns: for, against, and unknown. Check question: what three facts do you record before forming a verdict? Say next, example, or quiz.'
+
+  test('exact reported paragraph speaks every sentence, not just till exact evidence', async () => {
+    const { spoken } = installEngine()
+    const chunks = splitSpokenSentences(PARAGRAPH)
+    expect(chunks.length).toBe(5)
+    expect(chunks[0]).toContain('exact evidence.')
+    const claim = claimSpeech(PARAGRAPH, { owner: 'voice-hub' })!
+    const r = await speakSentenceQueueBrowser(chunks, { claim, isAlive: () => claim.isCurrent() })
+    expect(r).toBe('spoken')
+    expect(spoken).toEqual(chunks)
+    expect(spoken[spoken.length - 1]).toBe('Say next, example, or quiz.')
+  })
+
+  test('cancel-race on first fallback utterance retries instead of truncating', async () => {
+    const { spoken } = installEngine('cancel-first')
+    const chunks = splitSpokenSentences(PARAGRAPH)
+    const claim = claimSpeech(PARAGRAPH, { owner: 'voice-hub' })!
+    const r = await speakSentenceQueueBrowser(chunks, { claim, isAlive: () => claim.isCurrent() })
+    expect(r).toBe('spoken')
+    // first sentence attempted twice (race + retry), rest once each
+    expect(spoken).toEqual([chunks[0]!, ...chunks])
+  })
+
+  test('echo of the paragraph does not barge in and kill playback', () => {
+    // soft control word inside the teaching text itself
+    expect(isBargeIn({ partial: 'question what three facts do you record', speaking: PARAGRAPH })).toBe(false)
+    expect(isBargeIn({ partial: 'check question what three facts', speaking: PARAGRAPH })).toBe(false)
+    // ASR-misheard echo minting fresh words
+    expect(isBargeIn({ partial: 'stage one in take bright what fired', speaking: PARAGRAPH })).toBe(false)
+    // real interruptions still barge
+    expect(isBargeIn({ partial: 'stop', speaking: PARAGRAPH })).toBe(true)
+    expect(isBargeIn({ partial: 'what about attachments', speaking: PARAGRAPH })).toBe(true)
   })
 
   test('voice-hub STOP turns mic off and cert lock stops everything', () => {

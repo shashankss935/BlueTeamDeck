@@ -182,7 +182,11 @@ export function midSpeechInterject(utterance: string, lastSpoken: string | null)
     const said = u.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3)
     let hits = 0
     for (const w of said) if (spoken.includes(w)) hits++
-    if (said.length > 0 && hits / said.length >= 0.6) return false // echo
+    // 0.4, not 0.6: ASR mishears echo words ("intake" → "in take"),
+    // so a verbatim echo can score well under 60% verbatim hits.
+    // Two-plus matching distinctive words at ≥40% is still echo —
+    // a real short interjection brings fresh vocabulary instead.
+    if (said.length > 0 && hits >= 2 && hits / said.length >= 0.4) return false // echo
   }
   // question-shaped or command-shaped short bursts interject
   return true
