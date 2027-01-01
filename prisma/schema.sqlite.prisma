@@ -184,6 +184,7 @@ model InterviewRun {
 // v13 — completed training-lab scenario attempts (skill-based assessment)
 model TrainingAttempt {
   id              String    @id
+  userId          String?   // AUDIT 2026-12-31 (MUST 8/9): the account that ran the attempt (null = anonymous legacy floor)
   scenarioKey     String
   templateVersion String?  // v48 R7: TEMPLATE_VERSION at generation time (null on pre-v48 rows)
   level           String   // L1 | L2 | L3
@@ -745,4 +746,17 @@ model ShiftHandover {
   open       Boolean   @default(true)
   updatedAt   DateTime @updatedAt
   @@index([userId])
+}
+
+// AUDIT 2026-12-31 (MUST 11 — AI cost exposure): a durable per-account
+// daily AI budget. Signed-in learners get a generous daily cap; the
+// counter lives in the database so it holds across serverless isolates.
+model AiUsageDay {
+  id        String   @id      // `${userId}:${YYYY-MM-DD}`
+  userId    String
+  day       String             // YYYY-MM-DD (UTC)
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, day])
 }
