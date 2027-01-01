@@ -72,7 +72,12 @@ export async function POST(req: Request) {
       error: 'AI assistant is locked while a certification exam attempt is open.',
     }, { status: 403 })
   }
-  const hasUpstream = nvidiaStatus().configured || Boolean(process.env.ZAI_API_KEY?.trim() || process.env.GLM_API_KEY?.trim())
+  const hasUpstream = nvidiaStatus().configured || Boolean(
+    process.env.ZAI_API_KEY?.trim() ||
+    process.env.GLM_API_KEY?.trim() ||
+    process.env.KIMI_API_KEY?.trim() ||
+    process.env.MINIMAX_API_KEY?.trim(),
+  )
   const budgetChecked = hasUpstream && !guideGate.off && process.env.AI_DISABLED !== '1'
   if (budgetChecked) {
     const budget = await checkAndConsumeAiBudget(g.actor)

@@ -499,7 +499,7 @@ function downloadBlob(name: string, data: BlobPart, mime: string) {
 // ---------------- component ----------------
 
 export function PacketCapture({ pivotFilter, onPivotConsumed }: { pivotFilter?: string | null; onPivotConsumed?: () => void } = {}) {
-  const { packets, engine } = useSoc(useShallow((s) => ({ packets: s.packets, engine: s.engine })))
+  const { packets, engine, autoFeed } = useSoc(useShallow((s) => ({ packets: s.packets, engine: s.engine, autoFeed: s.autoFeed })))
   const [filterExpr, setFilterExpr] = useState('')
   const [selectedNo, setSelectedNo] = useState<number | null>(null)
   const [paused, setPaused] = useState(false)
@@ -643,10 +643,10 @@ export function PacketCapture({ pivotFilter, onPivotConsumed }: { pivotFilter?: 
       <div className="toolrow">
         <MonitorPlay className="h-3.5 w-3.5 text-sd-cobalt-text" />
         <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-sd-sec">Packet capture</h2>
-        <span className="rounded bg-sd-line px-1.5 py-px font-mono text-[9px] text-sd-sec">v89 · Wireshark model</span>
+        <span className="rounded bg-sd-line px-1.5 py-px font-mono text-[9px] text-sd-sec">Wireshark model</span>
         <span className="ml-auto flex items-center gap-1.5 text-[10px] text-sd-sec-dim">
-          <Network className={cn('h-3 w-3', engine.connected ? 'text-sd-mint' : 'text-sd-sevcrit')} />
-          {engine.connected ? 'sensor live' : 'sensor disconnected'} · {paused ? 'paused' : 'capturing'}
+          <Network className={cn('h-3 w-3', engine.connected || (engine.unavailable && autoFeed?.active) ? 'text-sd-mint' : 'text-sd-sevcrit')} />
+          {engine.connected ? 'sensor live' : engine.unavailable && autoFeed?.active ? 'auto feed live' : 'sensor disconnected'} · {paused ? 'paused' : 'capturing'}
         </span>
         {followTuple ? (
           <Button size="sm" variant="ghost" className="h-8 px-2.5 text-[10px] text-sd-cobalt-text" onClick={() => setFollowTuple(null)}>

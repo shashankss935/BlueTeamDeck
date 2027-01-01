@@ -130,3 +130,50 @@ describe('shell efficiency & AdminView boundary coverage', () => {
     expect(src).toContain('10_000')
   })
 })
+
+describe('AI budget completeness, zero-503 probe & 3MB chunk decoupling', () => {
+  test('ASR routes and AI gateway enforce daily AI budget across all configured providers', () => {
+    const transcribe = read('src/app/api/soc/interview/transcribe/route.ts')
+    const tutorAsk = read('src/app/api/soc/tutor/ask/route.ts')
+    const aiRoute = read('src/app/api/soc/ai/route.ts')
+    const resumeAi = read('src/lib/soc/interview-resume-ai.ts')
+    const roomRoute = read('src/app/api/soc/interview/room/route.ts')
+    expect(transcribe).toContain('checkAndConsumeAiBudget')
+    expect(tutorAsk).toContain('checkAndConsumeAiBudget')
+    expect(aiRoute).toContain('KIMI_API_KEY')
+    expect(aiRoute).toContain('MINIMAX_API_KEY')
+    expect(resumeAi).toContain('userId: actor?.id')
+    expect(roomRoute).toContain('readResume(text, undefined, wall)')
+  })
+
+  test('probeEngineUnavailable checks /api/health before /engine/ to avoid 503 console spam', () => {
+    const client = read('src/store/soc-client.ts')
+    const healthIdx = client.indexOf("fetch('/api/health'")
+    const engineIdx = client.indexOf("fetch('/engine/?EIO=4&transport=polling'")
+    expect(healthIdx).toBeGreaterThan(0)
+    expect(engineIdx).toBeGreaterThan(healthIdx)
+  })
+
+  test('visible internal version labels removed and packet-capture reports serverless auto feed truthfully', () => {
+    expect(read('src/components/soc/admin-view.tsx')).not.toContain('v223: ADMIN role')
+    const pcap = read('src/components/soc/packet-capture.tsx')
+    expect(pcap).not.toContain('v89 · Wireshark model')
+    expect(pcap).toContain('auto feed live')
+  })
+
+  test('ACADEMY_TRACK_META matches ACADEMY_TRACKS 1:1 and non-Academy surfaces avoid static 3MB import', async () => {
+    const { ACADEMY_TRACK_META, TOTAL_LESSONS_META } = await import('../src/lib/soc/academy-track-meta')
+    const { ACADEMY_TRACKS, TOTAL_LESSONS } = await import('../src/lib/soc/academy-curriculum')
+    expect(TOTAL_LESSONS_META).toBe(TOTAL_LESSONS)
+    expect(ACADEMY_TRACK_META.map((t) => ({ code: t.code, name: t.name, lessonCount: t.lessonCount })))
+      .toEqual(ACADEMY_TRACKS.map((t) => ({ code: t.code, name: t.name, lessonCount: t.lessons.length })))
+    for (const rel of [
+      'src/components/soc/ai/voice-hub.tsx',
+      'src/components/soc/terminal-view.tsx',
+      'src/components/soc/career-view.tsx',
+      'src/components/soc/training/cert-drills.tsx',
+    ]) {
+      expect(read(rel)).not.toMatch(/^import\s+.*from\s+['"]@\/lib\/soc\/academy-curriculum['"]/m)
+    }
+  })
+})

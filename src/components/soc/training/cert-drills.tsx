@@ -23,7 +23,7 @@ import { CERT_EXAMS, certCoverage, type CertExam } from '@/lib/soc/academy-cert-
 // real certReadinessList() pulled all 780 exam answers into the client
 // bundle (it builds every paper from the banks just to count questions).
 import { CERT_READINESS_LIST as certReadinessList } from '@/lib/soc/academy-cert-readiness-list'
-import { ACADEMY_TRACKS, trackByCode } from '@/lib/soc/academy-curriculum'
+import { trackNameByCode } from '@/lib/soc/academy-track-meta'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -185,7 +185,7 @@ export function CertDrills({ onOpenDrill }: { onOpenDrill: (ref: string) => void
                     </span>
                     {c.tracks.map((t) => (
                       <span key={t} className="rounded border border-sd-mint/25 bg-sd-mint/5 px-1.5 py-0.5 text-[9px] font-semibold text-sd-mint-text">
-                        {trackByCode(t)?.name ?? t}
+                        {trackNameByCode(t) ?? t}
                       </span>
                     ))}
                     <span className="text-[9px] text-sd-sec-dim">

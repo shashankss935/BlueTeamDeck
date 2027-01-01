@@ -63,12 +63,11 @@ import { useShallow } from 'zustand/react/shallow'
 // Lesson ids from tracks do not exist in the store, the quiz bank or
 // completeLesson; every 'teach-course'/'teach-topic' lesson resolution
 // silently failed or resolved to a phantom. Teach from the REAL catalog.
-import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
+import type { AcademyTrack, TrackLesson } from '@/lib/soc/academy-types'
 import { routeVoiceCommand, bestLessonForUtterance, findLessonByTitle, type LessonRef, type VoiceCommand } from '@/lib/soc/voice-intents'
 import { narrationRemoteAwaitState, narrationRemoteSend, type NarrationRemoteState } from '@/lib/soc/narration-remote'
 import { useVoiceRecorder, type RecorderTake } from '../interview/voice'
 import type { AskQuestionData, VoiceCommandData, ProfessorData, ProfessorGradeData } from '@/lib/soc/ai-tasks'
-import type { TrackLesson } from '@/lib/soc/academy-types'
 import {
   readVoiceSettings, writeVoiceSettings, VOICE_PRESETS, SPEED_FLOOR, SPEED_CAP,
   RECOGNITION_ACCENTS, clampRecognitionLang,
@@ -94,9 +93,29 @@ import { readHubLayout, writeHubLayout, DEFAULT_HUB_LAYOUT, type HubLayout } fro
 import { isBargeIn, partialLooksEcho } from '@/lib/soc/barge-in'
 import { storedGuideMode, GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 
+let academyTracksCache: AcademyTrack[] | null = null
+let academyTracksPromise: Promise<AcademyTrack[]> | null = null
+/** Lazily load the full Academy curriculum only when a voice lesson command
+ *  runs so the 3+ MB prose bank never rides the global app shell bundle. */
+async function loadAcademyTracks(): Promise<AcademyTrack[]> {
+  if (academyTracksCache) return academyTracksCache
+  if (!academyTracksPromise) {
+    academyTracksPromise = import('@/lib/soc/academy-curriculum')
+      .then((m) => {
+        academyTracksCache = m.ACADEMY_TRACKS
+        return m.ACADEMY_TRACKS
+      })
+      .catch((e) => {
+        academyTracksPromise = null
+        throw e
+      })
+  }
+  return academyTracksPromise
+}
+
 /** v140: lesson title → the lesson's platform id (for startLecture). */
-function lessonIdForTitle(title: string): string | null {
-  for (const t of ACADEMY_TRACKS) {
+function lessonIdForTitle(title: string, tracks: AcademyTrack[]): string | null {
+  for (const t of tracks) {
     const l = t.lessons.find((x) => x.title.toLowerCase() === title.toLowerCase())
     if (l) return l.id
   }
@@ -353,8 +372,8 @@ interface LectureSession {
 }
 
 /** First unfinished lesson of a course — where a course lecture starts. */
-function firstOpenLesson(courseCode: string, done: string[]): { lessonId: string; title: string } | null {
-  const track = ACADEMY_TRACKS.find((t) => t.code === courseCode)
+function firstOpenLesson(courseCode: string, done: string[], tracks: AcademyTrack[]): { lessonId: string; title: string } | null {
+  const track = tracks.find((t) => t.code === courseCode)
   const lesson = track?.lessons.find((l) => !done.includes(l.id))
   return lesson ? { lessonId: lesson.id, title: lesson.title } : null
 }
@@ -604,7 +623,8 @@ export function useVoiceAssistant(): VoiceAssistant {
 
   const startLecture = useCallback(async (lessonId: string, courseQueue: Array<{ lessonId: string; title: string }> | null): Promise<void> => {
     setState('thinking')
-    const track = ACADEMY_TRACKS.find((t) => t.lessons.some((l) => l.id === lessonId))
+    const tracks = await loadAcademyTracks()
+    const track = tracks.find((t) => t.lessons.some((l) => l.id === lessonId))
     const lesson = track?.lessons.find((l) => l.id === lessonId)
     if (!track || !lesson) return
     const data = await fetchLecture(lessonId, 'auto')
@@ -710,7 +730,8 @@ export function useVoiceAssistant(): VoiceAssistant {
 
   /** Lecture done: credit the lesson read, offer the course's next lesson. */
   const finishLecture = useCallback(async (lec: LectureSession): Promise<void> => {
-    const track = ACADEMY_TRACKS.find((t) => t.code === lec.courseCode)
+    const tracks = await loadAcademyTracks()
+    const track = tracks.find((t) => t.code === lec.courseCode)
     const lessons = track?.lessons ?? []
     const doneIdx = lessons.findIndex((l) => l.id === lec.lessonId)
     const nextLesson = lessons[doneIdx + 1]
@@ -724,7 +745,8 @@ export function useVoiceAssistant(): VoiceAssistant {
   /** Re-fetch the same lecture at a new level band ("easier"/"harder"). */
   const restartLecture = useCallback(async (lessonId: string, level: string, queue: Array<{ lessonId: string; title: string }> | null): Promise<void> => {
     setState('thinking')
-    const track = ACADEMY_TRACKS.find((t) => t.lessons.some((l) => l.id === lessonId))
+    const tracks = await loadAcademyTracks()
+    const track = tracks.find((t) => t.lessons.some((l) => l.id === lessonId))
     const data = await fetchLecture(lessonId, level)
     if (!data || !track) { setState('error'); return }
     lectureRef.current = {
@@ -936,7 +958,8 @@ export function useVoiceAssistant(): VoiceAssistant {
     setState('thinking')
     // 1. fetch the questions (answers stripped server-side)
     let kc: { id: string; questions: Array<{ q: string; options: string[] }> } | null = null
-    const lesson = ACADEMY_TRACKS.flatMap((t) => t.lessons).find((l) => l.id === lessonId)
+    const tracks = await loadAcademyTracks()
+    const lesson = tracks.flatMap((t) => t.lessons).find((l) => l.id === lessonId)
     try {
       const res = await fetch('/api/soc/ai', {
         method: 'POST',
@@ -954,7 +977,7 @@ export function useVoiceAssistant(): VoiceAssistant {
     }
     const lec: LectureSession = {
       lessonId, lessonTitle: lesson.title,
-      courseCode: ACADEMY_TRACKS.find((t) => t.lessons.some((l) => l.id === lessonId))?.code ?? 'SOC',
+      courseCode: tracks.find((t) => t.lessons.some((l) => l.id === lessonId))?.code ?? 'SOC',
       topic: lesson.title, level: 'fresher', parts: [], partIdx: 0, example: null,
       awaitingAnswer: true, lastGrade: null, courseLessonQueue: [], interrupted: false,
       walkthrough: null, walkCheck: null,
@@ -1021,7 +1044,8 @@ export function useVoiceAssistant(): VoiceAssistant {
     setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: verdict }])
     await speak(verdict, { kind: 'ack' })
     // NEXT-LESSON suggestion — the teacher's pointer forward
-    const track = ACADEMY_TRACKS.find((t) => t.lessons.some((l) => l.id === k.lessonId))
+    const tracks = await loadAcademyTracks()
+    const track = tracks.find((t) => t.lessons.some((l) => l.id === k.lessonId))
     const doneIds = useSoc.getState().progress?.lessonsDone ?? []
     const next = track?.lessons.find((l) => !doneIds.includes(l.id) && l.id !== k.lessonId)
     if (passed && next) {
@@ -1481,7 +1505,8 @@ export function useVoiceAssistant(): VoiceAssistant {
 
     // 3. install the session: walkthrough steps as the teaching units
     if (evidence) {
-      const track = lessonId ? ACADEMY_TRACKS.find((t) => t.lessons.some((l) => l.id === lessonId)) : null
+      const tracks = lessonId ? await loadAcademyTracks() : []
+      const track = lessonId ? tracks.find((t) => t.lessons.some((l) => l.id === lessonId)) : null
       lectureRef.current = {
         lessonId: lessonId ?? 'walkthrough',
         lessonTitle: track?.lessons.find((l) => l.id === lessonId)?.title ?? 'Guided walkthrough',
@@ -1804,8 +1829,9 @@ export function useVoiceAssistant(): VoiceAssistant {
       return
     }
 
-    // 1. deterministic hop — instant, network-free
-    const lessons: LessonRef[] = ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => ({ code: t.code, title: l.title })))
+    // 1. deterministic hop — lazy-loaded curriculum index
+    const tracks = await loadAcademyTracks()
+    const lessons: LessonRef[] = tracks.flatMap((t) => t.lessons.map((l) => ({ code: t.code, title: l.title })))
     const narrationLive = audioRef.current?.src?.length ? true : false
     let cmd: VoiceCommand = routeVoiceCommand(utterance, lessons, {
       hasActiveNarration: narrationLive,
@@ -1955,7 +1981,7 @@ export function useVoiceAssistant(): VoiceAssistant {
       case 'open-lesson': {
         const found = lessons.find((l) => l.title === cmd.target)
         if (found) {
-          const track = ACADEMY_TRACKS.find((t) => t.lessons.some((l) => l.title === found.title))
+          const track = tracks.find((t) => t.lessons.some((l) => l.title === found.title))
           const lesson = track?.lessons.find((l) => l.title === found.title)
           if (track && lesson) {
             const { setAcademySeed } = useSoc.getState()
@@ -2029,9 +2055,9 @@ export function useVoiceAssistant(): VoiceAssistant {
         // "teach me the tier one course" → walk the WHOLE course lesson
         // by lesson from the first unfinished one
         const done = useSoc.getState().progress?.lessonsDone ?? []
-        const start = firstOpenLesson(cmd.target ?? 'SOC-101', done)
-          ?? { lessonId: ACADEMY_TRACKS[0]!.lessons[0]!.id, title: ACADEMY_TRACKS[0]!.lessons[0]!.title }
-        const track = ACADEMY_TRACKS.find((t) => t.code === cmd.target)
+        const start = firstOpenLesson(cmd.target ?? 'SOC-101', done, tracks)
+          ?? { lessonId: tracks[0]!.lessons[0]!.id, title: tracks[0]!.lessons[0]!.title }
+        const track = tracks.find((t) => t.code === cmd.target)
         const queue = (track?.lessons ?? []).map((l) => ({ lessonId: l.id, title: l.title }))
         await startLecture(start.lessonId, queue)
         return
@@ -2047,9 +2073,9 @@ export function useVoiceAssistant(): VoiceAssistant {
         // the repaired ("investigate phishing analysis") matches live
         // phishing evidence and opens the real-time walkthrough.
         const wt = matchWalkthroughTopic(repairAsrUtterance(utterance) || utterance)
-        const lessonCatalog: LessonRef[] = ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => ({ code: t.code, title: l.title })))
+        const lessonCatalog: LessonRef[] = tracks.flatMap((t) => t.lessons.map((l) => ({ code: t.code, title: l.title })))
         const targetLesson = findLessonByTitle(cmd.target, lessonCatalog)
-        const targetLessonId = targetLesson ? lessonIdForTitle(targetLesson.title) : null
+        const targetLessonId = targetLesson ? lessonIdForTitle(targetLesson.title, tracks) : null
         if (wt) {
           const ok = await startWalkthrough(wt.id, targetLessonId)
           if (ok) return
@@ -2063,7 +2089,7 @@ export function useVoiceAssistant(): VoiceAssistant {
         // target did not resolve — pick the best lesson by title score
         // and teach it; only if the catalog itself is empty do we say so.
         const best = bestLessonForUtterance(utterance, lessonCatalog)
-        const bestId = best ? lessonIdForTitle(best.title) : null
+        const bestId = best ? lessonIdForTitle(best.title, tracks) : null
         if (best && bestId) {
           setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: `Teaching "${best.title}".` }])
           await startLecture(bestId, null)
@@ -2134,10 +2160,10 @@ export function useVoiceAssistant(): VoiceAssistant {
           return
         }
         // no offer parked: quiz the best-matching lesson from the words
-        const lessonCatalog: LessonRef[] = ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => ({ code: t.code, title: l.title })))
+        const lessonCatalog: LessonRef[] = tracks.flatMap((t) => t.lessons.map((l) => ({ code: t.code, title: l.title })))
         const best = bestLessonForUtterance(utterance, lessonCatalog)
         if (best) {
-          const id = lessonIdForTitle(best.title)
+          const id = lessonIdForTitle(best.title, tracks)
           if (id) { await runKnowledgeCheck(id); return }
         }
         const msg = 'Nothing to quiz yet — say teach me phishing first, then quiz me to bank the lesson.'

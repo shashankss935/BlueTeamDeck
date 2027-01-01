@@ -525,7 +525,7 @@ export async function POST(req: NextRequest) {
           if (text.length > MAX_RESUME_CHARS) text = text.slice(0, MAX_RESUME_CHARS)
           // v127: readResume — deterministic parse + one AI re-read; the
           // mode travels on the session and the payload.
-          const read = await readResume(text)
+          const read = await readResume(text, undefined, wall)
           resume = read.profile
           resumeReadMode = read.mode
           const record = await simulationRecord(wall.id)

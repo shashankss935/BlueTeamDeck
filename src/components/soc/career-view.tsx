@@ -12,7 +12,6 @@ import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { useLabXp } from './use-lab-xp'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
-import { TOTAL_LESSONS } from '@/lib/soc/academy-curriculum'
 import { KC_PASS } from '@/lib/soc/academy-progress'
 import { lessonKcKey } from '@/lib/soc/academy-quiz-types'
 import { EXAM_CATALOG, examKeyById, isExamPassedById, passMarkById } from '@/lib/soc/academy-exam-registry'
@@ -38,7 +37,7 @@ import type { AttemptSummary, LevelReadiness, SkillId } from '@/lib/soc/training
 import { SKILLS as TRAINING_SKILLS, TRAINING_PATHS, skillName } from '@/lib/soc/training/types'
 import { CAREER_TRACKS, CISO_NOTE, nextActions, reqStage, STAGE_META, trackCourses, trackCerts, trackSkillTargets, type CareerMetricBag, type CareerReq, type CareerCourseRef } from '@/lib/soc/career-paths'
 import { trackExtras } from '@/lib/soc/academy-modules'
-import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
+import { ACADEMY_TRACK_META, TOTAL_LESSONS_META as TOTAL_LESSONS } from '@/lib/soc/academy-track-meta'
 import type { HuntSession } from '@/lib/soc/hunt'
 import type { TrainingSelection } from '@/lib/soc/training/types'
 
@@ -172,7 +171,7 @@ function AttackMapPanel({ map, onDrill, drilling }: { map: InsightsResp['attackM
 function refToAcademySeed(c: CareerCourseRef): { examId?: string; lessonId?: string; trackCode?: string } {
   if (c.kind === 'exam') return { examId: c.ref }
   if (c.kind === 'module') {
-    for (const t of ACADEMY_TRACKS) {
+    for (const t of ACADEMY_TRACK_META) {
       const mod = trackExtras(t.code)?.modules.find((m) => m.id === c.ref)
       if (mod?.lessonIds?.length) return { trackCode: t.code, lessonId: mod.lessonIds[0] }
     }

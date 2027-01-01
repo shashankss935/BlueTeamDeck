@@ -545,7 +545,7 @@ export function AdminView() {
             <ul className="mt-1 space-y-1">
               <li>• <code className="text-sd-sec-strong">GET/POST /api/soc/admin/users</code> — accounts, sessions, disable/enable, reset password, promote/demote</li>
               <li>• <code className="text-sd-sec-strong">PUT /api/soc/intel/keys</code> — intel key rotation writes</li>
-              <li>• <code className="text-sd-sec-strong">POST {'{type:"reset"}'}</code> /api/soc/action — full profile wipe (v223: ADMIN role)</li>
+              <li>• <code className="text-sd-sec-strong">POST {'{type:"reset"}'}</code> /api/soc/action — full profile wipe (ADMIN role)</li>
               <li>• <code className="text-sd-sec-strong">POST /api/soc/world-watch</code> — live radar scans; scenario authoring validation</li>
             </ul>
           </div>

@@ -117,6 +117,13 @@ export async function POST(req: NextRequest) {
     if (!durationSec) {
       return NextResponse.json({ ok: false, code: 'bad-request', message: 'audio must be a valid WAV file' }, { status: 400 })
     }
+    if (!TEST_STUB) {
+      const { checkAndConsumeAiBudget, aiBudgetExceededPayload } = await import('@/lib/soc/ai-budget')
+      const budget = await checkAndConsumeAiBudget(gate.actor)
+      if (!budget.allowed) {
+        return NextResponse.json(aiBudgetExceededPayload(budget), { status: 429 })
+      }
+    }
     const segments = splitWavForAsr(wav)
     const texts: string[] = []
     let failed = 0

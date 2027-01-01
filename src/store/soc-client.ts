@@ -346,10 +346,27 @@ async function refreshEngineTicket(sessionId: string, onTicket?: (t: string) => 
  * distinguishes "engine down, keep retrying" (502/timeout/200) from
  * "engine impossible here, stop trying" (the 503 marker), so the client
  * never hammers a serverless proxy with reconnect backoff forever. */
+let engineUnavailableCache: { at: number; value: boolean } | null = null
+
 async function probeEngineUnavailable(): Promise<boolean> {
+  if (engineUnavailableCache?.value && Date.now() - engineUnavailableCache.at < 60_000) {
+    return true
+  }
+  try {
+    const hr = await fetch('/api/health', { cache: 'no-store' })
+    if (hr.ok) {
+      const h = (await hr.json().catch(() => null)) as { mode?: string } | null
+      if (h?.mode === 'serverless-auto-feed') {
+        engineUnavailableCache = { at: Date.now(), value: true }
+        return true
+      }
+    }
+  } catch { /* fall through to direct engine probe */ }
   try {
     const r = await fetch('/engine/?EIO=4&transport=polling', { cache: 'no-store' })
-    return r.status === 503 && r.headers.get('x-soc-engine') === 'unavailable'
+    const unavail = r.status === 503 && r.headers.get('x-soc-engine') === 'unavailable'
+    if (unavail) engineUnavailableCache = { at: Date.now(), value: true }
+    return unavail
   } catch {
     return false
   }

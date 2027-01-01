@@ -13,7 +13,6 @@ import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { MITRE_LOOKUP, IOCS } from '@/lib/soc/intel'
 import { levelFor } from '@/lib/soc/academy'
-import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
 import { EXAM_CATALOG, examKeyById, isExamPassedById, passMarkById } from '@/lib/soc/academy-exam-registry'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import { PLAYBOOKS } from '@/lib/soc/playbooks'
@@ -582,21 +581,24 @@ export function TerminalView() {
 
       case 'academy': {
         if (!progress) { out('Progress not loaded yet.', 'err'); break }
-        const totalLessons = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.length, 0)
-        const read = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.filter((l) => progress.lessonsDone.includes(l.id)).length, 0)
-        const certs = EXAM_CATALOG.filter((e) => isExamPassedById(e.id, progress.quizScores[examKeyById(e.id)])).length
-        out('SOC Academy — career curriculum (L1 → L2 → L3) plus specialist electives (NET-401 · CLOUD-401 · DET-401 · CTI-401):')
-        ACADEMY_TRACKS.forEach((t) => {
-          const r = t.lessons.filter((l) => progress.lessonsDone.includes(l.id)).length
-          out(`  ${t.code.padEnd(8)} ${t.name.padEnd(46)} lessons ${r}/${t.lessons.length}`)
-        })
-        out('\nCertification exams (Exam Center, 40–110 questions incl. investigation cases, pass at 70%):')
-        EXAM_CATALOG.forEach((e) => {
-          const best = progress.quizScores[examKeyById(e.id)]
-          const cert = isExamPassedById(e.id, best)
-          out(`  ${e.difficulty.padEnd(7)} ${e.name.padEnd(28)} ${cert ? 'CERTIFIED' : best != null ? `best ${best}/${e.count} (need ${passMarkById(e.id)})` : `not attempted (need ${passMarkById(e.id)}/${e.count})`}`)
-        })
-        out(`\nOverall: ${read}/${totalLessons} lessons read · ${certs}/${EXAM_CATALOG.length} certifications earned · open the Academy view to study and take exams.`)
+        out('Loading Academy curriculum index…')
+        void import('@/lib/soc/academy-curriculum').then(({ ACADEMY_TRACKS }) => {
+          const totalLessons = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.length, 0)
+          const read = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.filter((l) => progress.lessonsDone.includes(l.id)).length, 0)
+          const certs = EXAM_CATALOG.filter((e) => isExamPassedById(e.id, progress.quizScores[examKeyById(e.id)])).length
+          out('SOC Academy — career curriculum (L1 → L2 → L3) plus specialist electives (NET-401 · CLOUD-401 · DET-401 · CTI-401):')
+          ACADEMY_TRACKS.forEach((t) => {
+            const r = t.lessons.filter((l) => progress.lessonsDone.includes(l.id)).length
+            out(`  ${t.code.padEnd(8)} ${t.name.padEnd(46)} lessons ${r}/${t.lessons.length}`)
+          })
+          out('\nCertification exams (Exam Center, 110–115 questions incl. investigation cases, pass at 70%):')
+          EXAM_CATALOG.forEach((e) => {
+            const best = progress.quizScores[examKeyById(e.id)]
+            const cert = isExamPassedById(e.id, best)
+            out(`  ${e.difficulty.padEnd(7)} ${e.name.padEnd(28)} ${cert ? 'CERTIFIED' : best != null ? `best ${best}/${e.count} (need ${passMarkById(e.id)})` : `not attempted (need ${passMarkById(e.id)}/${e.count})`}`)
+          })
+          out(`\nOverall: ${read}/${totalLessons} lessons read · ${certs}/${EXAM_CATALOG.length} certifications earned · open the Academy view to study and take exams.`)
+        }).catch(() => out('Could not load Academy curriculum index — retry.', 'err'))
         break
       }
 

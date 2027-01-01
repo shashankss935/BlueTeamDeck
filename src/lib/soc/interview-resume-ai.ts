@@ -130,7 +130,13 @@ function parseAiJson<T>(raw: string): T | null {
 /** Shared LLM call discipline: full multi-provider ladder (Nemotron →
  *  GLM → Kimi → MiniMax) in production; mocked ZAI SDK strictly in
  *  hermetic unit tests (NODE_ENV=test && SOC_INTERVIEW_AI_TEST=1). */
-async function zaiChat(system: string, user: string): Promise<string | null> {
+export interface ResumeAiActor {
+  id?: string
+  role?: string
+  isGuest?: boolean
+}
+
+async function zaiChat(system: string, user: string, actor?: ResumeAiActor): Promise<string | null> {
   if (process.env.NODE_ENV === 'test' && process.env.SOC_INTERVIEW_AI_TEST === '1') {
     if (!isZaiConfigured()) return null
     try {
@@ -156,6 +162,9 @@ async function zaiChat(system: string, user: string): Promise<string | null> {
       prefer: 'nvidia',
       postVerdict: true,
       timeoutMs: 30_000,
+      userId: actor?.id,
+      userRole: actor?.role,
+      isGuest: actor?.isGuest,
     })
     return text ?? null
   } catch {
@@ -212,9 +221,9 @@ export function mergeRead(base: ResumeProfile, ai: AiRead): ResumeProfile {
 }
 
 /** Stage 1, one backend call: the model re-reads the resume. */
-async function aiReadResume(text: string): Promise<AiRead | null> {
+async function aiReadResume(text: string, actor?: ResumeAiActor): Promise<AiRead | null> {
   const { system, user } = buildReadPrompt(text)
-  const raw = await zaiChat(system, user)
+  const raw = await zaiChat(system, user, actor)
   return raw ? parseAiJson<AiRead>(raw) : null
 }
 
@@ -311,10 +320,11 @@ const aiForcedOff = (): boolean => process.env.NODE_ENV === 'test' && process.en
 export async function readResume(
   text: string,
   parse: (t: string) => ResumeProfile = parseResume,
+  actor?: ResumeAiActor,
 ): Promise<ReadResumeResult> {
   const base = parse(text)
   if (aiForcedOff()) return { profile: base, mode: 'deterministic' }
-  const ai = await aiReadResume(text)
+  const ai = await aiReadResume(text, actor)
   if (!ai) return { profile: base, mode: 'deterministic' }
   return { profile: mergeRead(base, ai), mode: 'ai' }
 }

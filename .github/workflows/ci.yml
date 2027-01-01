@@ -33,6 +33,9 @@ jobs:
       - name: Generate Prisma clients & seed local SQLite DB
         run: node scripts/ensure-seed.mjs
 
+      - name: Validate PostgreSQL Prisma schema
+        run: DATABASE_URL="postgresql://ci:ci@localhost:5432/ci" npx prisma validate --schema prisma/schema.prisma
+
       - name: Typecheck
         run: npx tsc --noEmit
 
