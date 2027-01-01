@@ -75,3 +75,62 @@ jobs:
             exit 1
           fi
           echo "Spoiler & client-NVIDIA scan clean: 0 hits."
+
+  postgres-migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: blueteamdeck_ci
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/blueteamdeck_ci
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.2.14'
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Generate PostgreSQL Prisma client
+        run: npx prisma generate --schema prisma/schema.prisma
+
+      - name: Apply all committed PostgreSQL migrations
+        run: npx prisma migrate deploy --schema prisma/schema.prisma
+
+      - name: Verify migration status and key tables
+        run: |
+          npx prisma migrate status --schema prisma/schema.prisma
+          node -e '
+            const { PrismaClient } = require("@prisma/client");
+            (async () => {
+              const db = new PrismaClient();
+              const rows = await db.$queryRawUnsafe("SELECT table_name FROM information_schema.tables WHERE table_schema = '\''public'\'' ORDER BY table_name");
+              const names = new Set(rows.map((r) => r.table_name));
+              for (const t of ["User", "TrainingAttempt", "AiUsageDay", "ExamAttempt", "InterviewRun", "_prisma_migrations"]) {
+                if (!names.has(t)) throw new Error("Missing expected table: " + t);
+              }
+              console.log("Postgres schema verified:", names.size, "public tables");
+              await db.$disconnect();
+            })().catch((e) => { console.error(e); process.exit(1); });
+          '
