@@ -46,7 +46,7 @@ export function passMarkById(id: ExamId): number {
  *  OR the v213 percentage (the v2 key banks 0–100 with 70 = pass). */
 export function isExamPassedById(id: ExamId, bestScore: number | undefined | null): boolean {
   if (bestScore == null) return false
-  return bestScore >= legacyPassMarkById(id)
+  return bestScore >= passMarkById(id)
 }
 
 /** Legacy raw-count pass marks, frozen at the pre-depth bank sizes
@@ -73,7 +73,10 @@ export function examPassedFromProgress(id: ExamId, scores: Record<string, number
   const lvl = meta ? paperLevel(meta.tier, null) : 'L1'
   const v2 = scores[examKeyV2ById(id)]
   if (v2 != null) return v2 >= Math.round(100 * passPctForLevel(lvl))
-  return isExamPassedById(id, scores[examKeyById(id)])
+  // legacy raw counts were earned against the pre-depth banks, so
+  // they are judged by the frozen legacy mark (never revoked)
+  const legacy = scores[examKeyById(id)]
+  return legacy != null && legacy >= legacyPassMarkById(id)
 }
 
 /** XP per correct answer for an exam id (drives the "improvement pays" math) */

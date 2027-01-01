@@ -83,7 +83,7 @@ describe('BATCH 9 — Academy leftovers', () => {
     expect(html).toContain('awarded to')
     expect(html).toContain('Kim Analyst')
     expect(html).toContain('passed with')
-    expect(html).toContain('90/120 correct') // legacy 90 correct against the current 120-question bank
+    expect(html).toContain('98/120 correct') // 82% of the current 120-question bank
     expect(html).toContain('pass mark 84')
     // the verification id is deterministic for the same exam+score+date
     const again = await certGET(req(certUrl('easy'), kim.cookie) as never)
