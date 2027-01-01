@@ -681,7 +681,7 @@ interface EmailV79Profile {
    *  noise vs spoofed attacks); defaulting everything to fail made
    *  benign mail read as hostile in the mailbox. 'none' = no SPF record /
    *  unsigned (the tiered corpus ships legitimately unsigned mail). */
-  auth?: { spf?: 'pass' | 'fail' | 'none'; dkim?: 'pass' | 'fail' | 'none'; dmarc?: 'pass' | 'fail' | 'none' }
+  auth?: { spf?: 'pass' | 'fail' | 'softfail' | 'none'; dkim?: 'pass' | 'fail' | 'softfail' | 'none'; dmarc?: 'pass' | 'fail' | 'softfail' | 'none' }
   attach?: Array<{ name: string; type: string; size: string; verdict: string }>
   urls?: Array<{ url: string; verdict: string }>
   mitre?: MitreEntry
