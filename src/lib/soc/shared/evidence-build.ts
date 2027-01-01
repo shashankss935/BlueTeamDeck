@@ -392,7 +392,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
         { pid: '3312', name: 'svchost_update.exe', cmd: '"...\\Templates\\svchost_update.exe"', parent: 'powershell.exe (5212)', user: u, note: key === 'priv-esc' ? 'requested SeDebugPrivilege — token manipulation' : 'dropped payload' },
       ],
       files: isRw
-        ? [{ path: 'C:\\Shares\\Finance\\*.xlsx → *.frsr', sha256: '—', verdict: 'encrypted in place (AES-256 + RSA pub key)', action: 'EDR killed encrypt_worker at 23% share coverage' }]
+        ? [{ path: 'C:\\Shares\\Finance\\*.xlsx → *.frsr', verdict: 'encrypted in place (AES-256 + RSA pub key)', action: 'EDR killed encrypt_worker at 23% share coverage' }]
         : [{ path: `C:\\Users\\${u}\\AppData\\Roaming\\Microsoft\\Templates\\svchost_update.exe`, sha256: fileSha, verdict: 'Trojan.Dropper (ConfuserEx)', action: 'quarantined' }],
       registry: [{ key: 'HKCU\\...\\Run\\OneDriveSyncUpdate', value: '"...\\svchost_update.exe"', verdict: 'persistence' }],
       persistence: isRw ? ['Scheduled task: \\Ransomware\\encrypt (created 09:41)', 'Volume shadow copies DELETED (vssadmin)'] : ['HKCU Run key: OneDriveSyncUpdate'],
@@ -682,7 +682,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
           { pid: '4402', name: 'explorer.exe', cmd: 'explorer.exe', user: u },
           { pid: '4510', name: 'robocopy.exe', cmd: 'robocopy \\\\file-server-01\\Finance E:\\PersonalBackup /E /Z', parent: 'explorer.exe (4402)', user: u, note: `${volGbTxt} GB copied to USB volume — DLP flagged` },
         ],
-      files: [{ path: 'E:\\PersonalBackup\\Finance\\', sha256: '—', verdict: `sensitive: ${(/dlp_classifiers":\["([^"]+)"/.exec(a.rawLog)?.[1] ?? 'payroll, M&A drafts')} (classification: CONFIDENTIAL)`, action: `DLP blocked further copies; ${volGbTxt} GB already moved` }],
+      files: [{ path: 'E:\\PersonalBackup\\Finance\\', verdict: `sensitive: ${(/dlp_classifiers":\["([^"]+)"/.exec(a.rawLog)?.[1] ?? 'payroll, M&A drafts')} (classification: CONFIDENTIAL)`, action: `DLP blocked further copies; ${volGbTxt} GB already moved` }],
       registry: undefined,
       persistence: undefined,
     }

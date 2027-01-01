@@ -411,7 +411,7 @@ export const BATCH215_APPSEC_TEMPLATES: AlertTemplate[] = [
   mk('ben-approved-ai-automation', 'AI Automation', 'AI Gateway', 'High', 3, () => {
     return {
     type: 'AI Automation', source: 'AI Gateway', severity: 'High',
-    title: pick(['Approved enterprise AI copilot processing support summaries', 'Policy-listed copilot run over the support queue', 'Sanctioned AI workflow digesting tickets', 'Enterprise AI automation inside the approved envelope', 'Copilot summarizing the approved document set']),
+    title: pick(['Enterprise AI copilot processing support summaries', 'High-volume copilot run over the support queue', 'AI workflow digesting support tickets', 'Automated AI digest exceeding baseline tokens', 'Copilot batch summarizing document queue']),
     description: `The enterprise AI copilot processed ${rr(20, 300)} support tickets into summaries at ${pick(['the daily triage hour'])}, inside the approved-use policy (support-queue digest, listed prompts, no customer-data paste). Volume matches the daily automation profile exactly.`,
     srcIP: '10.0.3.100', dstIP: '10.0.2.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'llm-gateway-01', username: 'svc_observability',

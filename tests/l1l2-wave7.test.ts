@@ -67,8 +67,8 @@ function gen1(t: { gen: (ctx?: unknown) => unknown }): AlertLike {
 }
 
 describe('wave 7 — modern 2025-2026 SOC & severity-balance bank', () => {
-  test('the bank is exactly 1111 templates and the 36 wave-7 keys are unique', () => {
-    expect(ALERT_TEMPLATES.length).toBe(1111) // wave 8: 923 + 188 severity-balance / modern SOC templates
+  test('the bank is 1135 templates and the 36 wave-7 keys are unique', () => {
+    expect(ALERT_TEMPLATES.length).toBe(1135) // wave 9: 1111 + 24 L2 benign/FP templates
     expect(WAVE_KEYS.length).toBe(36)
     expect(new Set(WAVE_KEYS).size).toBe(36)
     expect(waveTemplates.length).toBe(36)

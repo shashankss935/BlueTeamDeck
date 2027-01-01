@@ -170,7 +170,7 @@ export function drawSeatTemplate(opts: {
     state.recent.unshift(t.key)
     if (state.recent.length > state.cooldown) state.recent.length = state.cooldown
     state.uniqueDrawn += 1
-    return { template: t, band: tierBandForKey(t.key), estate }
+    return { template: t, band: tierBandForKey(t.key, (t as { tierBand?: TierBand }).tierBand), estate }
   }
 
   // seat lane: the band for the n-th unique single of the epoch
@@ -180,12 +180,19 @@ export function drawSeatTemplate(opts: {
 
   const isNoise = rng.next() < noiseShare
   // noise templates only ever sit in L1/L2 pools — an L3_BASIC
-  // stretch stays an attack story even in the noise lane
+  // stretch stays an attack story even in the noise lane. When a
+  // band's noise subset is smaller than the cooldown (e.g. L2 has 8
+  // noise templates vs cooldown=15), widen to the full band pool once
+  // all noise templates are on cooldown so the hard cooldown holds
+  // instead of hammering the same 6-8 benign alerts back-to-back.
   const basePool = pools()[effectiveBand]
   const eligible = basePool.filter((t) => templateEligibleForEstate(t, estate))
+  const noisePool = eligible.filter((t) => isNoiseTemplate(t, noiseTemplates))
+  const freshNoise = noisePool.filter((t) => !state.recent.includes(t.key))
+  const attackPool = eligible.filter((t) => !isNoiseTemplate(t, noiseTemplates) || effectiveBand === 'L3_BASIC')
   const source: readonly AlertTemplate[] = isNoise && effectiveBand !== 'L3_BASIC' && effectiveBand !== 'L3_DEEP'
-    ? eligible.filter((t) => isNoiseTemplate(t, noiseTemplates))
-    : eligible.filter((t) => !isNoiseTemplate(t, noiseTemplates) || effectiveBand === 'L3_BASIC')
+    ? (freshNoise.length ? noisePool : eligible)
+    : (attackPool.length ? attackPool : eligible)
 
   const t = weightedPick(source.length ? source : eligible.length ? eligible : basePool, estate, rng, state)
   state.recent.unshift(t.key)
@@ -201,22 +208,27 @@ function isNoiseTemplate(t: AlertTemplate, noiseTemplates: readonly AlertTemplat
 /** Weighted, anti-repeat + cooldown-aware pick from a pool. */
 function weightedPick(pool: readonly AlertTemplate[], estate: EstateKey | null, rng: Rng, state: SamplerState): AlertTemplate {
   const scored = pool.map((t) => ({ t, w: seatWeight(t, estate) }))
-  const tryPick = (forbid: (k: string) => boolean): AlertTemplate => {
+  const tryPick = (forbid: (k: string) => boolean): AlertTemplate | null => {
     const total = scored.reduce((s, x) => (forbid(x.t.key) ? s : s + x.w), 0)
-    if (total <= 0) return scored[0].t
+    if (total <= 0) return null
     let roll = rng.next() * total
     for (const x of scored) {
       if (forbid(x.t.key)) continue
       roll -= x.w
       if (roll <= 0) return x.t
     }
-    return scored.find((x) => !forbid(x.t.key))?.t ?? scored[0].t
+    return scored.find((x) => !forbid(x.t.key))?.t ?? null
   }
   // hard cooldown: last 15 keys are forbidden; if that empties the
-  // pool (tiny bands), degrade to the last 5, then to any pick —
-  // deterministically, never by throwing.
-  const t = tryPick((k) => state.recent.includes(k))
-  return t
+  // pool (tiny bands), degrade to the last 5, then last 1, then any
+  // pick — deterministically, never blindly returning scored[0].
+  return (
+    tryPick((k) => state.recent.includes(k)) ??
+    tryPick((k) => state.recent.slice(0, 5).includes(k)) ??
+    tryPick((k) => state.recent.slice(0, 1).includes(k)) ??
+    tryPick(() => false) ??
+    scored[0].t
+  )
 }
 
 // ---------------- campaign budgeting ----------------

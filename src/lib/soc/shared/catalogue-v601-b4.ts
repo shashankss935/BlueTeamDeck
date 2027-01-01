@@ -647,7 +647,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const automationIp = intIp(ctx)
     return {
     type: 'Operations', source: 'SIEM', severity: 'Low',
-    title: 'IT pushed a GPO change fleet-wide (approved maintenance)',
+    title: 'Bulk GPO change pushed fleet-wide (change ticket referenced)',
     description: `GPO Endpoint-Baseline Q${tinyCount} was edited and linked by the IT automation principal — change ticket approved, diff shows only baseline settings (password policy, lockout thresholds), staged rollout to the pilot OU first.`,
     srcIP: automationIp, dstIP: '10.0.1.5', srcPort: eport(), dstPort: 389, protocol: 'LDAP',
     hostname: 'dc-01', username: 'svc-gpo-automation',

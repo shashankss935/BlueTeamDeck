@@ -246,7 +246,7 @@ function drawIps(ctx?: ChainContext): { extIP: string; intIP: string } {
 }
 
 // local handles (imported lazily to avoid cycles in tree-shaken builds)
-import { EXTERNAL_IPS as EXTERNAL_IPS_SAFE, INTERNAL_IPS as INTERNAL_IPS_SAFE, MALICIOUS_DOMAINS as DOMS_SAFE, enrichmentFor } from './ids'
+import { EXTERNAL_IPS as EXTERNAL_IPS_SAFE, INTERNAL_IPS as INTERNAL_IPS_SAFE, MALICIOUS_DOMAINS as DOMS_SAFE, BENIGN_DOMAINS, enrichmentFor } from './ids'
 
 /** Clean legacy pattern rawLog quirks at compile time: real ISO ts, real
  *  non-hash artifact names, zero disposition= spoilers, ASCII arrows. */
@@ -308,7 +308,7 @@ export function compilePattern(spec: PatternSpec): AlertTemplate {
       count3: rr(2, 18),
       mins: rr(2, 45),
       sha: hex(64),
-      domain: ctx?.domain ?? pick(DOMS_SAFE),
+      domain: ctx?.domain ?? pick(spec.truth === 'True Positive' ? DOMS_SAFE : BENIGN_DOMAINS),
     }
     const tsIso = logTs(rr(1, 10))
     const tsPrevIso = logTs(rr(12, 90))

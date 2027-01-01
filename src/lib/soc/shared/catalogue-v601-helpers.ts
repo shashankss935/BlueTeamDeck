@@ -4,7 +4,7 @@
 // External IPs come from the RFC 5737 documentation range pool
 // (EXTERNAL_IPS in ids.ts); domains are fictional.
 // ============================================================
-import { pick, rr, EXTERNAL_IPS, INTERNAL_IPS, HOSTNAMES, WORKSTATIONS, USERNAMES, MALICIOUS_DOMAINS } from './ids'
+import { pick, rr, EXTERNAL_IPS, INTERNAL_IPS, HOSTNAMES, WORKSTATIONS, USERNAMES, MALICIOUS_DOMAINS, BENIGN_DOMAINS } from './ids'
 import type { ChainContext } from './ids'
 
 /** external address pick (honours chain ctx) */
@@ -43,6 +43,11 @@ export function wsHost(ctx?: ChainContext): string {
 /** fictional domain pick (honours chain ctx) */
 export function domPick(ctx?: ChainContext): string {
   return ctx?.domain ?? pick(MALICIOUS_DOMAINS)
+}
+
+/** fictional benign vendor/corporate domain pick for FP/BTP templates */
+export function benignDomPick(ctx?: ChainContext): string {
+  return ctx?.domain ?? pick(BENIGN_DOMAINS)
 }
 
 export { rr, pick, hex, logTs, enrichmentFor } from './ids'

@@ -352,7 +352,7 @@ export const BATCH215_ENDPOINT_TEMPLATES: AlertTemplate[] = [
     const victimUser = 'm.kowalski'
     return {
     type: 'Account Manipulation', source: 'IAM', severity: 'High',
-    title: pick(['Verified helpdesk MFA reset with callback completed', 'Reset ticket passing all three verification checks', 'MFA reset with callback + manager approval', 'Legitimate VIP reset flow (verified)', 'Reset completed with full identity checks']),
+    title: pick(['Helpdesk MFA reset logged with ticket reference', 'MFA reset ticket with callback log attached', 'Helpdesk MFA reset and manager note recorded', 'VIP account MFA reset completed by service desk', 'Service desk MFA factor reset event']),
     description: `Helpdesk completed an MFA reset for ${victimUser}: caller passed employee-ID + manager identity + last-login location checks, and the mandatory CALLBACK to the registered number succeeded before the reset was applied. The ticket shows all three verification steps with timestamps.`,
     srcIP: '10.0.1.15', dstIP: '10.0.1.15', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'sso-gateway-01', username: victimUser,

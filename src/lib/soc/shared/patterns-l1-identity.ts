@@ -278,7 +278,7 @@ export const L1_IDENTITY_PATTERNS: PatternSpec[] = [
     key: 'p1-holiday-card-vendor', type: 'Spam', source: 'Email Gateway', severity: 'Info', weight: 4,
     levels: ['L1'], truth: 'False Positive', intel: 'clean',
     meta: { category: 'Email Security', rule: 'EGW-VENDOR-HOLIDAY-CARD', zone: 'Email perimeter', role: 'Mail gateway', confidence: 'Low', device: 'mail-gateway (SEG)' },
-    titles: ['Vendor holiday e-cards tripping link heuristics', 'Seasonal e-card wave (benign)', 'Holiday e-card links flagged by URL rules', 'Greeting-card emails with tracking pixels'],
+    titles: ['Vendor holiday e-cards tripping link heuristics', 'Seasonal e-card wave tripping URL filter', 'Holiday e-card links flagged by URL rules', 'Greeting-card emails with tracking pixels'],
     description: 'Vendor holiday e-cards with obfuscated greeting-card links and tracking pixels tripped the URL heuristics — {n1} copies. Senders are real partners; links are the card services they actually used. Seasonal, benign, annually recurring at {company}.',
     rawLog: 'ts={sha8} gw=egw-01 rule=EGW-VENDOR-HOLIDAY-CARD copies={n1} senders="real partners" links="card-service redirects" pixels=tracking_heuristic season=recurring disposition=release',
     mitreId: 'T1566.002', mitreName: 'Phishing: Spearphishing Link', mitreTactic: 'Initial Access',

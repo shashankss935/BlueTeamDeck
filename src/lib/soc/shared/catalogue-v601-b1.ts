@@ -14,7 +14,7 @@
 // pooled in ids.ts; domains are fictional.
 // ============================================================
 import type { AlertTemplate } from './templates'
-import { rr, pick, hex, logTs, intHost, intUser, extPick, domPick, enrichmentFor } from './catalogue-v601-helpers'
+import { rr, pick, hex, logTs, intHost, intUser, extPick, domPick, benignDomPick, enrichmentFor } from './catalogue-v601-helpers'
 import type { ChainContext } from './ids'
 import type { AlertContent } from './templates'
 
@@ -319,11 +319,11 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     const tinyCount = rr(1,4)
     return {
     type: 'Privilege Escalation', source: 'SIEM', severity: 'Low',
-    title: 'Admin group change under an approved change ticket',
+    title: 'Admin group change referencing a change ticket',
     description: `${victimUser} was added to "Server Admins" — this time the change ticket CHG-${ticketNo} exists, was approved ${tinyCount} days ago, matches the requester and window, and the post-change validation note confirms the on-call handover.`,
     srcIP: '10.0.2.30', dstIP: '10.0.1.5', srcPort: eport(), dstPort: 389, protocol: 'LDAP',
     hostname: 'dc-01', username: victimUser,
-    rawLog: `${logTs(25)} SecurityEvent eid=4728 group="Server Admins" member_added="${victimUser}" requester="it-ops automation" change_ticket="CHG-${ticketNo}" ticket_approved="true" approval_age_days=${tinyCount} window_match=true post_change_validation="on-call handover confirmed"`,
+    rawLog: `${logTs(25)} SecurityEvent eid=4728 group="Server Admins" member_added="${victimUser}" requester="it-ops automation" change_ticket="CHG-${ticketNo}" approval_age_days=${tinyCount} window_ref="standard" handover_note="present"`,
     mitreId: 'T1098', mitreName: 'Account Manipulation', mitreTactic: 'Persistence',
     groundTruth: 'Benign True Positive',
     triageGuide: 'The alert fired correctly (group changes should be watched) — verify the ticket exists, the approver is not the requester, and the window matches. Verify all three hold, then close with the ticket reference.',
@@ -610,7 +610,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     const hitCount = rr(30,200)
     // v68 fact-hoist: one attacker-domain + one subscriber draw — the
     // structured fields, description and raw log must name the same entities
-    const attackerDomain = domPick(ctx)
+    const attackerDomain = benignDomPick(ctx)
     const subscriber = intUser(ctx)
     // v68 fact-hoist: one newsletter-sender draw — srcIP field and story agree
     const senderIp = extPick(ctx)
@@ -631,7 +631,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
   }),
   mk('noise-phish-sim-click', 'Security Operations', 'Email Gateway', 'Low', 6, (ctx) => {
     const victimUser = intUser(ctx)
-    const attackerDomain = domPick(ctx)
+    const attackerDomain = benignDomPick(ctx)
     // v68 fact-hoist: the dstIP is the SAME vendor platform the raw log's
     // URL points at — one draw for both
     const vendorIp = extPick(ctx)
@@ -652,7 +652,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
   }),
   mk('noise-vendor-invoice-link', 'Business Operations', 'Email Gateway', 'Low', 6, (ctx) => ({
     type: 'Business Operations', source: 'Email Gateway', severity: 'Low',
-    title: 'Legitimate vendor invoice with an external payment portal link',
+    title: 'Vendor invoice with an external payment portal link',
     description: `Invoice from the CONTRACTED logistics vendor (domain 6 years old, SPF/DKIM pass, matches the ERP vendor master) contains a payment-portal link — check the portal against the ERP vendor record (recorded there for 4 years). Fires the "finance link" rule monthly.`,
     srcIP: extPick(ctx), dstIP: '10.0.1.5', srcPort: 587, dstPort: 25, protocol: 'SMTP',
     hostname: 'mail-gateway', username: intUser(ctx),
@@ -672,7 +672,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     description: `Automated DMARC feedback reports (from="dmarc-report@${pick(['google', 'yahoo', 'outlook'])}.com", XML attachments, no human text) arrive ${smallCount}x daily and trip the bulk-mail rule. They are the authentication reporting system — verify the recipient and payload shape.`,
     srcIP: extPick(ctx), dstIP: '10.0.1.5', srcPort: 587, dstPort: 25, protocol: 'SMTP',
     hostname: 'mail-gateway', username: 'postmaster',
-    rawLog: `ts=${logTs(60)} from="dmarc-report@google.com" to="postmaster@corp.example" subject="Report Domain: corp.example" attachment="corp.example!${domPick(ctx)}!${rr(1000000, 9999999)}!xml" mailer="auto-responder" volume="${smallCount}/day (expected)" content="aggregate feedback XML" human_readable=false`,
+    rawLog: `ts=${logTs(60)} from="dmarc-report@google.com" to="postmaster@corp.example" subject="Report Domain: corp.example" attachment="corp.example!${benignDomPick(ctx)}!${rr(1000000, 9999999)}!xml" mailer="auto-responder" volume="${smallCount}/day (expected)" content="aggregate feedback XML" human_readable=false`,
     mitreId: 'T1566', mitreName: 'Phishing', mitreTactic: 'Initial Access',
     groundTruth: 'Benign True Positive',
     triageGuide: 'DMARC reports are machine-to-machine by design (XML attachment, no body, postmaster recipient). Route them to the authentication mailbox and tune the bulk rule to exempt the known reporters.',
@@ -683,7 +683,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
   }),
   mk('noise-esign-service', 'Business Operations', 'Email Gateway', 'Low', 5, (ctx) => {
     const victimUser = intUser(ctx)
-    const attackerDomain = domPick(ctx)
+    const attackerDomain = benignDomPick(ctx)
     return {
     type: 'Business Operations', source: 'Email Gateway', severity: 'Low',
     title: 'E-signature service mails flagged for embedded links',

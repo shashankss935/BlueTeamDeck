@@ -37,9 +37,10 @@ export function TierSwitcher({ seat, onChange }: { seat: TierSeat; onChange: (v:
   const stats = useMemo(() => {
     const st = tierStats(alerts.map((a) => ({ ...a, escalationTier: undefined })))
     // L3 works the BACKLOG (everything, ranked by hunt value) — its chip
-    // shows the whole open queue, not just strictly-owned alerts
+    // shows the whole open queue over total queue (not st.L3.total=0).
     const allOpen = (['L1', 'L2', 'L3'] as const).reduce((sum, t) => sum + st[t].open, 0)
-    return { ...st, L3: { total: st.L3.total, open: allOpen } }
+    const allTotal = (['L1', 'L2', 'L3'] as const).reduce((sum, t) => sum + st[t].total, 0)
+    return { ...st, L3: { total: allTotal, open: allOpen }, l3Owned: st.L3.total }
   }, [alerts])
   const seats: Array<{ v: TierSeat; label: string }> = [
     { v: 'off', label: 'Full queue' },
@@ -68,7 +69,11 @@ export function TierSwitcher({ seat, onChange }: { seat: TierSeat; onChange: (v:
           <button
             key={t}
             onClick={() => onChange(t)}
-            title={`${TIER_DEFS[t].seat} — ${stats[t].open} open of ${stats[t].total}`}
+            title={
+              t === 'L3'
+                ? `${TIER_DEFS[t].seat} — backlog ${stats.L3.open} open of ${stats.L3.total} (${stats.l3Owned} L3-owned)`
+                : `${TIER_DEFS[t].seat} — ${stats[t].open} open of ${stats[t].total}`
+            }
             className={cn(
               'rounded px-1.5 py-0.5 tabular-nums transition-colors hover:bg-sd-surface2 hover:text-sd-ink',
               seat === t && 'bg-sd-surface2 font-semibold text-sd-ink',

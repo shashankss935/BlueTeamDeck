@@ -128,7 +128,7 @@ export interface EndpointMeta {
   agentVersion: string
   loggedInUser: string
   processTree: ProcessEntry[]
-  files: Array<{ path: string; sha256: string; verdict: string; action: string }>
+  files: Array<{ path: string; sha256?: string; verdict: string; action: string }>
   registry?: Array<{ key: string; value: string; verdict: string }>
   persistence?: string[]
   sandboxVerdict?: string
@@ -944,6 +944,17 @@ export const MALICIOUS_DOMAINS = [
   'github-actions-cache.top', 'invoices-remittance.biz', 'corp-vpn-renew.net',
   'adp-benefits-confirm.info', 'api-telemetry-sync.xyz', 'sso-device-code.live',
   'pdf-viewer-cdn.top', 'helpdesk-session-id.net', 'ai-copilot-plugin.click',
+] as const
+
+/** Fictional corporate/vendor/SaaS domains for benign (BTP/FP) templates
+ *  so non-malicious alerts never embed phishing/typosquat domains. */
+export const BENIGN_DOMAINS = [
+  'northstar-logistics.example', 'arrow-freight.example', 'meridian-payroll.example',
+  'vendor-portal.example', 'status.cloudops.example', 'updates.corp-saas.example',
+  'releases.buildkit.example', 'docs.partner-hub.example', 'billing.acme-supply.example',
+  'cdn.internal-assets.example', 'telemetry.monitoring.example', 'auth.corp-sso.example',
+  'digest.techweekly.example', 'esign.contractflow.example', 'reports.dmarc-agg.example',
+  'portal.supplier-onboarding.example', 'api.partner-sync.example', 'helpdesk.corp-it.example',
 ] as const
 
 export const GEO_LOCATIONS = [

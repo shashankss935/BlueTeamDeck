@@ -44,7 +44,7 @@ function cramersV(matrix: number[][]): number {
 
 describe('wave 8 — 1,111 templates & 1,000+ distinct behaviours', () => {
   test('bank reaches 1,111 templates and Wave 8 adds 188 unique keys', () => {
-    expect(ALERT_TEMPLATES.length).toBe(1111)
+    expect(ALERT_TEMPLATES.length).toBe(1135) // wave 9: 1111 + 24 L2 benign/FP templates
     expect(L1L2_WAVE8A_PATTERNS.length).toBe(66)
     expect(L1L2_WAVE8B_PATTERNS.length).toBe(60)
     expect(L1L2_WAVE8C_PATTERNS.length).toBe(62)

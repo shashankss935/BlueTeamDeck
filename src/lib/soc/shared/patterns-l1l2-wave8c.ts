@@ -76,7 +76,7 @@ function pairOf(s: StoryDef, i: number): [PatternSpec, PatternSpec] {
       intel: 'clean',
       frequency: 'uncommon',
       meta: { category: s.category, rule: s.rule, zone: s.zone, role: s.role, confidence: 'High', device: s.device },
-      titles: [s.twinTitle, `High-priority ticket pending verification on {host}`],
+      titles: [s.twinTitle, s.twinTitle.includes('{host}') ? s.twinTitle : `${s.twinTitle} — {host}`],
       description: s.twinDesc,
       rawLog: s.twinLog,
       mitreId: s.mitreId,

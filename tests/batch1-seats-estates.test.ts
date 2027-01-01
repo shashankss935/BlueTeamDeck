@@ -88,7 +88,7 @@ describe('A7.1 — seeded seat ratio table (SOC_SESSION_SEED=42, 200 unique/mode
       const run = drawRun(seat, 'all_rotating')
       for (let i = 0; i < run.length; i++) {
         const window = run.slice(Math.max(0, i - 15), i)
-        expect(window.includes(run[i].key)).toBeFalse()
+        expect(window.some((w) => w.key === run[i].key)).toBeFalse()
       }
     }
   })

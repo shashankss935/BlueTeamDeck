@@ -210,7 +210,7 @@ type EntityInput = {
   hostname: string
   username: string
   rawLog: string
-  endpoint?: { files?: Array<{ path: string; sha256: string }>; processTree?: Array<{ name: string; cmd: string; note?: string }> }
+  endpoint?: { files?: Array<{ path: string; sha256?: string }>; processTree?: Array<{ name: string; cmd: string; note?: string }> }
   file?: { name: string; sha256: string }
   email?: { from: string; subject: string }
   cloud?: { account?: string }

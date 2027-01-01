@@ -148,7 +148,7 @@ export const L1L2_WAVE7_PATTERNS: PatternSpec[] = [
     key: 'p1-rmm-vendor-maintenance-btp', type: 'Portable RMM Abuse', source: 'EDR', severity: 'Medium', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Endpoint Security', rule: 'EDR-PORTABLE-RMM-UNAPPROVED', zone: 'Branch IT desk', role: 'Managed vendor support', confidence: 'High', device: 'EDR binary execution watch' },
-    titles: ['Approved vendor remote support session matched ticket CHG-{n2}', 'IT-sanctioned support relay run by {user} during hardware call', 'Screen-share client launched inside scheduled vendor maintenance', 'Authorized temporary remote session logged with Service Desk'],
+    titles: ['Vendor remote support session referencing ticket CHG-{n2}', 'Remote support relay run by {user} during hardware call', 'Screen-share client launched inside maintenance window', 'Temporary remote support session logged with Service Desk'],
     description: 'EDR on {host} at {company} logged an outbound support-client session started by {user} with the printer/HVAC vendor during approved maintenance ticket CHG-{n2}. The session was shadowed by an IT engineer, ended within 15 minutes, and left no new startup items or credential reads.',
     rawLog: 'ts={sha8} edr rule=EDR-PORTABLE-RMM-UNAPPROVED host={host} user={user} ticket="CHG-{n2}" shadowed_by="it.admin" publisher="ApprovedVendor" persistence_added=false session_min=14 site={host}',
     mitreId: 'T1219', mitreName: 'Remote Access Software', mitreTactic: 'Command and Control',

@@ -242,7 +242,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const pipelineIp = intIp(ctx)
     return {
     type: 'Operations', source: 'Cloud Security', severity: 'Low',
-    title: 'IaC deploy changed IAM bindings (approved change)',
+    title: 'IaC deploy changed IAM bindings (change ticket referenced)',
     description: `Terraform apply on repo infra/prod changed ${smallCount} IAM bindings on ${cloudAcct()} — commit CHG-${ticketNo}, plan reviewed and approved by two reviewers, changes match the plan exactly. The nightly IaC pipeline, doing its job.`,
     srcIP: pipelineIp, dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'cloud-api', username: 'role-deploy-bot',

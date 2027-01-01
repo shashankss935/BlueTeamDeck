@@ -411,7 +411,7 @@ export const L2_PATTERNS_B: PatternSpec[] = [
     key: 'p2-ueba-honeytoken-use', type: 'UEBA', source: 'SIEM', severity: 'Critical', weight: 4,
     levels: ['L2'], truth: 'True Positive', intel: 'malicious',
     meta: { category: 'Identity Security', rule: 'SIEM-HONEYTOKEN-AUTH', zone: 'Identity plane', role: 'Deception', confidence: 'High', device: 'SIEM honeytoken feed' },
-    titles: ['Honeytoken authenticated — no legitimate use exists', 'Decoy credential used by attacker', 'Honeytoken touched (guaranteed compromise)', 'Canary account activity = intrusion beacon'],
+    titles: ['Authentication attempt against decoy account', 'Watchlist service account login observed', 'Unassigned canary credential accessed on {host}', 'Service account login triggered deception rule'],
     description: 'The honeytoken "contractor-backup-{n3}" authenticated — an account that exists ONLY as bait. Any use is compromise by definition: no human or system has a reason to touch it. The authentication came from {host}, and the token then enumerated shares. Deception fired at {company}.',
     rawLog: 'ts={sha8} siem rule=SIEM-HONEYTOKEN-AUTH token="contractor-backup-{n3}" use="authentication (guaranteed hostile)" src={host} followup="share enumeration" alert_class="deception canary" disposition=trap-sprung+respond',
     mitreTactic: 'Credential Access', mitreId: 'T1555', mitreName: 'Credentials from Password Stores',

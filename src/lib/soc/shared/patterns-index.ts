@@ -101,6 +101,10 @@ import { L1L2_WAVE7_PATTERNS } from './patterns-l1l2-wave7'
 import { L1L2_WAVE8A_PATTERNS } from './patterns-l1l2-wave8a'
 import { L1L2_WAVE8B_PATTERNS } from './patterns-l1l2-wave8b'
 import { L1L2_WAVE8C_PATTERNS } from './patterns-l1l2-wave8c'
+// Wave 9 — L2 benign/FP pool expansion: 24 realistic L2-complexity
+// BTP/FP templates (expands L2 noise pool 8 -> 32, >2× cooldown=15).
+// Bank: 1,111 -> 1,135 templates.
+import { L2_BENIGN_WAVE9_PATTERNS } from './patterns-l2-benign-wave9'
 
 /** the complete v104 tiered pattern catalogue, in tier order */
 export const TIERED_PATTERN_SPECS: PatternSpec[] = [
@@ -121,6 +125,7 @@ export const TIERED_PATTERN_SPECS: PatternSpec[] = [
   ...L1L2_WAVE8A_PATTERNS,
   ...L1L2_WAVE8B_PATTERNS,
   ...L1L2_WAVE8C_PATTERNS,
+  ...L2_BENIGN_WAVE9_PATTERNS,
   ...L3_PATTERNS_A,
   ...L3_PATTERNS_B,
 ]
