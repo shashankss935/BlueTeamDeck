@@ -16,7 +16,7 @@
 
 import { useMemo, useState } from 'react'
 import {
-  ArrowRight, Calendar, Clock, Fingerprint, MapPin, Search, Shield, Users, X,
+  ArrowRight, Building2, Calendar, Clock, Fingerprint, KeyRound, MapPin, Search, Shield, Users, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
@@ -133,7 +133,7 @@ export function EntraTelemetryQueryBar({
   const refLabel = new Date(refMs).toISOString().replace('T', ' ').slice(0, 16) + 'Z'
 
   return (
-    <div className="@container rounded-xl border border-sd-line bg-sd-surface p-3.5 shadow-sm">
+    <div className="@container vault-card rounded-2xl border border-sd-line bg-sd-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-sd-line-soft">
         <div className="flex items-center gap-2">
           <Search className="h-3.5 w-3.5 text-sd-cobalt" aria-hidden />
@@ -270,12 +270,17 @@ export function EntraSearchPromptState({
   tip?: string
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-sd-line bg-sd-base/50 px-6 py-10 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-sd-cobalt/30 bg-sd-cobalt/10 text-sd-cobalt">
-        <Search className="h-4.5 w-4.5" aria-hidden />
+    <div data-vault-empty className="vault-empty flex flex-col items-center justify-center rounded-2xl border border-dashed border-sd-line px-6 py-12 text-center">
+      <div className="vault-empty-icon mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-sd-cobalt/30 bg-sd-cobalt/10 text-sd-cobalt">
+        <Search className="h-6 w-6" aria-hidden />
       </div>
-      <h4 className="text-[13px] font-semibold text-sd-ink">{heading}</h4>
-      <p className="mt-1 max-w-md text-[11.5px] leading-relaxed text-sd-sec-mid">{detail}</p>
+      <h4 className="text-[15px] font-bold tracking-tight text-sd-ink">{heading}</h4>
+      <p className="mt-1.5 max-w-lg text-[12px] leading-relaxed text-sd-sec-mid">{detail}</p>
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-1.5" aria-hidden>
+        {['Employee name', 'Employee ID', 'UPN', 'Object ID', 'Department', 'Office'].map((label) => (
+          <span key={label} className="vault-chip">{label}</span>
+        ))}
+      </div>
       {guided && tip ? (
         <p className="mt-3 rounded-md border border-sd-cobalt/25 bg-sd-cobalt/5 px-3 py-1.5 text-[11px] text-sd-cobalt-text">
           {tip}
@@ -343,50 +348,52 @@ export function EntraDirectoryHome({
 
   return (
     <div className="space-y-4">
-      {/* Spacious Identity Vault Hero Search Card */}
-      <div className="rounded-xl border border-sd-line bg-sd-surface p-5 shadow-sm sm:p-6">
+      {/* Premium search-first Identity Vault hero */}
+      <div data-vault-hero className="vault-hero rounded-2xl border border-sd-line bg-sd-surface p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-sd-cobalt/35 bg-sd-cobalt/10 text-sd-cobalt">
-                <Fingerprint className="h-4.5 w-4.5" aria-hidden />
+              <div className="vault-hero-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sd-cobalt/35 bg-sd-cobalt/10 text-sd-cobalt">
+                <Fingerprint className="h-5 w-5" aria-hidden />
               </div>
               <div>
-                <h3 className="text-[15px] font-semibold tracking-tight text-sd-ink">Identity Vault</h3>
-                <p className="font-mono text-[10px] text-sd-sec-dim">
-                  {directory.length} tenant identities indexed · Search by Name, Employee ID, UPN, or Object ID · SIMULATED
+                <p className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-sd-cobalt-text">Search-first directory</p>
+                <h3 className="mt-0.5 text-[20px] font-extrabold leading-none tracking-tight text-sd-ink">Identity Vault</h3>
+                <p className="mt-1.5 text-[11.5px] text-sd-sec-mid">
+                  Find the person first, then query their logs by date, time, and location.
                 </p>
               </div>
             </div>
           </div>
-          {!guided ? (
-            <span className="rounded-md border border-sd-line bg-sd-surface2 px-2 py-0.5 font-mono text-[9.5px] uppercase text-sd-sec-dim">
-              Guide OFF
-            </span>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="vault-chip"><Users className="h-3 w-3" aria-hidden /> {directory.length} identities</span>
+            <span className="vault-chip"><Building2 className="h-3 w-3" aria-hidden /> {departments.length} departments</span>
+            <span className="vault-chip"><KeyRound className="h-3 w-3" aria-hidden /> Simulated</span>
+            {!guided ? <span className="vault-chip">Guide OFF</span> : null}
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sd-sec-dim" aria-hidden />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-sd-cobalt" aria-hidden />
               <input
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
                 placeholder="Search by employee name, Employee ID (EMP-14203 / EMP14203 / SVC-...), UPN, or Object ID…"
                 aria-label="Search Identity Vault directory"
-                className="h-10 w-full rounded-lg border border-sd-line bg-sd-base pl-9 pr-3 text-[12.5px] text-sd-ink placeholder:text-sd-sec-dim outline-none transition-colors focus:border-sd-cobalt"
+                className="vault-search-input h-12 w-full rounded-xl border border-sd-line bg-sd-base pl-10 pr-3 text-[13px] text-sd-ink placeholder:text-sd-sec-dim outline-none transition focus:border-sd-cobalt"
               />
             </div>
             <button
               type="submit"
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-sd-cobalt px-5 text-[12px] font-semibold text-sd-base transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sd-cobalt"
+              className="vault-primary inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-sd-cobalt px-6 text-[12.5px] font-bold text-sd-base transition hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sd-cobalt"
             >
               <Search className="h-3.5 w-3.5" aria-hidden /> Search Directory
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="vault-filter-bar flex flex-wrap items-center gap-2 rounded-xl border border-sd-line-soft bg-sd-base/60 p-2">
             <div className="flex flex-wrap gap-1" role="group" aria-label="Account type filter">
               {([
                 ['all', 'All'],
@@ -493,7 +500,7 @@ export function EntraDirectoryHome({
           detail="Try a shorter name fragment, an Employee ID prefix (EMP- or SVC-), a department, or clear one of your filters."
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-sd-line bg-sd-surface shadow-sm">
+        <div className="vault-card overflow-hidden rounded-2xl border border-sd-line bg-sd-surface">
           <div className="flex items-center justify-between border-b border-sd-line-soft bg-sd-surface2/40 px-4 py-2 font-mono text-[10px] text-sd-sec-mid">
             <span>{results.length} matching identit{results.length === 1 ? 'y' : 'ies'}</span>
             <span>Showing Employee ID, contact, office &amp; type only — open user to query logs</span>
@@ -513,7 +520,7 @@ export function EntraDirectoryHome({
               </thead>
               <tbody className="divide-y divide-sd-line-soft">
                 {results.slice(0, 80).map((entry) => (
-                  <tr key={entry.key} className="transition-colors hover:bg-sd-surface2/50">
+                  <tr key={entry.key} className="vault-row transition-colors hover:bg-sd-surface2/60">
                     <td className="whitespace-nowrap py-2.5 pl-4 pr-3">
                       <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-semibold text-sd-ink">
                         <span>{entry.employeeId}</span>
@@ -521,8 +528,13 @@ export function EntraDirectoryHome({
                       </div>
                     </td>
                     <td className="whitespace-nowrap py-2.5 pr-3">
-                      <div className="font-semibold text-sd-ink">{entry.displayName}</div>
-                      <div className="font-mono text-[9px] text-sd-sec-dim">{entry.estateLabel}</div>
+                      <div className="flex items-center gap-2.5">
+                        <span className="vault-avatar" aria-hidden>{entry.displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
+                        <span>
+                          <span className="block font-semibold text-sd-ink">{entry.displayName}</span>
+                          <span className="block font-mono text-[9px] text-sd-sec-dim">{entry.estateLabel}</span>
+                        </span>
+                      </div>
                     </td>
                     <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[10.5px] text-sd-sec-strong">
                       {entry.userPrincipalName}

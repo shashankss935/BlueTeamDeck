@@ -1794,3 +1794,77 @@ html[data-motion='reduced'] .sla-bar-hot::after {
   animation: none !important;
 }
 
+
+
+/* ---- Identity Vault premium polish + website-wide UI finish ---- */
+::selection { background: color-mix(in srgb, var(--cobalt) 28%, transparent); }
+:focus-visible { outline-color: var(--cobalt); outline-offset: 2px; }
+button { -webkit-tap-highlight-color: transparent; }
+@media (hover: hover) { button:active { transform: translateY(1px); } }
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--cobalt) 35%, var(--line)) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { border-radius: 999px; background: color-mix(in srgb, var(--cobalt) 32%, var(--line)); }
+*::-webkit-scrollbar-track { background: transparent; }
+
+@keyframes vault-drawer-in { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes vault-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.vault-backdrop { animation: vault-fade-in 180ms var(--ease) both; }
+.vault-drawer { animation: vault-drawer-in 260ms var(--ease) both; }
+.vault-drawer-head { box-shadow: 0 1px 0 color-mix(in srgb, var(--cobalt) 14%, transparent); }
+.vault-shell {
+  background:
+    radial-gradient(720px 300px at 12% -80px, color-mix(in srgb, var(--cobalt) 13%, transparent), transparent 65%),
+    radial-gradient(560px 260px at 92% 0%, color-mix(in srgb, var(--cobalt) 8%, transparent), transparent 60%),
+    var(--surface2);
+}
+.vault-hero {
+  position: relative; overflow: hidden;
+  box-shadow: var(--shadow-elevated);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--cobalt) 9%, var(--surface)), var(--surface) 52%),
+    var(--surface);
+}
+.vault-hero::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 3px;
+  background: linear-gradient(90deg, var(--cobalt), color-mix(in srgb, var(--cobalt) 25%, transparent));
+}
+.vault-hero-icon { box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--cobalt) 65%, transparent); }
+.vault-card { box-shadow: 0 10px 28px -18px rgba(20, 22, 26, 0.28); }
+.vault-chip {
+  display: inline-flex; align-items: center; gap: 5px; border-radius: 999px;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 82%, transparent);
+  padding: 4px 9px; font-family: var(--font-mono, monospace); font-size: 9.5px;
+  font-weight: 600; letter-spacing: 0.02em; color: var(--ink-2, inherit); white-space: nowrap;
+}
+.vault-search-input { box-shadow: inset 0 1px 2px rgba(20, 22, 26, 0.05); }
+.vault-search-input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--cobalt) 18%, transparent); }
+.vault-primary { box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--cobalt) 80%, transparent); }
+.vault-filter-bar { backdrop-filter: blur(6px); }
+.vault-empty {
+  background:
+    radial-gradient(420px 180px at 50% 0%, color-mix(in srgb, var(--cobalt) 10%, transparent), transparent 70%),
+    color-mix(in srgb, var(--surface) 72%, transparent);
+}
+.vault-empty-icon { box-shadow: 0 0 0 10px color-mix(in srgb, var(--cobalt) 6%, transparent), 0 14px 28px -16px color-mix(in srgb, var(--cobalt) 55%, transparent); }
+.vault-avatar {
+  display: inline-flex; height: 30px; width: 30px; flex-shrink: 0; align-items: center; justify-content: center;
+  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--cobalt) 38%, var(--line));
+  background: color-mix(in srgb, var(--cobalt) 12%, var(--surface));
+  color: var(--cobalt); font-size: 10px; font-weight: 800; letter-spacing: 0.02em;
+}
+.vault-row { position: relative; }
+@media (hover: hover) {
+  .vault-row:hover { box-shadow: inset 3px 0 0 var(--cobalt); }
+}
+@media (max-width: 640px) {
+  .vault-drawer { border-radius: 0; }
+  .vault-hero { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vault-backdrop, .vault-drawer { animation: none !important; }
+  button:active { transform: none; }
+}
+html[data-motion='off'] .vault-backdrop,
+html[data-motion='off'] .vault-drawer,
+html[data-motion='reduced'] .vault-backdrop,
+html[data-motion='reduced'] .vault-drawer { animation: none !important; }
