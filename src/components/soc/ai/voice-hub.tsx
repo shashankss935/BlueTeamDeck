@@ -524,7 +524,7 @@ export function useVoiceAssistant(): VoiceAssistant {
         return null
       }
     }
-    const playBlob = (blob: Blob): Promise<'ended' | 'halted'> => new Promise((resolve) => {
+    const playBlob = (blob: Blob): Promise<'ended' | 'halted' | 'error'> => new Promise((resolve) => {
       // Late Magpie audio for a superseded utterance (browser
       // fallback or a newer answer already spoke) is discarded.
       if (shouldDiscardLateAudio(claim.id)) { resolve('halted'); return }
@@ -536,9 +536,9 @@ export function useVoiceAssistant(): VoiceAssistant {
       el.src = url
       const done = () => { URL.revokeObjectURL(url); el.onended = null; el.onerror = null }
       el.onended = () => { done(); resolve(alive() ? 'ended' : 'halted') }
-      el.onerror = () => { done(); resolve('halted') }
+      el.onerror = () => { done(); resolve(alive() ? 'error' : 'halted') }
       // a barge-in/stop clears el.src → the error path resolves 'halted'
-      void el.play().catch(() => { done(); resolve('halted') })
+      void el.play().catch(() => { done(); resolve(alive() ? 'error' : 'halted') })
     })
 
     // pipeline: chunk N plays while chunk N+1 synthesizes
@@ -558,21 +558,26 @@ export function useVoiceAssistant(): VoiceAssistant {
         // chunks ALREADY played, do NOT splice a second voice mid-answer
         // (jarring): the partial speech reads as complete and the next speak()
         // re-probes the route once the cooldown window expires.
-        if (!anyPlayed) {
-          // rate: vs.speed is already clamped to [SPEED_FLOOR, SPEED_CAP] by
-          // the settings layer; the browser helper clamps again to 0.5–1.6.
-          const r = await speakSentenceQueueBrowser(chunks.slice(i), { rate: vs.speed, isAlive: alive, onStart: (idx?: number) => setNowSpeaking({ text, sentence: chunks[i + (idx ?? 0)] ?? chunks[i]!, index: i + (idx ?? 0), total: chunks.length, paused: false }), claim })
-          outcome = r === 'halted' ? 'halted' : 'spoken'
-          if (r === 'spoken') anyPlayed = true
-          break
-        }
-        outcome = 'spoken'
+        // Completeness beats voice purity: even if server chunks already
+        // played, speak ALL remaining chunks via browser instead of
+        // truncating the answer after its first sentence.
+        const r = await speakSentenceQueueBrowser(chunks.slice(i), { rate: vs.speed, isAlive: alive, onStart: (idx?: number) => setNowSpeaking({ text, sentence: chunks[i + (idx ?? 0)] ?? chunks[i]!, index: i + (idx ?? 0), total: chunks.length, paused: false }), claim })
+        outcome = r === 'halted' ? 'halted' : 'spoken'
+        if (r === 'spoken') anyPlayed = true
         break
       }
       setNowSpeaking({ text, sentence: chunks[i]!, index: i, total: chunks.length, paused: false })
       const r = await playBlob(blob)
       if (r === 'ended' && i + 1 < chunks.length && alive()) await new Promise((res) => setTimeout(res, 140))
       if (r === 'halted') { outcome = 'halted'; break }
+      if (r === 'error') {
+        // Audio element failed while still alive (not a user stop):
+        // finish this and all remaining sentences via browser TTS.
+        const br = await speakSentenceQueueBrowser(chunks.slice(i), { rate: vs.speed, isAlive: alive, onStart: (idx?: number) => setNowSpeaking({ text, sentence: chunks[i + (idx ?? 0)] ?? chunks[i]!, index: i + (idx ?? 0), total: chunks.length, paused: false }), claim })
+        outcome = br === 'halted' ? 'halted' : 'spoken'
+        if (br === 'spoken') anyPlayed = true
+        break
+      }
       anyPlayed = true
     }
     if (outcome === 'halted') halt()
@@ -2335,6 +2340,8 @@ export function useVoiceAssistant(): VoiceAssistant {
     // resumes it. 'Continue teaching' = open the panel again.
     const lec = lectureRef.current
     if (lec?.walkthrough) lec.interrupted = true
+    busyRef.current = false
+    setNowSpeaking(null)
     setState('idle')
   }, [stopLive])
 
@@ -2357,8 +2364,19 @@ export function useVoiceAssistant(): VoiceAssistant {
       lec.interrupted = true
     }
     narrationRemoteSend('stop')
-    setState(micLiveRef.current ? 'open' : 'idle')
-  }, [])
+    // STOP means fully stopped: mic OFF too. Leaving recognition live let
+    // echo/next speech restart the assistant, so STOP looked broken and
+    // the panel stayed on MIC LIVE. User taps mic/orb to talk again.
+    setMicLiveS(false)
+    micLiveRef.current = false
+    stopLive()
+    busyRef.current = false
+    bargedRef.current = false
+    haltRef.current = true
+    walkGenRef.current += 1
+    setNowSpeaking(null)
+    setState('idle')
+  }, [stopLive])
 
   /** v137: persist the learner's persona/speed pick; takes effect on
    *  the NEXT spoken sentence (no re-fetch of anything already playing).
@@ -2568,6 +2586,12 @@ export function VoiceHub(): React.ReactElement | null {
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-session-live'] })
     return () => mo.disconnect()
   }, [])
+  useEffect(() => {
+    // Cert lock: UI hides during exam, but the hook/mic would keep
+    // running behind it — stop speech + mic immediately.
+    if (examLive) a.stopEverything()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [examLive])
   useEffect(() => {
     let live = true
     fetch('/api/soc/voice/status', { headers: { [GUIDE_MODE_HEADER]: storedGuideMode() } })

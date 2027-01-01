@@ -191,6 +191,7 @@ export function speakViaBrowser(text: string, opts?: { rate?: number; pitch?: nu
     safety = window.setTimeout(() => settle('spoken'), text.length * 120 + 3000)
     try { opts?.onStart?.() } catch { /* a broken UI hook must never kill speech */ }
     if (!claim.isCurrent()) { settle('cancelled'); return }
+    try { if (engine.paused) engine.resume() } catch { /* wedged pause: speak anyway */ }
     try { engine.speak(u) } catch { settle('spoken') } // synchronous engine refusal → fail-open
   })
 }
@@ -211,7 +212,7 @@ export function speakViaBrowser(text: string, opts?: { rate?: number; pitch?: nu
  */
 export async function speakSentenceQueueBrowser(
   chunks: string[],
-  opts: { rate?: number; isAlive?: () => boolean; onStart?: () => void; claim?: SpeechClaim },
+  opts: { rate?: number; isAlive?: () => boolean; onStart?: (index: number) => void; claim?: SpeechClaim },
 ): Promise<'spoken' | 'halted'> {
   // Two-voices fix: browser speech runs under the single speech
   // arbiter. Callers that already claimed (voice hub / narration)
@@ -223,10 +224,15 @@ export async function speakSentenceQueueBrowser(
   const alive0 = opts.isAlive
   opts = { ...opts, isAlive: () => claim.isCurrent() && (alive0?.() ?? true) }
   stopBrowserTts() // this queue owns the engine now
-  for (const c of chunks) {
+  for (let i = 0; i < chunks.length; i++) {
+    const c = chunks[i]!
     const wanted = opts.isAlive?.() ?? true
     if (!wanted) { stopBrowserTts(); return 'halted' } // retired → kill the engine + drop the rest
-    const r = await speakViaBrowser(c, { rate: opts.rate, onStart: opts.onStart })
+    // CRITICAL: pass the queue's claim through. Without it each sentence
+    // claimed speech anew, superseding the voice-hub claim; the queue then
+    // read itself as halted after sentence one ("SOC operations." then
+    // silence). One claim must own the whole answer.
+    const r = await speakViaBrowser(c, { rate: opts.rate, claim, onStart: () => opts.onStart?.(i) })
     if (r === 'cancelled') { stopBrowserTts(); return 'halted' }
     // engines that fire onend on cancel (old Chrome) report 'spoken'
     // for a killed utterance — the isAlive re-check catches the
