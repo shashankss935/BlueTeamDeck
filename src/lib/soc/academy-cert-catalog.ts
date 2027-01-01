@@ -429,9 +429,9 @@ export const CERT_EXAMS: CertExam[] = [
     slug: 'sc-200',
     name: 'Microsoft SC-200 Security Operations Analyst',
     vendor: 'Microsoft',
-    format: '40–60 questions incl. case studies',
+    format: '~60 Qs · 100 min · pass 700/1000 · case studies (Jan 19, 2027 guide)',
     tracks: ['SOC-101', 'SOC-201', 'SOC-301', 'CLOUD-401'],
-    prereq: 'Sentinel/Defender familiarity',
+    prereq: 'Defender XDR, Sentinel, KQL, Purview & Security Copilot',
     domains: [
       { name: 'Manage a security operations environment (40–45%)', weight: 43, modules: ['cloud401-m5', 'soc101-m4'], depth: 'full' , topics: ['Defender & XDR', 'Identity & Sign-ins']},
       { name: 'Respond to security incidents (35–40%)', weight: 38, modules: ['soc201-m9', 'soc201-m15'], depth: 'full' , topics: ['Conditional Access & PIM', 'M365 & BEC']},
@@ -442,10 +442,10 @@ export const CERT_EXAMS: CertExam[] = [
   {
     slug: 'btl1',
     name: 'Centri Blue Team Level 1 (BTL1)',
-    vendor: 'Security Blue Team',
-    format: '24-hour fully practical: 6 domain assessments + report',
+    vendor: 'Centri (formerly Security Blue Team)',
+    format: '24-hour practical IR exam · 24 task Qs · 70% pass (90% gold) · 1 free resit',
     tracks: ['SOC-101', 'SOC-201', 'SOC-301', 'CTI-401'],
-    prereq: 'SOC fundamentals; the exam is hands-on',
+    prereq: 'SOC fundamentals · Splunk, Wireshark, Volatility, Autopsy, CyberChef',
     domains: [
       { name: 'Security Fundamentals', weight: null, modules: ['soc101-m9', 'soc101-m1'], depth: 'full' , topics: ['MITRE ATT&CK', 'Threat Intel']},
       { name: 'Phishing Analysis', weight: null, modules: ['soc101-m6', 'soc101-m12'], depth: 'full' , topics: ['Malware Triage', 'Identity Attacks']},
@@ -459,10 +459,10 @@ export const CERT_EXAMS: CertExam[] = [
   {
     slug: 'btl2',
     name: 'Centri Blue Team Level 2 (BTL2)',
-    vendor: 'Security Blue Team',
-    format: '48-hour practical: investigation + threat hunting + forensics',
+    vendor: 'Centri (formerly Security Blue Team)',
+    format: '72-hour practical intrusion exam + hand-marked written report · 70% pass (90% gold)',
     tracks: ['SOC-201', 'SOC-301', 'DET-401'],
-    prereq: 'BTL1-level craft',
+    prereq: 'BTL1 / 2–4 yrs · Velociraptor, Chainsaw, RITA, YARA, CALDERA, DeTTECT',
     domains: [
       { name: 'Advanced Investigation', weight: null, modules: ['soc201-m1', 'soc201-m3'], depth: 'full' , topics: ['Threat Hunting', 'Forensics']},
       { name: 'Threat Hunting', weight: null, modules: ['soc301-m3', 'soc301-m10'], depth: 'full' , topics: ['Threat Hunting', 'Behavioral Analytics']},
@@ -475,9 +475,9 @@ export const CERT_EXAMS: CertExam[] = [
     slug: 'thm-sal1',
     name: 'TryHackMe SAL1 / SAL2',
     vendor: 'TryHackMe',
-    format: 'Practical skill paths + proctored assessments',
+    format: 'SAL1: 24h (80 MCQ 20% + 2 SOC sim scenarios 80% + reports) · SAL2: 72h (12 NCC Group scenarios)',
     tracks: ['SOC-101', 'SOC-201', 'NET-401'],
-    prereq: 'SAL1 entry; SAL2 needs SAL1-level craft',
+    prereq: 'SAL1 entry triage; SAL2 L2 cloud/AD/network/endpoint under SLA pressure',
     domains: [
       { name: 'SOC fundamentals & tooling', weight: null, modules: ['soc101-m1', 'soc101-m14'], depth: 'full' , topics: ['MITRE ATT&CK', 'Threat Intel']},
       { name: 'Log analysis & SIEM', weight: null, modules: ['soc101-m3', 'soc101-m11'], depth: 'full' , topics: ['Network Analysis', 'Malware Triage']},
@@ -490,9 +490,9 @@ export const CERT_EXAMS: CertExam[] = [
     slug: 'htb-cdsa',
     name: 'HTB Certified Defensive Security Analyst (CDSA)',
     vendor: 'Hack The Box',
-    format: 'Practical: analysis of real attack data + reporting',
+    format: '7-day practical (0 MCQs, VPN/Pwnbox) + commercial-grade incident report · 2 attempts',
     tracks: ['SOC-101', 'SOC-201', 'NET-401', 'DET-401'],
-    prereq: 'SOC path completion recommended',
+    prereq: '100% SOC Analyst path · ELK/Splunk, Zeek, Suricata, Sysmon/ETW, AD',
     domains: [
       { name: 'SOC Operations & analysis', weight: null, modules: ['soc201-m1', 'soc201-m12'], depth: 'full' , topics: ['MITRE ATT&CK', 'Threat Intel']},
       { name: 'Network & endpoint investigation', weight: null, modules: ['soc201-m6', 'net401-m9'], depth: 'full' , topics: ['Network Analysis', 'Windows Deep-Dive']},

@@ -132,7 +132,7 @@ export function CertPrep({
           Every certification you listed is here with its published blueprint. Each domain links to the
           chapters of this Academy that teach it, and each cert carries a <span className="text-sd-cobalt-text">readiness drill</span> —
           a practice paper drawn from our exam banks with the same domain weighting as the real exam.
-          The craft each cert tests is <span className="text-sd-cobalt-fixed-text">taught in the core courses</span> (v194): the L1/L2/L3 courses and their
+          The craft each cert tests is <span className="text-sd-cobalt-fixed-text">taught in the core courses</span>: the L1/L2/L3 courses and their
           specialist electives carry the blueprint-aligned chapters, a hands-on lab after every one, and the readiness drills as capstones —
           completing the course at a cert&rsquo;s level is the knowledge that cert tests.
           This site teaches and drills the underlying craft; it is not the vendor&rsquo;s exam, and the coverage badges stay honest:
@@ -302,7 +302,7 @@ export function CertPrep({
 
                       <Button
                         size="sm"
-                        className="h-9 w-full bg-sd-cobalt px-3 text-[11px] font-bold text-sd-base hover:bg-sd-cobalt-deep"
+                        className="h-9 w-full bg-sd-cobalt-btn px-3 text-[11px] font-bold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep"
                         onClick={() => onOpenDrill(`cert:${cert.slug}`)}
                       >
                         <Play className="mr-1.5 h-3.5 w-3.5" /> Run the readiness drill

@@ -121,6 +121,7 @@ function profileKeyOf(inp: {
   // vendor invoice: invoice subject + portal-style pay. URL
   if (has('invoice') && /pay\./.test(inp.urls[0]?.url ?? '')) return 'noise-vendor-invoice-link'
   if (has('simulation') || has('awareness')) return 'noise-phish-sim-click'
+  if (has('credential-lure link') || has('phishing-style url clicks') || has('look-alike invoice link')) return 'payroll-link-cluster'
   if (has('newsletter') || has('tech weekly') || has('digest')) return /go\.corp\.example/.test(inp.urls[0]?.url ?? '') ? 'marketing-blast' : 'noise-newsletter-trackers'
   // BEC family — wire thread first (most specific), then the CEO pressure mail
   if (has('wire') || has('urgent: process this wire') || (has('confidential') && /ceo|frasier/.test(from))) return 'bec'
@@ -347,6 +348,13 @@ function profileFor(key: string, d: string, first: string, rand: () => number, c
         P('The attached invoice needs your approval before end of week — open to review and sign off.'),
         L('Review invoice', `https://${d}/invoice/sim`),
         S('Accounts Payable — automated approval reminder'),
+      ] }
+    case 'payroll-link-cluster':
+      return { blocks: [
+        P(`Hi ${first}, — payroll records for the upcoming pay cycle require a quick detail confirmation before Friday 17:00.`),
+        L('Review payroll update', `https://${d}/payroll-check`),
+        NOTE('Please confirm your direct-deposit summary and mailing address using the portal link above.'),
+        S('Payroll Operations — automated employee reminder'),
       ] }
     case 'noise-vendor-invoice-link':
       return { blocks: [

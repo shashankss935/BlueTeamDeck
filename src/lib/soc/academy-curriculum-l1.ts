@@ -802,7 +802,7 @@ The deeper discipline is about what evidence *cannot* say. A cleared audit log (
 - **Not observed** — you looked with available telemetry and found nothing. This is a finding about your search, not proof that nothing happened.
 - **Not applicable** — the stage could not have occurred in this intrusion as understood. "Exploitation: *Not applicable* — initial access used valid credentials; there was no exploit to observe."
 
-Two rules keep the labels honest. First, **the label names its evidence**: "Suspected C2" is a rumor, while "Suspected C2 — three 60-second flows to a nine-day-old domain, process unidentified" is analysis. Second, **Not observed is not Not applicable**: the first says we searched and found nothing, the second says this stage does not belong to this attack. Confusing them is how teams declare clean incidents over blind spots — and it is the first distinction a good incident reviewer checks.` },
+Two rules keep the labels honest. First, **the label names its evidence**: "Suspected C2" is a rumor, while "Suspected C2 — three 60-second flows to a nine-day-old domain, process unidentified" is analysis. Second, **"Not observed" is not "Not applicable"**: the first says we searched and found nothing, the second says this stage does not belong to this attack. Confusing them is how teams declare clean incidents over blind spots — and it is the first distinction a good incident reviewer checks.` },
         { h: 'Worked investigation: reconstructing CRIMSON TOLL', md: `*Training scenario — every host, user, IP, domain and event below is fictional and constructed for practice. Never treat simulated evidence as real.*
 
 **The evidence set** (Meridian Freight, 14 March, all times UTC):

@@ -55,6 +55,7 @@ import {
 } from './panels'
 import { benchmarkForTrack } from '@/lib/soc/academy-cert-benchmarks'
 import { Markdown } from './markdown'
+import { LiveExamplePanel } from './live-example'
 import { quickExampleForLesson } from '@/lib/soc/academy-lesson-examples'
 import { KC_PASS, pathStatus } from './bits'
 import {
@@ -73,7 +74,7 @@ const COURSE_BOOK = {
 interface StudioSection {
   id: string
   label: string
-  kind: 'intro' | 'objectives' | 'concepts' | 'baseline' | 'evidence' | 'worked'
+  kind: 'intro' | 'objectives' | 'concepts' | 'live' | 'baseline' | 'evidence' | 'worked'
     | 'mistakes' | 'practice' | 'interview' | 'extras' | 'summary' | 'checkpoint'
 }
 
@@ -169,6 +170,9 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
     if (lesson.intro) s.push({ id: 'sec-intro', label: 'Why this lesson exists', kind: 'intro' })
     s.push({ id: 'sec-objectives', label: 'Objectives', kind: 'objectives' })
     if (lesson.sections.length) s.push({ id: 'sec-concepts', label: 'Core concepts', kind: 'concepts' })
+    if (['SOC-101', 'SOC-201', 'SOC-301', 'NET-401', 'CLOUD-401', 'DET-401', 'CTI-401'].includes(track.code)) {
+      s.push({ id: 'sec-live', label: 'Live workbench', kind: 'live' })
+    }
     if (lesson.baseline?.length) s.push({ id: 'sec-baseline', label: 'Normal vs suspicious', kind: 'baseline' })
     if (lesson.evidence?.length) s.push({ id: 'sec-evidence', label: 'Evidence artifacts', kind: 'evidence' })
     if (lesson.worked) s.push({ id: 'sec-worked', label: 'Worked investigation', kind: 'worked' })
@@ -181,7 +185,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
     if (lesson.summary) s.push({ id: 'sec-summary', label: 'Summary', kind: 'summary' })
     s.push({ id: 'sec-checkpoint', label: 'Checkpoint', kind: 'checkpoint' })
     return s
-  }, [lesson])
+  }, [lesson, track.code])
 
   // ---- scroll plumbing (the container is <main>, not the window) ----
   const getMain = () => articleRef.current?.closest('main') as HTMLElement | null
@@ -504,6 +508,9 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                                 {quickExample.curated ? 'Simple example — start here' : 'Real-shift example — start here'}
                               </span>
                               <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium">
+                                <button type="button" onClick={() => scrollToSection('sec-live')} className="text-sd-cobalt-text hover:underline">
+                                  Live workbench →
+                                </button>
                                 {lesson.worked ? (
                                   <button type="button" onClick={() => scrollToSection('sec-worked')} className="text-sd-cobalt-text hover:underline">
                                     Full walkthrough →
@@ -613,6 +620,10 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                           })}
                         </div>
                       </div>
+                    ) : null}
+
+                    {sec.kind === 'live' ? (
+                      <LiveExamplePanel trackCode={track.code} lessonId={lesson.id} />
                     ) : null}
 
                     {sec.kind === 'baseline' && lesson.baseline?.length ? <BaselinePanel baseline={lesson.baseline} /> : null}

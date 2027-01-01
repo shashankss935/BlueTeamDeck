@@ -641,6 +641,45 @@ export function CertBenchmarkPanel({ benchmark, defaultOpen = false }: { benchma
           </div>
         </div>
 
+        {benchmark.practicalParity?.length ? (
+          <div>
+            <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-sd-mint-text">
+              Practical exam parity &amp; real-world toolchains
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {benchmark.practicalParity.map((p) => (
+                <div key={p.cert} className="rounded-md border border-sd-line bg-sd-base/50 p-2.5">
+                  <div className="text-[12px] font-semibold text-sd-ink">{p.cert}</div>
+                  <p className="mt-1 text-[11px] leading-snug text-sd-sec-mid">{p.format}</p>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {p.tools.map((tool) => (
+                      <span key={tool} className="rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 font-mono text-[9.5px] text-sd-sec">
+                        {tool}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {benchmark.reportRubric?.length ? (
+          <div>
+            <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-sd-cobalt-text">
+              Incident report rubric (SAL2 · BTL2 · CDSA)
+            </div>
+            <ul className="space-y-1">
+              {benchmark.reportRubric.map((item, i) => (
+                <li key={i} className="flex items-start gap-2 text-[11.5px] leading-relaxed text-sd-sec-strong">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-mint-text" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         <p className="rounded-md border border-sd-line bg-sd-surface2/50 px-3 py-2 text-[11.5px] leading-relaxed text-sd-sec-strong">
           <strong className="text-sd-ink">Study method:</strong> {benchmark.studyMethod}
         </p>

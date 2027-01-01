@@ -50,22 +50,35 @@ DeviceProcessEvents
 | **Microsoft Purview & Graph Logs** | Mailbox rules (\`New-InboxRule\`), SharePoint downloads, and Teams edits live in **Microsoft Purview Audit (Unified Audit Log)**, paired with **\`MicrosoftGraphActivityLogs\`** for API-level exfiltration. |
 | **Risk-Based Vuln Triage (SBOM/EPSS/KEV)** | Prioritize **CISA KEV** + **high EPSS** + **internet-facing exposure** + **SBOM** component reachability ahead of isolated higher-CVSS hosts. |
 | **ATT&CK v20.2 Defense Impairment** | Kernel/BYOVD disabling of EDR belongs under **Defense Impairment (\`TA0112\`)** / **\`T1685\`** (check System 7045, Security 4697, and Sysmon Event ID 6 against LOLDrivers). |
-| **CySA+ V4 Obj 1.6 — AI in the SOC** | AI accelerates triage and correlation, yet introduces **hallucinations**, prompt injection, data exposure, and model poisoning. Verify every AI-generated claim against raw logs before escalating. |`,
+| **ELK/Kibana, Splunk & Get-WinEvent** | CDSA & BTL1/BTL2 expect fluency across **Splunk SPL**, **ELK/Kibana KQL**, and PowerShell **\`Get-WinEvent\`** + **ETW** providers for raw Windows host forensics. |
+| **CySA+ V4 Obj 1.6 — AI in the SOC** | AI accelerates triage and correlation, yet introduces **hallucinations**, prompt injection, data exposure, and model poisoning. Verify every AI-generated claim against raw logs before escalating. |
+
+**Commercial-Grade Incident Report Template (SAL2 · BTL2 · HTB CDSA):**
+
+| Report Section | What Grader / Lead Checks |
+| --- | --- |
+| **Executive Summary** | 2–4 plain-English sentences: verdict, business impact, blast radius, containment status. |
+| **UTC Timeline** | Strictly chronological events anchored to exact sensor/table + Event ID (no mixed time zones). |
+| **Scope & Affected Entities** | Every impacted user, host, cloud role, OAuth app, IP, domain, and SHA-256 (defanged). |
+| **ATT&CK v20.2 Mapping** | Concrete technique IDs tied to observed evidence (never guesswork). |
+| **Containment & Eradication** | Session revocation order, host isolation, persistence removal, recovery verification. |
+| **Blind Spots & Unknowns** | Retention limits, missing sensors (same-VLAN SPAN, unenrolled Data Access), next steps. |`,
     },
   },
 
   'SOC-301': {
     lessonId: 'l3u-02',
     section: {
-      h: 'Exam-Readiness Mastery: SC-200 Threat Hunting & Sentinel Architecture (2026)',
-      md: `Master these exact **Microsoft SC-200 (Oct 2026)** platform limits, KQL hunting patterns, and senior SOC command rules before sitting the **SOC Specialist Certification**.
+      h: 'Exam-Readiness Mastery: SC-200 (Jan 2027), BTL2 & CDSA Specialist Ops',
+      md: `Master these exact **Microsoft SC-200 (Jan 19, 2027)** platform limits, **Centri BTL2** forensic/hunting workflows, and **HTB CDSA** investigation standards before sitting the **SOC Specialist Certification**.
 
-| Capability / Limit | What SC-200 & Senior Hunts Expect |
+| Capability / Limit | What SC-200, BTL2 & CDSA Expect |
 | --- | --- |
 | **NRT vs Scheduled Rules** | **Near-Real-Time (NRT)** rules optimize for sub-minute alerting on a single table — they **CANNOT** use \`join\`, \`union\`, \`_GetWatchlist()\`, or multi-day lookbacks. Use **Scheduled** rules for cross-table joins and watchlists. |
 | **Automation Rules vs Playbooks** | **Automation Rules** handle fast, native triage inside Sentinel (assign owner, add tags, change severity, close, order). **Logic App Playbooks** call external APIs (Teams, Jira, Entra session revocation). |
-| **Sentinel Data Lake & Summary Rules** | Keep hot **Analytics tier** for live alerts; run **Data Lake KQL jobs**, **summary rule** tables, and notebooks for long-retention (90d–1y+) retrospective hunting at lower cost. |
+| **Sentinel Data Lake, Tiers & MCP** | Keep hot **Analytics tier** for live alerts; run **Data Lake KQL jobs**, **summary rule** tables, and **Notebooks connected to Sentinel MCP Server** for long-retention retrospective hunting at lower cost. |
 | **Sentinel Graph & Hunting Graphs** | Use hunting graphs and **Sentinel Graph** to trace multi-hop blast radius across identities, OAuth apps, endpoints, and cloud resources before containment. |
+| **BTL2 Scale Forensics & Emulation** | Pair **Velociraptor** (fleet VQL collection), **Chainsaw** (fast EVTX + Sigma hunting), **Volatility** (memory), **YARA/yarGen**, **RITA** (beaconing), **DeTTECT**, and **CALDERA** adversary emulation. |
 | **Heavy-Tailed Statistics** | Egress bytes and process counts break \`mean + 4σ\` z-scores. Use robust **median / MAD** or percentiles segmented by peer role cohort. |
 | **BYOVD Blind-Window Reconstruction** | When EDR drops dark, combine **7045/4697 + Sysmon Event 6**, DC auth (**4624/4769/4662**), NetFlow, and disk artifacts (**Amcache, SRUM, USN journal**). |
 | **Security Copilot & T1698** | Treat **Security Copilot** / agentic AI summaries as unverified hypotheses. Guard connected tools against **indirect prompt injection (\`T1698\`)** and MCP tool poisoning by stripping untrusted external text from privileged actions. |`,
@@ -85,20 +98,22 @@ DeviceProcessEvents
 | **Sampled vs Full NetFlow** | **1:100** sampled NetFlow silently drops tiny 48-byte periodic C2 beacons, breaking Coefficient-of-Variation (CoV) checks. Require **1:1** flow metadata for beacon hunting. |
 | **Dual-Stack IPv6 & Happy Eyeballs** | **Happy Eyeballs (RFC 8305)** races IPv4 and IPv6 connections. Blocking only the A-record IPv4 leaves AAAA/IPv6 open. Pivot on the stable **/64 prefix** + MAC/DHCPv6 rather than randomized privacy IIDs. |
 | **BPF vs Display Filters** | Kernel **BPF capture filters** (\`host 203.0.113.55\`) drop non-matching packets *before* disk write. Wireshark display filters only hide frames already captured. |
-| **TLS 1.3, JA4+ & QUIC** | Ciphertext defeats HTTP payload content matches. Rely on **JA4+**, pre-encryption handshakes, SNI/host alignment, and Zeek **\`quic.log\`** (tracking connection ID migration). Always disclose **split-tunnel VPN** visibility gaps. |`,
+| **TLS 1.3, JA4+ & QUIC** | Ciphertext defeats HTTP payload content matches. Rely on **JA4+**, pre-encryption handshakes, SNI/host alignment, and Zeek **\`quic.log\`** (tracking connection ID migration). Always disclose **split-tunnel VPN** visibility gaps. |
+| **Suricata, Snort & RITA (CDSA/BTL2)** | Match **Suricata/Snort** IDS alerts with **Zeek** protocol logs and **RITA** beacon scoring (interval regularity + jitter + long connections + session size) before blaming ciphertext. |`,
     },
   },
 
   'CLOUD-401': {
     lessonId: 'cloudu-02',
     section: {
-      h: 'Exam-Readiness Mastery: SC-200 Cloud, SC-300 Identity & Multi-Cloud Planes',
-      md: `Every **CLOUD-401** question (aligned to **Microsoft SC-200**, **SC-300**, and **AWS SCS-C02**) tests whether you can name the exact cloud plane and table *before* concluding.
+      h: 'Exam-Readiness Mastery: SC-200 Cloud (Jan 2027), SC-300 & SAL2 Multi-Cloud',
+      md: `Every **CLOUD-401** question (aligned to **Microsoft SC-200 Jan 19, 2027**, **TryHackMe SAL2**, **SC-300**, and **AWS SCS-C02**) tests whether you can name the exact cloud plane and table *before* concluding.
 
 | Cloud / Identity Surface | Exact Log Family & High-Yield Rule |
 | --- | --- |
 | **Non-Human / App Identities** | Standard \`SigninLogs\` covers interactive users. Monitor **\`AADServicePrincipalSignInLogs\`** + \`AuditLogs\` (new secrets/certs/federated creds) for workload & OAuth token abuse. |
-| **M365 / BEC / SharePoint Exfil** | Pivot into **Microsoft Purview Audit (Unified Audit Log)** for \`New-InboxRule\` / \`FileDownloaded\` and **\`MicrosoftGraphActivityLogs\`** for bulk API reads. |
+| **M365, Purview & eDiscovery** | Pivot into **Microsoft Purview Audit (Unified Audit Log)** and **eDiscovery Content search** for \`New-InboxRule\` / \`FileDownloaded\`, paired with **\`MicrosoftGraphActivityLogs\`** for bulk API reads. |
+| **Defender XDR Collection & Alerts** | SC-200 (Jan 2027) covers **custom data collection**, **email notifications in Defender XDR**, and least-privilege **Sentinel roles**. |
 | **Hybrid Tier-0 Bridges** | Monitor exhaustively (not statistically): Entra Connect sync account, **\`AZUREADSSOACC\`** (Seamless SSO), and **ADFS** token-signing certificates. |
 | **Conditional Access Rollout** | Always deploy new CA policies in **Report-only** mode first and run a **would-block census** covering break-glass accounts and legacy-auth dependencies before enforcing. |
 | **XDR Containment Speed** | **Automatic Attack Disruption** correlates multi-workload signals across Defender XDR to halt compromised accounts and isolate devices in seconds. |
@@ -111,17 +126,17 @@ DeviceProcessEvents
   'DET-401': {
     lessonId: 'detu-02',
     section: {
-      h: 'Exam-Readiness Mastery: SC-200 Manage (40–45%) & Detection-as-Code',
-      md: `This checklist aligns **DET-401** directly to the heaviest domain of **Microsoft SC-200 — Manage a Security Operations Environment (40–45%)** plus **GIAC GCDA**.
+      h: 'Exam-Readiness Mastery: SC-200 Manage (40–45%), BTL2 & CDEA Engineering',
+      md: `This checklist aligns **DET-401** directly to the heaviest domain of **Microsoft SC-200 — Manage a Security Operations Environment (40–45%)** plus **Centri BTL2 / CDEA** and **GIAC GCDA**.
 
 | Engineering Surface | SC-200 / Production Rule |
 | --- | --- |
-| **AMA + Data Collection Rules (DCR)** | Replace legacy MMA with **Azure Monitor Agent (AMA)**. Use a **Data Collection Rule (DCR)** with **Event Filter Sets** (*All, Common, Minimal*, or custom **XPath**) to filter Windows Security Events before ingestion billing. |
+| **AMA + DCR + WEF + Syslog/CEF** | Replace legacy MMA with **Azure Monitor Agent (AMA)** and **Data Collection Rules (DCRs)** for Windows Security Events (Event Filter Sets / custom **XPath**), **WEF**, **Syslog/CEF**, **custom log tables**, and **Azure Policy diagnostic settings**. |
 | **Automation Rule vs Playbook** | **Automation Rules** run native, fast Sentinel triage (assign, tag, close, severity, trigger order). **Playbooks (Azure Logic Apps)** handle external API calls (Teams, Jira, Entra ID session revoke). |
 | **NRT Rules & Ingestion Lag** | **Near-Real-Time (NRT)** rules forbid \`join\`, \`union\`, and \`_GetWatchlist()\`. On scheduled rules, account for real **ingestion lag** (3–10 min) so tight \`ago(5m)\` windows do not silently drop delayed events. |
-| **Field-Population Gate** | **>95%** ship · **70–95%** scope explicitly · **<70%** fix upstream sensor/parser first. Post-upgrade fire-rate cliffs signal field rotation — not attacker retreat. |
-| **Sigma & YARA-X Quality** | Run positive **variant** tests AND negative **benign-corpus** CI tests (backups, CI runners, scanners). Anchor YARA rules on magic bytes (e.g. **\`uint16(0) == 0x5A4D\`**), rare byte/API patterns, and file-size bounds. |
-| **ATT&CK v20.2 Content Standards** | Map defense-impairment content under **\`TA0112\` / \`T1685\`** (BYOVD) and author structured detection strategies using **\`DETxxxx\` / \`ANxxxx\`** identifiers. |
+| **Field-Population Gate & Tiers** | **>95%** ship · **70–95%** scope explicitly · **<70%** fix upstream sensor/parser first. Use **SOC optimization recommendations** to tune Analytics vs Auxiliary/Data Lake retention tiers. |
+| **Sigma, YARA-X & yarGen** | Run positive **variant** tests AND negative **benign-corpus** CI tests (backups, CI runners, scanners). Anchor YARA rules on magic bytes (e.g. **\`uint16(0) == 0x5A4D\`**), rare byte/API patterns, and file-size bounds. |
+| **DeTTECT, CALDERA & ATT&CK v20.2** | Map data-source quality and defense-impairment content (**\`TA0112\` / \`T1685\`**) using **DeTTECT**, **ATT&CK Navigator**, **\`DETxxxx\` / \`ANxxxx\`**, and validate end-to-end firing with **CALDERA** adversary emulation. |
 | **Linux Telemetry Depth** | **eBPF** captures kernel syscalls, \`execve\`, sockets, and container context directly — surviving userspace log truncation (such as cleared \`~/.bash_history\`). |`,
     },
   },
