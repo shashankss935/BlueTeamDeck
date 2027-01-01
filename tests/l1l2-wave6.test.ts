@@ -71,8 +71,8 @@ function fpOf(a: AlertLike, category: string): string {
 }
 
 describe('v603 wave 6 — the 1000-distinct-types mandate', () => {
-  test('the bank is exactly 923 templates and the 48 wave-6 keys are unique', () => {
-    expect(ALERT_TEMPLATES.length).toBe(923) // wave 7: 887 + 36 modern SOC / severity-balance templates
+  test('the bank is exactly 1111 templates and the 48 wave-6 keys are unique', () => {
+    expect(ALERT_TEMPLATES.length).toBe(1111) // wave 8: 923 + 188 severity-balance / modern SOC templates
     expect(WAVE_KEYS.length).toBe(48)
     expect(new Set(WAVE_KEYS).size).toBe(48)
     expect(waveTemplates.length).toBe(48)

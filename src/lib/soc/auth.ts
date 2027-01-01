@@ -392,14 +392,15 @@ export async function userForRequest(req: Request): Promise<Actor | null> {
 export async function bootstrapAdminIfNeeded(
   normalisedEmail: string | null,
   opts?: { emailVerified?: boolean },
-): Promise<void> {
-  if (!normalisedEmail) return
-  if (!opts?.emailVerified && process.env.ADMIN_ALLOW_PASSWORD_BOOTSTRAP !== '1') return
+): Promise<boolean> {
+  if (!normalisedEmail) return false
+  if (!opts?.emailVerified && process.env.ADMIN_ALLOW_PASSWORD_BOOTSTRAP !== '1') return false
   const want = normalizeEmail(process.env.ADMIN_EMAIL)
-  if (!want || want !== normalisedEmail) return
+  if (!want || want !== normalisedEmail) return false
   const adminCount = await db.user.count({ where: { role: 'ADMIN' } })
-  if (adminCount > 0) return
-  await db.user.updateMany({ where: { email: normalisedEmail }, data: { role: 'ADMIN' } })
+  if (adminCount > 0) return false
+  const res = await db.user.updateMany({ where: { email: normalisedEmail }, data: { role: 'ADMIN' } })
+  return res.count > 0
 }
 
 /** Exactly-one-admin invariant helpers for admin actions. */
@@ -460,8 +461,8 @@ export async function registerWithEmail(email: unknown, password: unknown, displ
   await db.userIdentity.create({
     data: { id: randomUUID(), userId: user.id, provider: 'password', subject: e, email: e },
   }).catch(() => { /* link row is best-effort; the account itself exists */ })
-  await bootstrapAdminIfNeeded(e)
-  return { user, status: 201 as const }
+  const promoted = await bootstrapAdminIfNeeded(e)
+  return { user: promoted ? { ...user, role: 'ADMIN' as const } : user, status: 201 as const }
 }
 
 /**
@@ -504,9 +505,9 @@ export async function loginByIdentifier(identifier: unknown, password: unknown, 
     return { error: 'invalid email or password', status: 401 as const }
   }
   await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }).catch(() => {})
-  await bootstrapAdminIfNeeded(user.email)
+  const promoted = await bootstrapAdminIfNeeded(user.email)
   await authEvent('login', { identifier: user.email ?? user.username, userId: user.id, ipHash: ipHash ?? null, ok: true, detail: 'password login' })
-  return { user: { ...user, role: user.role === 'ADMIN' ? 'ADMIN' as const : 'LEARNER' as const }, status: 200 as const }
+  return { user: { ...user, role: promoted || user.role === 'ADMIN' ? 'ADMIN' as const : 'LEARNER' as const }, status: 200 as const }
 }
 
 /**

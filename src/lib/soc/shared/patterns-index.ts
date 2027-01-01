@@ -95,6 +95,12 @@ import { L1L2_WAVE6_PATTERNS } from './patterns-l1l2-wave6'
 // Wave 7 — 2025-2026 modern SOC & severity-truth balancing wave: 36 new
 // patterns (18 stories × TP + benign twin). Bank: 887 -> 923 templates.
 import { L1L2_WAVE7_PATTERNS } from './patterns-l1l2-wave7'
+// Wave 8A/8B/8C — 1,000+ distinct types & truth-mix balance: 188 new
+// patterns (33 Info + 30 Low + 31 Critical stories × TP + benign twin).
+// Bank: 923 -> 1,111 templates (crosses 1,000 distinct behaviour slots).
+import { L1L2_WAVE8A_PATTERNS } from './patterns-l1l2-wave8a'
+import { L1L2_WAVE8B_PATTERNS } from './patterns-l1l2-wave8b'
+import { L1L2_WAVE8C_PATTERNS } from './patterns-l1l2-wave8c'
 
 /** the complete v104 tiered pattern catalogue, in tier order */
 export const TIERED_PATTERN_SPECS: PatternSpec[] = [
@@ -112,6 +118,9 @@ export const TIERED_PATTERN_SPECS: PatternSpec[] = [
   ...L1L2_WAVE5_PATTERNS,
   ...L1L2_WAVE6_PATTERNS,
   ...L1L2_WAVE7_PATTERNS,
+  ...L1L2_WAVE8A_PATTERNS,
+  ...L1L2_WAVE8B_PATTERNS,
+  ...L1L2_WAVE8C_PATTERNS,
   ...L3_PATTERNS_A,
   ...L3_PATTERNS_B,
 ]

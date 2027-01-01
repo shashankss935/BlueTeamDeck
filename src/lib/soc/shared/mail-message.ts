@@ -156,6 +156,13 @@ function profileKeyOf(inp: {
   if (has('verification code')) return 'p1-phish-sms-registry'
   if (has('fax')) return 'p1-phish-legacy-fax'
   if (has('season') || has('greetings')) return 'p1-holiday-card-vendor'
+  // Wave 8 email stories (templateKey-stripped stored alerts)
+  if (has('x-mailer') || has('mailer header anomaly')) return 'email-spoofing'
+  if (has('rss subscriptions') || has('subtle mail rule')) return 'mailbox-rule'
+  if (has('punycode') || has('accented-name invoice') || has('lookalike domain mail')) return 'bec-bank-detail'
+  if (has('extortion email') || has('high-priority ticket pending')) return 'p1-extortion-scam-email'
+  if (has('periodic baseline observation')) return 'email-spoofing'
+  if (has('routine configuration event')) return 'mailbox-rule'
   if (has('reply-all') || has('townhall') || has('town hall')) return 'p1-mailflood-reply-all'
   if (has('undelivered mail') || has('returned to sender')) return 'p1-bounce-backscatter'
   if (has('open-relay') || has('relay probe')) return 'p1-smtp-open-relay-test'

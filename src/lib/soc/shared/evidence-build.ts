@@ -240,6 +240,29 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
       if (profile.mitre) mitre.push(profile.mitre)
       if (profile.note) events.push(ev('SEG-4471', 3, createdAt, 'Gateway message detail', profile.note))
     }
+  } else if (a.source === 'Email Gateway' && !email) {
+    const vFrom = a.rawLog.match(/from="([^"]+)"/)?.[1]
+      ?? a.rawLog.match(/sender=([^\s]+)/)?.[1]?.replace(/^["<]|[">]$/g, '')
+    const vSubject = a.rawLog.match(/subject="([^"]+)"/)?.[1]
+    const vTo = a.rawLog.match(/to="([^"]+)"/)?.[1]
+    const vSpf = a.rawLog.match(/\bspf=(\w+)/i)?.[1] ?? 'none'
+    const vDkim = a.rawLog.match(/\bdkim=(\w+)/i)?.[1] ?? 'none'
+    const vDmarc = a.rawLog.match(/\bdmarc=(\w+)/i)?.[1] ?? 'none'
+    const rawDom = domainFrom(a.rawLog) || d || 'mail.corp.example'
+    const fallbackFrom = vFrom && vFrom.includes('@') ? vFrom : `notice@${rawDom}`
+    const fallbackSubject = vSubject ?? a.title.replace(/^(?:Info|Low|Medium|High|Critical):\s*/i, '').slice(0, 88)
+    email = {
+      from: fallbackFrom,
+      subject: fallbackSubject,
+      messageId: `<${hex(12)}.${hex(8)}@${rawDom}>`,
+      recipients: [vTo ?? `${u}@corp.example`],
+      spf: vSpf === 'pass' ? 'pass (aligned)' : vSpf === 'fail' ? 'fail (sending IP not in SPF)' : `${vSpf} — inspect raw headers`,
+      dkim: vDkim === 'pass' ? 'pass (signed)' : vDkim === 'fail' ? 'fail (body hash mismatch)' : 'none — no signature present',
+      dmarc: vDmarc === 'pass' ? 'pass (aligned)' : vDmarc === 'fail' ? 'fail — policy check required' : `${vDmarc} — inspect SEG headers`,
+      deliveryStatus: 'delivered (awaiting analyst review)',
+      attachments: [],
+      urls: [],
+    }
   }
 
   // ============ IDENTITY / IAM ============

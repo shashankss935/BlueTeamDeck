@@ -2235,6 +2235,12 @@ ${JSON.stringify(d)}`,
           return { ok: true, source: 'fallback', data: { reply, provider: 'deterministic', intent: conv.intent, dialogueState: conv.dialogueState } }
         }
         const guide = guideFor(payload, ctx)
+        if (guide.off && clean.alertId) {
+          const activeDecision = assistantGuideDecision(clean.question, { view: clean.view, guideMode: guide.mode, alertId: clean.alertId, postVerdict: guide.postVerdict })
+          if (activeDecision.refuse) {
+            return { ok: true, source: 'fallback', data: { reply: GUIDE_OFF_REPLY, provider: 'guide-off', intent: 'guide-off' } }
+          }
+        }
         const route = routeAssistant(clean.question, { view: clean.view, guideMode: guide.mode, seat: clean.seat, alertId: clean.alertId, postVerdict: guide.postVerdict, dialogueState: clean.dialogueState, history: clean.history })
         if (route.ack && ['clarify-topic', 'correction', 'clarify-asr', 'follow-up', 'learn-topic', 'fresher-roadmap', 'teach-investigation'].includes(route.intent)) {
           return { ok: true, source: 'fallback', data: { reply: route.ack, provider: 'deterministic', intent: route.intent, dialogueState: route.dialogueState } }

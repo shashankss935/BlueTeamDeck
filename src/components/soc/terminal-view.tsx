@@ -21,6 +21,7 @@ import { evaluateIoa, loadRuleConfigs } from '@/lib/soc/ioa'
 import { Terminal, TerminalSquare, CircleDot, Download, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { runSiemQuery, QUERY_LIMITS } from '@/lib/soc/shared/siem-query'
+import { runKqlQuery, TELEMETRY_DRILLS, gradeTelemetryDrill, KQL_HELP } from '@/lib/soc/shared/kql-engine'
 import { terminalTranscriptTxt, downloadText } from '@/lib/soc/report-export'
 import type { AlertView } from '@/lib/soc/store'
 import { useAiTask } from './ai/ai-kit'
@@ -79,13 +80,19 @@ const HELP = `SOC query terminal v2 — available commands:
   glossary [term]             search the field glossary (e.g. glossary dcsync)
   query <SPL>                 bounded SPL-style search over the generated events
   spl                         query syntax reference (SPL pipeline operators)
+  splunk <SPL>                alias for query (Splunk ES style)
+  kql <KQL>                   bounded Sentinel / Defender XDR KQL search over live events
+  sentinel <KQL>              alias for kql (Microsoft Sentinel tables)
+  defender <KQL>              alias for kql (Defender XDR tables)
+  drills                      list interactive KQL & SPL telemetry console drills
+  drill <id> | check <id> <q> view or grade a live drill (drill hint <id> requires Guide ON)
   exams                       certification exam status and best scores
   whoami                      your analyst profile summary
   history                     last 15 commands
   level                       your analyst standing
   clear                       clear the screen
 
-Try:  intel 185.220.101.34  |  query index=* | stats count by severity  |  vulns --kev  |  net  |  shift`
+Try:  kql SecurityAlert | summarize count() by Severity  |  drills  |  query index=* | stats count by severity  |  vulns --kev`
 
 const QUERY_HELP = `query — bounded SPL-style pipeline over the generated alert events
 
@@ -107,17 +114,30 @@ const QUERY_HELP = `query — bounded SPL-style pipeline over the generated aler
   note      terms are ANDed; grading meta is not queryable — you see what an analyst sees`
 
 const COMMANDS = [
-  'help', 'alerts', 'search', 'query', 'spl', 'intel', 'vulns', 'net', 'incidents', 'playbooks',
+  'help', 'alerts', 'search', 'query', 'spl', 'splunk', 'kql', 'sentinel', 'defender', 'drills', 'drill',
+  'intel', 'vulns', 'net', 'incidents', 'playbooks',
   'shift', 'export', 'stats', 'geoip', 'whois', 'vt', 'ioc', 'ioa', 'mitre', 'academy',
   'glossary', 'history', 'level', 'whoami', 'clear', 'exams',
 ]
 
-const QUICK_CHIPS = ['intel 185.220.101.34', 'vulns --kev', 'alerts --sev Critical', 'query index=* | stats count by severity', 'net', 'playbooks', 'ioa', 'shift', 'stats', 'mitre T1486']
+const QUICK_CHIPS = [
+  'kql SecurityAlert | summarize count() by Severity',
+  'drills',
+  'query index=* | stats count by severity',
+  'intel 185.220.101.34',
+  'vulns --kev',
+  'alerts --sev Critical',
+  'net',
+  'playbooks',
+  'ioa',
+  'mitre T1486',
+]
 
 export function TerminalView() {
-  const { alerts, incidents, metrics, progress, shift, vm, logLines, act } = useSoc(
-    useShallow((s) => ({ alerts: s.alerts, incidents: s.incidents, metrics: s.metrics, progress: s.progress, shift: s.shift, vm: s.vm, logLines: s.logLines, act: s.act })),
+  const { alerts, incidents, metrics, progress, shift, vm, logLines, guideMode } = useSoc(
+    useShallow((s) => ({ alerts: s.alerts, incidents: s.incidents, metrics: s.metrics, progress: s.progress, shift: s.shift, vm: s.vm, logLines: s.logLines, guideMode: s.guideMode })),
   )
+  const guideOff = guideMode === 'solo' || guideMode === 'review' || guideMode === 'off' || guideMode === 'certification'
   const [lines, setLines] = useState<Line[]>(() => loadSession().lines)
   const [input, setInput] = useState('')
   const [history, setHistory] = useState<string[]>(() => loadSession().history)
@@ -132,6 +152,7 @@ export function TerminalView() {
   const [aiResult, setAiResult] = useState<NlQueryData | null>(null)
 
   async function askAi() {
+    if (guideOff) { out('Guide Mode is OFF — AI query coaching is disabled in Solo/Review/Certification mode.', 'err'); return }
     const q = aiInput.trim()
     if (!q || nlq.busy) return
     const res = await nlq.run({ question: q })
@@ -261,7 +282,8 @@ export function TerminalView() {
 
       // v22: bounded SPL-style query over the generated alert events
       case 'query':
-      case 'spl': {
+      case 'spl':
+      case 'splunk': {
         if (!rest) { out(QUERY_HELP, 'sys'); break }
         const res = runSiemQuery(alerts, rest)
         if (!res.ok) { out(`query error: ${res.error}`, 'err'); break }
@@ -273,6 +295,61 @@ export function TerminalView() {
         out(line())
         res.rows.forEach((r) => out(line(r)))
         out(`\n${res.meta.matched} matched · showing ${res.meta.returned}${res.meta.truncated ? ` (truncated at ${QUERY_LIMITS.maxRows})` : ''} · ${res.meta.scanned} scanned · ${res.meta.elapsedMs}ms · ${res.meta.stages.join(' → ')}`, 'sys')
+        break
+      }
+
+      // Bounded KQL (Microsoft Sentinel / Defender XDR) compiled onto runSiemQuery
+      case 'kql':
+      case 'sentinel':
+      case 'defender': {
+        if (!rest) { out(KQL_HELP, 'sys'); break }
+        const res = runKqlQuery(alerts, rest)
+        if (!res.ok) { out(`kql error: ${res.error}`, 'err'); break }
+        if (!res.rows.length) { out(`0 events matched in ${res.table ?? 'table'} (${res.meta.scanned} scanned) — widen the query.`, 'err'); break }
+        const cols = res.columns.slice(0, 8)
+        const cell = (v: string | number | undefined) => String(v ?? '').replace(/\s+/g, ' ').slice(0, 42)
+        const widths = cols.map((c) => Math.min(Math.max(c.length, ...res.rows.slice(0, 50).map((r) => cell(r[c]).length)), 42))
+        const line = (r?: Record<string, string | number>) => cols.map((c, i) => (r ? cell(r[c]) : c).padEnd(widths[i])).join('  ')
+        out(line())
+        res.rows.forEach((r) => out(line(r)))
+        out(`\n[KQL → SPL: ${res.compiledSpl}]\n${res.meta.matched} matched · showing ${res.meta.returned}${res.meta.truncated ? ` (truncated at ${QUERY_LIMITS.maxRows})` : ''} · ${res.meta.scanned} scanned · ${res.meta.elapsedMs}ms`, 'sys')
+        break
+      }
+
+      case 'drills': {
+        out(`Interactive telemetry console drills (${TELEMETRY_DRILLS.length} — live execution graded):\n`)
+        TELEMETRY_DRILLS.forEach((d) => {
+          out(`  ${d.id.padEnd(18)} [${d.seat}] ${d.platform.padEnd(18)} (${d.dialect.toUpperCase()})  ${d.title}`)
+        })
+        out('\nUsage:\n  drill <id>               show the prompt\n  drill check <id> <query> execute & grade your query\n  drill hint <id>          show a hint (Guide Mode ON only)', 'sys')
+        break
+      }
+
+      case 'drill': {
+        const sub = (args[0] ?? '').toLowerCase()
+        if (!sub) { out('Usage: drill <id> | drill check <id> <query> | drill hint <id> (type "drills" to list)', 'err'); break }
+        if (sub === 'check') {
+          const id = args[1] ?? ''
+          const q = args.slice(2).join(' ')
+          if (!id || !q) { out('Usage: drill check <id> <query>', 'err'); break }
+          const g = gradeTelemetryDrill(id, alerts, q)
+          if (!g.ok) { out(g.feedback, 'err'); break }
+          out(`${g.passed ? '✓ ' : '✗ '}${g.feedback}${g.compiledSpl ? `\n  compiled SPL: ${g.compiledSpl}` : ''}`, g.passed ? 'good' : 'err')
+          break
+        }
+        if (sub === 'hint') {
+          if (guideOff) {
+            out('Guide Mode is OFF — hints are suppressed in Solo/Review/Certification mode.', 'err')
+            break
+          }
+          const d = TELEMETRY_DRILLS.find((x) => x.id === (args[1] ?? ''))
+          if (!d) { out(`Unknown drill "${args[1] ?? ''}". Type "drills" to list.`, 'err'); break }
+          out(`[hint · ${d.platform}] ${d.hint}`, 'sys')
+          break
+        }
+        const d = TELEMETRY_DRILLS.find((x) => x.id === sub)
+        if (!d) { out(`Unknown drill "${sub}". Type "drills" to list.`, 'err'); break }
+        out(`${d.id} — ${d.title}\n  platform: ${d.platform} (${d.dialect.toUpperCase()}) · seat: ${d.seat} · table/index: ${d.tableOrIndex}\n  prompt  : ${d.prompt}\n  submit  : drill check ${d.id} <your ${d.dialect.toUpperCase()} query>`)
         break
       }
 
@@ -727,17 +804,19 @@ export function TerminalView() {
               the input strip owns both, so the spotlight lands here. */}
           <span data-soc-guide="siem.schema-hint" className="hidden" aria-hidden="true" />
           <span data-soc-guide="siem.history" className="hidden" aria-hidden="true" />
-          <button
-            onClick={() => setAiOpen((v) => !v)}
-            title="AI query builder — describe what you want in plain language"
-            className={cn(
-              'press flex h-7 w-7 shrink-0 items-center justify-center rounded border transition-colors',
-              aiOpen ? 'border-sd-cobalt/50 bg-sd-cobalt/15 text-sd-cobalt-text' : 'border-[#20304E] text-[#66789E] hover:border-sd-cobalt/40 hover:text-sd-cobalt-text',
-            )}
-            aria-label="Toggle AI query builder"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-          </button>
+          {!guideOff ? (
+            <button
+              onClick={() => setAiOpen((v) => !v)}
+              title="AI query builder — describe what you want in plain language"
+              className={cn(
+                'press flex h-7 w-7 shrink-0 items-center justify-center rounded border transition-colors',
+                aiOpen ? 'border-sd-cobalt/50 bg-sd-cobalt/15 text-sd-cobalt-text' : 'border-[#20304E] text-[#66789E] hover:border-sd-cobalt/40 hover:text-sd-cobalt-text',
+              )}
+              aria-label="Toggle AI query builder"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
         </div>
       </div>
     </div>
