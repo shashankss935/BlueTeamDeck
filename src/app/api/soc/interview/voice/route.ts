@@ -89,6 +89,11 @@ export async function POST(req: NextRequest) {
     for (const chunk of chunks) {
       let buf: Buffer | null = null
       let lastErr: unknown = null
+      const { checkAndConsumeAiBudget, aiBudgetExceededPayload } = await import('@/lib/soc/ai-budget')
+      const budget = await checkAndConsumeAiBudget(gate.actor)
+      if (!budget.allowed) {
+        return NextResponse.json(aiBudgetExceededPayload(budget), { status: 429 })
+      }
       // NVIDIA Magpie FIRST when configured (bounded); ZAI fallback.
       const { nvidiaTtsSynthesize, nvidiaStatus } = await import('@/lib/soc/nvidia')
       if (nvidiaStatus().features.tts.enabled) {

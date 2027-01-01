@@ -83,6 +83,9 @@ export async function POST(req: NextRequest) {
     // pipeline already produced) and the retry ladder runs per chunk.
     // Same backoff ladder per chunk: 0s / 0.9s / 2.2s / 6s.
     const synthChunk = async (chunk: string): Promise<Buffer | null> => {
+      const { checkAndConsumeAiBudget } = await import('@/lib/soc/ai-budget')
+      const budget = await checkAndConsumeAiBudget(gate.actor)
+      if (!budget.allowed) return null
       // NVIDIA Magpie FIRST when configured (bounded, no retries);
       // ZAI ladder below is the fallback, browser speechSynthesis last.
       const { nvidiaTtsSynthesize, nvidiaStatus } = await import('@/lib/soc/nvidia')

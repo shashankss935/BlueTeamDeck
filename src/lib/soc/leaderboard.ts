@@ -74,10 +74,14 @@ const rankScore = (skillAvg: number | null, triage: number | null, exams: number
 }
 
 /** Assemble the leaderboard: your real row + the benchmark cohort, ranked. */
-export async function leaderboard(): Promise<LeaderboardData> {
+export async function leaderboard(userId?: string): Promise<LeaderboardData> {
   const [state, attempts] = await Promise.all([
     getFullState().catch(() => null),
-    db.trainingAttempt.findMany({ orderBy: { completedAt: 'desc' }, take: 60 }).catch(() => [] as Awaited<ReturnType<typeof db.trainingAttempt.findMany>>),
+    db.trainingAttempt.findMany({
+      ...(userId ? { where: { userId } } : {}),
+      orderBy: { completedAt: 'desc' },
+      take: 60,
+    }).catch(() => [] as Awaited<ReturnType<typeof db.trainingAttempt.findMany>>),
   ])
   const p = state?.progress
 

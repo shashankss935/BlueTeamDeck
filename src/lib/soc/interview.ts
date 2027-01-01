@@ -119,8 +119,12 @@ function kindName(k: string): string {
 
 /** Pull the analyst's real completed attempts (with graded decisions) for
  *  anchoring. Falls back gracefully when history is thin. */
-export async function interviewContext(): Promise<{ attempts: InterviewAttemptCtx[]; weakestSkill: string | null }> {
-  const rows = await db.trainingAttempt.findMany({ orderBy: { completedAt: 'desc' }, take: 12 }).catch(() => [])
+export async function interviewContext(userId?: string): Promise<{ attempts: InterviewAttemptCtx[]; weakestSkill: string | null }> {
+  const rows = await db.trainingAttempt.findMany({
+    ...(userId ? { where: { userId } } : {}),
+    orderBy: { completedAt: 'desc' },
+    take: 12,
+  }).catch(() => [])
   const attempts: InterviewAttemptCtx[] = rows.map((r) => {
     let decisions: InterviewAttemptCtx['decisions'] = []
     try { decisions = JSON.parse(r.decisions) } catch { /* corrupt row */ }

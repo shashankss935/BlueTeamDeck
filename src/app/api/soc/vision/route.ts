@@ -3,6 +3,7 @@
 import { NextResponse } from 'next/server'
 import { guard } from '@/lib/soc/request-guard'
 import { nvidiaStatus, nvidiaVisionAnalyze } from '@/lib/soc/nvidia'
+import { checkAndConsumeAiBudget, aiBudgetExceededPayload } from '@/lib/soc/ai-budget'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,6 +20,10 @@ export async function POST(req: Request) {
   const body = (g.body ?? {}) as { imageBase64?: string; mimeType?: string; question?: string; mode?: string; postVerdict?: boolean }
   if (!body.imageBase64 || !body.mimeType) {
     return NextResponse.json({ ok: false, code: 'invalid-input', error: 'imageBase64 and mimeType required (PNG/JPEG/WebP, max 4 MB)' }, { status: 400 })
+  }
+  const budget = await checkAndConsumeAiBudget(g.actor)
+  if (!budget.allowed) {
+    return NextResponse.json(aiBudgetExceededPayload(budget), { status: 429 })
   }
   const result = await nvidiaVisionAnalyze(
     { imageBase64: body.imageBase64, mimeType: body.mimeType, question: body.question ?? '' },

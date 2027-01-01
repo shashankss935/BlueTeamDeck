@@ -110,9 +110,15 @@ Rules:
         ? `Trainee question: ${question}\n\nLive search results (fetched just now):\n\n${digest}`
         : `Trainee question: ${question}`
 
+      const { checkAndConsumeAiBudget, aiBudgetExceededPayload } = await import('@/lib/soc/ai-budget')
+      const budget = await checkAndConsumeAiBudget(g.actor)
+      if (!budget.allowed) return NextResponse.json(aiBudgetExceededPayload(budget), { status: 429 })
       // Synthesis is Nemotron-first (aiChat ladder); ZAI remains only
       // for the web_search function above + bounded fallback.
-      const { text: reply, provider, model } = await aiChatDetailed({ system, user, prefer: 'nvidia', timeoutMs: 45_000 })
+      const { text: reply, provider, model } = await aiChatDetailed({
+        system, user, prefer: 'nvidia', timeoutMs: 45_000,
+        userId: g.actor?.id, userRole: g.actor?.role, isGuest: g.actor?.isGuest, budgetChecked: true,
+      })
       if (!reply) return NextResponse.json({ error: 'empty AI response' }, { status: 502 })
       return NextResponse.json({
         reply,
@@ -209,7 +215,13 @@ Rules:
         provider: 'guide-off',
       })
     }
-    const { text: reply, provider, model } = await aiChatDetailed({ system, user, prefer: 'nvidia', guideMode, timeoutMs: 45_000 })
+    const { checkAndConsumeAiBudget, aiBudgetExceededPayload } = await import('@/lib/soc/ai-budget')
+    const budget = await checkAndConsumeAiBudget(g.actor)
+    if (!budget.allowed) return NextResponse.json(aiBudgetExceededPayload(budget), { status: 429 })
+    const { text: reply, provider, model } = await aiChatDetailed({
+      system, user, prefer: 'nvidia', guideMode, timeoutMs: 45_000,
+      userId: g.actor?.id, userRole: g.actor?.role, isGuest: g.actor?.isGuest, budgetChecked: true,
+    })
     if (!reply) return NextResponse.json({ error: 'empty AI response' }, { status: 502 })
     return NextResponse.json({ reply, provider: provider ?? 'deterministic', model })
   } catch (e) {

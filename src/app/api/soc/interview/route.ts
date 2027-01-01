@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
       if (mine.length) return NextResponse.json({ session: publicSession(mine[0]!) })
     }
 
-    const ctx = await interviewContext()
+    const ctx = await interviewContext(g.actor?.id)
     if (!ctx.attempts.length) {
       return NextResponse.json({
         needsHistory: true,
@@ -125,7 +125,10 @@ NOTE: <one sentence of the single most valuable coaching point>`
       // Nemotron-first grading (aiChat ladder); ZAI bounded fallback,
       // deterministic rubric last. Post-answer grading, so Guide OFF
       // zero-help does not block scoring/feedback.
-      const { text, provider: pvd } = await aiChatDetailed({ system, user, prefer: 'nvidia', postVerdict: true, timeoutMs: 45_000 })
+      const { text, provider: pvd } = await aiChatDetailed({
+        system, user, prefer: 'nvidia', postVerdict: true, timeoutMs: 45_000,
+        userId: g.actor?.id, userRole: g.actor?.role, isGuest: g.actor?.isGuest,
+      })
       provider = pvd ?? 'deterministic'
       const reply = text ?? ''
       const m = /SCORE:\s*(\d{1,3})/i.exec(reply)

@@ -216,6 +216,10 @@ export interface AiCall {
   guideMode?: string
   postVerdict?: boolean
   userId?: string
+  userRole?: 'ADMIN' | 'LEARNER' | string | null
+  isGuest?: boolean
+  /** True when caller route already consumed a daily AI budget unit for this request. */
+  budgetChecked?: boolean
 }
 
 export const GUIDE_OFF_MODES = ['solo', 'off', 'guide-off', 'certification', 'exam', 'review'] as const
@@ -512,7 +516,37 @@ export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
   const timeoutMs = call.timeoutMs ?? 55_000
   const voice = call.prefer === 'nvidia-voice'
 
-  // Explicit review/fallback partner selection (still strictly Guide OFF safe above)
+  // 1. cache hit → free (voice answers cached separately)
+  const key = cacheKey(voice ? 'chat-voice' : 'chat', call.system, call.user)
+  const hit = cacheGet(key, clock)
+  if (hit !== null) return { text: hit, provider: 'cache', model: providerState().lastModel }
+
+  // 1b. Per-user daily AI budget (fail-closed) before ANY upstream call.
+  // Dynamic import keeps pure unit tests free of DB setup when userId is omitted.
+  if (call.userId && !call.budgetChecked) {
+    const { checkAndConsumeAiBudget } = await import('./ai-budget')
+    const budget = await checkAndConsumeAiBudget({
+      id: call.userId,
+      role: call.userRole,
+      isGuest: call.isGuest,
+    })
+    if (!budget.allowed) {
+      return {
+        text: null,
+        provider: null,
+        model: null,
+        providerError: {
+          provider: 'nvidia',
+          code: budget.code ?? 'budget-exceeded',
+          status: 429,
+          message: budget.reason ?? 'Daily AI budget exceeded.',
+          at: clock.now(),
+        },
+      }
+    }
+  }
+
+  // Explicit review/fallback partner selection (still strictly Guide OFF & budget safe)
   if (call.prefer === 'kimi' || call.prefer === 'minimax') {
     const r = await rawChatPartner(call.prefer, call)
     const st = providerState()
@@ -525,11 +559,6 @@ export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
     }
     return { text: null, provider: null, model: r.model ?? null, providerError: st.lastError }
   }
-
-  // 1. cache hit → free (voice answers cached separately)
-  const key = cacheKey(voice ? 'chat-voice' : 'chat', call.system, call.user)
-  const hit = cacheGet(key, clock)
-  if (hit !== null) return { text: hit, provider: 'cache', model: providerState().lastModel }
 
   if (voice) {
     const started = clock.now()
