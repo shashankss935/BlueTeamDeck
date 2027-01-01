@@ -318,7 +318,7 @@ const COURSES: Record<string, CareerCourseRef[]> = {
     { ref: 'soc101-m4', kind: 'module', label: 'SOC-101 · SIEM, EDR, and Security Telemetry', note: 'Know the sensors that generate every alert you judge.' },
     { ref: 'soc101-m6', kind: 'module', label: 'SOC-101 · Phishing and Common Attack Indicators', note: 'Pattern library for the phishing you will see daily.' },
     { ref: 'soc101-m8', kind: 'module', label: 'SOC-101 · Cyber Kill Chain Fundamentals', note: 'Place every alert on the chain before you classify it.' },
-    { ref: 'easy', kind: 'exam', label: 'SOC-101 · SOC Foundations Certification', note: 'The L1 gate exam — 110 questions incl. investigation cases, 77 to pass.' },
+    { ref: 'easy', kind: 'exam', label: 'SOC-101 · SOC Foundations Certification', note: 'The L1 gate exam — 120 questions incl. investigation cases, 84 to pass.' },
     { ref: 'foundations', kind: 'lab', label: 'Lab · SOC Analyst Foundations', note: 'Guided L1 scenarios on the Foundations path.' },
   ],
   'soc-l2': [
@@ -326,7 +326,7 @@ const COURSES: Record<string, CareerCourseRef[]> = {
     { ref: 'soc201-m6', kind: 'module', label: 'SOC-201 · Endpoint and Network Correlation', note: 'Stitch process trees to flow records — the L2 core skill.' },
     { ref: 'soc201-m7', kind: 'module', label: 'SOC-201 · Malware Triage', note: 'Detonation artifacts, process trees, IOC extraction.' },
     { ref: 'soc201-m9', kind: 'module', label: 'SOC-201 · Incident Scope and Response', note: 'Declare, scope and command an incident end to end.' },
-    { ref: 'medium', kind: 'exam', label: 'SOC-201 · SOC Investigator Certification', note: 'The L2 certification — 110 questions incl. investigation cases.' },
+    { ref: 'medium', kind: 'exam', label: 'SOC-201 · SOC Investigator Certification', note: 'The L2 certification — 125 questions incl. investigation cases.' },
     { ref: 'ir-path', kind: 'lab', label: 'Lab · Incident Response Path', note: 'Multi-stage IR exercises at L2 difficulty.' },
   ],
   'soc-l3': [

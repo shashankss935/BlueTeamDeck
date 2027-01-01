@@ -2,7 +2,7 @@
 # bun /home/z/my-project/scripts/gen-u3-needles.ts)
 # One distinctive 60-char slice of every answer-key explanation:
 # upgrade-lesson KC banks + module assessments + guided-walk checks
-# + the 7 exam banks (780 questions) that leaked via cert-drills
+# + the 7 exam banks (850 questions) that leaked via cert-drills
 # + the PBQ banks' rubric mid-slices + explanations (v213 A1).
 # Needles that verbatim-duplicate client-visible LESSON CONTENT are
 # filtered out (not leaks — see the generator header).
@@ -1050,3 +1050,73 @@ Indicators carry machine-consumable STIX 2.1 PATTERNS: domai
 Expiring IOC blocks prevent stale-infrastructure collateral 
 et"]],"ourstate":[["one host","1 host","one asset","1 asset"
 An honest exec brief: actor described by evidence-linked clu
+MTTA measures firing-to-pickup (7 minutes); containment elap
+Signed updaters can be abused, but context decides: lineage,
+The detection logic matched real failed logons, yet investig
+Fixed-interval, small, outbound sessions to a rare destinati
+SPF alone does not authenticate the visible From domain. Fai
+4720 is the account-created event. 4624/4634 are logon/logof
+SSH and sudo write to the auth log/journal. /etc/hosts is na
+Credential stuffing replays known breached pairs. Spraying u
+Network isolation stops spread and C2 while preserving volat
+Hash reputation, detonation results and prevalence across ho
+Requesting TGS tickets to crack service-account passwords of
+services.exe does not normally spawn interactive shells; tha
+Fan-out to many hosts on one admin port with failures is sca
+Triage value is actionable IOCs, behaviours and hunt queries
+Rapid privilege creation is a high-confidence compromise pat
+Persistence artefacts must be preserved and hunted across th
+If backups are encrypted or deleted, recovery collapses; iso
+Shared infrastructure indicators need confidence scoring and
+Actively exploited edge flaws are initial-access gold; emerg
+Valid accounts give Initial Access, RDP is Lateral Movement,
+A measurable hunt states behaviour, telemetry, baseline and 
+Behavioural detection on LSASS access survives renaming; fil
+Volatile evidence is collected first: registers/cache, RAM, 
+Anomaly scores are leads, not proof; context on role, data, 
+Sleep and interaction checks evade automated sandboxes that 
+Command owns decision-making and coordination; technical wor
+Purple teaming tests detect-and-respond end to end; an untri
+Ingestion latency directly limits MTTD and response options 
+Standing privilege is the risk; JIT elevation, recording and
+Tooling is shared, sold and mimicked; sound attribution weig
+Over-broad content matches drown analysts in false positives
+Metadata — timing, sizes, SNI, certificate and destination r
+Volume anomalies are leads: process, destination reputation 
+Timeline reconstruction starts with time-base normalisation 
+Default-deny network policies plus metadata-endpoint blockin
+QUIC's UDP transport and encrypted headers limit middlebox i
+Scoped tuning, staged enforcement and change review balance 
+Domain-validated certificates prove control of a domain, not
+Tunnelling encodes data in subdomains: length, entropy, volu
+Partial captures seed indicators; broader telemetry scopes d
+Subscription Owner grants are critical privilege changes req
+CloudTrail event history by principal/session is the scoping
+Privileged plus hostPath effectively removes container isola
+Unpinned, unverified dependencies are a classic supply-chain
+Publicly exposed keys are harvested within minutes; revocati
+Broad delegated scopes concentrate risk in a vendor; least-p
+Exposure response needs containment, access-log scoping and 
+Hybrid compromise must be contained at the identity source a
+Deleting telemetry before an attack is impairment behaviour;
+Signed-image admission plus scan gates enforce supply-chain 
+Specificity comes from string combinations, offsets and size
+Efficacy balances coverage, fidelity, latency and operationa
+Narrow, expiring exclusions preserve detection elsewhere; br
+Hashes rotate quickly; behaviours and TTPs endure across sam
+Layered design keeps expensive correlation on pre-filtered, 
+Schema normalisation at ingestion makes detections portable 
+Data modelling and summarisation make incident-time queries 
+Detections need ownership, testing and retirement when telem
+Honest coverage mapping distinguishes partial, tool-specific
+Content cues degrade; infrastructure, identity and behaviour
+Operational intel changes detections, hunts and priorities, 
+Estimative language with confidence and evidence gaps is the
+Pre-positioning builds future options; absence of disruption
+Collection tradecraft protects the organisation through mana
+Domain takedowns are whack-a-mole unless kit hosting, accoun
+AI assistance needs grounding, citations and human verificat
+Traffic Light Protocol governs redistribution, enabling trus
+Moderate confidence signals partial corroboration and remain
+Relevance, confidence and expiry turn indicator volume into 
+Transparent handling of conflicting evidence with reliabilit

@@ -49,7 +49,7 @@ for (const t of WALKTHROUGH_TOPICS) {
   const c = walkthroughCheck(t.id, 1, 'ALR-1')
   needles.push([`walk:${t.id}`, c.explain.slice(0, 60)])
 }
-// the 7 exam banks (780 questions) — their explanations leaked through the
+// the 7 exam banks (850 questions) — their explanations leaked through the
 // cert-drills wing before U3 too (caseFile text is not a needle: it ships)
 for (const exam of SOC_EXAMS) {
   for (const q of exam.questions) {
@@ -138,7 +138,7 @@ const graph = clientGraph()
 
 describe('U3 source scan: no answer keys in client-reachable code', () => {
   test('the answer-data files are loaded and distinctive', () => {
-    expect(uniqueNeedles.length).toBeGreaterThanOrEqual(1000) // 70 KC + 35 rewind + 12 walk checks + 780 exam banks + PBQ needles
+    expect(uniqueNeedles.length).toBeGreaterThanOrEqual(1000) // 70 KC + 35 rewind + 12 walk checks + 850 exam banks + PBQ needles
     expect(new Set(uniqueNeedles.map(([, n]) => n)).size).toBe(uniqueNeedles.length)
     expect(scanNeedles.length).toBeGreaterThan(700) // the filter must not eat the set
     expect(scanNeedles.length).toBe(needles.length - (needles.length - scanNeedles.length))

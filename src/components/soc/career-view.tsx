@@ -898,7 +898,7 @@ export function CareerView() {
               ))}
             </div>
             <p className="mt-2 text-[10px] leading-relaxed text-sd-sec-dim">
-              Exams are 110 questions each in the Academy Exam Center — every certification includes 10 hands-on investigation cases, pass mark 70%. Certified exams stay on your record.
+              Exams are 120 questions each in the Academy Exam Center (125 for the L2/L3 gates) — every certification includes hands-on investigation cases, pass mark 70%. Certified exams stay on your record.
             </p>
           </Panel>
         </div>
