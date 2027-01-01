@@ -43,3 +43,9 @@ describe('AiUsageDay calls-column repair', () => {
     expect(await missingAiUsageDayColumns(absent as never)).toEqual([])
   })
 })
+
+describe('repair migration ordering', () => {
+  test('9z sorts after 9_ai_usage_day in lexicographic application order', () => {
+    expect(AI_USAGE_DAY_REPAIR_MIGRATION > '9_ai_usage_day').toBe(true)
+  })
+})
