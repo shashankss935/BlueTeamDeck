@@ -863,7 +863,11 @@ export function SocApp() {
                 const note = window.prompt('Feedback for the admin — what did you try, what worked, what was confusing?')
                 if (!note?.trim()) return
                 const r = await fetch('/api/soc/guest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'feedback', tried: note.trim() }) })
-                window.alert(r.ok ? 'Feedback sent to the admin. Thank you.' : 'Feedback could not be sent — please try again.')
+                useSoc.getState().pushNotif(
+                  r.ok ? 'ok' : 'crit',
+                  r.ok ? 'Feedback sent' : 'Feedback failed',
+                  r.ok ? 'Your note was sent to the admin. Thank you.' : 'Could not send feedback — please try again.',
+                )
               }}
             >
               Send feedback
