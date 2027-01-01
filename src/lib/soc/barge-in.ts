@@ -19,6 +19,14 @@ const CONTROL_VERBS = new Set([
   'actually', 'question', 'sorry', 'excuse',
 ])
 
+/** Soft control words also occur INSIDE teaching text ("Check question:
+ *  what three facts…", "sorry" in an example). Their echo must never
+ *  kill the paragraph that contains them — only hard stop verbs barge
+ *  unconditionally. */
+const HARD_CONTROL_VERBS = new Set([
+  'stop', 'wait', 'hold', 'pause', 'no', 'shh', 'hush', 'quiet', 'enough',
+])
+
 /** fills that trail control verbs ("hold on", "wait a second") — not
  *  distinct content, but they prove the control verb is real */
 const GLUE = new Set(['on', 'a', 'the', 'up', 'second', 'sec', 'there', 'it', 'just', 'me', 'please', 'one', 'moment'])
@@ -54,23 +62,37 @@ export function isBargeIn(ctx: BargeContext): boolean {
   if (words.length < 1) return false
   if (words.length > 12) return false // long partials = the echo of a long sentence
 
-  // 1. control verb (with its glue, so "hold on" and "wait a second" count)
-  for (let i = 0; i < Math.min(3, words.length); i++) {
-    if (CONTROL_VERBS.has(words[i]!)) {
-      // the next word must not un-say it ("stop" then "…not"? rare; keep simple)
-      return true
-    }
-    if (!CONTROL_VERBS.has(words[i]!) && !GLUE.has(words[i]!)) break // leading glue only
-  }
-
-  // 2. content burst: distinctive words not present in the playing sentence
   const spokenWords = new Set(
     (ctx.speaking ?? '').toLowerCase().split(/[^a-z0-9']+/).filter(Boolean),
   )
   const distinctive = words.filter((w) => w.length > 2 && !STOPWORDS.has(w))
   const fresh = distinctive.filter((w) => !spokenWords.has(w))
   const bar = 2 + (ctx.echoStreak ?? 0)
-  return fresh.length >= bar
+
+  // 1. control verb (with its glue, so "hold on" and "wait a second" count)
+  for (let i = 0; i < Math.min(3, words.length); i++) {
+    if (HARD_CONTROL_VERBS.has(words[i]!)) return true
+    if (CONTROL_VERBS.has(words[i]!)) {
+      // Soft verb ("question", "sorry", "actually", "excuse"): barge only
+      // when it brings fresh content with it. Echo of teaching text that
+      // itself says "Check question: what three facts…" carries no fresh
+      // words — killing playback there truncated the paragraph mid-way.
+      const freshBeyondVerb = fresh.filter((w) => w !== words[i])
+      if (words.length === 1) return !spokenWords.has(words[i]!)
+      return freshBeyondVerb.length >= 1 && !spokenWords.has(words[i]!)
+        ? true
+        : freshBeyondVerb.length >= bar
+    }
+    if (!CONTROL_VERBS.has(words[i]!) && !GLUE.has(words[i]!)) break // leading glue only
+  }
+
+  // 2. content burst: distinctive words not present in the playing
+  // sentence. Ratio guard: ASR mishears its own echo ("intake" →
+  // "in take", "write" → "bright"), minting 2 "fresh" words inside an
+  // otherwise verbatim echo. A real interruption is MOSTLY fresh
+  // vocabulary; a misheard echo is mostly matching words.
+  if (!distinctive.length) return false
+  return fresh.length >= bar && fresh.length / distinctive.length >= 0.5
 }
 
 /** v142: ECHO check for a partial against the playing sentence — weaker

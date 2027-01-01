@@ -42,20 +42,37 @@ export function splitSpokenSentences(text: string): string[] {
   // split at sentence enders + question marks, keeping the punctuation
   const parts = s.split(/(?<=[.!?])\s+/).map((p) => p.trim()).filter(Boolean)
   const out: string[] = []
+  // Chunk cap 150, not 200: Chrome's remote voices silently cut long
+  // utterances (colon/comma-heavy teaching sentences) and may never
+  // fire onend, stalling the queue mid-paragraph. Shorter chunks also
+  // synthesize faster server-side, so prefetch stays ahead of playback.
+  const MAX_CHUNK = 150
+  const pushWords = (span: string): void => {
+    // last resort for an unbreakable span: word-boundary split
+    let buf = ''
+    for (const w of span.split(' ')) {
+      if (buf && (buf + ' ' + w).length > MAX_CHUNK) { out.push(buf); buf = w }
+      else buf = buf ? `${buf} ${w}` : w
+    }
+    if (buf.trim()) out.push(buf)
+  }
   for (const p of parts) {
-    if (p.length <= 200) { out.push(p.replace(/ATTandCK\u0001/g, 'ATT and CK').replace(/\u0001/g, ' ')); continue }
-    // long span: split at commas / semicolons / colons near 100 chars
+    if (p.length <= MAX_CHUNK) { out.push(p); continue }
+    // long span: split at commas / semicolons / colons, packing to cap
     const pieces = p.split(/(?<=[,;:])\s+/)
     let buf = ''
     for (const piece of pieces) {
-      if ((buf + ' ' + piece).trim().length > 160 && buf) {
-        out.push(buf.replace(/ATTandCK\u0001/g, 'ATT and CK').replace(/\u0001/g, ' '))
+      if (piece.length > MAX_CHUNK) {
+        if (buf) { out.push(buf); buf = '' }
+        pushWords(piece)
+      } else if ((buf + ' ' + piece).trim().length > MAX_CHUNK && buf) {
+        out.push(buf)
         buf = piece
       } else {
         buf = buf ? `${buf} ${piece}` : piece
       }
     }
-    if (buf.trim()) out.push(buf.replace(/ATTandCK\u0001/g, 'ATT and CK').replace(/\u0001/g, ' '))
+    if (buf.trim()) out.push(buf)
   }
   return out.map((x) => x.replace(/ATTandCK\u0001/g, 'ATT and CK').replace(/\u0001/g, ' ')).filter((x) => x.length > 0)
 }

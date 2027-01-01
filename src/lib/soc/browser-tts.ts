@@ -156,6 +156,17 @@ export function speakViaBrowser(text: string, opts?: { rate?: number; pitch?: nu
       resolve(r)
     }
 
+    // CANCEL-RACE RETRY: Chrome frequently answers a speak() that lands
+    // in the same tick as a cancel() (queue takeover, server→browser
+    // fallback splice) with onerror 'canceled' for the NEW utterance.
+    // That is not a user stop — the claim is still current — yet the
+    // old code settled 'cancelled', the queue read 'halted', and the
+    // rest of the paragraph never spoke (heard: first sentence, then
+    // silence). Retry the utterance while the claim is still ours;
+    // a real STOP/barge-in retires the claim first, so it still halts.
+    let attempts = 0
+    const attempt = (): void => {
+    attempts += 1
     const u = new SpeechSynthesisUtterance(text)
     // rate clamped to a usable band (0.5–1.6, default 1): the learner's
     // slider is already 0.7–1.3, but this helper is shared — clamp HERE
@@ -178,10 +189,15 @@ export function speakViaBrowser(text: string, opts?: { rate?: number; pitch?: nu
 
     u.onend = () => settle('spoken') // natural end
     u.onerror = (ev) => {
-      // cancelled/interrupted = WE (or a new queue) called cancel() →
-      // report 'cancelled' so halting paths read as halts. Every other
-      // engine error fail-opens as 'spoken' (never park a teaching
-      // chain on a browser-synth hiccup).
+      if ((ev.error === 'canceled' || ev.error === 'interrupted') && claim.isCurrent() && attempts < 3) {
+        window.clearTimeout(safety)
+        window.setTimeout(() => { if (!settled && claim.isCurrent()) attempt() }, 60)
+        return
+      }
+      // cancelled/interrupted with the claim retired = WE (or a new
+      // queue) called cancel() → report 'cancelled' so halting paths
+      // read as halts. Every other engine error fail-opens as
+      // 'spoken' (never park a teaching chain on a synth hiccup).
       settle(ev.error === 'canceled' || ev.error === 'interrupted' ? 'cancelled' : 'spoken')
     }
     // SAFETY TIMEOUT: some engines never fire onend (Chrome's silent
@@ -189,10 +205,12 @@ export function speakViaBrowser(text: string, opts?: { rate?: number; pitch?: nu
     // duration — text.length * 120ms + 3s — so the queue can never
     // hang a chapter/answer forever.
     safety = window.setTimeout(() => settle('spoken'), text.length * 120 + 3000)
-    try { opts?.onStart?.() } catch { /* a broken UI hook must never kill speech */ }
+    if (attempts === 1) { try { opts?.onStart?.() } catch { /* a broken UI hook must never kill speech */ } }
     if (!claim.isCurrent()) { settle('cancelled'); return }
     try { if (engine.paused) engine.resume() } catch { /* wedged pause: speak anyway */ }
     try { engine.speak(u) } catch { settle('spoken') } // synchronous engine refusal → fail-open
+    }
+    attempt()
   })
 }
 
@@ -223,7 +241,12 @@ export async function speakSentenceQueueBrowser(
   claim.setSource('browser')
   const alive0 = opts.isAlive
   opts = { ...opts, isAlive: () => claim.isCurrent() && (alive0?.() ?? true) }
-  stopBrowserTts() // this queue owns the engine now
+  // This queue owns the engine now — but only cancel when something is
+  // actually speaking/queued. cancel() on an idle engine followed
+  // immediately by speak() is the Chrome race that swallows the first
+  // fallback utterance (see CANCEL-RACE RETRY above).
+  const eng = synth()
+  if (eng && (eng.speaking || eng.pending)) stopBrowserTts()
   for (let i = 0; i < chunks.length; i++) {
     const c = chunks[i]!
     const wanted = opts.isAlive?.() ?? true

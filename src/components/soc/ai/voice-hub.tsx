@@ -513,8 +513,17 @@ export function useVoiceAssistant(): VoiceAssistant {
         // all) marks the route down — the pipeline falls back to the browser
         // engine instead of eating a 503 round-trip per sentence.
         if (!res.ok) { markServerTtsDown(`voice route ${res.status}`); return null }
+        const blob = await res.blob()
+        // A 200 that is not real audio (proxy error page, empty body)
+        // must fall back to browser speech, not play silence and read
+        // as 'ended' — that truncated answers after sentence one.
+        const ctype = res.headers.get('content-type') ?? ''
+        if (blob.size < 1000 || (ctype && !ctype.includes('audio') && !ctype.includes('octet-stream'))) {
+          markServerTtsDown('voice route non-audio')
+          return null
+        }
         resetServerTtsHealth() // v206 VOICE-FALLBACK: route answered — alive again
-        return await res.blob()
+        return blob
       } catch (e) {
         // v206 VOICE-FALLBACK: a real transport failure marks the route down —
         // EXCEPT a deliberate stop()/barge-in abort: that is the USER talking,
@@ -524,7 +533,7 @@ export function useVoiceAssistant(): VoiceAssistant {
         return null
       }
     }
-    const playBlob = (blob: Blob): Promise<'ended' | 'halted' | 'error'> => new Promise((resolve) => {
+    const playBlob = (blob: Blob, chunkText: string): Promise<'ended' | 'halted' | 'error'> => new Promise((resolve) => {
       // Late Magpie audio for a superseded utterance (browser
       // fallback or a newer answer already spoke) is discarded.
       if (shouldDiscardLateAudio(claim.id)) { resolve('halted'); return }
@@ -534,9 +543,21 @@ export function useVoiceAssistant(): VoiceAssistant {
       audioRef.current = el
       claim.registerAudio(el)
       el.src = url
-      const done = () => { URL.revokeObjectURL(url); el.onended = null; el.onerror = null }
+      let watchdog = 0
+      const done = () => { window.clearTimeout(watchdog); URL.revokeObjectURL(url); el.onended = null; el.onerror = null }
       el.onended = () => { done(); resolve(alive() ? 'ended' : 'halted') }
       el.onerror = () => { done(); resolve(alive() ? 'error' : 'halted') }
+      // STALL WATCHDOG: a truncated/stalled blob can leave the element
+      // neither ended nor errored — the pipeline then waits forever
+      // and the rest of the paragraph never speaks. Generous bound
+      // from chunk length; on expiry kill the element and report
+      // 'error' so remaining sentences finish via browser TTS.
+      watchdog = window.setTimeout(() => {
+        done()
+        try { el.pause() } catch { /* already dead */ }
+        try { el.src = '' } catch { /* read-only in tests */ }
+        resolve(alive() ? 'error' : 'halted')
+      }, Math.max(9000, chunkText.length * 170 + 6000))
       // a barge-in/stop clears el.src → the error path resolves 'halted'
       void el.play().catch(() => { done(); resolve(alive() ? 'error' : 'halted') })
     })
@@ -567,7 +588,7 @@ export function useVoiceAssistant(): VoiceAssistant {
         break
       }
       setNowSpeaking({ text, sentence: chunks[i]!, index: i, total: chunks.length, paused: false })
-      const r = await playBlob(blob)
+      const r = await playBlob(blob, chunks[i]!)
       if (r === 'ended' && i + 1 < chunks.length && alive()) await new Promise((res) => setTimeout(res, 140))
       if (r === 'halted') { outcome = 'halted'; break }
       if (r === 'error') {
