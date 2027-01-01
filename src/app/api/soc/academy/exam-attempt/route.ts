@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { guard } from '@/lib/soc/request-guard'
 import { userForRequest } from '@/lib/soc/auth'
 import { saveExamDraft, examAttemptsFor, openExamAttemptFor } from '@/lib/soc/academy-user'
+import { CERT_TIME_LIMIT_SEC } from '@/lib/soc/pbq/exam-shape'
+
+const CERT_DEADLINE_GRACE_SEC = 60
 
 export const dynamic = 'force-dynamic'
 
@@ -32,10 +35,14 @@ export async function GET(req: NextRequest) {
   if (openId) {
     const row = await openExamAttemptFor(actor, openId)
     if (!row) return NextResponse.json({ ok: false, message: 'no open attempt' }, { status: 404 })
+    const serverElapsedSec = Math.max(0, Math.round((Date.now() - row.startedAt.getTime()) / 1000))
     return NextResponse.json({
       ok: true,
       attempt: {
-        id: row.id, examId: row.examId, mode: row.mode, seed: row.seed, elapsedSec: row.elapsedSec,
+        id: row.id, examId: row.examId, mode: row.mode, seed: row.seed,
+        elapsedSec: row.mode === 'cert' ? Math.max(row.elapsedSec, serverElapsedSec) : row.elapsedSec,
+        startedAt: row.startedAt.toISOString(),
+        remainingSec: row.mode === 'cert' ? Math.max(0, CERT_TIME_LIMIT_SEC - serverElapsedSec) : null,
         answers: row.answers ? JSON.parse(row.answers) : null,
         pbq: row.pbqDraft ? JSON.parse(row.pbqDraft) : null,
         flags: row.flags ? JSON.parse(row.flags) : null,
@@ -63,6 +70,18 @@ export async function POST(req: NextRequest) {
   const b = (gate.body ?? {}) as Record<string, unknown>
   if (b.action !== 'save' || typeof b.attemptId !== 'string') {
     return NextResponse.json({ ok: false, message: 'invalid save request' }, { status: 400 })
+  }
+  const openRow = await openExamAttemptFor(actor, b.attemptId)
+  if (!openRow) return NextResponse.json({ ok: false, message: 'attempt not found, closed or not yours' }, { status: 404 })
+  if (openRow.mode === 'cert') {
+    const serverElapsedSec = (Date.now() - openRow.startedAt.getTime()) / 1000
+    if (serverElapsedSec > CERT_TIME_LIMIT_SEC + CERT_DEADLINE_GRACE_SEC) {
+      return NextResponse.json({
+        ok: false,
+        code: 'cert-deadline',
+        message: 'Certification time limit exceeded — draft can no longer be saved.',
+      }, { status: 409 })
+    }
   }
   const ok = await saveExamDraft(actor, b.attemptId, b.answers ?? null, b.flags ?? null,
     Number.isInteger(b.elapsedSec) ? (b.elapsedSec as number) : 0, b.pbq ?? undefined)

@@ -2534,6 +2534,14 @@ export function VoiceHub(): React.ReactElement | null {
   // the live stack and PersonaPlex shows as not configured.
   const [pp, setPp] = useState<{ configured: boolean; sessionUrl: string | null; blockedReason: string | null; voice: string } | null>(null)
   const [ppState, setPpState] = useState<'idle' | 'connecting' | 'connected' | 'unreachable'>('idle')
+  const [examLive, setExamLive] = useState(false)
+  useEffect(() => {
+    const check = () => setExamLive(document.documentElement.getAttribute('data-session-live') === 'exam')
+    check()
+    const mo = new MutationObserver(check)
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-session-live'] })
+    return () => mo.disconnect()
+  }, [])
   useEffect(() => {
     let live = true
     fetch('/api/soc/voice/status', { headers: { [GUIDE_MODE_HEADER]: storedGuideMode() } })
@@ -2682,7 +2690,7 @@ export function VoiceHub(): React.ReactElement | null {
   )
 
   const panelOpen = a.state !== 'idle'
-  if (!mounted || typeof document === 'undefined') return null
+  if (!mounted || typeof document === 'undefined' || examLive) return null
   // v135 FIX: the idle orb was portaled to <body> as a FLOW child — it
   // rendered below all content at y=viewport-height, i.e. OFF-SCREEN on
   // phones. v135 layout: phones get the orb at the BOTTOM-LEFT corner

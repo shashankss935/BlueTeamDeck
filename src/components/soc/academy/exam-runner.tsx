@@ -112,7 +112,11 @@ interface ExamWire {
   difficulty: 'Easy' | 'Medium' | 'Hard'
   tier: string
   mode: 'practice' | 'cert'
+  reused?: boolean
   attemptId: string | null
+  startedAt?: string | null
+  remainingSec?: number | null
+  modeSeparated?: { mcq: boolean; pbq: boolean }
   timeLimitSec: number | null
   blurb: string
   passPct: number
@@ -192,10 +196,30 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
       })
       .then((d: ExamWire) => {
         if (!d?.questions?.length || !d.ok) throw new Error('exam fetch failed')
+        const serverElapsed = chosen === 'cert' && d.timeLimitSec != null && d.remainingSec != null
+          ? Math.max(0, d.timeLimitSec - d.remainingSec)
+          : 0
         setExam(d); setMode(chosen)
         setMcqAnswers({}); setPbqAnswers({}); setFlags({}); setPage(0); setSection('pbq')
-        setResult(null); setElapsed(0); setSavedAt(null); savedRef.current = ''
+        setResult(null); setElapsed(serverElapsed); setSavedAt(null); savedRef.current = ''
         setPhase('running')
+        // Restore autosaved answers when resuming an active server-locked cert attempt.
+        if (chosen === 'cert' && d.reused && d.attemptId) {
+          fetch(`/api/soc/academy/exam-attempt?open=${encodeURIComponent(d.attemptId)}`, { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((draft: { ok?: boolean; attempt?: { answers?: number[] | null; pbq?: PbqAnswers | null; flags?: Record<string, boolean> | null; elapsedSec?: number } } | null) => {
+              if (!draft?.ok || !draft.attempt) return
+              if (Array.isArray(draft.attempt.answers)) {
+                const restored: Record<number, number> = {}
+                draft.attempt.answers.forEach((v, idx) => { if (typeof v === 'number' && v >= 0) restored[idx] = v })
+                setMcqAnswers(restored)
+              }
+              if (draft.attempt.pbq && typeof draft.attempt.pbq === 'object') setPbqAnswers(draft.attempt.pbq)
+              if (draft.attempt.flags && typeof draft.attempt.flags === 'object') setFlags(draft.attempt.flags)
+              if (typeof draft.attempt.elapsedSec === 'number') setElapsed((prev) => Math.max(prev, draft.attempt!.elapsedSec!))
+            })
+            .catch(() => {})
+        }
         document.querySelector('main[role="main"]')?.scrollTo({ top: 0, behavior: 'smooth' })
       })
       .catch((e: Error) => { if (e.message !== 'cooldown') setLoadError(e.message) })
@@ -215,10 +239,10 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
   }, [user, examId, attempt, phase])
 
   // v222 P0-3: mark the document while a timed exam session is live —
-  // the heads-up rail (and any coaching chrome) observes this and stays
-  // silent for the session's duration. Presentation-only coordination.
+  // the heads-up rail, voice hub, copilot, and any coaching chrome observe
+  // this and stay locked/silent for the full session (running + review).
   useEffect(() => {
-    if (phase !== 'running') return
+    if (phase !== 'running' && phase !== 'review') return
     document.documentElement.setAttribute('data-session-live', 'exam')
     return () => document.documentElement.removeAttribute('data-session-live')
   }, [phase])
@@ -310,11 +334,11 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
       <div className="fixed inset-0 z-50 overflow-y-auto bg-sd-base p-4 sm:p-8" role="dialog" aria-modal="true" aria-label="Certification exam entry check">
         <div className="mx-auto max-w-2xl rounded-2xl border border-sd-sevhigh-btn/40 bg-sd-surface p-6 shadow-2xl">
           <h2 className="flex items-center gap-2 text-lg font-bold text-sd-ink"><ShieldCheck className="h-5 w-5 text-sd-sevhigh" /> Certification exam — secure entry</h2>
-          <p className="mt-2 text-[13px] leading-relaxed text-sd-sec-mid">Timed 90 minutes. Separate questions. No help. Answers autosave.</p>
+          <p className="mt-2 text-[13px] leading-relaxed text-sd-sec-mid">Timed 90 minutes (enforced by the server). Fresh shuffled paper every attempt from the current shared question pool. Guide, hints, voice, and AI are locked until you submit. Answers autosave.</p>
           <div className="mt-4 space-y-3 text-[13px] text-sd-sec-strong">
             <label className="flex gap-2"><input type="checkbox" checked={certChecks.identity} onChange={(e) => setCertChecks((c) => ({ ...c, identity: e.target.checked }))} /> This is my account and my attempt.</label>
-            <label className="flex gap-2"><input type="checkbox" checked={certChecks.rules} onChange={(e) => setCertChecks((c) => ({ ...c, rules: e.target.checked }))} /> I understand the timer and rules.</label>
-            <label className="flex gap-2"><input type="checkbox" checked={certChecks.noHelp} onChange={(e) => setCertChecks((c) => ({ ...c, noHelp: e.target.checked }))} /> No guide, hints or AI help.</label>
+            <label className="flex gap-2"><input type="checkbox" checked={certChecks.rules} onChange={(e) => setCertChecks((c) => ({ ...c, rules: e.target.checked }))} /> I understand the 90-minute server timer and cooldown rules.</label>
+            <label className="flex gap-2"><input type="checkbox" checked={certChecks.noHelp} onChange={(e) => setCertChecks((c) => ({ ...c, noHelp: e.target.checked }))} /> No guide, hints, voice, or AI help during the exam.</label>
           </div>
           {cooldownUntil ? <p className="mt-3 text-[12px] text-sd-sevcrit">On cooldown until {new Date(cooldownUntil).toLocaleString()}. Practice stays open.</p> : loadError ? <p className="mt-3 text-[12px] text-sd-sevcrit">{loadError}</p> : null}
           <div className="mt-6 flex flex-wrap gap-2.5">
@@ -337,13 +361,14 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
         <Panel>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-bold text-sd-ink">
-              <Target className="h-4 w-4 text-sd-cobalt-text" /> {examId.toUpperCase()} — choose your run
+              <Target className="h-4 w-4 text-sd-cobalt-text" /> {examId.toUpperCase()} — choose practice or official exam
             </h2>
             {best != null ? <Badge className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">best {best}%</Badge> : null}
           </div>
           <p className="mt-2 max-w-3xl text-[12px] leading-relaxed text-sd-sec-mid">
-            Practice and certification draw a fresh paper on every attempt: the certified set (performance tasks first ({examId === 'easy' ? 'four' : 'five–six'} hands-on tasks), then 60 scenario MCQs) served without repeating your previous attempt's questions. On catalogues deep enough to keep that whole contract, the two modes draw from separate question banks (disjoint halves, 0% overlap — engaging automatically as the banks grow); shallower banks serve the full bank, and the seed changes every paper so practice can never memorize a certification paper. Question and option order change every attempt.
-            Pass = the paper-level line (L1 70% · L2 60% · L3 50%) AND ≥60% of the performance points. Scaled score 100–900, pass line 750.
+            Every attempt gives you {examId === 'easy' ? '4' : '5–6'} hands-on tasks first, then 60 scenario MCQs (multiple-choice questions) in a fresh shuffled order — questions and choices shuffle every time.
+            Right now, practice and certification draw from the same question pool (not yet separate question banks); consecutive attempts avoid repeating your last paper where the pool allows.
+            To pass, you need both the overall score (L1: 70% · L2: 60% · L3: 50%) and at least 60% on the hands-on tasks. Scores are shown on a 100–900 scale where 750 is a pass.
           </p>
 
           {cooldownUntil ? (
@@ -351,7 +376,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
               <p className="flex items-center gap-2 text-[12px] font-semibold text-sd-sevhigh">
                 <Lock className="h-4 w-4" /> Certification on cooldown until {new Date(cooldownUntil).toLocaleString()}
               </p>
-              <p className="mt-1 text-[11px] text-sd-sec-mid">Two failed attempts in a row lock the official paper for 24 hours — practice runs stay open.</p>
+              <p className="mt-1 text-[11px] text-sd-sec-mid">Two failed attempts in a row lock the official exam for 24 hours — practice runs stay open.</p>
             </div>
           ) : null}
 
@@ -364,13 +389,13 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
               className="group rounded-lg border border-sd-line-soft bg-sd-surface/60 p-4 text-left transition-colors hover:border-sd-cobalt/50">
               <div className="flex items-center gap-2 text-[13px] font-bold text-sd-ink">
                 <RefreshCw className="h-4 w-4 text-sd-cobalt-text" /> Practice run
-                <span className="rounded-md bg-sd-line px-1.5 py-px text-[9px] font-bold uppercase text-sd-sec">open to everyone</span>
+                <span className="rounded-md bg-sd-line px-1.5 py-px text-[9px] font-bold uppercase text-sd-sec">no timer</span>
               </div>
               <ul className="mt-2 space-y-1 text-[11.5px] leading-relaxed text-sd-sec-mid">
-                <li>· untimed — take it at your own pace</li>
-                <li>· unlimited attempts, no cooldown</li>
-                <li>· full answer review + explanations at the end</li>
-                <li>· banks your best score and XP{user ? ' to your account' : ' (sign in to keep it private)'}</li>
+                <li>· take your time — no countdown clock</li>
+                <li>· unlimited tries, no waiting period</li>
+                <li>· full answer explanations after you finish</li>
+                <li>· saves your best score and XP{user ? ' to your account' : ' (sign in to save privately)'}</li>
               </ul>
             </button>
             <button onClick={() => { setCertChecks({ identity: false, rules: false, noHelp: false }); setPhase('cert-entry') }} disabled={busy || !user}
@@ -380,7 +405,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
                 <ShieldCheck className="h-4 w-4 text-sd-sevhigh" /> Certification attempt
                 {!user ? <span className="rounded-md bg-sd-line px-1.5 py-px text-[9px] font-bold uppercase text-sd-sec">sign in required</span> : null}
               </div>
-              <p className="mt-2 text-[11.5px] leading-relaxed text-sd-sec-mid">90 minutes · fresh paper · no help. Official attempt for your certificate.</p>
+              <p className="mt-2 text-[11.5px] leading-relaxed text-sd-sec-mid">90 minutes · fresh paper · no help (guide, voice, and AI locked). Counts toward your certificate.</p>
             </button>
           </div>
 
@@ -658,15 +683,23 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
   if (phase === 'review') {
     const mcqUnanswered = exam.questions.length - answeredCount
     return (
-      <div className="space-y-3">
-        <Button size="sm" variant="outline" className="h-8 border-sd-line-soft bg-sd-surface text-xs hover:text-sd-ink" onClick={() => setPhase('running')}>
-          <ChevronLeft className="mr-1.5 h-3.5 w-3.5" /> Back to the paper
-        </Button>
+      <div className={exam.mode === 'cert' ? 'fixed inset-0 z-50 overflow-y-auto bg-sd-base p-3 sm:p-5' : ''}>
+      <div className="mx-auto max-w-4xl space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button size="sm" variant="outline" className="h-8 border-sd-line-soft bg-sd-surface text-xs hover:text-sd-ink" onClick={() => setPhase('running')}>
+            <ChevronLeft className="mr-1.5 h-3.5 w-3.5" /> Back to questions
+          </Button>
+          <span className={cn('flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[13px] font-bold tabular-nums',
+            timeLeft != null && timeLeft < 300 ? 'border-sd-sevcrit/50 bg-sd-sevcrit/12 text-sd-sevcrit' : 'border-sd-line bg-sd-surface2 text-sd-cobalt-text')}>
+            <Timer className="h-3.5 w-3.5" />
+            {timeLeft != null ? mmss(timeLeft) : mmss(elapsed)}
+          </span>
+        </div>
         <Panel>
           <h2 className="flex items-center gap-2 text-sm font-bold text-sd-ink"><ListChecks className="h-4 w-4 text-sd-cobalt-text" /> Review before submitting</h2>
           <p className="mt-1.5 text-[11.5px] text-sd-sec-mid">
-            {mcqUnanswered > 0 ? <><b className="text-sd-sevhigh">{mcqUnanswered} unanswered MCQs</b> — unanswered items grade as wrong. </> : 'All MCQs answered. '}
-            {flaggedCount > 0 ? <>{flaggedCount} flagged for a second look.</> : null}
+            {mcqUnanswered > 0 ? <><b className="text-sd-sevhigh">{mcqUnanswered} unanswered questions</b> — blank answers count as wrong. </> : 'All multiple-choice questions answered. '}
+            {flaggedCount > 0 ? <>{flaggedCount} flagged to double-check.</> : null}
           </p>
           <div className="mt-4 grid grid-cols-10 gap-1.5 sm:grid-cols-15">
             {exam.questions.map((_, i) => (
@@ -681,10 +714,11 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
           </div>
           <div className="mt-4 flex flex-wrap gap-2.5">
             <Button onClick={() => void submit()} disabled={busy} className="h-9 bg-sd-cobalt px-4 text-[12.5px] font-bold text-sd-base hover:bg-sd-cobalt-deep">
-              <CheckCircle2 className="mr-1.5 h-4 w-4" /> Submit for grading
+              <CheckCircle2 className="mr-1.5 h-4 w-4" /> Submit answers
             </Button>
           </div>
         </Panel>
+      </div>
       </div>
     )
   }
@@ -696,7 +730,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
   return (
     <div className={exam.mode === 'cert' ? 'fixed inset-0 z-50 overflow-y-auto bg-sd-base p-3 sm:p-5' : ''}>
     <div className="mx-auto max-w-6xl space-y-4">
-      {/* sticky exam HUD — timer and section nav stay reachable while scrolling PBQs/MCQs */}
+      {/* sticky exam HUD — timer and section nav stay reachable while scrolling tasks/MCQs */}
       <div className="glass sticky top-0 z-20 -mx-2 space-y-2 rounded-lg border border-sd-line px-3 py-2.5 shadow-[var(--glass-shadow)] sm:mx-0">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <Button size="sm" variant="outline" className="h-8 border-sd-line bg-sd-surface text-xs hover:text-sd-ink"
@@ -722,10 +756,10 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
 
         <div className="flex flex-wrap items-center gap-3 border-t border-sd-line/70 pt-2">
           <span className={cn('flex items-center gap-1.5 text-[11px] font-bold', section === 'pbq' ? 'text-sd-cobalt-text' : 'text-sd-sec-mid')}>
-            <ClipboardCheck className="h-3.5 w-3.5" /> Performance {pbqAnswered}/{exam.pbq.length}
+            <ClipboardCheck className="h-3.5 w-3.5" /> Hands-on tasks {pbqAnswered}/{exam.pbq.length}
           </span>
           <span className={cn('flex items-center gap-1.5 text-[11px] font-bold', section === 'mcq' ? 'text-sd-cobalt-text' : 'text-sd-sec-mid')}>
-            <ListChecks className="h-3.5 w-3.5" /> Scenario MCQs {answeredCount}/{exam.questions.length}
+            <ListChecks className="h-3.5 w-3.5" /> Multiple choice {answeredCount}/{exam.questions.length}
           </span>
           <span className="flex items-center gap-1.5 text-[11px] font-bold text-sd-sevhigh"><Flag className="h-3.5 w-3.5" /> {flaggedCount}</span>
           <div className="ml-auto flex gap-1.5">
@@ -737,7 +771,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
             <button type="button" onClick={() => setSection('mcq')}
               className={cn('rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors',
                 section === 'mcq' ? 'border-sd-cobalt/50 bg-sd-cobalt-wash text-sd-cobalt-text' : 'border-sd-line bg-sd-surface text-sd-sec hover:text-sd-ink')}>
-              MCQs
+              Questions
             </button>
             <button type="button" onClick={() => { persistDraft(); setPhase('review') }}
               className="rounded-md bg-sd-orange-btn px-2.5 py-1 text-[11px] font-bold text-sd-on-orange hover:opacity-90">
@@ -747,10 +781,10 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
         </div>
       </div>
 
-      {/* PBQ section */}
+      {/* Hands-on tasks section */}
       {section === 'pbq' ? (
         <div className="space-y-4">
-          <p className="text-[11px] text-sd-sec-mid">The performance section counts {exam.pbqPoints} of {exam.total} points. Pass = {Math.round(exam.passPct * 100)}% overall at this paper level AND ≥60% of these {exam.pbqPoints} points — the tasks carry real weight.</p>
+          <p className="text-[11px] text-sd-sec-mid">These hands-on tasks are worth {exam.pbqPoints} of {exam.total} total points. To pass, you need {Math.round(exam.passPct * 100)}% overall and at least 60% on these tasks.</p>
           {exam.pbq.map((p, i) => (
             <PbqCard key={p.id} index={i} view={p as never}
               answer={pbqAnswers[p.id]}

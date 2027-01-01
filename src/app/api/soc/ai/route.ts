@@ -62,6 +62,14 @@ export async function POST(req: Request) {
       return !!(row && (row as { classification?: unknown }).classification)
     },
   })
+  if (guideGate.off && guideGate.reason === 'certification') {
+    return NextResponse.json({
+      ok: false,
+      source: 'error',
+      code: 'guide-off',
+      error: 'AI assistant is locked while a certification exam attempt is open.',
+    }, { status: 403 })
+  }
   const outcome = await runAiTask(task as never, payload, {
     actorId: g.actor?.id,
     guideMode: guideGate.off ? 'off' : (req.headers.get(GUIDE_MODE_HEADER) ?? undefined),

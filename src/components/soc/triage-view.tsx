@@ -190,29 +190,31 @@ function ScenarioCard({ a }: { a: AlertView }) {
         <span className="ml-auto text-[9px] text-sd-sec-dim">SOC Analyst Playbook · scenario {sc.n}</span>
       </div>
       <p className="mt-1.5 text-xs leading-relaxed text-sd-ink-2">{sc.question}</p>
-      <p className="mt-1 text-[10px] text-sd-sec-dim">Work the evidence tabs and form your own answer — then compare it with the model response.</p>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="mt-2 inline-flex items-center gap-1 rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-1 text-[10px] font-bold text-sd-cobalt-fixed-text transition-colors hover:bg-sd-cobalt/20"
-      >
-        {open ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-        {open ? 'Hide model response' : 'Reveal model response'}
-      </button>
-      {open ? (
-        <div className="mt-2.5 space-y-2.5 border-t border-sd-cobalt/20 pt-2.5">
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-fixed-text/80">How a strong analyst works it</div>
-            <ol className="mt-1 space-y-1">
-              {sc.investigation.map((step, i) => (
-                <li key={i} className="flex gap-1.5 text-[11px] leading-snug text-sd-sec-strong">
-                  <span className="mt-px shrink-0 font-mono text-[9px] font-bold text-sd-cobalt-mid/80">{i + 1}.</span>
-                  <span>{step}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div className="space-y-2">
+      {a.classification && sc.investigation?.length ? (
+        <>
+          <p className="mt-1 text-[10px] text-sd-sec-dim">Compare your verdict and reasoning with the model response below.</p>
+          <button
+            type="button"
+            onClick={() => setOpen(!open)}
+            className="mt-2 inline-flex items-center gap-1 rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-1 text-[10px] font-bold text-sd-cobalt-fixed-text transition-colors hover:bg-sd-cobalt/20"
+          >
+            {open ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+            {open ? 'Hide model response' : 'Reveal model response'}
+          </button>
+          {open ? (
+            <div className="mt-2.5 space-y-2.5 border-t border-sd-cobalt/20 pt-2.5">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-fixed-text/80">How a strong analyst works it</div>
+                <ol className="mt-1 space-y-1">
+                  {sc.investigation.map((step, i) => (
+                    <li key={i} className="flex gap-1.5 text-[11px] leading-snug text-sd-sec-strong">
+                      <span className="mt-px shrink-0 font-mono text-[9px] font-bold text-sd-cobalt-mid/80">{i + 1}.</span>
+                      <span>{step}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+              <div className="space-y-2">
             <div>
               <div className="mb-1 font-mono text-[10.5px] font-bold uppercase tracking-wider text-sd-sec-mid">Splunk SPL</div>
               <pre className="terminal-sd max-h-36 overflow-auto p-2.5 text-[11.5px] leading-relaxed">{sc.spl}</pre>
@@ -225,6 +227,10 @@ function ScenarioCard({ a }: { a: AlertView }) {
           </div>
         </div>
       ) : null}
+        </>
+      ) : (
+        <p className="mt-1 text-[10px] text-sd-sec-dim">Submit your verdict first to unlock the model response and sample queries.</p>
+      )}
     </div>
   )
 }
