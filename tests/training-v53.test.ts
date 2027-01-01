@@ -84,8 +84,8 @@ describe('v53: every certification exam has a hands-on investigation part', () =
       const cases = exam.questions.filter((q) => q.caseFile)
       expect(cases.length).toBe(EXPECTED_CASES[exam.id])
     }
-    // v72 blueprint (5×110) + v156 (medium/hard grew to 115): 770 + 10 = 780
-    expect(TOTAL_EXAM_QUESTIONS).toBe(5 * 110 + 2 * 115)
+    // depth wave (+10/bank): 5x120 + 2x125 = 850
+    expect(TOTAL_EXAM_QUESTIONS).toBe(5 * 120 + 2 * 125)
   })
 
   test('case files are complete: scenario + labeled synthetic evidence', () => {
@@ -138,8 +138,8 @@ describe('v53: exam API ships case files, still strips answers', () => {
     const res = await GET(req)
     expect(res.status).toBe(200)
     const json = await res.json() as { questions: Array<Record<string, unknown>>; total: number; passMark: number }
-    expect(json.total).toBe(110)
-    expect(json.passMark).toBe(77) // ceil(110 * 0.7)
+    expect(json.total).toBe(120)
+    expect(json.passMark).toBe(84) // ceil(120 * 0.7)
     let shippedCases = 0
     for (const q of json.questions) {
       expect(q.answer).toBeUndefined()
@@ -158,23 +158,23 @@ describe('v53: exam API ships case files, still strips answers', () => {
     const req = new NextRequest(`${EXAM_URL}?id=wire`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
     const res = await GET(req)
     const json = await res.json() as { questions: Array<{ caseFile?: unknown }>; total: number }
-    expect(json.total).toBe(110)
+    expect(json.total).toBe(120)
     expect(json.questions.filter((q) => q.caseFile).length).toBe(10)
   })
 
   test('POST grading still works with the larger banks (unanswered graded wrong)', async () => {
     const req = new NextRequest(EXAM_URL, {
       method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
-      body: JSON.stringify({ id: 'easy', answers: new Array(110).fill(-1) }),
+      body: JSON.stringify({ id: 'easy', answers: new Array(120).fill(-1) }),
     }) as NextRequest
     const res = await POST(req)
     expect(res.status).toBe(200)
     const json = await res.json() as { ok: boolean; score: number; total: number; passed: boolean; results: Array<{ explain: string }> }
     expect(json.ok).toBeTrue()
     expect(json.score).toBe(0)
-    expect(json.total).toBe(110)
+    expect(json.total).toBe(120)
     expect(json.passed).toBeFalse()
-    expect(json.results.length).toBe(110)
+    expect(json.results.length).toBe(120)
     // post-grading: explanations are public
     expect(json.results.every((r) => r.explain.length > 20)).toBeTrue()
   })
@@ -199,8 +199,8 @@ describe('v53: exam meta matches banks; answer key stays balanced', () => {
       expect(meta.count).toBe(exam!.questions.length)
       expect(passMark(exam!)).toBe(Math.ceil(meta.count * meta.passPct))
     }
-    expect(ACADEMY_EXAM_META.find((m) => m.id === 'easy')?.count).toBe(110)
-    expect(ACADEMY_EXAM_META.find((m) => m.id === 'wire')?.count).toBe(110)
+    expect(ACADEMY_EXAM_META.find((m) => m.id === 'easy')?.count).toBe(120)
+    expect(ACADEMY_EXAM_META.find((m) => m.id === 'wire')?.count).toBe(120)
   })
 
   test('meta investigation topics mirror the banks exactly (both directions)', () => {

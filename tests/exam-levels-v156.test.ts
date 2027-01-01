@@ -227,11 +227,11 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
     expect(shippedCases).toBe(10)
   })
 
-  test('GET ?id=wire&level=L3 — 94 questions, 15 cases, hard-for-L3', async () => {
+  test('GET ?id=wire&level=L3 — 104 questions, 15 cases, hard-for-L3', async () => {
     const req = new NextRequest(`${EXAM_URL}?id=wire&level=L3`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
     const res = await GET(req)
     const json = await res.json() as { total: number; questions: Array<{ caseFile?: unknown }> }
-    expect(json.total).toBe(94)
+    expect(json.total).toBe(104)
     expect(json.questions.filter((q) => q.caseFile).length).toBe(15)
   })
 
