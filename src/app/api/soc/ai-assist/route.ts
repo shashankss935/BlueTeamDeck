@@ -7,6 +7,9 @@ import { getAlertById } from '@/lib/soc/store'
 // signals and open certification attempts block this surface server-side;
 // postVerdict is a server fact (classified alert), never a client flag.
 import { serverGuideGate } from '@/lib/soc/server-guide-gate'
+// AUDIT 2026-12-31 (MUST 11): the per-account daily AI budget — checked
+// AFTER the Guide OFF gate, so a budget pass never grants help.
+import { aiBudgetTake, aiBudgetResponse } from '@/lib/soc/ai-budget'
 // v211: the v153 offline-rules fallback for BOTH modes this route serves —
 // written + unit-tested, never connected (see ai-assist-fallback.ts).
 import { aiAssistFallback } from '@/lib/soc/ai-assist-fallback'
@@ -60,6 +63,10 @@ export async function POST(req: Request) {
           code: 'guide-off',
         }, { status: 403 })
       }
+      // AUDIT 2026-12-31 (MUST 11): one unit of the per-account daily budget
+      // for the landscape search + synthesis call.
+      const landscapeBudget = await aiBudgetTake(g.actor?.id)
+      if (!landscapeBudget.ok) return NextResponse.json(aiBudgetResponse(landscapeBudget), { status: 429 })
 
       interface WebSrc { title: string; url: string; host: string; date: string; snippet: string }
       const sources: WebSrc[] = []
@@ -209,6 +216,10 @@ Rules:
         provider: 'guide-off',
       })
     }
+    // AUDIT 2026-12-31 (MUST 11): one unit of the per-account daily budget
+    // for the triage coaching call (the gate above already refused OFF).
+    const triageBudget = await aiBudgetTake(g.actor?.id)
+    if (!triageBudget.ok) return NextResponse.json(aiBudgetResponse(triageBudget), { status: 429 })
     const { text: reply, provider, model } = await aiChatDetailed({ system, user, prefer: 'nvidia', guideMode, timeoutMs: 45_000 })
     if (!reply) return NextResponse.json({ error: 'empty AI response' }, { status: 502 })
     return NextResponse.json({ reply, provider: provider ?? 'deterministic', model })

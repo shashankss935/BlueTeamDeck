@@ -19,6 +19,9 @@ import { guard } from '@/lib/soc/request-guard'
 import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 import { serverGuideGate } from '@/lib/soc/server-guide-gate'
 import { getAlertById } from '@/lib/soc/store'
+// AUDIT 2026-12-31 (MUST 11): the per-account daily AI budget — checked
+// AFTER the Guide OFF gate, so a budget pass never grants help.
+import { aiBudgetTake, aiBudgetResponse } from '@/lib/soc/ai-budget'
 
 export const dynamic = 'force-dynamic'
 
@@ -62,6 +65,10 @@ export async function POST(req: Request) {
       return !!(row && (row as { classification?: unknown }).classification)
     },
   })
+  // AUDIT 2026-12-31 (MUST 11): one unit of the per-account daily budget
+  // per gateway call (the gate above already refused Guide OFF).
+  const budget = await aiBudgetTake(g.actor?.id)
+  if (!budget.ok) return NextResponse.json(aiBudgetResponse(budget), { status: 429 })
   const outcome = await runAiTask(task as never, payload, {
     actorId: g.actor?.id,
     guideMode: guideGate.off ? 'off' : (req.headers.get(GUIDE_MODE_HEADER) ?? undefined),

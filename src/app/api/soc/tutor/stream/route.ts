@@ -11,6 +11,9 @@ import { splitSpokenSentences } from '@/lib/soc/voice-pipeline'
 import { runSiemQuery } from '@/lib/soc/shared/siem-query'
 import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 import { serverGuideGate } from '@/lib/soc/server-guide-gate'
+// AUDIT 2026-12-31 (MUST 11): the per-account daily AI budget — checked
+// AFTER the Guide OFF gate, so a budget pass never grants help.
+import { aiBudgetTake, aiBudgetResponse } from '@/lib/soc/ai-budget'
 // v211.1: platform guard — per-IP throttle (20 mentor turns/min) + a
 // 64 KiB body cap. An SSE route: the guard runs BEFORE the stream is
 // created, so a throttled client never opens a long-lived connection
@@ -140,6 +143,10 @@ export async function POST(req: NextRequest) {
   if (guideGate.off) {
     return NextResponse.json({ ok: false, code: 'guide-off', error: 'Guide is OFF — the tutor is unavailable before you submit your verdict.' }, { status: 403 })
   }
+  // AUDIT 2026-12-31 (MUST 11): one unit of the per-account daily budget
+  // per mentor turn (the gate above already refused Guide OFF).
+  const aiBudget = await aiBudgetTake(gate.actor?.id)
+  if (!aiBudget.ok) return NextResponse.json(aiBudgetResponse(aiBudget), { status: 429 })
 
   const encoder = new TextEncoder()
   const startedAt = Date.now()
