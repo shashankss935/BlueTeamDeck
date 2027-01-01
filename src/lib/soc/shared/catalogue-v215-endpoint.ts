@@ -78,7 +78,7 @@ export const BATCH215_ENDPOINT_TEMPLATES: AlertTemplate[] = [
     const victimHost = ctx?.host ?? pick(['founder-mbp-01', 'dev-mbp-12'])
     return {
     type: 'ClickFix', source: 'EDR', severity: 'High',
-    title: pick(['macOS ClickFix: Terminal paste from a "fix" page', 'Founder pasted a curl|sh chain from a web lure', 'ClickFix on macOS — clipboard payload executed', 'Copy-paste fix-it page dropped a .sh runner', 'Terminal-spawned fetch after a "manual fix" prompt']),
+    title: pick(['macOS Terminal Execution via ClickFix Paste Lure', 'Founder pasted a curl|sh chain from a web lure', 'ClickFix on macOS — clipboard payload executed', 'Copy-paste fix-it page dropped a .sh runner', 'Terminal-spawned fetch after a "manual fix" prompt']),
     description: `A "your download failed — run this to fix" page instructed the user to paste a curl|sh chain into Terminal. EDR on macOS caught the terminal spawning a curl to 104.248.12.66 followed by sh executing the download. The user believed they were fixing a broken file transfer.`,
     srcIP: '10.0.2.55', dstIP: '104.248.12.66', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: victimHost, username: victimUser,
@@ -96,7 +96,7 @@ export const BATCH215_ENDPOINT_TEMPLATES: AlertTemplate[] = [
     const victimHost = ctx?.host ?? 'dev-mbp-11'
     return {
     type: 'Infostealer', source: 'EDR', severity: 'Critical',
-    title: pick(['Keychain dump + browser cookie theft on a Mac', 'macOS infostealer reading the Keychain and Chrome store', 'Credential harvest: security dump via unsigned binary', 'Stealer fingerprint: Keychain + cookies + notes', 'Mass credential exfil from a developer laptop']),
+    title: pick(['Keychain dump + browser cookie theft on a Mac', 'macOS Keychain and Browser Credential Access', 'Credential harvest: security dump via unsigned binary', 'Stealer fingerprint: Keychain + cookies + notes', 'Mass credential exfil from a developer laptop']),
     description: `An unsigned binary executed on ${victimHost} and read /Users/${victimUser}/Library/Keychain + Chrome's cookie store + SSH keys in one 12-second burst, then POSTed a ${rr(2, 40)}MB archive to a file-share host. EDR blocked the POST at the network layer; the reads completed.`,
     srcIP: '10.0.2.55', dstIP: '45.155.205.99', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: victimHost, username: victimUser,
@@ -148,7 +148,7 @@ export const BATCH215_ENDPOINT_TEMPLATES: AlertTemplate[] = [
   mk('public-gcs-bucket-pii', 'Data Exposure', 'CSPM', 'Critical', 3, () => {
     return {
     type: 'Data Exposure', source: 'CSPM', severity: 'Critical',
-    title: pick(['Customer PII in a public GCS bucket', 'Storage bucket public for 6 days with PII inside', 'allUsers permission on the document store', 'Public bucket containing scanned IDs', 'CSPM: PII bucket reachable without auth']),
+    title: pick(['Customer PII in a public GCS bucket', 'Storage bucket public for 6 days with PII inside', 'Public allUsers IAM Grant on Cloud Storage Bucket', 'Public bucket containing scanned IDs', 'CSPM: PII bucket reachable without auth']),
     description: `The customer-documents bucket (${pick(['custdocs-2026', 'onboarding-scan', 'kyc-uploads'])}) is public (allUsers: objectViewer) for ${rr(4, 9)} days and contains ${rr(1200, 40000)} objects: scanned IDs, proofs of address, PII. The CSPM scan surfaced the drift ${rr(30, 300)} minutes after an IAM change; access logs show ${rr(2, 40)} external downloads already.`,
     srcIP: '10.0.1.22', dstIP: '10.0.2.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'gcp-runner-01', username: 'svc_gcs_backup',
@@ -180,7 +180,7 @@ export const BATCH215_ENDPOINT_TEMPLATES: AlertTemplate[] = [
   mk('iam-privilege-escalation', 'Privilege Escalation', 'CloudTrail', 'Critical', 3, () => {
     return {
     type: 'Privilege Escalation', source: 'CloudTrail', severity: 'Critical',
-    title: pick(['IAM privesc: own-permission grant on a user account', 'Self-granted admin via role binding', 'iam.serviceAccountAdmin taken by a human', 'Privilege escalation through custom-role edit', 'Editor role self-assigned, then keys minted']),
+    title: pick(['IAM privesc: own-permission grant on a user account', 'Self-granted admin via role binding', 'GCP Service Account Admin Role Assigned to User', 'Privilege escalation through custom-role edit', 'Editor role self-assigned, then keys minted']),
     description: `A human principal (${pick(['growth.kim', 'dev.rohit'])}) edited its own role binding: added iam.serviceAccountAdmin + editor in one update, then minted a key for the deploy SA within ${rr(3, 20)} minutes. No change ticket, no approval workflow hit — the self-service path bypassed both.`,
     srcIP: '10.0.2.55', dstIP: '10.0.1.22', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'gcp-runner-01', username: 'dev.rohit',
@@ -368,7 +368,7 @@ export const BATCH215_ENDPOINT_TEMPLATES: AlertTemplate[] = [
   mk('ben-ot-vendor-window', 'Remote Access', 'Firewall', 'High', 3, () => {
     return {
     type: 'Remote Access', source: 'Firewall', severity: 'High',
-    title: pick(['Vendor RDP inside the ticketed maintenance window', 'OT vendor session on the plant VLAN (scheduled)', 'Remote support matching the badge + ticket record', 'Vendor laptop on the plant network, window active', 'Maintenance-window access to the SCADA segment']),
+    title: pick(['External Vendor RDP Session to OT Jump Host', 'OT vendor session on the plant VLAN (scheduled)', 'Remote support matching the badge + ticket record', 'Vendor laptop on the plant network, window active', 'Maintenance-window access to the SCADA segment']),
     description: `A vendor laptop connected to the plant VLAN and opened ${rr(2, 9)} RDP sessions to scada-srv-01 inside the Tuesday maintenance window (badge event + ITSM ticket both on file, vendor rep pre-registered). Session times match the ticket's stated scope exactly.`,
     srcIP: '10.0.2.30', dstIP: '10.0.1.22', srcPort: eport(), dstPort: 3389, protocol: 'RDP',
     hostname: 'scada-srv-01', username: 'vendor.rep1',

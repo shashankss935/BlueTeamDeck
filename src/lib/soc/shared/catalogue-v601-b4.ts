@@ -158,7 +158,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const ticketNo = rr(1000,9999)
     return {
     type: 'Operations', source: 'EDR', severity: 'Medium',
-    title: 'Full-disk encryption rollout wave (IT project)',
+    title: 'Sustained High Disk Write Activity Across Fleet',
     description: `${hitCount} laptops began BitLocker/FileVault encryption this week — IT endpoint project ENC-${ticketNo}, announced rollout, IT-signed agent does the work, no user data changes beyond encryption metadata. The mass-crypto pattern that is actually compliance.`,
     srcIP: srcIntIp, dstIP: intIp(ctx), srcPort: 0, dstPort: 0, protocol: 'Local',
     hostname: wsHost(ctx), username: 'SYSTEM',
@@ -199,7 +199,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const eventCount = rr(500,8000)
     return {
     type: 'Operations', source: 'EDR', severity: 'Low',
-    title: 'Scheduled archive compression on the file server',
+    title: 'High-CPU Archive Compression on File Server',
     description: `The archival service compressed ${eventCount} old project folders on ${victimHost} — scheduled policy, CPU spike from compression work, files become .zip in place (content-preserving), sizes verified post-compression.`,
     srcIP: srcIntIp, dstIP: intIp(ctx), srcPort: 0, dstPort: 0, protocol: 'Local',
     hostname: victimHost, username: 'svc-retention',
@@ -334,7 +334,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const smallCount = rr(3,30)
     return {
     type: 'Operations', source: 'SIEM', severity: 'Low',
-    title: 'Dependency-update bot PRs (Renovate bot, expected)',
+    title: 'High-Volume Automated Pull Requests in Repository',
     description: `${pick(['Renovate', 'Dependabot'])} opened ${smallCount} PRs across repos today — lockfile-only updates from the official bot account, semver-compatible ranges, CI green, no new maintainers or install scripts. The automation doing precisely its job.`,
     srcIP: intIp(ctx), dstIP: intIp(ctx, 'second'), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'git-server', username: 'renovate-bot',
@@ -351,7 +351,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const ticketNo = rr(1000,9999)
     return {
     type: 'Operations', source: 'IAM', severity: 'Low',
-    title: 'Vendor maintenance access inside the contracted window',
+    title: 'External Vendor Privileged Access Session',
     description: `Vendor account vendor-hvac connected for the quarterly maintenance — inside the Mon-Fri 09:00-17:00 contract window, from their usual ASN, MFA satisfied, actions scoped to the HVAC segment, ticket VND-${ticketNo} on file with the site contact named.`,
     srcIP: extPick(ctx), dstIP: intIp(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'jump-vendor', username: 'vendor-hvac',
@@ -368,7 +368,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const hitCount = rr(100,999)
     return {
     type: 'Operations', source: 'IAM', severity: 'Low',
-    title: 'New Delegated OAuth Scope Grant for SaaS Integration',
+    title: 'High-Privilege OAuth Application Consent Grant',
     description: `The SaaS app "${pick(['Salesforce connector', 'HR sync', 'Notion workspace'])}" was granted scopes by the ADMIN consent flow — security review SR-${hitCount} on file, publisher verified tenant, scopes match the documented integration purpose, logging enabled for the connector.`,
     srcIP: intIp(ctx), dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'sso-gateway', username: 'it-admin',
@@ -385,7 +385,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const eventCount = rr(200,4000)
     return {
     type: 'Operations', source: 'SIEM', severity: 'Low',
-    title: 'Internal package mirror synced upstream (scheduled)',
+    title: 'Bulk Outbound Sync to External Package Registry',
     description: `The internal registry mirror pulled ${eventCount} package versions from upstream — the nightly sync job, proxied egress to the documented registries, manifest checksums verified, no new packages with install scripts beyond the upstream baseline.`,
     srcIP: intIp(ctx), dstIP: extPick(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'registry-mirror', username: 'svc-registry-sync',
@@ -573,7 +573,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const smallCount = rr(3,30)
     return {
     type: 'Operations', source: 'NDR', severity: 'Low',
-    title: 'Printer fleet firmware check-in traffic (expected)',
+    title: 'Recurring Firmware Polling from Printer Subnet',
     description: `${smallCount} printers contacted ${pick(['the vendor cloud', 'firmware-update vendors'])} — weekly check-in cadence, vendor-documented endpoints, small payloads (version queries), matching the fleet-management documentation.`,
     srcIP: intIp(ctx), dstIP: extPick(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: intHost(ctx), username: 'n/a',
@@ -590,7 +590,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const eventCount = rr(500,5000)
     return {
     type: 'Operations', source: 'NDR', severity: 'Low',
-    title: 'Smart-display DNS noise (telemetry churn)',
+    title: 'High-Frequency External DNS Queries from IoT VLAN',
     description: `The meeting-room displays generate ${eventCount} DNS queries daily for telemetry and ad domains — hard-coded vendor churn, blocked at the resolver (returns 0.0.0.0), devices retry on schedule. Noisy by design, harmless by policy.`,
     srcIP: intIp(ctx), dstIP: '10.0.1.53', srcPort: eport(), dstPort: 53, protocol: 'UDP',
     hostname: intHost(ctx), username: 'n/a',
@@ -607,7 +607,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const hitCount = rr(50,800)
     return {
     type: 'Operations', source: 'NDR', severity: 'Low',
-    title: 'Conference-room device update downloads (scheduled window)',
+    title: 'Bulk Firmware Download on AV Device Segment',
     description: `The conference-room systems downloaded firmware updates (${hitCount} MB each) at 03:00 — the vendor update window, signed firmware images, from the vendor CDN, matching the fleet-management schedule.`,
     srcIP: intIp(ctx), dstIP: extPick(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: intHost(ctx), username: 'n/a',
@@ -628,7 +628,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const smallCount = rr(2,8)
     return {
     type: 'Identity Operations', source: 'IAM', severity: 'Low',
-    title: 'New-hire first-day activity burst (expected pattern)',
+    title: 'Elevated First-Seen Authentication and Access Burst',
     description: `Employee ${victimUser} (start date today) generated ${hitCount} sign-ins, MFA enrollments, and device registrations in their first ${smallCount} hours — the onboarding wave: every system met for the first time, from the corporate network, with the HR onboarding ticket attached.`,
     srcIP: '10.0.2.10', dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'sso-gateway', username: victimUser,
@@ -647,7 +647,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const automationIp = intIp(ctx)
     return {
     type: 'Operations', source: 'SIEM', severity: 'Low',
-    title: 'Bulk GPO change pushed fleet-wide (change ticket referenced)',
+    title: 'Fleet-Wide Group Policy Object Modification',
     description: `GPO Endpoint-Baseline Q${tinyCount} was edited and linked by the IT automation principal — change ticket approved, diff shows only baseline settings (password policy, lockout thresholds), staged rollout to the pilot OU first.`,
     srcIP: automationIp, dstIP: '10.0.1.5', srcPort: eport(), dstPort: 389, protocol: 'LDAP',
     hostname: 'dc-01', username: 'svc-gpo-automation',
@@ -662,7 +662,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
   }),
   mk('noise-iot-dhcp-snooping', 'Operations', 'NDR', 'Low', 5, (ctx) => ({
     type: 'Operations', source: 'NDR', severity: 'Low',
-    title: 'Port security tripped by a desk phone move (MAC on new port)',
+    title: 'Switch Port MAC Address Change Detected',
     description: `Switch port security flagged a MAC on a new port — an employee moved desks; NAC shows the same device profile re-registering, helpdesk ticket for the move on file.`,
     srcIP: intIp(ctx), dstIP: intIp(ctx, 'second'), srcPort: 0, dstPort: 0, protocol: 'ARP',
     hostname: intHost(ctx), username: 'n/a',

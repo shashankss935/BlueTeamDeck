@@ -45,7 +45,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     const victimUser = intUser(ctx)
     return {
     type: 'Execution', source: 'EDR', severity: 'High',
-    title: 'rundll32 executing from a user-writable path with an ordinal call',
+    title: 'Rundll32 Ordinal Execution from User-Writable Path',
     description: `rundll32.exe on ${victimHost} loaded a DLL from the user Roaming profile and invoked an ordinal export. rundll32 in a user directory calling ordinals is LOLBin abuse — proxy execution of a malicious DLL.`,
     srcIP: intIp(ctx), dstIP: extIp, srcPort: eport(), dstPort: 443, protocol: 'TCP',
     hostname: victimHost, username: victimUser,
@@ -63,7 +63,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     const attackerDomain = domPick(ctx)
     return {
     type: 'Execution', source: 'EDR', severity: 'High',
-    title: 'mshta retrieving and executing a remote scriptlet',
+    title: 'Mshta Remote Scriptlet Execution Detected',
     description: `mshta.exe executed on ${victimHost} with a URL argument pointing at ${attackerDomain} — the remote application payload (scriptlet) runs JScript that drops and runs a loader. mshta with remote content is essentially never legitimate.`,
     srcIP: intIp(ctx), dstIP: extPick(ctx), srcPort: eport(), dstPort: 80, protocol: 'HTTP',
     hostname: victimHost, username: intUser(ctx),
@@ -82,7 +82,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     const hitCount = rr(300,900)
     return {
     type: 'Execution', source: 'EDR', severity: 'Medium',
-    title: 'certutil used to download a file (not a certificate)',
+    title: 'Certutil Remote File Download Activity Detected',
     description: `certutil.exe -urlcache -split -f fetching an executable disguised as a PNG from ${attackerDomain} on ${victimHost} — the certificate tool downloading ${hitCount} KB of executable. Attackers abuse certutil as a signed downloader.`,
     srcIP: intIp(ctx), dstIP: extPick(ctx), srcPort: eport(), dstPort: 443, protocol: 'TCP',
     hostname: victimHost, username: intUser(ctx),
@@ -100,7 +100,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     const victimHost = wsHost(ctx)
     return {
     type: 'Execution', source: 'EDR', severity: 'Medium',
-    title: 'regsvr32 with a remote script (squiblydoo pattern)',
+    title: 'Regsvr32 Remote Scriptlet Proxy Execution',
     description: `regsvr32.exe with an /i:http argument on ${victimHost} — the squiblydoo technique: the registration server fetches and executes remote scriptlet content, and regsvr32 exits clean leaving minimal artifacts.`,
     srcIP: intIp(ctx), dstIP: extIp, srcPort: eport(), dstPort: 80, protocol: 'HTTP',
     hostname: victimHost, username: intUser(ctx),
@@ -213,7 +213,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     const victimHost = wsHost(ctx)
     return {
     type: 'Privilege Escalation', source: 'EDR', severity: 'Medium',
-    title: 'UAC bypass via registry hijack (fodhelper pattern)',
+    title: 'UAC Bypass via Registry Hijack (Fodhelper)',
     description: `On ${victimHost}, a registry key under the ms-settings class hive was written and fodhelper.exe launched ${rr(1, 4)} seconds later — the classic UAC bypass: fodhelper auto-elevates and executes the hijacked command as admin without a prompt.`,
     srcIP: srcIntIp, dstIP: intIp(ctx), srcPort: eport(), dstPort: 135, protocol: 'RPC',
     hostname: victimHost, username: intUser(ctx),
@@ -274,7 +274,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     const victimHost = wsHost(ctx)
     return {
     type: 'Stealth', source: 'EDR', severity: 'High',
-    title: 'Vulnerable signed driver loaded (BYOVD pattern)',
+    title: 'Vulnerable Signed Kernel Driver Loaded',
     description: `A known-vulnerable signed driver loaded into the kernel on ${victimHost} and issued physical-memory read/write. Bring-your-own-vulnerable-driver: kernel access without a kernel exploit.`,
     srcIP: srcIntIp, dstIP: intIp(ctx), srcPort: 0, dstPort: 0, protocol: 'Local',
     hostname: victimHost, username: intUser(ctx),
@@ -351,7 +351,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     const victimHost = wsHost(ctx)
     return {
     type: 'Operations', source: 'EDR', severity: 'Low',
-    title: 'Remote Script Execution via RMM Management Agent',
+    title: 'Script Execution via Remote Management Agent',
     description: `A PowerShell remediation script executed on ${victimHost} via the approved RMM — session initiated by the IT service desk, ticket referenced in the script header, internal signature, source the managed tool directory.`,
     srcIP: srcIntIp, dstIP: intIp(ctx), srcPort: eport(), dstPort: 5985, protocol: 'WinRM',
     hostname: victimHost, username: 'it-svc-rmm',
@@ -465,7 +465,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     const hitCount = rr(200,900)
     return {
     type: 'Operations', source: 'NDR', severity: 'Low',
-    title: 'Vulnerability-scanner agent probing the segment (scheduled)',
+    title: 'Sequential Internal Port Scan Activity Detected',
     description: `An internal host scanned ${hitCount} hosts on the segment — the credentialed vulnerability scanner on its Monday schedule. Source is the registered scanner appliance, scan window matches the schedule, and no exploits followed the probes.`,
     srcIP: intIp(ctx), dstIP: intIp(ctx, 'second'), srcPort: eport(), dstPort: 445, protocol: 'SMB',
     hostname: victimHost, username: 'svc-vulnscan',
@@ -483,7 +483,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     const hitCount = rr(50,200)
     return {
     type: 'Operations', source: 'SIEM', severity: 'Low',
-    title: 'High-Frequency Script Execution on CI Build Host',
+    title: 'High-Frequency Script Execution on Build Host',
     description: `Build server ${victimHost} executed ${hitCount} script processes in the last hour — all parented by the CI runner service, all in workspace directories, all matching pipeline jobs in the CI console. The server has done this daily for months.`,
     srcIP: intIp(ctx), dstIP: extPick(ctx), srcPort: eport(), dstPort: 443, protocol: 'TCP',
     hostname: victimHost, username: 'svc-ci',
@@ -864,7 +864,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     const eventCount = rr(500,5000)
     return {
     type: 'Operations', source: 'WAF', severity: 'Medium',
-    title: 'Internal load test hammering the staging environment',
+    title: 'High-Rate HTTP Request Spike on Staging Endpoint',
     description: `${eventCount} requests per second against staging.corp.example from the performance-test rig — a change ticket authorizes the window, the target is staging (not prod), and the traffic pattern is the k6 profile.`,
     srcIP: intIp(ctx), dstIP: intIp(ctx, 'second'), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'staging-app', username: 'svc-perf',
