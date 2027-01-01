@@ -1826,21 +1826,22 @@ export function TriageView() {
       </div>
       {entraOpen ? (
         <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label="Identity Vault workbench">
-          <button type="button" aria-label="Close Identity Vault workbench" onClick={() => setEntraOpen(false)} className="absolute inset-0 h-full w-full cursor-default bg-black/50" />
-          <aside data-entra-drawer className="absolute inset-y-0 left-0 flex w-[min(980px,96vw)] flex-col border-r border-sd-line bg-sd-base shadow-2xl">
-            <div className="flex items-center gap-2 border-b border-sd-line bg-sd-surface px-4 py-3">
-              <Users className="h-4 w-4 text-sd-cobalt" aria-hidden />
+          <button type="button" aria-label="Close Identity Vault workbench" onClick={() => setEntraOpen(false)} className="vault-backdrop absolute inset-0 h-full w-full cursor-default bg-black/55 backdrop-blur-[2px]" />
+          <aside data-entra-drawer className="vault-drawer absolute inset-y-0 left-0 flex w-[min(1040px,97vw)] flex-col overflow-hidden rounded-r-[20px] border-r border-sd-line bg-sd-base shadow-2xl">
+            <div className="vault-drawer-head flex items-center gap-3 border-b border-sd-line bg-sd-surface px-4 py-3.5 sm:px-5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sd-cobalt/35 bg-sd-cobalt/10 text-sd-cobalt"><Users className="h-4.5 w-4.5" aria-hidden /></span>
               <div className="min-w-0">
-                <div className="text-sm font-extrabold text-sd-ink">Identity Vault</div>
+                <div className="text-[15px] font-extrabold tracking-tight text-sd-ink">Identity Vault</div>
                 <div className="truncate text-[11px] text-sd-sec-mid">
                   {selected
                     ? 'Project-wide directory · search by name, Employee ID, UPN, or Object ID'
                     : 'Select an alert first'}
                 </div>
               </div>
-              <button type="button" onClick={() => setEntraOpen(false)} aria-label="Close" className="ml-auto rounded-md border border-sd-line bg-sd-surface2 p-1.5 text-sd-sec hover:text-sd-ink"><X className="h-4 w-4" /></button>
+              <span className="ml-auto hidden rounded-md border border-sd-line bg-sd-surface2 px-1.5 py-0.5 font-mono text-[9px] uppercase text-sd-sec-dim sm:inline">Esc</span>
+              <button type="button" onClick={() => setEntraOpen(false)} aria-label="Close Identity Vault" className="inline-flex items-center gap-1.5 rounded-lg border border-sd-line bg-sd-surface2 px-2.5 py-1.5 text-[11px] font-semibold text-sd-sec transition hover:border-sd-cobalt hover:text-sd-ink"><X className="h-4 w-4" aria-hidden /> Close</button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <div className="vault-shell min-h-0 flex-1 overflow-y-auto p-3.5 sm:p-5">
               {selected ? (
                 <EntraInvestigationPanel alert={selected}
                   allAlerts={alerts}

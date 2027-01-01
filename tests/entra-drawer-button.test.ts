@@ -27,6 +27,14 @@ describe('Identity Vault drawer entry points', () => {
     expect(shell).toContain('>Identity Vault<')
   })
 
+  test('Identity Vault uses the premium search-first design', () => {
+    expect(directoryHome).toContain('data-vault-hero')
+    expect(directoryHome).toContain('data-vault-empty')
+    expect(directoryHome).toContain('vault-avatar')
+    expect(triage).toContain('vault-drawer')
+    expect(triage).toContain('Close Identity Vault')
+  })
+
   test('visible Identity Vault UI does not use the Microsoft product name', () => {
     for (const source of [triage, shell, panel, directoryHome]) {
       expect(source).not.toContain('Entra ID')
