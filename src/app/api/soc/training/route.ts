@@ -65,6 +65,9 @@ export async function GET(req: NextRequest) {
   // v223 AUTH WALL: the session gate is the default path.
   const g = await guard(req, { route: 'training', auth: 'user' })
   if (!g.ok) return g.response!
+  // AUDIT 2026-12-31 (MUST 8): the training lab is per-account — the active
+  // scenario, profile, history and readiness are all keyed by the actor.
+  const actorKey = g.actor?.id ?? 'global'
 
   const t0 = Date.now()
   const view = req.nextUrl.searchParams.get('view') ?? 'state'
@@ -94,7 +97,7 @@ export async function GET(req: NextRequest) {
       }
       case 'state': {
         const { getScenarioState } = await engine()
-        const st = getScenarioState()
+        const st = getScenarioState(actorKey)
         // OBJECT contract: healthy + nothing running is { active: null,
         // report: null } — never bare null (the old shape read as
         // "service dead" on the client)
@@ -104,19 +107,19 @@ export async function GET(req: NextRequest) {
       }
       case 'history': {
         const { history } = await engine()
-        const res = NextResponse.json({ history: await history() })
+        const res = NextResponse.json({ history: await history(20, actorKey === 'global' ? null : actorKey) })
         logHit('GET history', 200, t0)
         return res
       }
       case 'profile': {
         const { skillProfile } = await engine()
-        const res = NextResponse.json(await skillProfile())
+        const res = NextResponse.json(await skillProfile(actorKey === 'global' ? null : actorKey))
         logHit('GET profile', 200, t0)
         return res
       }
       case 'readiness': {
         const { readiness } = await engine()
-        const res = NextResponse.json({ readiness: await readiness() })
+        const res = NextResponse.json({ readiness: await readiness(actorKey === 'global' ? null : actorKey) })
         logHit('GET readiness', 200, t0)
         return res
       }
@@ -142,8 +145,10 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const t0 = Date.now()
   // v223 AUTH WALL: the session gate is the default path.
-  const g = await guard(req, { route: 'training-post' })
+  // AUDIT 2026-12-31 (MUST 8): signed-in required — training state is per-account.
+  const g = await guard(req, { route: 'training-post', auth: 'user' })
   if (!g.ok) return g.response!
+  const actorKey = g.actor?.id ?? 'global'
   let body: Body
   try {
     body = g.body as Body
@@ -159,7 +164,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ ok: false, message: 'level and mode are required' }, { status: 400 })
         }
         const { startScenario } = await engine()
-        const r = startScenario(body.selection)
+        const r = startScenario(body.selection, actorKey)
         const res = NextResponse.json({ ok: true, instance: r.instance, decisions: r.decisions })
         logHit('POST start', 200, t0)
         return res
@@ -172,6 +177,7 @@ export async function POST(req: NextRequest) {
           body.mode ?? 'guided',
           body.difficulty, // undefined → per-tier default (L1 standard / L2 intermediate / L3 advanced)
           body.length ?? 'standard',
+          actorKey,
         )
         const res = NextResponse.json({ ok: true, instance: r.instance, decisions: r.decisions })
         logHit('POST start-alert', 200, t0)
@@ -179,8 +185,8 @@ export async function POST(req: NextRequest) {
       }
       case 'decide': {
         const { decide, getScenarioState } = await engine()
-        const r = decide(body.decisionId, body.answer)
-        const state = getScenarioState()
+        const r = decide(body.decisionId, body.answer, actorKey)
+        const state = getScenarioState(actorKey)
         const allAnswered = state?.instance.decisions.every((d) => d.answered) ?? false
         const res = NextResponse.json({ ...r, allAnswered })
         logHit('POST decide', 200, t0)
@@ -188,19 +194,19 @@ export async function POST(req: NextRequest) {
       }
       case 'hint': {
         const { requestHint } = await engine()
-        const res = NextResponse.json(requestHint(body.decisionId))
+        const res = NextResponse.json(requestHint(body.decisionId, actorKey))
         logHit('POST hint', 200, t0)
         return res
       }
       case 'complete': {
         const { completeScenario } = await engine()
-        const res = NextResponse.json(await completeScenario())
+        const res = NextResponse.json(await completeScenario(actorKey))
         logHit('POST complete', 200, t0)
         return res
       }
       case 'abandon': {
         const { abandonScenario } = await engine()
-        const res = NextResponse.json(abandonScenario())
+        const res = NextResponse.json(abandonScenario(actorKey))
         logHit('POST abandon', 200, t0)
         return res
       }

@@ -142,7 +142,7 @@ function ctxFromAlert(a: PlatformAlert): ChainContext {
     : a.dstIP && !PRIVATE_IP.test(a.dstIP) ? a.dstIP : pick(EXTERNAL_IPS)
   const int = a.dstIP && PRIVATE_IP.test(a.dstIP) ? a.dstIP
     : a.srcIP && PRIVATE_IP.test(a.srcIP) ? a.srcIP : pick(INTERNAL_IPS)
-  const domain = a.rawLog.match(/(?:hxxp:\/\/|https?:\/\/|qname="|ssl_cn:")([a-z0-9][a-z0-9.-]+\.[a-z]{2,})/i)?.[1] ?? pick(MALICIOUS_DOMAINS)
+  const domain = a.rawLog.match(/(?:hxxp:\/\/|https?:\/\/|qname="|ssl_cn:)([a-z0-9][a-z0-9.-]+\.[a-z]{2,})/i)?.[1] ?? pick(MALICIOUS_DOMAINS)
   const user = a.username && !/^\d+ accounts/.test(a.username) ? a.username : pick(USERNAMES)
   return { extIP: ext, intIP: int, host: a.hostname || pick(WORKSTATIONS), user, domain }
 }
@@ -336,10 +336,19 @@ interface TrainingStore {
   instance: ScenarioInstance | null
   report: ScenarioReport | null
 }
-const g = globalThis as unknown as { __socTraining?: TrainingStore }
-function tstore(): TrainingStore {
-  if (!g.__socTraining) g.__socTraining = { instance: null, report: null }
-  return g.__socTraining
+const g = globalThis as unknown as { __socTrainingByKey?: Map<string, TrainingStore> }
+/** AUDIT 2026-12-31 (MUST 8 — per-account training lab): the active
+ *  scenario is keyed by the signed-in account, so one learner's run can
+ *  never be seen, graded or abandoned by another. The legacy key 'global'
+ *  preserves the pre-multiuser behavior for anonymous callers and tests. */
+function tstore(actorKey: string = 'global'): TrainingStore {
+  if (!g.__socTrainingByKey) g.__socTrainingByKey = new Map()
+  let st = g.__socTrainingByKey.get(actorKey)
+  if (!st) {
+    st = { instance: null, report: null }
+    g.__socTrainingByKey.set(actorKey, st)
+  }
+  return st
 }
 
 // DTO projection lives in decisions.ts (single source of truth for leak protection)
@@ -418,11 +427,11 @@ function withSeed<T>(seed: number | undefined, fn: () => T): T {
   }
 }
 
-export function startScenario(sel: TrainingSelection): StartResult {
-  return withSeed(sel.seed, () => startScenarioUnseeded(sel))
+export function startScenario(sel: TrainingSelection, actorKey: string = 'global'): StartResult {
+  return withSeed(sel.seed, () => startScenarioUnseeded(sel, actorKey))
 }
 
-function startScenarioUnseeded(selRaw: TrainingSelection): StartResult {
+function startScenarioUnseeded(selRaw: TrainingSelection, actorKey: string = 'global'): StartResult {
   // v77: contract hardening — clients may omit categories/skills (pinned
   // starts, external API callers); normalize before anything reads them so
   // neither the picker, the compiler nor the workspace header can crash.
@@ -473,8 +482,8 @@ function startScenarioUnseeded(selRaw: TrainingSelection): StartResult {
 
   const compiled = compileScript({ alerts: { primary, chain, noise }, selection: sel })
   instance.decisions = compiled
-  // abandon any prior scenario
-  const st = tstore()
+  // abandon any prior scenario (this account's own — never another's)
+  const st = tstore(actorKey)
   st.report = null
   st.instance = instance
   // NOTE: the raw instance (with grading material) stays server-side only;
@@ -488,7 +497,7 @@ function startScenarioUnseeded(selRaw: TrainingSelection): StartResult {
  *  Each tier gets its own graded experience: L2/L3 default to the difficulty
  *  of the tier (decoy rate, hint cost, report bar, queue noise), so the same
  *  alert practices differently at every level. */
-export function startFromAlert(alertId: string, level: AnalystLevel, mode: LearningMode = 'guided', difficulty?: TrainingSelection['difficulty'], length: ScenarioLength = 'standard'): StartResult {
+export function startFromAlert(alertId: string, level: AnalystLevel, mode: LearningMode = 'guided', difficulty?: TrainingSelection['difficulty'], length: ScenarioLength = 'standard', actorKey: string = 'global'): StartResult {
   const a = getAlertRaw(alertId)
   if (!a) throw new Error('alert not found')
   const tplKey = guessTemplateKey(a) ?? ''
@@ -532,7 +541,7 @@ export function startFromAlert(alertId: string, level: AnalystLevel, mode: Learn
     selection: sel,
   })
   instance.decisions = compiled
-  const st = tstore()
+  const st = tstore(actorKey)
   st.report = null
   st.instance = instance
   const clientInstance = sanitizeInstance(instance)
@@ -545,15 +554,15 @@ function guessTemplateKey(a: PlatformAlert): string | undefined {
 
 /* ---------------- runtime ---------------- */
 
-export function getScenarioState(): { instance: Omit<ScenarioInstance, 'decisions'> & { decisions: DecisionDTO[] }; report: ScenarioReport | null } | null {
-  const st = tstore()
+export function getScenarioState(actorKey: string = 'global'): { instance: Omit<ScenarioInstance, 'decisions'> & { decisions: DecisionDTO[] }; report: ScenarioReport | null } | null {
+  const st = tstore(actorKey)
   if (!st.instance) return null
   const { decisions, ...rest } = st.instance
   return { instance: { ...rest, decisions: decisions.map(toDTO) }, report: st.report }
 }
 
-export function decide(decisionId: string, answer: unknown): { ok: boolean; message: string; decision?: DecisionDTO; completed?: boolean } {
-  const st = tstore()
+export function decide(decisionId: string, answer: unknown, actorKey: string = 'global'): { ok: boolean; message: string; decision?: DecisionDTO; completed?: boolean } {
+  const st = tstore(actorKey)
   const inst = st.instance
   if (!inst || inst.status !== 'active') return { ok: false, message: 'No active scenario' }
   const d = inst.decisions.find((x) => x.id === decisionId)
@@ -574,8 +583,8 @@ export function decide(decisionId: string, answer: unknown): { ok: boolean; mess
   return { ok: true, message: result.feedback.headline, decision: toDTO(d) }
 }
 
-export function requestHint(decisionId: string): { ok: boolean; hint?: string; used: number; message?: string } {
-  const st = tstore()
+export function requestHint(decisionId: string, actorKey: string = 'global'): { ok: boolean; hint?: string; used: number; message?: string } {
+  const st = tstore(actorKey)
   const inst = st.instance
   if (!inst || inst.status !== 'active') return { ok: false, used: 0, message: 'No active scenario' }
   const d = inst.decisions.find((x) => x.id === decisionId)
@@ -620,8 +629,8 @@ export function scenarioTitle(key: string): string {
   return cat?.title ?? key
 }
 
-export async function completeScenario(): Promise<{ ok: boolean; report?: ScenarioReport; message?: string }> {
-  const st = tstore()
+export async function completeScenario(actorKey: string = 'global'): Promise<{ ok: boolean; report?: ScenarioReport; message?: string }> {
+  const st = tstore(actorKey)
   const inst = st.instance
   if (!inst) return { ok: false, message: 'No active scenario' }
   if (inst.status !== 'active') return { ok: false, message: 'Scenario already completed' }
@@ -759,6 +768,9 @@ export async function completeScenario(): Promise<{ ok: boolean; report?: Scenar
     await db.trainingAttempt.create({
       data: {
         id: inst.id,
+        // AUDIT 2026-12-31 (MUST 8): the attempt belongs to the account
+        // that ran it (null only for the anonymous legacy floor)
+        ...(actorKey !== 'global' ? { userId: actorKey } : {}),
         scenarioKey: inst.scenarioKey,
         templateVersion: inst.templateVersion,
         level: inst.selection.level,
@@ -840,8 +852,8 @@ function chainTemplateKey(key: string): string | null {
   return c ? c.steps[0].template : null
 }
 
-export function abandonScenario(): { ok: boolean; message: string } {
-  const st = tstore()
+export function abandonScenario(actorKey: string = 'global'): { ok: boolean; message: string } {
+  const st = tstore(actorKey)
   if (!st.instance || st.instance.status !== 'active') return { ok: false, message: 'No active scenario' }
   st.instance.status = 'abandoned'
   st.instance = null
@@ -852,8 +864,10 @@ export function abandonScenario(): { ok: boolean; message: string } {
 
 export interface SkillProfile { skills: Partial<Record<SkillId, SkillScore & { pct: number }>>; attempts: number; avgPct: number }
 
-export async function skillProfile(): Promise<SkillProfile> {
-  const rows = await db.trainingAttempt.findMany({ orderBy: { completedAt: 'asc' } }).catch(() => [])
+export async function skillProfile(userId?: string | null): Promise<SkillProfile> {
+  // AUDIT 2026-12-31 (MUST 8): a signed-in learner's profile aggregates ONLY
+  // their own attempts (null = the anonymous legacy floor)
+  const rows = await db.trainingAttempt.findMany({ where: userId ? { userId } : {}, orderBy: { completedAt: 'asc' } }).catch(() => [])
   const agg: Partial<Record<SkillId, { got: number; max: number }>> = {}
   let totalGot = 0, totalMax = 0
   rows.forEach((r, i) => {
@@ -875,8 +889,8 @@ export async function skillProfile(): Promise<SkillProfile> {
   return { skills, attempts: rows.length, avgPct: totalMax ? Math.round((totalGot / totalMax) * 100) : 0 }
 }
 
-export async function history(limit = 20): Promise<AttemptSummary[]> {
-  const rows = await db.trainingAttempt.findMany({ orderBy: { completedAt: 'desc' }, take: limit }).catch(() => [])
+export async function history(limit = 20, userId?: string | null): Promise<AttemptSummary[]> {
+  const rows = await db.trainingAttempt.findMany({ where: userId ? { userId } : {}, orderBy: { completedAt: 'desc' }, take: limit }).catch(() => [])
   return rows.map((r) => {
     let weakest: SkillId[] = [], strongest: SkillId[] = []
     try {
@@ -909,9 +923,9 @@ const READINESS_THRESHOLD: Record<AnalystLevel, { pct: number; attempts: number;
   L3: { pct: 55, attempts: 7, levelAttempts: 2 },
 }
 
-export async function readiness(): Promise<LevelReadiness[]> {
-  const profile = await skillProfile()
-  const rows = await db.trainingAttempt.findMany({ select: { level: true } }).catch(() => [])
+export async function readiness(userId?: string | null): Promise<LevelReadiness[]> {
+  const profile = await skillProfile(userId)
+  const rows = await db.trainingAttempt.findMany({ where: userId ? { userId } : {}, select: { level: true } }).catch(() => [])
   const levelCounts: Record<string, number> = {}
   for (const r of rows) levelCounts[r.level] = (levelCounts[r.level] ?? 0) + 1
 
@@ -964,9 +978,9 @@ const SKILL_RECOMMENDATIONS: Partial<Record<SkillId, NextRecommendation>> = {
   evidence: { label: 'Evidence-selection drill: decisive artifacts', reason: 'Evidence picks included non-decisive items — practice discrimination.', selection: { level: 'L1', mode: 'guided', categories: ['phishing'], difficulty: 'standard', length: 'quick', skills: ['evidence'] } },
 }
 
-export async function recommendNext(currentSkills?: Partial<Record<SkillId, SkillScore>>, lastSelection?: TrainingSelection): Promise<NextRecommendation[]> {
+export async function recommendNext(currentSkills?: Partial<Record<SkillId, SkillScore>>, lastSelection?: TrainingSelection, userId?: string | null): Promise<NextRecommendation[]> {
   let profile: SkillProfile | null = null
-  if (!currentSkills) profile = await skillProfile()
+  if (!currentSkills) profile = await skillProfile(userId)
   const source = currentSkills ?? profile?.skills ?? {}
   const ranked = Object.entries(source)
     .map(([k, v]) => ({ id: k as SkillId, pct: v && v.max ? v.got / v.max : 0 }))
