@@ -221,7 +221,7 @@ function ScenarioCard({ a }: { a: AlertView }) {
               <pre className="terminal-sd max-h-36 overflow-auto p-2.5 text-[11.5px] leading-relaxed">{sc.spl}</pre>
             </div>
             <div>
-              <div className="mb-1 font-mono text-[10.5px] font-bold uppercase tracking-wider text-sd-sec-mid">Microsoft Sentinel KQL</div>
+              <div className="mb-1 font-mono text-[10.5px] font-bold uppercase tracking-wider text-sd-sec-mid">SIEM KQL</div>
               <pre className="terminal-sd max-h-36 overflow-auto p-2.5 text-[11.5px] leading-relaxed">{sc.kql}</pre>
             </div>
             <p className="text-[11px] leading-relaxed text-sd-sec-mid"><span className="font-semibold text-sd-ink">What it reveals:</span> {sc.explains}</p>
@@ -418,7 +418,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
     t.push({ id: 'logs', label: 'Logs' })
     t.push({ id: 'overview', label: 'Overview' })
     t.push({ id: 'entities', label: 'Entities' })
-    t.push({ id: 'entra', label: 'Entra ID' })
+    t.push({ id: 'entra', label: 'Identity Vault' })
     if (ev?.corp) t.push({ id: 'context', label: 'Context (HR/CMDB)' })
     if (ev?.email) t.push({ id: 'email', label: 'Email' })
     if (ev?.identity) t.push({ id: 'identity', label: 'Identity' })
@@ -480,7 +480,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
             onSendToProofBoard={onSendToProofBoard}
             onSaveNote={(text) => {
               void act({ type: 'note', alertId: a.id, text }).then(() => {
-                pushNotif('info', 'Entra ID summary saved', `Logged to ${a.id} Notes.`)
+                pushNotif('info', 'Identity Vault summary saved', `Logged to ${a.id} Notes.`)
               })
             }}
             guided={guided}
@@ -1566,9 +1566,9 @@ export function TriageView() {
             onClick={openEntra}
             aria-haspopup="dialog" aria-expanded={entraOpen}
             className="h-7 rounded-md bg-sd-cobalt px-3 text-[11px] font-bold text-sd-base hover:opacity-90"
-            title="Open Microsoft Entra ID directory search workbench"
+            title="Open Identity Vault search workbench"
           >
-            <Users className="mr-1.5 h-3.5 w-3.5" /> Entra ID
+            <Users className="mr-1.5 h-3.5 w-3.5" /> Identity Vault
           </Button>
           <Button
             variant="outline" size="sm"
@@ -1687,10 +1687,10 @@ export function TriageView() {
                       void act({ type: 'track-view', alertId: selected.id, tab: 'entra' })
                     }}
                     className="inline-flex items-center gap-1 rounded border border-sd-cobalt/45 bg-sd-cobalt/10 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-sd-cobalt-text transition-colors hover:bg-sd-cobalt/20"
-                    title="Open Microsoft Entra ID directory search portal to look up users by name, Employee ID, time, or location"
+                    title="Open Identity Vault search portal to look up users by name, Employee ID, time, or location"
                   >
                     <Fingerprint className="h-3 w-3" aria-hidden />
-                    Search Entra ID
+                    Search Identity Vault
                   </button>
                   {selectedEntities.slice(0, 6).map((e) => (
                     <button
@@ -1781,7 +1781,7 @@ export function TriageView() {
                         className="inline-flex items-center gap-1 rounded border border-sd-cobalt/45 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sd-cobalt-text"
                       >
                         <Fingerprint className="h-2.5 w-2.5" aria-hidden />
-                        Search Entra ID
+                        Search Identity Vault
                       </button>
                       {selectedEntities.slice(0, 4).map((e) => (
                         <button key={`${e.type}:${e.value}`} type="button" onClick={() => pivot(e.value)} className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 font-mono text-[10px] text-sd-ink">
@@ -1825,13 +1825,13 @@ export function TriageView() {
         </Tabs>
       </div>
       {entraOpen ? (
-        <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label="Entra ID workbench">
-          <button type="button" aria-label="Close Entra ID workbench" onClick={() => setEntraOpen(false)} className="absolute inset-0 h-full w-full cursor-default bg-black/50" />
+        <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label="Identity Vault workbench">
+          <button type="button" aria-label="Close Identity Vault workbench" onClick={() => setEntraOpen(false)} className="absolute inset-0 h-full w-full cursor-default bg-black/50" />
           <aside data-entra-drawer className="absolute inset-y-0 left-0 flex w-[min(980px,96vw)] flex-col border-r border-sd-line bg-sd-base shadow-2xl">
             <div className="flex items-center gap-2 border-b border-sd-line bg-sd-surface px-4 py-3">
               <Users className="h-4 w-4 text-sd-cobalt" aria-hidden />
               <div className="min-w-0">
-                <div className="text-sm font-extrabold text-sd-ink">Entra ID</div>
+                <div className="text-sm font-extrabold text-sd-ink">Identity Vault</div>
                 <div className="truncate text-[11px] text-sd-sec-mid">
                   {selected
                     ? 'Project-wide directory · search by name, Employee ID, UPN, or Object ID'
@@ -1857,13 +1857,13 @@ export function TriageView() {
                   }}
                   onSaveNote={(text) => {
                     void act({ type: 'note', alertId: selected.id, text }).then(() => {
-                      pushNotif('info', 'Entra ID summary saved', `Logged to ${selected.id} Notes.`)
+                      pushNotif('info', 'Identity Vault summary saved', `Logged to ${selected.id} Notes.`)
                     })
                   }}
                   guided={guided}
                 />
               ) : (
-                <EmptyState title="Pick an alert first" hint="Select any alert in the queue, then press Entra ID." />
+                <EmptyState title="Pick an alert first" hint="Select any alert in the queue, then press Identity Vault." />
               )}
             </div>
           </aside>

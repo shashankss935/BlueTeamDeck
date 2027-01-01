@@ -955,11 +955,11 @@ export function SocApp() {
               window.setTimeout(() => window.dispatchEvent(new Event('btd:open-entra')), 350)
             }}
             className="rail-btn mx-2 mb-1 w-[calc(100%-1rem)]"
-            title="Open Entra ID workbench in Alert Triage"
+            title="Open Identity Vault workbench in Alert Triage"
           >
             <span className="flex min-w-0 items-center gap-2">
               <Users className="h-3.5 w-3.5 shrink-0 text-sd-cobalt" aria-hidden />
-              <span className="truncate font-semibold">Entra ID</span>
+              <span className="truncate font-semibold">Identity Vault</span>
             </span>
           </button>
 

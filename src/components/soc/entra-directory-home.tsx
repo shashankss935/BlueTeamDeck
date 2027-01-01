@@ -1,7 +1,7 @@
 'use client'
 
 // ============================================================
-// Microsoft Entra ID Admin Center — Search-First Directory Home
+// Identity Vault — Search-First Directory Home
 // & Date/Time + Location Telemetry Query Bar (v6).
 //
 // DESIGN PRINCIPLES:
@@ -10,7 +10,7 @@
 //   • Zero culprit highlighting: every employee across the entire
 //     project (USERNAMES + 6 ESTATES + org peers + queue) is equal
 //     with a canonical Employee ID (EMP-XXXXX / SVC-XXXX).
-//   • Calm, spacious Microsoft Entra × Signal Desk visual craft.
+//   • Calm, spacious Identity Vault × Signal Desk visual craft.
 //   • Strict sd-* tokens (zero hardcoded hex) & guided={false} safe.
 // ============================================================
 
@@ -285,7 +285,7 @@ export function EntraSearchPromptState({
   )
 }
 
-// ---------- Search-First Project-Wide Entra ID Directory Home ----------
+// ---------- Search-First Project-Wide Identity Vault Home ----------
 
 export function EntraDirectoryHome({
   directory,
@@ -343,7 +343,7 @@ export function EntraDirectoryHome({
 
   return (
     <div className="space-y-4">
-      {/* Spacious Microsoft Entra ID Hero Search Card */}
+      {/* Spacious Identity Vault Hero Search Card */}
       <div className="rounded-xl border border-sd-line bg-sd-surface p-5 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -352,7 +352,7 @@ export function EntraDirectoryHome({
                 <Fingerprint className="h-4.5 w-4.5" aria-hidden />
               </div>
               <div>
-                <h3 className="text-[15px] font-semibold tracking-tight text-sd-ink">Microsoft Entra ID Directory</h3>
+                <h3 className="text-[15px] font-semibold tracking-tight text-sd-ink">Identity Vault</h3>
                 <p className="font-mono text-[10px] text-sd-sec-dim">
                   {directory.length} tenant identities indexed · Search by Name, Employee ID, UPN, or Object ID · SIMULATED
                 </p>
@@ -374,7 +374,7 @@ export function EntraDirectoryHome({
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
                 placeholder="Search by employee name, Employee ID (EMP-14203 / EMP14203 / SVC-...), UPN, or Object ID…"
-                aria-label="Search Entra ID directory"
+                aria-label="Search Identity Vault directory"
                 className="h-10 w-full rounded-lg border border-sd-line bg-sd-base pl-9 pr-3 text-[12.5px] text-sd-ink placeholder:text-sd-sec-dim outline-none transition-colors focus:border-sd-cobalt"
               />
             </div>
@@ -482,7 +482,7 @@ export function EntraDirectoryHome({
       {/* Results area (never pre-dumps an alert user before searching!) */}
       {!submitted && !browseAll ? (
         <EntraSearchPromptState
-          heading="Search the Entra ID directory to begin"
+          heading="Search the Identity Vault to begin"
           detail="No user profile or sign-in data is pre-loaded. Enter an employee name, Employee ID (EMP-XXXXX / SVC-XXXX), UPN, Object ID, department, or office location above — or browse the full tenant directory."
           guided={guided}
           tip="Investigation workflow: Check the alert's Logs or Entities tab first to note the username, time window, or IP, then search that identity here and filter logs by date/time and location."

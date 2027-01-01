@@ -1,10 +1,10 @@
 // ============================================================
-// Entra ID & Cross-SIEM v4 — Pure Reference & Utility Module
-//   • 30 Microsoft Entra ID sign-in error codes (AADSTS*)
+// Identity Vault & Cross-SIEM v4 — Pure Reference & Utility Module
+//   • 30 Identity Vault sign-in error codes (AADSTS*)
 //   • Authentic entra.microsoft.com User blade hierarchy
 //   • 10 Cross-SIEM / IdP / CLI query playbooks (injection-safe)
 //   • 14-field Sign-In Diff engine
-//   • Full Entra SigninLogs raw JSON, formula-safe CSV, Ticket MD
+//   • Full Identity SigninLogs raw JSON, formula-safe CSV, Ticket MD
 //   • Zero Trust Containment Impact Simulator metadata
 //   • MITRE ATT&CK Identity coverage mapping
 // Zero verdict/answer fields are ever read or emitted.
@@ -19,23 +19,23 @@ export interface EntraErrorCodeInfo {
 }
 
 export const ENTRA_ERROR_CODES: readonly EntraErrorCodeInfo[] = [
-  { code: 0, short: 'Success', category: 'success', meaning: 'Sign-in succeeded; authentication and Conditional Access requirements were satisfied.', analystCheck: 'Verify whether the device, ASN, location, and client app match the employee baseline.' },
+  { code: 0, short: 'Success', category: 'success', meaning: 'Sign-in succeeded; authentication and access-policy requirements were satisfied.', analystCheck: 'Verify whether the device, ASN, location, and client app match the employee baseline.' },
   { code: 50126, short: 'Invalid credentials', category: 'credential', meaning: 'Invalid username or password (or wrong password sent against a valid account).', analystCheck: 'Compare failure volume across distinct usernames (spray) vs one user (brute force / stale client).' },
   { code: 50074, short: 'Strong auth required', category: 'mfa', meaning: 'Password passed; MFA challenge was required by policy and not yet satisfied.', analystCheck: 'Valid password guess confirmed — check if a subsequent 0 or 500121 occurred right after.' },
-  { code: 50076, short: 'MFA required (policy)', category: 'mfa', meaning: 'Conditional Access or risk policy forced fresh MFA due to location, device, or session change.', analystCheck: 'Pivot to AuditLogs and MFA events: verify whether user approved, denied, or reported fraud.' },
+  { code: 50076, short: 'MFA required (policy)', category: 'mfa', meaning: 'Access or risk policy forced fresh MFA due to location, device, or session change.', analystCheck: 'Pivot to AuditLogs and MFA events: verify whether user approved, denied, or reported fraud.' },
   { code: 500121, short: 'MFA failed / denied', category: 'mfa', meaning: 'User denied the MFA prompt, timed out, or failed verification.', analystCheck: 'Repeated 500121 followed by 0 strongly suggests MFA fatigue or push-approval hijacking.' },
-  { code: 53003, short: 'Blocked by CA', category: 'ca', meaning: 'Access blocked by a Conditional Access policy (location, unmanaged device, legacy auth, or risk).', analystCheck: 'Confirm which policy fired and whether the user retried via a compliant device or different app.' },
+  { code: 53003, short: 'Blocked by CA', category: 'ca', meaning: 'Access blocked by a access policy (location, unmanaged device, legacy auth, or risk).', analystCheck: 'Confirm which policy fired and whether the user retried via a compliant device or different app.' },
   { code: 50053, short: 'Smart Lockout', category: 'account', meaning: 'Account temporarily locked out due to too many failed attempts from unfamiliar or repeated sources.', analystCheck: 'Correlate source IPs to separate external attack pressure from a stale cached mobile/VPN password.' },
-  { code: 50057, short: 'Account disabled', category: 'account', meaning: 'Sign-in attempted against a disabled Entra ID account.', analystCheck: 'Verify HR termination date; check for valid password tests or legacy service tokens still running.' },
+  { code: 50057, short: 'Account disabled', category: 'account', meaning: 'Sign-in attempted against a disabled Identity Vault account.', analystCheck: 'Verify HR termination date; check for valid password tests or legacy service tokens still running.' },
   { code: 70044, short: 'Session expired / revoked', category: 'session', meaning: 'Refresh token expired or was revoked due to password reset, CA sign-in frequency, or IR action.', analystCheck: 'Normal after revocation; confirm no fresh session issued from the suspicious ASN afterward.' },
   { code: 50072, short: 'MFA registration required', category: 'mfa', meaning: 'User must enroll an MFA method before access is granted.', analystCheck: 'Verify the enrollment originates from a known corporate IP/device (not an attacker).' },
   { code: 50158, short: 'External challenge unsatisfied', category: 'ca', meaning: 'External security challenge (e.g., third-party IdP or custom control) did not complete.', analystCheck: 'Check federation/IdP logs for corresponding assertions or device posture failures.' },
   { code: 50034, short: 'Account does not exist', category: 'account', meaning: 'Target UPN was not found in the tenant directory.', analystCheck: 'Classic indicator of user-enumeration or uncalibrated password-spray wordlists.' },
-  // v2/v3 expansion (12 additional real-world Entra ID codes)
+  // v2/v3 expansion (12 additional real-world Identity Vault codes)
   { code: 50079, short: 'MFA enrollment needed', category: 'mfa', meaning: 'User must configure MFA because tenant security defaults or policy mandates registration.', analystCheck: 'Watch for attacker registering their own authenticator app right after password compromise.' },
-  { code: 53000, short: 'Device not compliant', category: 'device', meaning: 'Device failed Intune/MDM compliance check required by Conditional Access.', analystCheck: 'Confirm whether compliance lapsed (OS patch/bitlocker) or an attacker tried an unmanaged host.' },
-  { code: 53001, short: 'Device not domain-joined', category: 'device', meaning: 'Access requires a Hybrid Entra Joined or Entra Joined device.', analystCheck: 'Verify whether corporate laptops are properly reporting device certificates.' },
-  { code: 53002, short: 'Approved client app required', category: 'device', meaning: 'Policy requires an Intune-managed/MAM-protected mobile or desktop client app.', analystCheck: 'Check User-Agent and ClientAppUsed to spot unauthorized browsers or automated scripts.' },
+  { code: 53000, short: 'Device not compliant', category: 'device', meaning: 'Device failed MDM compliance check required by Access Policy.', analystCheck: 'Confirm whether compliance lapsed (OS patch/disk encryption) or an attacker tried an unmanaged host.' },
+  { code: 53001, short: 'Device not domain-joined', category: 'device', meaning: 'Access requires a Hybrid Directory Joined or Directory Joined device.', analystCheck: 'Verify whether corporate laptops are properly reporting device certificates.' },
+  { code: 53002, short: 'Approved client app required', category: 'device', meaning: 'Policy requires an device-managed/MAM-protected mobile or desktop client app.', analystCheck: 'Check User-Agent and ClientAppUsed to spot unauthorized browsers or automated scripts.' },
   { code: 53004, short: 'Cannot complete MFA reg', category: 'mfa', meaning: 'User could not finish MFA registration because access was blocked by location/device CA.', analystCheck: 'Check if CA prevented an attacker from hijacking first-time MFA setup.' },
   { code: 50097, short: 'Device auth required', category: 'device', meaning: 'Primary Refresh Token (PRT) or device certificate authentication was required.', analystCheck: 'Indicates browser/token replay attempts missing the bound corporate hardware key.' },
   { code: 50140, short: 'Keep me signed in', category: 'session', meaning: 'Interactive prompt waiting on user confirmation for persistent session cookie.', analystCheck: 'Normal during interactive web login; check whether session token later jumped ASN.' },
@@ -43,12 +43,12 @@ export const ENTRA_ERROR_CODES: readonly EntraErrorCodeInfo[] = [
   { code: 65001, short: 'Consent required', category: 'oauth', meaning: 'OAuth application requested delegated scopes not yet consented by user or admin.', analystCheck: 'Verify publisher verification badge and scope sensitivity before approving consent.' },
   { code: 700016, short: 'Invalid app / tenant', category: 'oauth', meaning: 'Application identifier was not found in the directory (misconfigured or rogue app).', analystCheck: 'Pivot on AppId across tenant logs to detect spoofed client IDs or deprecated integrations.' },
   { code: 700082, short: 'Refresh token expired', category: 'session', meaning: 'Refresh token expired due to inactivity past the configured lifetime window.', analystCheck: 'Distinguish routine idle timeout from anomalous replay of stale exported tokens.' },
-  { code: 50011, short: 'Reply URL mismatch', category: 'oauth', meaning: 'OAuth redirect_uri did not match registered URLs on the Entra app object.', analystCheck: 'Check for attacker probing open redirects or misconfigured SSO app registration.' },
+  { code: 50011, short: 'Reply URL mismatch', category: 'oauth', meaning: 'OAuth redirect_uri did not match registered URLs on the identity app object.', analystCheck: 'Check for attacker probing open redirects or misconfigured SSO app registration.' },
   // v4 expansion (6 additional Entra portal / Service Principal / App / Device codes)
   { code: 500011, short: 'Resource principal missing', category: 'oauth', meaning: 'The target resource service principal is disabled or does not exist in this tenant.', analystCheck: 'Verify whether an attacker probed cross-tenant APIs or a retired internal app.' },
-  { code: 50105, short: 'App role not assigned', category: 'ca', meaning: 'User is signed in to Entra ID but is not assigned to the target enterprise application.', analystCheck: 'Confirms access was denied by app assignment enforcement even with valid credentials.' },
-  { code: 50129, short: 'Device auth failed', category: 'device', meaning: 'Device identity validation failed during Hybrid/Entra authentication.', analystCheck: 'Check Intune device certificate expiry, clock skew, or spoofed host attempts.' },
-  { code: 50131, short: 'Device blocked / disabled', category: 'device', meaning: 'The device object attempting authentication is disabled or blocked in Entra ID.', analystCheck: 'Verify whether IT retired/lost-wiped the laptop or an old PRT is being replayed.' },
+  { code: 50105, short: 'App role not assigned', category: 'ca', meaning: 'User is signed in to Identity Vault but is not assigned to the target enterprise application.', analystCheck: 'Confirms access was denied by app assignment enforcement even with valid credentials.' },
+  { code: 50129, short: 'Device auth failed', category: 'device', meaning: 'Device identity validation failed during Hybrid/identity authentication.', analystCheck: 'Check managed-device certificate expiry, clock skew, or spoofed host attempts.' },
+  { code: 50131, short: 'Device blocked / disabled', category: 'device', meaning: 'The device object attempting authentication is disabled or blocked in Identity Vault.', analystCheck: 'Verify whether IT retired/lost-wiped the laptop or an old PRT is being replayed.' },
   { code: 7000215, short: 'Invalid client secret', category: 'oauth', meaning: 'Service principal presented an expired, rotated, or incorrect client secret.', analystCheck: 'Check app credential rotation ticket vs brute-force probing of known client IDs.' },
   { code: 90014, short: 'Missing OAuth parameter', category: 'oauth', meaning: 'Token request body omitted a required OAuth2/OIDC parameter (scope, client_id, grant_type).', analystCheck: 'Often seen with broken custom scripts or raw curl/device-code phishing probes.' },
   // v5 expansion (6 additional B2B, session, password-expiry & app-credential codes)
@@ -65,8 +65,8 @@ export function decodeEntraError(code: number): EntraErrorCodeInfo {
     code,
     short: `AADSTS${code}`,
     category: 'credential',
-    meaning: 'Entra ID authentication status code returned during sign-in processing.',
-    analystCheck: 'Look up AADSTS code in Microsoft Entra sign-in error reference and pivot by CorrelationId.',
+    meaning: 'Identity Vault authentication status code returned during sign-in processing.',
+    analystCheck: 'Look up AADSTS code in Identity Vault sign-in error reference and pivot by CorrelationId.',
   }
 }
 
@@ -116,7 +116,7 @@ export function buildSiemPlaybooks(params: {
   return [
     {
       platformId: 'sentinel',
-      platform: 'Microsoft Sentinel / Defender XDR',
+      platform: 'SIEM / Endpoint XDR',
       language: 'KQL',
       workflowSummary: 'Open User Entity Page → correlate SigninLogs, Non-Interactive tokens, AuditLogs, and BehaviorAnalytics (±24h).',
       checks: [
@@ -225,7 +225,7 @@ LAST 7 DAYS`,
     },
     {
       platformId: 'graph',
-      platform: 'Microsoft Graph Read-Only CLI',
+      platform: 'Identity Graph Read-Only CLI',
       language: 'PowerShell',
       workflowSummary: 'Pull authoritative live directory object, sign-in logs, risk detections, and OAuth grants safely (read-only).',
       checks: [
@@ -245,7 +245,7 @@ Get-MgUserOauth2PermissionGrant -UserId "${safeUpn}"`,
       language: 'Athena SQL',
       workflowSummary: 'Trace federated SSO role assumptions, cross-account AssumeRole chains, and control-plane mutations.',
       checks: [
-        'Match federated principalId / sourceIdentity back to Entra UPN',
+        'Match federated principalId / sourceIdentity back to directory UPN',
         'Look for sts:AssumeRole, iam:PassRole & CloudTrail StopLogging (T1685)',
         'Check S3/KMS data-event spikes inside the same session token window',
       ],
@@ -356,7 +356,7 @@ export function diffSignInEvents(baseline: SignInComparable, target: SignInCompa
     ['Device Trust', baseline.deviceTrust, target.deviceTrust],
     ['Compliant', String(baseline.deviceCompliant), String(target.deviceCompliant)],
     ['Error Code', String(baseline.errorCode), String(target.errorCode)],
-    ['Conditional Access', baseline.caStatus, target.caStatus],
+    ['Access Policy', baseline.caStatus, target.caStatus],
     ['Incoming Token', baseline.incomingTokenType, target.incomingTokenType],
     ['Transfer Method', baseline.originalTransferMethod, target.originalTransferMethod],
     ['CAE Status', baseline.caeStatus, target.caeStatus],
@@ -467,7 +467,7 @@ export interface ContainmentAction {
 }
 
 export const ENTRA_CONTAINMENT_ACTIONS: readonly ContainmentAction[] = [
-  { id: 'revoke-sessions', action: 'Revoke sign-in sessions (Refresh Tokens)', reversibility: 'reversible', propagation: '60–90s (CAE apps) · up to 1h legacy', impact: 'Signs user out of M365, Teams, Outlook, and browser tabs; does NOT revoke delegated OAuth grants.', prerequisite: 'Confirm suspicious token or session replay indicators.' },
+  { id: 'revoke-sessions', action: 'Revoke sign-in sessions (Refresh Tokens)', reversibility: 'reversible', propagation: '60–90s (CAE apps) · up to 1h legacy', impact: 'Signs user out of cloud apps, team chat, mail, and browser tabs; does NOT revoke delegated OAuth grants.', prerequisite: 'Confirm suspicious token or session replay indicators.' },
   { id: 'require-mfa-rereg', action: 'Require re-register MFA methods', reversibility: 'reversible', propagation: 'Immediate on next sign-in', impact: 'Forces enrollment of new authenticator/FIDO2; verify user completes from trusted network.', prerequisite: 'Audit suspicious MFA registrations in AuditLogs first.' },
   { id: 'reset-pwd', action: 'Reset password + invalidate PRT', reversibility: 'disruptive', propagation: 'Immediate (AADSTS50173)', impact: 'Breaks active password-bound sessions and cached mobile mail clients; OAuth offline_access grants survive.', prerequisite: 'Confirm out-of-band contact with employee or manager.' },
   { id: 'confirm-compromised', action: 'Mark user as Compromised (ID Protection)', reversibility: 'disruptive', propagation: 'Immediate via risk-based CA', impact: 'Elevates UserRiskLevel=high; triggers CA05 password-change/block across tenant.', prerequisite: 'Record CorrelationId and supporting evidence first.' },
