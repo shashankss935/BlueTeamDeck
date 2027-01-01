@@ -220,7 +220,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const tinyCount = rr(1,3)
     return {
     type: 'Collection', source: 'Cloud Security', severity: 'Critical',
-    title: 'Secrets manager read en masse by a compromised service',
+    title: 'Bulk Secret Reads from Cloud Secrets Manager',
     description: `The service svc-payments read ${hitCount} secrets from the vault in ${smallCount} minutes — its baseline is ${tinyCount} secrets per week. The reads include database passwords, API keys, and the third-party signing key. Caller: a container in the staging namespace that svc-payments never runs in.`,
     srcIP: intIp(ctx), dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'vault-01', username: 'svc-payments',
@@ -312,7 +312,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const ticketNo = rr(1000,9999)
     return {
     type: 'Operations', source: 'Cloud Security', severity: 'Medium',
-    title: 'Authorized penetration test in the staging environment',
+    title: 'Multi-Vector Probe Sequence Targeting Staging Environment',
     description: `Security testing activity in staging: credential attacks, privilege-escalation attempts, and port scans — all inside the staging VPC, executed by the contracted pentest vendor under engagement PT-${ticketNo}, within the agreed window (rule: staging only, no prod).`,
     srcIP: extPick(ctx), dstIP: intIp(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'staging-gw', username: 'pentest-vendor',
@@ -541,7 +541,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const count = rr(5,60)
     return {
     type: 'Operations', source: 'DLP', severity: 'Low',
-    title: 'Finance quarter-close bulk report run (scheduled job)',
+    title: 'Bulk Finance Report Export from ERP Database',
     description: `The finance reporting service generated ${eventCount} reports and exported ${count} GB in the quarter-close window — scheduled job FIN-QC, service account, destination the finance share, exactly like the previous four quarters.`,
     srcIP: intIp(ctx), dstIP: intIp(ctx, 'second'), srcPort: eport(), dstPort: 445, protocol: 'SMB',
     hostname: 'fin-rpt-01', username: 'svc-finance-rpt',
@@ -612,7 +612,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const ticketNo = rr(1000,9999)
     return {
     type: 'Operations', source: 'DLP', severity: 'Low',
-    title: 'Data-science team pulled an approved dataset',
+    title: 'Large Dataset Extraction by Analytics Service Principal',
     description: `The ML platform pulled the ${pick(['customer-churn', 'fraud-features', 'demand-forecast'])} dataset (${hitCount} GB) from the warehouse to the ML workspace — the data-access request DAR-${ticketNo} covers this dataset and workspace, PII columns tokenized per the data-governance policy.`,
     srcIP: intIp(ctx), dstIP: intIp(ctx, 'second'), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'ml-workspace', username: 'svc-ml-pipeline',
@@ -630,7 +630,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const eventCount = rr(500,5000)
     return {
     type: 'Operations', source: 'Cloud Security', severity: 'Medium',
-    title: 'Approved data migration to the cloud (bulk transfer window)',
+    title: 'High-Volume Cross-Environment Cloud Data Transfer',
     description: `Migration job MIG-${hitCount} is moving ${eventCount} GB to ${cloudAcct()} — change-approved window, encrypted transfer service, source data verified by checksums, progress dashboard live. The midnight-to-dawn schedule minimizes production impact.`,
     srcIP: intIp(ctx), dstIP: extPick(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'migration-01', username: 'svc-migration',

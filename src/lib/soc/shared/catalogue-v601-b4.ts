@@ -26,7 +26,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const smallCount = rr(3,12)
     return {
     type: 'Impact', source: 'EDR', severity: 'Critical',
-    title: 'Mass file rename/encryption across shares (ransomware live)',
+    title: 'Mass File Rename Activity Across Shared Volumes',
     description: `${victimHost} renamed ${eventCount} files in ${rr(3, 15)} minutes with a new extension (.lockd) — write rate ${hitCount}/s across ${smallCount} network shares, ransom note README-RESTORE.txt dropped in every directory. Canaries tripped; shadow copies already gone (see prior alert).`,
     srcIP: intIp(ctx), dstIP: intIp(ctx, 'second'), srcPort: eport(), dstPort: 445, protocol: 'SMB',
     hostname: victimHost, username: intUser(ctx),
@@ -222,7 +222,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const tinyCount2 = rr(1,5)
     return {
     type: 'Supply Chain', source: 'SIEM', severity: 'Critical',
-    title: 'Malicious package installed from the registry',
+    title: 'Unverified Registry Package Installed in Build Environment',
     description: `Build host ${victimHost} installed package "${pick(['colors-lib-pro', 'request-promise-extra', 'fs-helpers-plus'])}@${smallCount}.${tinyCount}.${tinyCount}" — published ${tinyCount2} days ago by a brand-new maintainer, with a postinstall script that reads ~/.npmrc, process.env, and /etc/ssh and POSTs them to ${extIp}. Dependency confusion or typosquat on an internal package name.`,
     srcIP: intIp(ctx), dstIP: extIp, srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: victimHost, username: 'svc-ci',
@@ -261,7 +261,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const hitCount = rr(50,800)
     return {
     type: 'Supply Chain', source: 'EDR', severity: 'Critical',
-    title: 'Compromised vendor update delivered a signed backdoor',
+    title: 'Anomalous Behavior from Newly Updated Signed Vendor Binary',
     description: `The fleet-management agent auto-updated to version ${smallCount}.${smallCount2}.5 on ${hitCount} workstations — the vendor build pipeline was compromised (their advisory pending), and this build carries a valid vendor signature over a backdoor that beacons to ${extIp}. Deployed via the vendor CDN; our update policy trusts the signature.`,
     srcIP: extIp, dstIP: intIp(ctx), srcPort: 443, dstPort: eport(), protocol: 'HTTPS',
     hostname: wsHost(ctx), username: 'SYSTEM',
@@ -368,7 +368,7 @@ export const BATCH4_TEMPLATES: AlertTemplate[] = [
     const hitCount = rr(100,999)
     return {
     type: 'Operations', source: 'IAM', severity: 'Low',
-    title: 'Approved SaaS integration granted OAuth scopes (admin-reviewed)',
+    title: 'New Delegated OAuth Scope Grant for SaaS Integration',
     description: `The SaaS app "${pick(['Salesforce connector', 'HR sync', 'Notion workspace'])}" was granted scopes by the ADMIN consent flow — security review SR-${hitCount} on file, publisher verified tenant, scopes match the documented integration purpose, logging enabled for the connector.`,
     srcIP: intIp(ctx), dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'sso-gateway', username: 'it-admin',

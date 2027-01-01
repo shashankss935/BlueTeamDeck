@@ -498,7 +498,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     const smallCount = rr(3,14)
     return {
     type: 'Fraud', source: 'Email Gateway', severity: 'High',
-    title: 'Fake "IT vendor" renewals invoice with a payment portal link',
+    title: 'Unusual External Vendor Renewal Invoice with Payment Link',
     description: `Mail impersonating the company's MDM vendor: "annual license renewal, pay via portal". The portal at ${attackerDomain} is a card-skimming form. The mail arrives from a domain registered ${smallCount} days ago; the REAL vendor has never billed by unsolicited link.`,
     srcIP: extPick(ctx), dstIP: '10.0.1.5', srcPort: 587, dstPort: 25, protocol: 'SMTP',
     hostname: 'mail-gateway', username: intUser(ctx),
@@ -637,7 +637,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     const vendorIp = extPick(ctx)
     return {
     type: 'Security Operations', source: 'Email Gateway', severity: 'Low',
-    title: 'Phishing-simulation click (the awareness program itself)',
+    title: 'Multiple Clicks on External Invoice Verification Link',
     description: `${victimUser} clicked the "invoice" link in mail from ${pick(['phish-sim', 'awareness-test', 'security-quiz'])}.${attackerDomain} — the company's own simulation platform. The "harvest page" is the vendor's training redirect; the click is recorded for the awareness dashboard, not for IR.`,
     srcIP: '10.0.2.10', dstIP: vendorIp, srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'proxy-01', username: victimUser,

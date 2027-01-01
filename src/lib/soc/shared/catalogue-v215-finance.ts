@@ -273,7 +273,7 @@ export const BATCH215_FINANCE_TEMPLATES: AlertTemplate[] = [
   mk('ben-vapt-bola-whitelisted', 'Authorized Testing', 'WAF', 'High', 3, () => {
     return {
     type: 'Authorized Testing', source: 'WAF', severity: 'High',
-    title: pick(['Authorised VAPT burst on the statement API from the vendor range', 'BOLA-style enumeration from the bank-approved tester', 'Whitelisted pen-test hitting the API in the agreed window', 'IDOR testing pattern from the registered VAPT vendor', 'Approved API abuse testing inside the change window']),
+    title: pick(['Authorised VAPT burst on the statement API from the vendor range', 'Sequential API object-ID enumeration burst', 'Whitelisted pen-test hitting the API in the agreed window', 'IDOR testing pattern from the registered VAPT vendor', 'Approved API abuse testing inside the change window']),
     description: `Sequential object-ID reads on the statement API at ${rr(40, 160)} req/min — the exact BOLA fingerprint — but the source range is the bank-approved VAPT vendor (whitelisted in the WAF), the test sits inside the agreed window (CR on file), and the engagement letter lists the statement API in scope.`,
     srcIP: '203.0.113.88', dstIP: '10.0.2.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'nbfc-portal-01', username: 'vapt.vendor1',

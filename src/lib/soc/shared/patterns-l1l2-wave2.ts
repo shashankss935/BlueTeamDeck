@@ -143,7 +143,7 @@ export const L1L2_WAVE2_PATTERNS: PatternSpec[] = [
     key: 'p1-rmm-script-patch-campaign', type: 'RMM Fleet Execution', source: 'SaaS', severity: 'High', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Endpoint Security', rule: 'RMM-SCRIPT-FLEET-EXEC', zone: 'Management plane', role: 'Remote monitoring console', confidence: 'Low', device: 'RMM audit + EDR join' },
-    titles: ['Patch-push campaign by the automation account (ticket {n3})', 'Approved library script on {n1} hosts during the maintenance window', 'Fleet patch run from the change-board schedule', 'Library script "monthly-baseline-collect" across {n1} endpoints'],
+    titles: ['Bulk patch-push script execution by automation account', 'Library script executed across {n1} hosts in maintenance window', 'Fleet patch script run coinciding with change schedule', 'Script "monthly-baseline-collect" executed across {n1} endpoints'],
     description: 'The script console ran on {n1} endpoints, but the actor is the standing automation account, the script is the approved library\'s "monthly-baseline-collect", and change ticket {n3} scheduled the run for the maintenance window at {company}. Volume alone fired the rule; the provenance clears it.',
     rawLog: 'ts={sha8} rmm rule=RMM-SCRIPT-FLEET-EXEC console=script actor="ops-automation-01" account_age=steady script_source=approved_library script="monthly-baseline-collect" targets={n1} window=maintenance ticket="CHG-{n3}" signing=platform-signed disposition=allow',
     mitreId: 'T1059', mitreName: 'Command and Scripting Interpreter', mitreTactic: 'Execution',

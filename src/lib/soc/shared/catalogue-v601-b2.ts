@@ -235,7 +235,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     const count = rr(10,60)
     return {
     type: 'Impact', source: 'EDR', severity: 'Critical',
-    title: 'Volume shadow copies deleted (ransomware preparation)',
+    title: 'Volume Shadow Copy Deletion Command Executed',
     description: `vssadmin delete shadows /all on ${victimHost} removed ${smallCount} restore points. Combined with ${eventCount} file-modification events per second starting ${count} seconds later, this is the pre-encryption step of a ransomware run — recovery options are being destroyed first.`,
     srcIP: srcIntIp, dstIP: intIp(ctx), srcPort: 0, dstPort: 0, protocol: 'Local',
     hostname: victimHost, username: intUser(ctx),
@@ -351,7 +351,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     const victimHost = wsHost(ctx)
     return {
     type: 'Operations', source: 'EDR', severity: 'Low',
-    title: 'IT admin ran a script through the approved RMM',
+    title: 'Remote Script Execution via RMM Management Agent',
     description: `A PowerShell remediation script executed on ${victimHost} via the approved RMM — session initiated by the IT service desk, ticket referenced in the script header, internal signature, source the managed tool directory.`,
     srcIP: srcIntIp, dstIP: intIp(ctx), srcPort: eport(), dstPort: 5985, protocol: 'WinRM',
     hostname: victimHost, username: 'it-svc-rmm',
@@ -483,7 +483,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     const hitCount = rr(50,200)
     return {
     type: 'Operations', source: 'SIEM', severity: 'Low',
-    title: 'CI build server executing pipeline scripts (scheduled jobs)',
+    title: 'High-Frequency Script Execution on CI Build Host',
     description: `Build server ${victimHost} executed ${hitCount} script processes in the last hour — all parented by the CI runner service, all in workspace directories, all matching pipeline jobs in the CI console. The server has done this daily for months.`,
     srcIP: intIp(ctx), dstIP: extPick(ctx), srcPort: eport(), dstPort: 443, protocol: 'TCP',
     hostname: victimHost, username: 'svc-ci',

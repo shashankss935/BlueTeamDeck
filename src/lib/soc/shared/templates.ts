@@ -294,7 +294,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const eventCount = rr(500,8000)
       return {
       type: 'Ransomware', source: 'EDR', severity: 'Critical',
-      title: 'ACTIVE RANSOMWARE — mass file encryption detected',
+      title: 'Mass File Encryption Activity Detected',
       description: `EDR detected mass file modification on ${victimHost}: ${eventCount} files renamed with .locked extension in ${rr(60, 400)} seconds, shadow copies deleted (vssadmin), and a ransom note (READ_ME.txt) dropped in multiple shares. Encryption is still in progress.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: null, dstPort: 445, protocol: 'SMB',
       hostname: victimHost, username: user(ctx),
@@ -394,7 +394,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const tinyCount = rr(1,4)
       return {
       type: 'Credential Access', source: 'SIEM', severity: 'High',
-      title: 'Kerberoasting — bulk service ticket requests',
+      title: 'Bulk Kerberos Service Ticket (TGS) Requests',
       description: `Account ${victimUser} requested TGS tickets for ${count} SPNs within ${tinyCount} minutes, including high-value SQL and backup service accounts. RC4 (weak) encryption was requested for all tickets — offline cracking preparation.`,
       srcIP: intIp, dstIP: '10.0.1.10', srcPort: eport(), dstPort: 88, protocol: 'TCP',
       hostname: 'dc-01', username: victimUser,
@@ -534,7 +534,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const dstIntIp = int(ctx)
       return {
       type: 'Container', source: 'K8s Audit', severity: 'Critical',
-      title: 'Privileged container — host escape attempt',
+      title: 'Privileged Container Accessing Host Namespace',
       description: `Pod "${hex(6)}-debug" started on k8s-node-05 with privileged:true, hostPID:true and hostPath:/ mounted. Binary inside the pod touched /etc/shadow and read the node's container runtime socket — an in-progress container escape.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: null, dstPort: 10250, protocol: 'HTTPS',
       hostname: 'k8s-node-05', username: 'system:serviceaccount:dev:deploy-bot',
@@ -621,7 +621,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const smallCount = rr(1,9)
       return {
       type: 'Account Compromise', source: 'IAM', severity: 'Medium',
-      title: 'Illicit OAuth consent — mail-forwarding app granted',
+      title: 'Delegated OAuth Consent Granted for Mail-Scope Application',
       description: `${victimUser} granted OAuth consent to app " productivity-suite-sync " requesting Mail.Read, Mail.Send and Contacts.Read. Publisher domain is ${smallCount} days old; the consent happened 3 minutes after a phishing URL block on the same user.`,
       srcIP: int(ctx), dstIP: ext(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
       hostname: 'azure-ad / SSO', username: victimUser,
@@ -698,7 +698,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const durationH = rr(3, 9)
       return {
       type: 'Resource Hijacking', source: 'EDR', severity: 'Medium',
-      title: 'Cryptominer hiding behind "slow PC" complaint — CPU pegged at 97%',
+      title: 'Sustained High CPU Usage with External Pool Connection',
       description: `Helpdesk ticket escalated: ${victimUser} reported ${victimHost} "extremely slow". EDR telemetry shows a sustained 94-99% CPU load for ${durationH} hours from an unsigned binary (${hex(6)}.exe) running from AppData\\Local\\Temp, with steady stratum traffic to a mining pool on port ${poolPort}. No user application accounts for the load.`,
       srcIP: int(ctx), dstIP: c2Ip, srcPort: eport(), dstPort: poolPort, protocol: 'TCP',
       hostname: victimHost, username: victimUser,
@@ -745,7 +745,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const nxdomainPct = rr(88, 97)
       return {
       type: 'DNS Tunneling', source: 'DNS Security', severity: 'Medium',
-      title: 'DGA malware beaconing — NXDOMAIN storm from single host',
+      title: 'Elevated DNS NXDOMAIN Burst from Single Host',
       description: `Resolver analytics flagged ${victimHost} issuing ${queryCount} DNS queries in ${windowMin} minutes — ${nxdomainPct}% returned NXDOMAIN. Qnames are high-entropy machine-generated strings (${dga.slice(0, 8)}…-style) across rotating TLDs, with one resolution succeeding to ${extIp}. Entropy signature matches Domain Generation Algorithm (DGA) malware.`,
       srcIP: intIp, dstIP: '10.0.1.1', srcPort: eport(), dstPort: 53, protocol: 'UDP',
       hostname: victimHost, username: user(ctx),
@@ -767,7 +767,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const victimHost = wkst(ctx)
       return {
       type: 'C2 Communication', source: 'NDR', severity: 'High',
-      title: 'Outbound traffic on non-standard port 6666 — reverse shell pattern',
+      title: 'Outbound Connection on Non-Standard Port TCP/6666',
       description: `NDR behavioural model flagged ${victimHost} maintaining a continuous outbound TCP connection to ${extIp}:${rr(6660, 6669)} for ${rr(25, 180)} minutes. Traffic on the port is unencrypted request/response at shell-like cadence (keystroke-sized bursts) — protocol mismatch against the declared service. The destination sits on a bulletproof host ASN.`,
       srcIP: intIp, dstIP: extIp, srcPort: eport(), dstPort: 6666, protocol: 'TCP',
       hostname: victimHost, username: user(ctx),
@@ -792,7 +792,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const windowMin = rr(3, 6)
       return {
       type: 'Account Compromise', source: 'VPN Gateway', severity: 'High',
-      title: 'VPN credential stuffing — 12 failures then success from anonymizer',
+      title: 'VPN Authentication Failure Burst Followed by Success',
       description: `VPN gateway logged ${failCount} failed authentication attempts for ${victimUser} within ${windowMin} minutes, followed by a SUCCESSFUL tunnel establishment from the same anonymizer ASN (AS9009 M247, exit ${geo}). The legacy profile this account used has NO MFA enforcement. Post-login, the assigned internal IP began SMB connections toward two file servers.`,
       srcIP: extIp, dstIP: intIp, srcPort: eport(), dstPort: 443, protocol: 'TCP',
       hostname: 'vpn-gateway', username: victimUser,
@@ -814,7 +814,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const count = rr(38,90)
       return {
       type: 'Defense Impairment', source: 'SIEM', severity: 'High',
-      title: 'Log source went silent — forwarder stopped on production server',
+      title: 'Telemetry Forwarder Heartbeat Missing on Production Server',
       description: `SIEM ingestion health: ${victimHost} stopped forwarding events ${count} minutes ago (heartbeat lost). The last events before the blackout show service control manager Event 7040 changing the log-forwarder service start type to disabled, executed under ${victimUser}. No network change, outage ticket or reboot correlates with the gap.`,
       srcIP: int(ctx), dstIP: '10.0.1.15', srcPort: eport(), dstPort: 514, protocol: 'UDP',
       hostname: victimHost, username: victimUser,
@@ -835,7 +835,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const victimUser = user(ctx)
       return {
       type: 'Log Tampering', source: 'SIEM', severity: 'Critical',
-      title: 'Audit log cleared on server — Event 1102 evidence destruction',
+      title: 'Windows Security Audit Log Cleared (Event ID 1102)',
       description: `Windows Security log on ${victimHost} was manually CLEARED (Event 1102) by ${victimUser} — an account with no administrative justification to do so. The clearance follows credential-dump indicators on the same host (LSASS handle access) by ${rr(4, 20)} minutes, and no change ticket covers it. The audit trail on this host is now broken from the clearance instant.`,
       srcIP: int(ctx), dstIP: '10.0.1.15', srcPort: null, dstPort: null, protocol: 'LOCAL',
       hostname: victimHost, username: victimUser,
@@ -859,7 +859,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const listedDaysAgo = rr(3, 40)
       return {
       type: 'Threat Intel Match', source: 'NDR', severity: 'High',
-      title: 'Outbound connection to threat-intel-listed malicious IP',
+      title: 'Outbound Connection to Threat-Intel Flagged IP',
       description: `Threat-intel correlation matched sustained outbound traffic from ${victimHost} to ${c2Ip} — listed by EmergingThreats as known C2 infrastructure (first listed ${listedDaysAgo} days ago, confidence High). The contact pattern spans ${rr(2, 5)} days with periodic check-ins, not a single stray packet. ${pick(['rundll32.exe', 'svchost.exe'])} is the initiating process per EDR correlation.`,
       srcIP: intIp, dstIP: c2Ip, srcPort: eport(), dstPort, protocol: 'TCP',
       hostname: victimHost, username: user(ctx),
@@ -882,7 +882,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const victimUser = user(ctx)
       return {
       type: 'Phishing', source: 'Email Gateway', severity: 'High',
-      title: `Phishing campaign blast radius — ${recipientCount} recipients, several clicked`,
+      title: `Multi-Recipient Suspicious URL Clicks (${recipientCount} Recipients)`,
       description: `Gateway retrospective sweep identified a credential-phishing campaign ("Urgent: verify your mailbox") delivered to ${recipientCount} internal mailboxes from a single sender infrastructure. Web proxy correlation shows ${clickCount} users actually navigated to the credential page, and 1 user's session submitted a POST (likely credentials) to the look-alike domain ${d} before the block.`,
       srcIP: ext(ctx), dstIP: int(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
       hostname: 'mail-gateway', username: victimUser,
@@ -907,7 +907,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const smallCount2 = rr(4,8)
       return {
       type: 'Lateral Movement', source: 'NDR', severity: 'Critical',
-      title: 'Malware propagating across hosts via SMB (445) — outbreak pattern',
+      title: 'High-Volume East-West SMB (TCP/445) Propagation Pattern',
       description: `NDR detected ${victimHost} sweeping port 445 across ${count} internal hosts in ${smallCount} minutes, followed by successful SMB session establishment and identical payload writes on ${smallCount2} hosts so far. Traffic shape (write-heavy, same file size) matches self-propagating malware (EternalBlue/WannaCry-family share-dropping). Spread is ACTIVE — host count is climbing.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: eport(), dstPort: 445, protocol: 'SMB',
       hostname: victimHost, username: user(ctx),
@@ -928,7 +928,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const victimUser = user(ctx)
       return {
       type: 'Persistence', source: 'SIEM', severity: 'High',
-      title: 'New service installed from Temp path — SYSTEM persistence (Event 7045)',
+      title: 'New SYSTEM Service Created from Temp Path (Event ID 7045)',
       description: `Event 7045: new service "WinMonSvc" installed on ${victimHost} with ImagePath C:\\Windows\\Temp\\${hex(7)}.exe — an unsigned binary in a user-writable path, running as LOCAL SYSTEM, auto-start. The install command (sc.exe create) traces to a user session, not software deployment, and no change ticket exists. The binary has 0-day prevalence.`,
       srcIP: int(ctx), dstIP: '10.0.1.15', srcPort: null, dstPort: null, protocol: 'LOCAL',
       hostname: victimHost, username: victimUser,
@@ -974,7 +974,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       const windowMin = rr(30, 220)
       return {
       type: 'Malware', source: 'EDR', severity: 'Critical',
-      title: `Same malicious hash executed on ${hostCount} hosts — estate-wide outbreak`,
+      title: `Unverified File Hash Executed Across ${hostCount} Hosts`,
       description: `Hash-hunt on SHA256 ${sha.slice(0, 16)}… (Trojan loader, VT ${vtCount}/70, virgin 3 days ago) returned executions on ${hostCount} distinct endpoints within ${windowMin} minutes, always from C:\\Windows\\Temp\\. Execution pattern: all-morning cluster (deployment tool?) then staggered spread — consistent with push-then-worm distribution. Host count is rising; global scoping is required.`,
       srcIP: int(ctx), dstIP: c2Ip, srcPort: eport(), dstPort: 443, protocol: 'TCP',
       hostname: wkst(ctx), username: user(ctx),
@@ -1001,7 +1001,7 @@ const CATALOGUE_TEMPLATES: AlertTemplate[] = [
     key: 'bec', type: 'BEC', source: 'Email Gateway', severity: 'High', weight: 5,
     gen: (ctx) => ({
       type: 'BEC', source: 'Email Gateway', severity: 'High',
-      title: 'Business Email Compromise — CEO display-name spoof requesting wire transfer',
+      title: 'Executive Display-Name Mismatch on Wire Transfer Request',
       description: 'Gateway flagged a display-name spoof of the CEO ("Jonathan Frasier") sent from the look-alike domain corp-ceo.net to finance staff. No malware — pure social engineering with urgent wire instructions and a reply-to address on a consumer mail provider. Text-only BEC defeats attachment sandboxing; detection relies on display-name and reply-to analysis.',
       srcIP: ext(ctx), dstIP: '10.0.1.5', srcPort: 587, dstPort: 25, protocol: 'SMTP',
       hostname: 'mail-gateway', username: user(ctx),
@@ -1022,7 +1022,7 @@ const CATALOGUE_TEMPLATES: AlertTemplate[] = [
       const smallCount = rr(6,14)
       return {
       type: 'Spoofing', source: 'Email Gateway', severity: 'Medium',
-      title: 'Domain spoofing — SPF-fail messages impersonating IT support',
+      title: 'Inbound SPF Failure with Internal Display-Name Match',
       description: `Gateway rejected-and-quarantined ${smallCount} messages spoofing the IT support identity (it-support@ look-alike of ${attackerDomain}) claiming mailbox quota issues. One user RELEASED a quarantined message from quarantine digest — that message now sits in an inbox. Authentication: SPF fail, DKIM none, DMARC fail (p=none policy — spoofing not enforced).`,
       srcIP: ext(ctx), dstIP: '10.0.1.5', srcPort: 587, dstPort: 25, protocol: 'SMTP',
       hostname: 'mail-gateway', username: victimUser,
@@ -1044,7 +1044,7 @@ const CATALOGUE_TEMPLATES: AlertTemplate[] = [
       const victimUser = user(ctx)
       return {
       type: 'MFA Fatigue', source: 'IAM', severity: 'Medium',
-      title: 'MFA push bombing — 8 push requests, 7 denied then approval',
+      title: 'Repeated MFA Push Denials Followed by Approval',
       description: `Identity provider flagged MFA push fatigue against ${victimUser}: 8 authenticator pushes in 4 minutes from ${geo}-based sessions using a CORRECT password. The user denied 7 pushes, then approved the 8th — likely to stop the harassment. The attacker now has an authenticated session.`,
       srcIP: extIp, dstIP: int(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
       hostname: 'azure-ad / SSO', username: victimUser,
@@ -1205,7 +1205,7 @@ const CATALOGUE_TEMPLATES: AlertTemplate[] = [
     key: 'public-storage', type: 'Cloud Exposure', source: 'CSPM', severity: 'High', weight: 3,
     gen: (ctx) => ({
       type: 'Cloud Exposure', source: 'CSPM', severity: 'High',
-      title: 'Storage bucket ACL changed to public-read — PII exposure',
+      title: 'Storage Bucket ACL Changed to Public Read',
       description: 'CSPM detected PutBucketAcl granting public-read on prod-data-lake/crm-exports/ containing 1.2M customer records (names, emails, phone numbers, purchase history). Change made by a deploy pipeline identity. External ListObjects activity observed from unauthenticated principals within the hour.',
       srcIP: '10.0.3.100', dstIP: '10.0.1.15', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
       hostname: 's3-prod-data-lake', username: 'ci-deploy',
@@ -1227,7 +1227,7 @@ const CATALOGUE_TEMPLATES: AlertTemplate[] = [
       const count = rr(25,40)
       return {
       type: 'Data Security', source: 'DLP', severity: 'Medium',
-      title: 'Unusual bulk download from file server — 30x baseline',
+      title: 'Unusual Bulk Download Volume from File Server',
       description: `DLP flagged ${victimUser} on ${victimHost} downloading ${smallCount} GB from \\\\file-server-01\\Finance — ${count}x the user's 30-day baseline. Content mix: payroll exports and M&A drafts (CONFIDENTIAL). Destination: local disk, then a compressed archive upload to an uncategorized cloud host. No HR/role-change signal — investigate before judging.`,
       srcIP: int(ctx), dstIP: ext(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
       hostname: victimHost, username: victimUser,
@@ -1730,7 +1730,7 @@ const PLAYBOOK_V16_TEMPLATES: AlertTemplate[] = [
       const count2 = rr(30,120)
       return {
       type: 'Reconnaissance', source: 'Firewall', severity: 'Low',
-      title: `Firewall denied ${eventCount} connection attempts — external port sweep`,
+      title: `Multiple Denied Inbound Connection Attempts (${eventCount} Events)`,
       description: `Perimeter NGFW denied ${eventCount} inbound connection attempts from a single external IP over ${count} minutes: a vertical sweep of ${count2} ports (21, 22, 23, 445, 1433, 3306, 3389 families) against the DMZ segment. EVERY logged action is deny — zero allows. GreyNoise identifies the source as a known mass-scanner.`,
       srcIP: extIp, dstIP: intIp, srcPort: eport(), dstPort: 3389, protocol: 'TCP',
       hostname: 'perimeter-fw-01', username: 'anonymous',
@@ -1778,7 +1778,7 @@ const PLAYBOOK_V16_TEMPLATES: AlertTemplate[] = [
       const durationH = rr(6, 20)
       return {
       type: 'Beacon Pattern', source: 'NDR', severity: 'Low',
-      title: 'Perfect-cadence egress every 300s — beacon-pattern match',
+      title: 'Periodic 300-Second Outbound Connection Cadence',
       description: `NDR beacon analytics flagged ${victimHost} contacting the same external endpoint (${dst}) every 300 seconds with 0-second jitter over ${durationH} hours. The detector cannot see process attribution — cadence alone also fits C2 timers. EDR must attribute the socket to a process before anyone calls this hostile.`,
       srcIP: intIp, dstIP: ext(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
       hostname: victimHost, username: 'SYSTEM',
@@ -1800,7 +1800,7 @@ const PLAYBOOK_V16_TEMPLATES: AlertTemplate[] = [
       const windowMin = rr(40, 120)
       return {
       type: 'UEBA Anomaly', source: 'UEBA', severity: 'Medium',
-      title: 'Admin VPN session at 02:10 local — 14 servers touched, off-baseline',
+      title: 'Off-Hours Privileged VPN Session Touching 14 Servers',
       description: `UEBA flagged ${victimUser} (infrastructure admin): VPN login at 02:10 local from a residential IP, then SMB/WinRM sessions to 14 servers in ${windowMin} minutes — first off-hours server-touch pattern in the account\u2019s 14-month baseline. The model has no change-calendar context, so authorization must be verified by a human before any action.`,
       srcIP: ext(ctx), dstIP: int(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
       hostname: 'vpn-gateway-01', username: victimUser,
@@ -1823,7 +1823,7 @@ const PLAYBOOK_V16_TEMPLATES: AlertTemplate[] = [
       const victimUser = user(ctx)
       return {
       type: 'Malware', source: 'EDR', severity: 'Low',
-      title: 'Antivirus quarantined trojan on download — verify remediation held',
+      title: 'Endpoint AV Quarantine Event — Remediation Verification',
       description: `Windows Defender detected and QUARANTINED ${fname} (Trojan:Win32/Wacatac, sha256 ${sha.slice(0, 16)}…) as ${victimUser} downloaded it on ${victimHost}. Quarantine succeeded on first attempt; no post-quarantine execution recorded. The alert is low-severity BECAUSE remediation held — the investigation now proves it STAYS that way.`,
       srcIP: int(ctx), dstIP: ext(ctx), srcPort: eport(), dstPort: 443, protocol: 'TCP',
       hostname: victimHost, username: victimUser,
