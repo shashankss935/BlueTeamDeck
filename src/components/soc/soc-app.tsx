@@ -934,19 +934,6 @@ export function SocApp() {
                   ) : null}
                 </button>
               ))}
-              {grp === 'Operations' ? (
-                <a
-                  href="/workflow"
-                  className="rail-btn mx-2 mb-px w-[calc(100%-1rem)] text-sd-sec no-underline hover:text-sd-ink"
-                  title="Open the L1 → L2 → L3 enforced Workflow Desk"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Activity className="h-3.5 w-3.5 shrink-0 text-sd-sec-dim" aria-hidden />
-                    <span className="truncate">Workflow Desk</span>
-                  </span>
-                  <span className="font-mono text-[10px] text-sd-sec-dim">L1–L3</span>
-                </a>
-              ) : null}
             </div>
           ))}
 
