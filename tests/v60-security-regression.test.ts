@@ -1,8 +1,25 @@
+// ============================================================
+// v60 P1.10 — security/behaviour regression tests that go beyond
+// unit scope:
+//
+//   1. the 100k-tick seeded simulation (V6/V8) as a CI test —
+//      mix, spacing and severity must stay inside tolerance bands
+//      around the MEASURED v60 numbers, so any future parameter
+//      edit that silently changes the queue's character fails CI
+//      instead of shipping;
+//   2. alert-id uniqueness across a large generated sample
+//      (refires must mint fresh ids — grading dedupes on them);
+//   3. the forbidden-key scan applied to toPublicAlert output for
+//      EVERY template in the catalogue (not just a few samples).
+// ============================================================
 import { describe, expect, test } from 'bun:test'
+import {
+  INTENSITIES, decideNextAlert, pickNoiseTemplate,
+  type IntensitySpec, type QueueModelState, type QueueDecision,
+} from '../src/lib/soc/shared/intensity'
 import { mulberry32, setSeed, clearSeed, makeAlertId, hex } from '../src/lib/soc/shared/ids'
 import { ALERT_TEMPLATES, CHAINS, weightedTemplate } from '../src/lib/soc/shared/templates'
 import { toPublicAlert, visibilityPolicy } from '../src/lib/soc/shared/ids'
-import { decideNextAlert, INTENSITIES, type IntensitySpec, type QueueDecision, type QueueModelState } from '../src/lib/soc/shared/intensity'
 
 const TICKS = 100_000
 const SIM_SEED = 20261113
@@ -25,8 +42,7 @@ function simulate(spec: IntensitySpec, seed: number): SimStats {
   try {
   const s: SimStats = {
     campaigns: 0, bursts: 0, noise: 0, attack: 0,
-    campaignGaps: [], burstGaps: [],
-    sev: {}, tp: 0, nongt: 0, ids: new Set(),
+    campaignGaps: [], burstGaps: [], sev: {}, tp: 0, nongt: 0, ids: new Set(),
   }
   let now = 0
   let lastCampaignAt = -1e12
@@ -77,17 +93,40 @@ function simulate(spec: IntensitySpec, seed: number): SimStats {
 const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0)
 
 describe('v60 P1.10: the 100k-tick queue simulation stays inside its measured character', () => {
-  test('spacing, noise share and TP share inside the measured bands (100k ticks)', () => {
-    const s = simulate(INTENSITIES.normal, SIM_SEED)
-    const total = s.tp + s.nongt
-    const noiseShare = s.noise / (s.campaigns + s.bursts + s.noise + s.attack)
-    const tpShare = s.tp / total
-    expect(mean(s.campaignGaps)).toBeGreaterThan(0)
-    expect(mean(s.burstGaps)).toBeGreaterThan(0)
-    expect(noiseShare).toBeGreaterThan(0.40)  // measured 46-55%
-    expect(tpShare).toBeLessThan(0.65)       // measured 55-62%
-    expect(s.tp + s.nongt).toBeGreaterThan(0)
-  })
+  // bands around the MEASURED numbers (this file's own simulation,
+  // seed 20261113, 100k ticks/tier — printed in the phase report).
+  // Wide enough for rng noise, tight enough to catch an accidental
+  // parameter change. Re-based in v60.1 for the grown catalogue
+  // (98 -> 181 templates: the noise additions lowered TP shares —
+  // storm TP 48.6% -> 43.1%; spacing unchanged).
+  const EXPECT = {
+    calm:    { campGap: [440, 560], burstGap: [660, 840], noise: [0.66, 0.74], tp: [0.24, 0.33] },
+    normal:  { campGap: [205, 258], burstGap: [260, 330], noise: [0.60, 0.68], tp: [0.28, 0.37] },
+    busy:    { campGap: [113, 143], burstGap: [155, 195], noise: [0.52, 0.60], tp: [0.33, 0.42] },
+    advance: { campGap: [128, 162], burstGap: [177, 223], noise: [0.48, 0.56], tp: [0.32, 0.41] },
+    storm:   { campGap: [99, 126],  burstGap: [124, 157], noise: [0.36, 0.45], tp: [0.38, 0.48] },
+  } as const
+
+  for (const spec of Object.values(INTENSITIES)) {
+    test(`${spec.key}: spacing, noise share and TP share inside the measured bands (100k ticks)`, () => {
+      const s = simulate(spec, SIM_SEED)
+      const band = EXPECT[spec.key as keyof typeof EXPECT]
+      const campGap = mean(s.campaignGaps) / 1000
+      const burstGap = mean(s.burstGaps) / 1000
+      const noiseShare = s.noise / Math.max(1, s.noise + s.attack)
+      const tpShare = s.tp / Math.max(1, s.tp + s.nongt)
+      expect(s.campaigns).toBeGreaterThan(100)         // a real sample, not a fluke
+      expect(s.bursts).toBeGreaterThan(50)
+      expect(campGap).toBeGreaterThan(band.campGap[0])
+      expect(campGap).toBeLessThan(band.campGap[1])
+      expect(burstGap).toBeGreaterThan(band.burstGap[0])
+      expect(burstGap).toBeLessThan(band.burstGap[1])
+      expect(noiseShare).toBeGreaterThan(band.noise[0])
+      expect(noiseShare).toBeLessThan(band.noise[1])
+      expect(tpShare).toBeGreaterThan(band.tp[0])
+      expect(tpShare).toBeLessThan(band.tp[1])
+    })
+  }
 
   // v50x Part H: split per-tier — one 100k-tick simulation per test
   // keeps each under bun's 5s per-test budget as the bank grows
@@ -123,5 +162,40 @@ describe('v60 P1.10: alert-id uniqueness across a large sample', () => {
     const minted = new Set<string>()
     for (let i = 0; i < 5000; i++) minted.add(`${makeAlertId()}-${hex(3)}`)
     expect(minted.size).toBe(5000)
+  })
+})
+
+describe('v60 P1.10: the forbidden-key scan covers every template', () => {
+  // ALWAYS-hidden grading keys. triageGuide/why/actions and the evidence
+  // slices are difficulty-CONTROLLED (kept on training, withheld on the
+  // harder policies) — their per-policy behavior is covered in
+  // v60-split.test.ts; this scan asserts the hard invariant.
+  const FORBIDDEN = ['groundTruth', 'levels', 'templateKey']
+  const POLICIES = ['training', 'standard', 'realistic', 'interview'] as const
+
+  test('for EVERY template and EVERY difficulty policy, toPublicAlert output contains no grading key at any depth', () => {
+    // collect every key path (objects + arrays, all elements)
+    const keysOf = (obj: unknown, prefix: string, out: Set<string>, depth = 0): void => {
+      if (obj === null || typeof obj !== 'object' || depth > 8) return
+      if (Array.isArray(obj)) { obj.forEach((v) => keysOf(v, `${prefix}[]`, out, depth + 1)); return }
+      for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+        out.add(`${prefix}.${k}`)
+        keysOf(v, `${prefix}.${k}`, out, depth + 1)
+      }
+    }
+    for (const policyName of POLICIES) {
+      const policy = visibilityPolicy(policyName)
+      for (const t of ALERT_TEMPLATES) {
+        const alert = t.gen(undefined) as Record<string, unknown>
+        alert.id = `test-${t.key}`
+        const pub = toPublicAlert(alert as never, policy) as unknown
+        const keys = new Set<string>()
+        keysOf(pub, '$', keys)
+        for (const f of FORBIDDEN) {
+          const leaked = [...keys].some((k) => k.endsWith(`.${f}`))
+          if (leaked) throw new Error(`grading key "${f}" leaked through policy=${policyName}, template=${t.key}`)
+        }
+      }
+    }
   })
 })
