@@ -1,13 +1,17 @@
 /* Audit Academy 2.0 data integrity — lessons, exams, glossary, modules, quiz banks, cross-references.
  * BATCH 9 (v219): audits the COMPOSED tracks (ACADEMY_TRACKS — base +
  * enrich + applyUpgrades), i.e. exactly what the app ships. */
-import { EASY_EXAM } from '../src/lib/soc/academy-exam-easy'
-import { MEDIUM_EXAM } from '../src/lib/soc/academy-exam-medium'
-import { HARD_EXAM } from '../src/lib/soc/academy-exam-hard'
-import { WIRE_EXAM } from '../src/lib/soc/academy-exam-wire'
-import { CLOUD_EXAM } from '../src/lib/soc/academy-exam-cloud'
-import { DET_EXAM } from '../src/lib/soc/academy-exam-det'
-import { CTI_EXAM } from '../src/lib/soc/academy-exam-cti'
+// Composed banks exactly as shipped (SC-200 overlay + depth wave),
+// not the raw per-file banks — meta counts describe the composed pool.
+import { SOC_EXAMS } from '../src/lib/soc/academy-exams'
+const examById = (id: string) => SOC_EXAMS.find((e) => e.id === id)!
+const EASY_EXAM = examById('easy')
+const MEDIUM_EXAM = examById('medium')
+const HARD_EXAM = examById('hard')
+const WIRE_EXAM = examById('wire')
+const CLOUD_EXAM = examById('cloud')
+const DET_EXAM = examById('det')
+const CTI_EXAM = examById('cti')
 import { FIELD_GLOSSARY } from '../src/lib/soc/academy-glossary'
 import { ACADEMY_MODULES } from '../src/lib/soc/academy-modules'
 import { LESSON_QUIZZES, REWIND_QUIZZES } from '../src/lib/soc/academy-quiz-bank'
@@ -91,16 +95,15 @@ check(dupTitles.length === 0, `duplicate lesson titles: ${[...new Set(dupTitles)
 
 // --- Exams ---
 const exams = [
-  // v72 blueprint: 100 knowledge + 10 investigation cases per cert.
-  // BATCH 9 audit sync: MEDIUM and HARD carry 15 cases (115 questions)
-  // since the v197 banking pass; the other five papers stay 110/10.
-  { name: 'EASY', exam: EASY_EXAM, expect: 110, expectCases: 10 },
-  { name: 'MEDIUM', exam: MEDIUM_EXAM, expect: 115, expectCases: 15 },
-  { name: 'HARD', exam: HARD_EXAM, expect: 115, expectCases: 15 },
-  { name: 'WIRE', exam: WIRE_EXAM, expect: 110, expectCases: 10 },
-  { name: 'CLOUD', exam: CLOUD_EXAM, expect: 110, expectCases: 10 },
-  { name: 'DET', exam: DET_EXAM, expect: 110, expectCases: 10 },
-  { name: 'CTI', exam: CTI_EXAM, expect: 110, expectCases: 10 },
+  // Depth wave: +10 MCQs per bank on the composed pool.
+  // MEDIUM and HARD carry 15 cases (125 questions); the rest 120/10.
+  { name: 'EASY', exam: EASY_EXAM, expect: 120, expectCases: 10 },
+  { name: 'MEDIUM', exam: MEDIUM_EXAM, expect: 125, expectCases: 15 },
+  { name: 'HARD', exam: HARD_EXAM, expect: 125, expectCases: 15 },
+  { name: 'WIRE', exam: WIRE_EXAM, expect: 120, expectCases: 10 },
+  { name: 'CLOUD', exam: CLOUD_EXAM, expect: 120, expectCases: 10 },
+  { name: 'DET', exam: DET_EXAM, expect: 120, expectCases: 10 },
+  { name: 'CTI', exam: CTI_EXAM, expect: 120, expectCases: 10 },
 ]
 const allQTexts: string[] = []
 for (const e of exams) {
