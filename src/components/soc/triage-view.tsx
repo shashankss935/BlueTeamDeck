@@ -1156,6 +1156,30 @@ export function TriageView() {
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
   const guided = guideMode !== 'solo' && (progress?.guidedMode ?? true)
+  const [entraOpen, setEntraOpen] = useState(false)
+  const openEntra = () => {
+    setEntraOpen(true)
+    const id = selectedAlertId ?? alerts[0]?.id
+    if (id) void act({ type: 'track-view', alertId: id, tab: 'entra' })
+  }
+  useEffect(() => {
+    const onOpen = () => openEntra()
+    window.addEventListener('btd:open-entra', onOpen)
+    try {
+      if (window.sessionStorage.getItem('btd-open-entra') === '1') {
+        window.sessionStorage.removeItem('btd-open-entra')
+        setEntraOpen(true)
+      }
+    } catch { /* private mode */ }
+    return () => window.removeEventListener('btd:open-entra', onOpen)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    if (!entraOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setEntraOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [entraOpen])
   // v13: analyst-level focus — persisted locally, changes queue filtering + coaching
   // (lazy initializer reads localStorage — safe on client components)
   const [level, setLevel] = useState<LevelFocus>(() => {
@@ -1504,6 +1528,15 @@ export function TriageView() {
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <GuideModeSwitcher compact />
           <Button
+            type="button" size="sm" data-entra-button
+            onClick={openEntra}
+            aria-haspopup="dialog" aria-expanded={entraOpen}
+            className="h-7 rounded-md bg-sd-cobalt px-3 text-[11px] font-bold text-white hover:bg-sd-cobalt-deep"
+            title="Open Entra ID & Cross-SIEM workbench for the selected alert"
+          >
+            <Users className="mr-1.5 h-3.5 w-3.5" /> Entra ID
+          </Button>
+          <Button
             variant="outline" size="sm"
             onClick={() => { void act({ type: 'new-shift-queue' }).then(() => refresh()) }}
             className="h-7 rounded-md border-sd-line bg-sd-surface text-[11px] font-medium text-sd-ink hover:bg-sd-surface2"
@@ -1699,6 +1732,28 @@ export function TriageView() {
           </TabsContent>
         </Tabs>
       </div>
+      {entraOpen ? (
+        <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label="Entra ID workbench">
+          <button type="button" aria-label="Close Entra ID workbench" onClick={() => setEntraOpen(false)} className="absolute inset-0 h-full w-full cursor-default bg-black/50" />
+          <aside data-entra-drawer className="absolute inset-y-0 left-0 flex w-[min(980px,96vw)] flex-col border-r border-sd-line bg-sd-base shadow-2xl">
+            <div className="flex items-center gap-2 border-b border-sd-line bg-sd-surface px-4 py-3">
+              <Users className="h-4 w-4 text-sd-cobalt" aria-hidden />
+              <div className="min-w-0">
+                <div className="text-sm font-extrabold text-sd-ink">Entra ID</div>
+                <div className="truncate text-[11px] text-sd-sec-mid">{selected ? `${selected.id} · ${selected.username ?? selected.title}` : 'Select an alert first'}</div>
+              </div>
+              <button type="button" onClick={() => setEntraOpen(false)} aria-label="Close" className="ml-auto rounded-md border border-sd-line bg-sd-surface2 p-1.5 text-sd-sec hover:text-sd-ink"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              {selected ? (
+                <EntraInvestigationPanel alert={selected} allAlerts={alerts} onPivot={(v) => { pivot(v); setEntraOpen(false) }} guided={guided} />
+              ) : (
+                <EmptyState title="Pick an alert first" hint="Select any alert in the queue, then press Entra ID." />
+              )}
+            </div>
+          </aside>
+        </div>
+      ) : null}
     </div>
   )
 }
