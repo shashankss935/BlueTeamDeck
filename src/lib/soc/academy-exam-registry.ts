@@ -46,7 +46,22 @@ export function passMarkById(id: ExamId): number {
  *  OR the v213 percentage (the v2 key banks 0–100 with 70 = pass). */
 export function isExamPassedById(id: ExamId, bestScore: number | undefined | null): boolean {
   if (bestScore == null) return false
-  return bestScore >= passMarkById(id)
+  return bestScore >= legacyPassMarkById(id)
+}
+
+/** Legacy raw-count pass marks, frozen at the pre-depth bank sizes
+ *  (110 MCQs, 115 for medium/hard). Legacy scores were earned
+ *  against those banks; deepening the pool to 120/125 must not
+ *  retroactively revoke an earned pass. New attempts bank a v2
+ *  percentage, so this only guards historical records. */
+const LEGACY_BANK_COUNTS: Record<string, number> = {
+  easy: 110, medium: 115, hard: 115, wire: 110, cloud: 110, det: 110, cti: 110,
+}
+
+export function legacyPassMarkById(id: ExamId): number {
+  const meta = examMetaById(id)
+  if (!meta) return 0
+  return Math.ceil((LEGACY_BANK_COUNTS[id] ?? meta.count) * meta.passPct)
 }
 
 /** v213: exam passed per the stored progress — the v2 percentage wins when
