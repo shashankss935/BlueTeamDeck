@@ -908,11 +908,7 @@ export function SocApp() {
               <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-sd-ink">Personal profile</span>
               <p className="mt-0.5">Scoped strictly to your account.</p>
             </div>
-          ) : (
-            <div className="mx-3 mb-1.5 px-1 font-mono text-[10px] text-sd-sec-dim" title={SHARED_FLOOR_LABEL}>
-              Shared floor · personal progress isolated
-            </div>
-          )}
+          ) : null}
           {groups.map((grp) => (
             <div key={grp} className="mb-0.5">
               <div className="navgroup">{grp}</div>
