@@ -255,14 +255,26 @@ export function sessionCookieOptions(expires?: Date) {
 }
 
 // ---------------- audit + lockout (DB-backed) ----------------
-const IP_SALT = process.env.SOC_SESSION_SALT || 'btd-ip-salt-v223'
-if (!process.env.SOC_SESSION_SALT && process.env.NODE_ENV === 'production') {
-  console.warn('[auth] SOC_SESSION_SALT is unset — using default IP hash salt. Set SOC_SESSION_SALT for deployment-unique IP hashes.')
+let warnedMissingSalt = false
+
+/** Deployment-unique IP-hash salt from SOC_SESSION_SALT (server-only,
+ *  never logged). Read per call so a newly added env value takes
+ *  effect without code changes; absent value degrades gracefully to
+ *  the built-in default (hashes stay one-way, just not deployment-
+ *  unique) with a single production warning. */
+function ipSalt(): string {
+  const salt = process.env.SOC_SESSION_SALT?.trim()
+  if (salt) return salt
+  if (!warnedMissingSalt && process.env.NODE_ENV === 'production') {
+    warnedMissingSalt = true
+    console.warn('[auth] SOC_SESSION_SALT is unset — using default IP hash salt. Set SOC_SESSION_SALT for deployment-unique IP hashes.')
+  }
+  return 'btd-ip-salt-v223'
 }
 
 /** Salted one-way IP hash — raw IPs are never stored. */
 export function ipHashFor(req: Request): string {
-  return sha256Hex(IP_SALT + ':' + clientIpFromHeaders(req.headers))
+  return sha256Hex(ipSalt() + ':' + clientIpFromHeaders(req.headers))
 }
 
 export async function authEvent(kind: string, opts: { identifier?: string | null; userId?: string | null; ipHash?: string | null; ok: boolean; detail?: string }) {

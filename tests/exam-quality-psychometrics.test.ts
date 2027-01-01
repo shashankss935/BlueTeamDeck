@@ -68,7 +68,7 @@ function audit(items: McqLike[], opts?: { allowSingleDLiteral?: boolean }) {
 }
 
 describe('exam quality & psychometric regression gate', () => {
-  test('all 7 certification exams (780 MCQs) have balanced options and clean ATT&CK v20.2 hygiene', () => {
+  test('all 7 certification exams (850 MCQs) have balanced options and clean ATT&CK v20.2 hygiene', () => {
     let total = 0
     for (const exam of SOC_EXAMS) {
       total += exam.questions.length
@@ -84,7 +84,7 @@ describe('exam quality & psychometric regression gate', () => {
       expect(s.ratio).toBeGreaterThanOrEqual(0.92)
       expect(s.ratio).toBeLessThanOrEqual(1.08)
     }
-    expect(total).toBe(780)
+    expect(total).toBe(850)
   })
 
   test('all 130 investigation case-file questions are balanced and free of retired IDs', () => {

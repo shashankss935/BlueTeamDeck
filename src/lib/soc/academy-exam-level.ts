@@ -186,7 +186,8 @@ export const TOPIC_LEVELS: Record<string, Record<string, ExamLevel>> = {
  * all mid-to-high (L2+L3 topics) and stay unchanged:
  *   wire@L1   21 L1 + 5 L2-pitch knowledge + 10 cases  = 36
  *   wire@L2   68 + 17 L3-pitch knowledge + 15 cases      = 100
- *   wire@L3   79 knowledge + 15 cases                   = 94
+ *   wire@L3   89 knowledge + 15 cases                   = 104
+ *             (depth wave: +10 L3-pitch MCQs join the wire bank)
  *   cloud@L2  59 + 14 L3-pitch + 15 cases               = 88
  *   cloud@L3 100 knowledge + 15 cases                   = 115
  *   det@L2    47 + 11 L3-pitch + 15 cases               = 73
@@ -195,7 +196,7 @@ export const TOPIC_LEVELS: Record<string, Record<string, ExamLevel>> = {
  *   cti@L3   100 knowledge + 15 cases                   = 115
  */
 export const EXAM_VARIANT_COUNTS: Record<string, number> = {
-  'wire@L1': 36, 'wire@L2': 100, 'wire@L3': 94,
+  'wire@L1': 36, 'wire@L2': 100, 'wire@L3': 104,
   'cloud@L2': 88, 'cloud@L3': 115,
   'det@L2': 73, 'det@L3': 115,
   'cti@L2': 97, 'cti@L3': 115,

@@ -49,6 +49,21 @@ export function isExamPassedById(id: ExamId, bestScore: number | undefined | nul
   return bestScore >= passMarkById(id)
 }
 
+/** Legacy raw-count pass marks, frozen at the pre-depth bank sizes
+ *  (110 MCQs, 115 for medium/hard). Legacy scores were earned
+ *  against those banks; deepening the pool to 120/125 must not
+ *  retroactively revoke an earned pass. New attempts bank a v2
+ *  percentage, so this only guards historical records. */
+const LEGACY_BANK_COUNTS: Record<string, number> = {
+  easy: 110, medium: 115, hard: 115, wire: 110, cloud: 110, det: 110, cti: 110,
+}
+
+export function legacyPassMarkById(id: ExamId): number {
+  const meta = examMetaById(id)
+  if (!meta) return 0
+  return Math.ceil((LEGACY_BANK_COUNTS[id] ?? meta.count) * meta.passPct)
+}
+
 /** v213: exam passed per the stored progress — the v2 percentage wins when
  *  present (G1: the pass line is LEVEL-relative — L1 70 / L2 60 / L3 50 of
  *  the raw percentage; the exam's tier fixes the level for the gates and
@@ -58,7 +73,10 @@ export function examPassedFromProgress(id: ExamId, scores: Record<string, number
   const lvl = meta ? paperLevel(meta.tier, null) : 'L1'
   const v2 = scores[examKeyV2ById(id)]
   if (v2 != null) return v2 >= Math.round(100 * passPctForLevel(lvl))
-  return isExamPassedById(id, scores[examKeyById(id)])
+  // legacy raw counts were earned against the pre-depth banks, so
+  // they are judged by the frozen legacy mark (never revoked)
+  const legacy = scores[examKeyById(id)]
+  return legacy != null && legacy >= legacyPassMarkById(id)
 }
 
 /** XP per correct answer for an exam id (drives the "improvement pays" math) */
