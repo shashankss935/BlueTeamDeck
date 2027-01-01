@@ -75,6 +75,17 @@ export function AcademyView() {
   const [courseFromPath, setCourseFromPath] = useState<string | null>(null)
   // v41: AI study coach — a personalized next-steps plan from real progress data
   const plan = useAiTask<StudyPlanData>('study-plan')
+  const [confirmAbandon, setConfirmAbandon] = useState(false)
+  const abandonCertAndPlan = async () => {
+    if (!plan.certLock) return
+    await fetch('/api/soc/academy/exam-attempt', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'abandon', attemptId: plan.certLock.id }),
+    }).catch(() => null)
+    setConfirmAbandon(false)
+    plan.clear()
+    void plan.run()
+  }
 
   // v26: deep link from the Career roadmaps — open the exact exam or the
   // module's first lesson, then clear the seed so back-navigation is natural.
@@ -263,7 +274,22 @@ export function AcademyView() {
           </div>
 
           {/* v41: AI study plan — what to study next and why, from real scores */}
-          {(!plan.data && !plan.busy && !plan.error) ? (
+          {plan.certLock && !plan.busy ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sd-line bg-sd-surface/40 px-4 py-3">
+              <div className="text-[12px] text-sd-sec">
+                <span className="font-semibold text-sd-ink-2">Certification exam in progress.</span>{' '}
+                AI help is locked during the live exam ({Math.max(1, Math.round(plan.certLock.remainingSec / 60))} min left). Resume it, or abandon it to unlock your study plan. Abandoning counts as a failed attempt.
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <AiButton busy={false} label="Resume exam" onClick={() => setExamId(plan.certLock!.examId as ExamId)} />
+                {confirmAbandon ? (
+                  <AiButton busy={false} label="Confirm abandon" onClick={() => void abandonCertAndPlan()} />
+                ) : (
+                  <AiButton busy={false} label="Abandon exam" onClick={() => setConfirmAbandon(true)} />
+                )}
+              </div>
+            </div>
+          ) : (!plan.data && !plan.busy && !plan.error) ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sd-line bg-sd-surface/40 px-4 py-3">
               <div className="text-[12px] text-sd-sec">
                 <span className="font-semibold text-sd-ink-2">Not sure what to study next?</span> The AI coach builds a plan from your checkpoint scores, rewind results and unfinished lessons.

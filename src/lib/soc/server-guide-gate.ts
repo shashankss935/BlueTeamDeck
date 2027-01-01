@@ -29,6 +29,7 @@
 import { guideSignal } from '@/lib/soc/shared/guide-modes'
 import type { Actor } from '@/lib/soc/auth'
 import { examAttemptsFor } from '@/lib/soc/academy-user'
+import { CERT_TIME_LIMIT_SEC, isLiveCertAttempt } from '@/lib/soc/pbq/exam-shape'
 
 export interface ServerGuideGateInput {
   /** raw wire value from x-btd-guide-mode / ?guideMode / payload */
@@ -48,6 +49,9 @@ export interface ServerGuideGateVerdict {
   /** the normalized wire mode (learn | guided | off) */
   mode: 'learn' | 'guided' | 'off'
   reason: 'guide-off' | 'certification' | 'learner-default'
+  /** present only when reason==='certification': the live attempt, so
+   *  the UI can offer Resume / Abandon instead of a dead-end lock */
+  certAttempt?: { id: string; examId: string; remainingSec: number }
 }
 
 /** Normalise the wire signal for SERVER decisions: explicit OFF-ish
@@ -75,11 +79,16 @@ export async function serverGuideGate(i: ServerGuideGateInput): Promise<ServerGu
     if (i.alertClassified) postVerdict = await i.alertClassified(i.alertId).catch(() => false)
   }
 
-  // Rule 2 — an open certification attempt forces Solo, regardless of
-  // what the client sends.
+  // Rule 2 — a LIVE certification attempt forces Solo, regardless of
+  // what the client sends. A stale open row past the deadline+grace
+  // is dead (cannot be submitted) and must not lock AI/study-plan
+  // forever — that was the 'locked while attempt open' dead end.
   if (i.actor) {
-    const open = (await examAttemptsFor(i.actor).catch(() => [])).find((r) => r.mode === 'cert' && r.status === 'open')
-    if (open) return { off: !postVerdict, postVerdict, mode: 'off', reason: 'certification' }
+    const open = (await examAttemptsFor(i.actor).catch(() => [])).find((r) => isLiveCertAttempt(r))
+    if (open) {
+      const remainingSec = Math.max(0, Math.round(CERT_TIME_LIMIT_SEC - (Date.now() - open.startedAt.getTime()) / 1000))
+      return { off: !postVerdict, postVerdict, mode: 'off', reason: 'certification', certAttempt: { id: open.id, examId: open.examId, remainingSec } }
+    }
   }
 
   // Rule 3 — an explicit OFF signal is honoured exactly.
