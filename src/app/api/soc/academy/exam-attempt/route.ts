@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { guard } from '@/lib/soc/request-guard'
 import { userForRequest } from '@/lib/soc/auth'
-import { saveExamDraft, examAttemptsFor, openExamAttemptFor } from '@/lib/soc/academy-user'
-import { CERT_TIME_LIMIT_SEC } from '@/lib/soc/pbq/exam-shape'
-
-const CERT_DEADLINE_GRACE_SEC = 60
+import { saveExamDraft, examAttemptsFor, openExamAttemptFor, finishExamAttempt } from '@/lib/soc/academy-user'
+import { CERT_TIME_LIMIT_SEC, CERT_DEADLINE_GRACE_SEC } from '@/lib/soc/pbq/exam-shape'
 
 export const dynamic = 'force-dynamic'
 
@@ -68,8 +66,22 @@ export async function POST(req: NextRequest) {
   const actor = gate.actor ?? await userForRequest(req)
   if (!actor) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
   const b = (gate.body ?? {}) as Record<string, unknown>
-  if (b.action !== 'save' || typeof b.attemptId !== 'string') {
+  if ((b.action !== 'save' && b.action !== 'abandon') || typeof b.attemptId !== 'string') {
     return NextResponse.json({ ok: false, message: 'invalid save request' }, { status: 400 })
+  }
+  if (b.action === 'abandon') {
+    // Explicit abandon clears a live cert lock (study plan / AI unlock).
+    // Recorded as a submitted failed attempt so peek-abandon-repeat
+    // cannot farm papers without cooldown consequences.
+    const row = await openExamAttemptFor(actor, b.attemptId)
+    if (!row) return NextResponse.json({ ok: false, message: 'attempt not found, closed or not yours' }, { status: 404 })
+    const done = await finishExamAttempt(actor, b.attemptId, {
+      score: 0, total: 0, pbqScore: 0, pbqTotal: 0, passed: false, scaledScore: 0,
+      sections: { mcq: { got: 0, total: 0 }, pbq: { got: 0, total: 0 } },
+      topicBreakdown: [], durationSec: Math.max(0, Math.round((Date.now() - row.startedAt.getTime()) / 1000)),
+    })
+    if (!done) return NextResponse.json({ ok: false, message: 'attempt not found, closed or not yours' }, { status: 404 })
+    return NextResponse.json({ ok: true, abandoned: true })
   }
   const openRow = await openExamAttemptFor(actor, b.attemptId)
   if (!openRow) return NextResponse.json({ ok: false, message: 'attempt not found, closed or not yours' }, { status: 404 })

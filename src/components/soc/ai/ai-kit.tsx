@@ -33,6 +33,8 @@ export interface AiOutcome<T> {
   data: T | null
   retryInSec?: number
   error?: string
+  code?: string
+  certAttempt?: { id: string; examId: string; remainingSec: number } | null
 }
 
 export async function callAi<T>(task: AiTask, payload?: unknown, signal?: AbortSignal): Promise<AiOutcome<T>> {
@@ -57,6 +59,7 @@ export function useAiTask<T>(task: AiTask) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [source, setSource] = useState<'ai' | 'fallback' | null>(null)
+  const [certLock, setCertLock] = useState<{ id: string; examId: string; remainingSec: number } | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
   const run = useCallback(async (payload?: unknown): Promise<T | null> => {
@@ -65,6 +68,7 @@ export function useAiTask<T>(task: AiTask) {
     abortRef.current = ac
     setBusy(true)
     setError(null)
+    setCertLock(null)
     try {
       const out = await callAi<T>(task, payload, ac.signal)
       if (out.ok) {
@@ -73,6 +77,7 @@ export function useAiTask<T>(task: AiTask) {
         return out.data
       }
       setError(out.error ?? 'AI request failed')
+      if (out.certAttempt) setCertLock(out.certAttempt)
       return null
     } catch {
       return null // aborted — the new request owns the UI
@@ -87,10 +92,11 @@ export function useAiTask<T>(task: AiTask) {
     setData(null)
     setError(null)
     setSource(null)
+    setCertLock(null)
     setBusy(false)
   }, [])
 
-  return { data, busy, error, source, run, clear }
+  return { data, busy, error, source, certLock, run, clear }
 }
 
 /* ---------------- shared AI panel shell ---------------- */

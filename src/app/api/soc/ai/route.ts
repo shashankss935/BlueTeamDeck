@@ -69,7 +69,8 @@ export async function POST(req: Request) {
       ok: false,
       source: 'error',
       code: 'guide-off',
-      error: 'AI assistant is locked while a certification exam attempt is open.',
+      error: 'AI assistant is locked while a certification exam attempt is open. Resume the exam, or abandon it to unlock AI help.',
+      certAttempt: guideGate.certAttempt ?? null,
     }, { status: 403 })
   }
   const hasUpstream = nvidiaStatus().configured || Boolean(

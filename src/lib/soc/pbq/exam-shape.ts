@@ -39,6 +39,25 @@ export const PBQ_POOL_MIN = 12
 /** Certification-mode time limit (C1: 90 minutes). */
 export const CERT_TIME_LIMIT_SEC = 90 * 60
 
+/** Network grace after the cert deadline before the window is dead. */
+export const CERT_DEADLINE_GRACE_SEC = 60
+
+/**
+ * Is this attempt a LIVE certification window right now?
+ * An 'open' cert row past limit+grace is stale/abandoned: it can no
+ * longer be submitted (server deadline), so it must not keep AI /
+ * voice / guide locked forever. Only a live window locks help.
+ */
+export function isLiveCertAttempt(
+  row: { mode: string; status: string; startedAt: Date | string | number },
+  nowMs: number = Date.now(),
+): boolean {
+  if (row.mode !== 'cert' || row.status !== 'open') return false
+  const startedMs = row.startedAt instanceof Date ? row.startedAt.getTime() : new Date(row.startedAt).getTime()
+  if (!Number.isFinite(startedMs)) return false
+  return (nowMs - startedMs) / 1000 <= CERT_TIME_LIMIT_SEC + CERT_DEADLINE_GRACE_SEC
+}
+
 /** C2: consecutive failed certification attempts before the cooldown. */
 export const CERT_FAILS_BEFORE_COOLDOWN = 2
 
