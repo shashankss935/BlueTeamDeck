@@ -5,7 +5,9 @@
 // ============================================================
 
 import { cn } from '@/lib/utils'
-import type { Severity, AlertStatus, GroundTruth } from '@/lib/soc/shared/ids'
+import type { AlertStatus, GroundTruth } from '@/lib/soc/shared/ids'
+import { SEV_ORDER } from '@/lib/soc/shared/severity'
+export { SEV_ORDER }
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Target } from 'lucide-react'
 
@@ -44,7 +46,6 @@ export function useCountUp(target: number, duration = 500): number {
   return value
 }
 
-export const SEV_ORDER: Severity[] = ['Critical', 'High', 'Medium', 'Low', 'Info']
 
 /** Signal Desk v6.1 — the severity glyph language: ▲◆●■ */
 export const SEV_GLYPH: Record<string, string> = {

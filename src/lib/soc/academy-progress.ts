@@ -18,17 +18,16 @@
 import { ACADEMY_TRACKS } from './academy-curriculum'
 import { trackExtras, type AcademyModule } from './academy-modules'
 import {
-  lessonKcKey, rewindKey, LESSON_KC_QUESTIONS, REWIND_QUESTIONS, QUIZ_PASS_PCT,
+  lessonKcKey, rewindKey, KC_PASS, REWIND_PASS,
 } from './academy-quiz-types'
 import { ACADEMY_EXAM_META } from './academy-exam-meta'
-import { EXAM_VARIANT_COUNTS, EXAM_LEVEL_CHOICES } from './academy-exam-level'
 import { passPctForLevel, paperLevel } from './pbq/exam-shape'
 import type { AcademyTrack } from './academy-types'
 
-/** Knowledge-check pass mark (questions, e.g. 4 of 5). */
-export const KC_PASS = Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT)
+/** Knowledge-check pass mark — canonical in academy-quiz-types. */
+export { KC_PASS }
 /** Module-assessment pass mark (questions, e.g. 4 of 5). */
-export const ASSESS_PASS = Math.ceil(REWIND_QUESTIONS * QUIZ_PASS_PCT)
+export const ASSESS_PASS = REWIND_PASS
 /** Percentage required to pass a hands-on lab / capstone scenario. */
 export const LAB_PASS_PCT = 70
 
@@ -122,23 +121,11 @@ export function examPassed(examId: 'easy' | 'medium' | 'hard' | 'wire' | 'cloud'
   if (v2 != null && v2 >= baseMark) return true
   const best = p.quizScores[`exam:${examId}`]
   if (best != null && best >= Math.ceil(meta.count * meta.passPct)) return true
-  // v156: course completion also accepts a LEVEL paper — a specialist
-  // exam certifies when any of its offered level papers passes (the
-  // base paper and the variants are one program). Tier gates have no
-  // level variants, so phantom keys (exam:medium@L2) can never help —
-  // the variant check is bounded by what the program actually OFFERS.
-  for (const lvl of EXAM_LEVEL_CHOICES[examId] ?? []) {
-    const v2Key = `exam:${examId}@${lvl}:v2`
-    const v2v = p.quizScores[v2Key]
-    if (v2v != null && v2v >= Math.round(100 * passPctForLevel(lvl))) return true
-    const key = `exam:${examId}@${lvl}`
-    const v = p.quizScores[key]
-    if (v != null) {
-      const variantCount = EXAM_VARIANT_COUNTS[`${examId}@${lvl}`]
-      const mark = variantCount != null ? Math.ceil(variantCount * meta.passPct) : Math.ceil(meta.count * meta.passPct)
-      if (v >= mark) return true
-    }
-  }
+  // Specialist level variants (exam:wire@L1 …) deliberately do NOT
+  // count here: they are shared-pool level checks, not unseen-paper
+  // certifications, so a variant pass neither certifies the exam nor
+  // completes the course. Only the core (bare-id) paper above does.
+  // Variant scores stay banked as level-check completion records.
   return false
 }
 

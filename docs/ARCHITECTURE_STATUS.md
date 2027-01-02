@@ -15,6 +15,7 @@ Concise operational snapshot — key **names only** (never secret values), raw c
   - `det` (`DET-401`): `110`
   - `cti` (`CTI-401`): `110`
 - Because `Math.floor(115 / 2) = 57 < 110`, both modes currently serve the full bank with per-attempt shuffling, and the UI discloses this honestly.
+- Specialist level variants (`wire@L1` … `cti@L3`, 36–115 questions) remain shared-pool **level checks** even at current core depth: passing one records a level-check completion only — it issues no certificate and does not satisfy course completion. Certificates come only from the 7 core (bare-id) exams.
 - **Options to enable `modeSeparation().mcq === true`:**
   1. Lower `MCQ_MODE_SPLIT_MIN` from `110` to `60` (matches the `60`-question served paper contract) and add `+10` MCQs to `easy/wire/cloud/det/cti` and `+5` MCQs to `medium/hard` (`840` total), updating the `780`-count test pins.
   2. Keep `MCQ_MODE_SPLIT_MIN = 110` and author `+105` to `+110` new MCQs per exam (`1,540+` total) plus double PBQ banks to `24` per exam.

@@ -29,6 +29,8 @@ import { L2_BANK } from './interview-bank-l2'
 import { L3_BANK } from './interview-bank-l3'
 import { HANDS_ON_PROBES, L1_HANDS_ON, L2_HANDS_ON, L3_HANDS_ON } from './interview-bank-hands-on'
 import { rubricCoverage } from './interview-match'
+import { mulberry32 } from './shared/prng'
+export { mulberry32 }
 import {
   PERSONA_COPY, PROCESS_LENGTHS, ROUND_SPECS,
   processLength, processTotal, roundMix,
@@ -196,16 +198,6 @@ export const TRACK_PROBES: Record<InterviewLevel, Record<string, string[]>> = {
 
 /** Simple seeded RNG so a panel can be reproducible (tests) while
  *  production sessions pass Math.random for fresh panels each run. */
-export function mulberry32(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a |= 0
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 /** Fisher–Yates with an injectable RNG. */
 function shuffle<T>(arr: T[], rand: () => number): T[] {

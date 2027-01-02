@@ -1,6 +1,6 @@
 // probe v255 routing fix
 import { routeVoiceCommand } from '../src/lib/soc/voice-intents'
-import { ACADEMY_TRACKS } from '../src/lib/soc/academy-tracks'
+import { ACADEMY_TRACKS } from '../src/lib/soc/academy-curriculum'
 const LESSONS = ACADEMY_TRACKS.flatMap(t => t.lessons.map(l => ({ title: l.title as string, track: t.code })))
 for (const u of [
   'teach me phishing analysis step by step',

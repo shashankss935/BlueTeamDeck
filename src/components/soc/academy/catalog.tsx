@@ -604,7 +604,7 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
           </div>
         ) : (
           <p className="mt-3 text-[12.5px] leading-relaxed text-sd-sec-mid">
-            No certificates yet. Pass any exam below (L1 70% / L2 60% / L3 50% plus ≥60% on hands-on PBQs) and the credential lands here permanently.
+            No certificates yet. Pass any of the 7 core exams below in certification mode with its course complete (L1 70% / L2 60% / L3 50% plus ≥60% on hands-on PBQs) and the credential lands here permanently. Specialist level variants are shared-pool level checks — they record a completion, not a certificate.
           </p>
         )}
         <MyCertificates />
@@ -642,7 +642,7 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
               Practice vs cert pool audit (60-Q target paper)
             </span>
             <span className="font-mono text-[10px] text-sd-sec-dim">
-              Core exams: disjoint pools, practice and certification never share a question. Specialist level variants (36–115 questions) share one shuffled pool — level checks, not unseen-paper certifications.
+              Core exams: disjoint pools, practice and certification never share a question, and only they issue certificates. Specialist level variants (36–115 questions) share one shuffled pool — level checks, not unseen-paper certifications, and passing one does not issue a certificate.
             </span>
           </div>
           <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">

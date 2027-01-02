@@ -898,7 +898,7 @@ export function CareerView() {
               ))}
             </div>
             <p className="mt-2 text-[10px] leading-relaxed text-sd-sec-dim">
-              Exams are 220 questions each in the Academy Exam Center (225 for the L2/L3 gates); on those 7 core exams practice and certification draw from separate question banks (0% overlap). The smaller specialist level papers (for example NET-401 at L1/L2/L3) draw both modes from a shared shuffled pool, so treat them as level checks, not unseen-paper certifications. Every certification includes hands-on investigation cases; pass lines are L1 70% · L2 60% · L3 50% plus at least 60% on the hands-on tasks. Certified exams stay on your record.
+              Exams are 220 questions each in the Academy Exam Center (225 for the L2/L3 gates); on those 7 core exams practice and certification draw from separate question banks (0% overlap). The smaller specialist level papers (for example NET-401 at L1/L2/L3) draw both modes from a shared shuffled pool, so treat them as level checks, not unseen-paper certifications: passing one records a level-check completion and does not issue a certificate. Every core certification includes hands-on investigation cases; pass lines are L1 70% · L2 60% · L3 50% plus at least 60% on the hands-on tasks. Certified exams stay on your record.
             </p>
           </Panel>
         </div>

@@ -237,11 +237,12 @@ describe('v134: the 16 blueprint technical corrections', () => {
     expect(src).toContain('AMBER+STRICT stays inside the recipient organisation')
   })
   test('GDPR: Art. 33 risk exception + Art. 34 threshold + processor duty', async () => {
-    const tracks = await read('src/lib/soc/academy-tracks.ts')
-    expect(tracks).toContain('unlikely to result in a risk')
-    expect(tracks).toContain('high risk')
-    expect(tracks).toContain('processor')
+    // academy-tracks.ts (dead legacy ghost, deleted in cleanup A) used to
+    // be pinned here; the live GDPR text is the glossary's.
     const glossary = await read('src/lib/soc/academy-glossary.ts')
+    expect(glossary).toContain('unlikely to result in a risk')
+    expect(glossary).toContain('high risk')
+    expect(glossary).toContain('processor')
     expect(glossary).toContain('Article 33')
     expect(glossary).toContain('Article 34')
   })

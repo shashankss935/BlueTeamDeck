@@ -293,56 +293,56 @@ NAT hides which internal host used the shared address; times
 Denies prove the port stayed closed; the pattern still signa
 Flows expose who, when and how much without payloads; 6.2 GB
 Unfiltered informational volume buries actionable warnings; 
-Confirmed LSASS dumping is a true positive; containment and 
-Signer, hash and ticket prove legitimate activity; closing w
-Real but authorised scanning is a benign true positive; link
-A 9-day silent loader is a false negative; closing the cover
-Month-end ERP encryption is maximum business impact; severit
-45 minutes against a 15-minute target is already breached; o
-L2 needs asset, identity, timeline, artifacts and a recommen
-A written handover with status, next step and owner keeps th
-Asset criticality breaks the tie; the identity server's blas
-Ageing lows hide linked activity; reviewing oldest, correlat
-The approval unlocked a real session; revoking tokens and re
-The 3 successes are the incident; blocking the source and re
-27 valid logins with immediate profile changes need resets a
-Impossible travel plus an unknown device plus a new rule con
-A dormant account with no owner gets disabled first; audit w
-Scope the account to its backup servers and investigate the 
-Least-privilege scoping plus approval for privileged resets 
-Stolen tokens survive password resets; session revocation is
-The stale phone credential is the cause; fixing it solves lo
-Unticketed privilege for an absent user is persistence until
-Authentication failure still means quarantine until the reco
-DKIM authenticates the domain, not the business request; ban
-p=reject is the domain owner's instruction; applying it and 
-Blocking, warning and mailbox search contain a lookalike cam
-Credentials were submitted, so resets and session revocation
-Macro execution on one host plus 8 dormant copies needs isol
-The click list names exactly who needs credential resets; ga
-Out-of-band callback on a known number is the control BEC ca
-Thread history is inherited trust the attacker exploits; onl
-Removing the rule stops the leak, reset evicts the attacker,
-The Word-to-PowerShell-to-network chain has no business purp
-A broken signature plus executions means quarantine, vendor 
-Unknown reputation needs behaviour evidence from a sandbox, 
-Removing the value stops persistence, preserving the script 
-Exporting before disabling preserves creator and action evid
-The command line and a fleet hunt for certutil downloads rev
-Isolation halts spread and preserves memory evidence; restor
-One quarantined copy says nothing about 22 others; confirmin
-Detonation indicators — domain, hash, Run value — become blo
-A full autoruns inventory finds the service launcher; disabl
-Blocking the parent domain stops the tunnel; captured labels
-Beaconing needs process attribution; isolation and a fleet h
-Denied scans are reconnaissance, not breach; verifying expos
-SNI gives the destination name for scoping; hunting the host
-Identity plus URL enables a precise hunt; endpoint process e
-Lease history pins the address to Tuesday's machine; blaming
-Timestamp plus source port in NAT logs uniquely identifies t
-Confirming no variant succeeded turns deny logs into evidenc
-Off-window volume to a new destination needs process, data a
-Severity filtering plus source repair surfaces warnings and 
+Timestamps relative to rebuild decide whether this is residu
+Verified internal mail should be confirmed back to the repor
+Impact and activity drive order: ongoing encryption is destr
+Missing evidence makes the alert inconclusive, not benign; r
+Business convenience does not override active compromise; co
+Pattern recognition with one verification and bulk dispositi
+Containment choices trade security against business impact, 
+Decommissioned assets generate stale alerts; closing with a 
+Lows may be incident fragments, so they get link-triage; bla
+Escalating uncertainty with structured knowns and unknowns i
+Cloned access imports privilege creep; new starters should r
+Voice impersonation succeeds when users cannot verify caller
+Shared non-expiring passwords destroy attribution and rotati
+Recognised device with unusual time and data still needs out
+Just-in-time access must expire and be reviewed; standing co
+Unrequested reset mail is a probe or phishing lure; reportin
+Combining communication control with payment approval in one
+Exposed secrets must be rotated and usage audited; access re
+Credential stuffing replays breached passwords against work 
+One attempt per account across many accounts is spraying, de
+Authentication proves the mailbox, not the intent; compromis
+Calendar invites route around mail-centric controls and borr
+Tricking users into running commands themselves bypasses dow
+Two-stage delivery lets attackers rotate payloads post-deliv
+Password managers bind credentials to exact domains, so auto
+Broken authentication on legitimate mail degrades the signal
+Original message format preserves headers, authentication re
+Out-of-band verification must use previously trusted contact
+Physical placement plus email-control bypass gives QR phishi
+Display names are freely forged; the sending domain is the c
+Masquerading combines trusted names/signatures with wrong lo
+Extensions with page-content access are credential-theft ris
+Callers asking to disable protection are a known fraud prete
+Share-wide encryption often originates from another host wit
+Unknown admin accounts after third-party handling require ve
+Context decides: legitimate templates rarely spawn shells, s
+Parentage and path expose masquerading: genuine svchost is a
+Labelled bait media exploits curiosity; the host and documen
+Unapproved remote access bypasses corporate controls and log
+Silent endpoints are blind spots attackers exploit; restorin
+Oversized port-53 packets from a workstation fit tunnelling;
+Claimed identity versus observed stack mismatch indicates im
+Internet-facing SMB enables credential relay and exploitatio
+Coincidental log gaps during incidents demand tampering/coll
+Printers rarely initiate internet sessions; compromised peri
+Sequential fan-out on an admin port from a workstation is sc
+Rapid identity churn suggests spoofing or pool abuse; normal
+Unpatched edge devices are leading initial-access vectors; v
+Consistent offset is clock skew to correct during correlatio
+Blocked guest-to-internal attempts show segmentation functio
 Windows aggressively recycles numeric ProcessIds (PIDs). Sys
 Windows quickly reuses numeric PIDs after processes exit, cr
 GrantedAccess 0x1010 grants PROCESS_QUERY_LIMITED_INFORMATIO
@@ -518,56 +518,56 @@ Pipe naming and sleep behaviour fingerprint Cobalt Strike; e
 rundll32 as a proxy runs attacker DLL code inside a trusted 
 HTA files execute with full trust via mshta; block mshta egr
 certutil as downloader plus decoder is living-off-the-land s
-Spray predicts many failures before success; token theft pre
-Scoping enumerates reach before containment claims; reimagin
-Measured drift plus zone normalisation produces a defensible
-Hash-to-host-to-user-to-destination pivoting turns one sight
-Forensic imaging with hashes and analysis on the copy preser
-Custody can be re-established prospectively with honest reco
-Logs show a floor for exposure; six days of domain-admin rea
-41-day dwell exceeds proxy retention, so early activity is p
-Without entry and failed-control analysis the same lure keep
-Repetition across teams is a system problem; lessons learned
-Prefetch run count and last-run time prove execution; it doe
-Shimcache alone supports presence, not execution; corroborat
-Amcache holds executed-file SHA-1s ready for fleet hunting; 
-SRUM retains per-application network usage for weeks after p
-The USN journal preserves ordered create/delete records afte
-MFT records retain deleted-file metadata and sometimes resid
-Baseline comparison across autostarts finds sibling persiste
-Command-line capture enables parent/command hunting, but the
-Hash plus parent lineage finds the same execution pattern on
-LNK metadata links a specific removable volume to the window
-Auth logs record sessions and sudo with source IPs; bash his
-journalctl unit/time filtering with full timestamps reconstr
-Preserving the entry, blocking the URL and hunting siblings 
-Unit inspection plus disablement plus creation tracing remov
-Empty history after long sessions indicates wiping; auditd a
-Audit records tie binary, arguments and session; searching t
-Raw-disk comparison proves the hooking; capturing the librar
-Removing the plist stops relaunch, preserving the binary aid
-TCC.db shows what was granted and when; an unexplained 03:02
-Subsystem/time-filtered unified log reconstructs app behavio
-Harvested tickets get cracked offline, so long/rotated servi
-Pre-authentication stops AS-REP roasting; password resets as
-Hash reuse may already have spread; resetting, hunting reuse
-Replay means theft; session invalidation and reset evict the
-Only double krbtgt reset invalidates golden tickets; a singl
-DCSync extracts every hash; treating it as domain compromise
-The planted key authenticates as the victim regardless of pa
-Refresh-token revocation plus device compliance stops replay
-Session revocation evicts the attacker; hunting rules finds 
-Consent grants survive password resets; revoking the grant a
-Memory dump preserves the payload that exists nowhere on dis
-Sideloading needs library removal, permission repair and pai
-Reflective code vanishes on restart; memory capture first pr
-SNI/Host mismatch exposes fronting without blanket CDN block
-Jittered beacons keep a statistical distribution; modelling 
-The dead drop predicts future C2; monitoring it gives early 
-Beacon configuration reveals controllers and sleep settings;
-Command-line plus network-activity hunting finds sibling pro
-Egress blocking plus file preservation plus execution huntin
-Decoding reveals the payload, blocking stops refetch, and ce
+Execution telemetry proves running; presence, reputation and
+Pre-agreeing discriminating evidence turns disagreement into
+Gaps are unknowns shaped by retention and visibility; presen
+One instance establishes a pattern to hunt fleet-wide; re-ch
+Network isolation with power retained balances spread risk a
+Logs establish events; interviews explain context. Neither a
+Conclusions must be bounded by retained evidence with the bl
+Authorised tests both close the case and validate detection;
+Facts, impact, actions, unknowns and update cadence answer l
+Reappearance of the same hash points to incomplete fleet sco
+Jump Lists record per-user application file access; they do 
+ShellBags evidence folder browsing on removable media; copyi
+MRU entries pointing to absent removable paths indicate medi
+Logon type 3 is network access; interactive is type 2, servi
+Preservation plus hash hunting scopes the task; deleting or 
+History and download records show initiation; zero-byte reco
+Shadow-copy deletion immediately before encryption is a hall
+Hive transaction logs and unallocated space often retain del
+Setupapi, mount and session correlation ties device to user 
+PE compile timestamps are easily forged and reused; first-se
+Mismatched session records suggest tampering, rotation or al
+An attacker-installed root CA makes intercepted TLS validate
+The /proc exe link keeps the deleted binary accessible while
+Preservation plus fingerprint hunting scopes key misuse; sil
+Denied prompts for one app do not preclude other capture rou
+Preserving the entry and payload while blocking egress keeps
+Out-of-tree modules on a database server are rootkit-grade s
+KeepAlive respawns the process after termination, so remedia
+Symlinking history to /dev/null is deliberate anti-forensics
+Fileless injection leaves disk hashes clean while the runnin
+Locality can be mimicked with residential proxies; unmanaged
+Adding credentials to service principals creates durable, us
+Forged TGTs betray themselves through impossible lifetimes a
+Password reset alone does not kill refresh tokens or live se
+Discoverable-fact proofing is routinely defeated by vishing;
+Legacy authentication protocols cannot present device claims
+Dormancy plus new MFA enrolment is a takeover-and-persist pa
+Signing-key substitution enables unlimited token forgery; it
+Correct passwords from unfamiliar IPs mean credential compro
+Broad delegated scopes let one consent expose tenant-wide da
+Sleep plus interaction checks are classic anti-sandbox gatin
+Encoding commands in DNS answers is a known low-visibility C
+Environment-keyed decryption binds execution to the target a
+When shape is faithfully mimicked, destination identity (dom
+Machine-derived mutexes are infection markers huntable acros
+Memory extraction or routine reversal recovers runtime confi
+Dead-drop channels on legitimate platforms have no attacker 
+Deliberate exclusions keep the host running and the ransom d
+Stolen session cookies carry completed authentication, so re
+Keyboard-layout geofencing is a known victim-selection techn
 SC-200 Oct 2026 Domain 3 blueprint explicitly tests Sentinel
 Every completed hunt yields value through a new/improved ana
 Intelligence-led hypotheses translate adversary behavior int
@@ -743,56 +743,56 @@ Feed value is unique actionable yield, not volume; overlap a
 Retro hunting finds victims from before the indicator existe
 Expiry plus hit review keeps watchlists discriminating; an e
 TLP marking plus source sanitisation lets partners act on wa
-Pre-defined behaviour, data and hit criteria make the hunt f
-Peer and self-history comparison separates attack from chang
-Low prevalence plus unsigned plus task parent concentrates s
-Smallest stacks hold the outliers; common values are known-g
-Single-occurrence agents from servers suggest scripts or imp
-A documented library makes hunts repeatable and auditable; h
-Zero hits in missing data proves nothing; the coverage gap i
-Atomic testing verifies telemetry-to-alert chain and records
-Live tune-and-retest converts misses into shipped detections
-Outcomes and residual risk show risk reduction; activity met
-Vendor-neutral source plus per-backend testing handles field
-Context-aware threshold tuning measured before/after improve
-Bounded per-host suppression with expiry controls noise whil
-Identity/port/schedule scoping silences the scanner without 
-Version control with review and tests makes detection change
-Fixtures in CI catch field renames before production; approv
-Technique mapping with tested status distinguishes real cove
-Precision measurement plus false-cause review decides tune-v
-Recall gaps define engineering priorities; polishing detecte
-Dead-source rules are false coverage; lifecycle review repai
-Lookup enrichment avoids large-large joins; timing tricks do
-Hourly binning exposes ramp shape; session grouping and watc
-Expansion precedes per-recipient aggregation; summarizing fi
-Summarize collapses to user-day rows; eventstats preserves 1
-Eventstats enriches rows with group totals; stats would dest
-Session grouping reconstructs sequence; bucketing loses intr
-Rare surfaces the tail directly; manual inspection separates
-Pre-aggregation via summary indexes makes long-window dashbo
-Watchlists are built for continuous indicator matching; pars
-Tested extraction makes detections maintainable; raw-regex r
-Segment isolation stops spread while identity/evidence survi
-Eradication verification hunts all persistence classes; know
-Unknown dwell contaminates backup trust; staged monitored re
-Holding statements with update cadence reclaim narrative; si
-Legal hold stops rotation destroying evidence; documented sc
-Ransom decisions require legal/insurance/leadership plus bac
-Unknown-duration DC compromise destroys trust in the system 
-Memory harvesting exposes all logon credentials present; sco
-Tabletops rehearse executive decision-making; technical test
-Blame-free review finds systemic failures; fault-finding tea
-Decision-linked requirements with owners/deadlines direct co
-Type-based ageing prevents stale indicators breaking legitim
-Behavioural detection survives infrastructure rotation; fast
-Vertex pivoting exposes which relationships are evidenced vs
-Earliest-stage disruption prevents downstream harm at lowest
-Confidence-qualified attribution with alternatives is honest
-Unique actionable yield, not volume or price alone, justifie
-Retro hunting finds pre-indicator victims; prospective block
-Expiry and hit review restore discrimination; everything-lis
-TLP limits plus sanitisation warn partners without endangeri
+Parent, signer and destination rarity separate patching auto
+Hash polymorphism is common; shared parentage, command-line 
+Partial coverage still yields findings if the blind spot is 
+Deviation from gold image plus user-writable execution path 
+Joining sessions to internal flows shows post-authentication
+A falsified hypothesis rules out the tested mechanism within
+Translating intel into the specific observable (external inv
+Documented benign tooling with tuned detections is a durable
+Intel relevance plus testable telemetry maximises risk reduc
+Telemetry drift silently breaks repeat hunts; verifying sour
+Context enrichment attacks the measured false-positive cause
+Chaining context (parent, follow-on discovery) separates att
+A complete backlog item defines logic, data, test and owners
+Positive and negative replay proves the change fires on atta
+Consolidating to the higher-fidelity rule removes duplicate 
+Coordinating the rule change with a data-health check preven
+Tested coverage plus precision and detection-time trends sho
+Low volume with perfect precision on a severe technique is i
+Signer, path and parent scoping plus expiry prevents filenam
+A staging volume gate catches data-scale surprises tests mis
+Arg_min/arg_max with count returns first, last and total in 
+Distinct-count aggregation then filtering finds singleton do
+A datatable anti-join is the scalable exclusion pattern; gia
+A parameterised, version-controlled function makes one revie
+Comparison overlays or baseline subsearches put today agains
+Expanding the array before counting gives per-host rows; gro
+Per-host set aggregation with contains/not-contains expresse
+Indexed-field filtering shrinks the scan before expensive te
+Server-side aggregation with top-N returns a renderable answ
+Identity normalisation makes cross-source joins meaningful; 
+A compromised coordination channel invalidates plan secrecy;
+Trade-offs between containment and business obligation belon
+Staged archives signal imminent exfiltration; egress control
+Separate incidents keep attribution, scope and closure crite
+Single-tool attribution is unreliable and naming misleads cu
+Business systems depend on trustworthy authentication; resto
+Unknown entry means recurrence risk; enhanced monitoring plu
+Regulatory clocks run from discovery, not from complete know
+Pre-delegated authority with a deputy, written into the plan
+Nine-day detection dwarfs two-hour containment as the risk d
+Shared vulnerable technology transfers risk across sectors; 
+Confidence, recency and asset overlap rank indicators by def
+Confidence must reflect source quality and corroboration; a 
+Intel about preferred technique should steer investment to c
+Unread products that change nothing indicate dissemination/f
+Temporal and local-traffic evidence resolves indicator confl
+Usable requirements name observables, the decision they info
+TLP markings bind recipients regardless of attribution strip
+Absence of evidence with missing telemetry supports only a q
+Value is shown by defensive actions and decisions intel caus
 Same-VLAN communication stays on the local access switch at 
 A SPAN sees only what crosses the monitored ports; same-VLAN
 A MAC pins activity to an L2 broadcast domain — genuinely us
@@ -963,56 +963,56 @@ A listening relay on a compromised host bridges external att
 Tickets presented from two hosts minutes apart indicate thef
 Relay forwards live authentication the victim never intended
 Remote DCOM activation of Office apps is lateral execution; 
-Retransmissions with RTT inflation point to path loss/conges
-Systematic TTL divergence identifies the injecting middlebox
-SYN cookies keep service alive under spoofed flood; evidence
-ICMP time-exceeded mapping localises the break; beyond-bound
-MTU black hole remediation is MSS clamping/PMTUD repair, ver
-Dropping overlapping fragments removes IDS/server reassembly
-DAI blocks spoofed ARP at switch ports; tracing the port ide
-Per-port DHCP rate limiting stops starvation and rogue-serve
-Removing the loop and enabling BPDU guard/loop protection pr
-Symmetric routing (or state sync) lets the firewall that saw
-Blocking the parent stops the tunnel; query count and label 
-DGA defence predicts tomorrow's domains; blocking only today
-Documented churn/TTL confirms fast flux, justifying domain-b
-Approved-resolver enforcement plus DoH endpoint hunting rest
-Domain structure and owning process separate DGA rendezvous 
-Decoding TXT payloads reveals whether instructions or stolen
-Cache flush plus DNSSEC validation restores truth; finding i
-Entropy combined with length/volume discriminates tunnelling
-Passive DNS pivoting turns one domain into the sibling infra
-Victim notification through proper channels helps owners cle
-Rare JA4 hashes hunt the implant's TLS stack across encrypte
-Mismatch demands endpoint/interception investigation; blanke
-Unauthorised certs enable convincing MITM/phishing; rapid ve
-Disabling legacy TLS removes downgrade surface; client inves
-QUIC policy (allow/block/fallback) plus endpoint telemetry r
-Flow/DNS/endpoint correlation replaces SNI as destination ev
-Managed PKI restores authentication; auditing who trusted th
-Distribution modelling confirms jittered beaconing where exa
-Ticket lifetime limits plus resumption-location hunting cont
-Profile-deviant ALPN fingerprints tooling/tunnelling; client
-Constrained, pcap-tested signatures stay precise; suppressio
-Aggregation collapses duplicates into one scan event; disabl
-Flow metadata scopes contacts and volumes within its limits;
-Responder/service pivots build the contact graph with volume
-Certificate anomalies in ssl.log surface MITM/implant infras
-dns.log supports tunnelling/DGA/new-domain hunts with comple
-Notices are leads requiring triage; tuning repetitive genera
-Drop measurement plus TAP/selective mirroring restores senso
-Unsampled metadata on critical segments captures low-volume 
-Template alignment and mapping validation precede any report
-SMB share-write hunting plus workstation SMB restrictions br
-WinRM source restriction to jump hosts plus per-target sessi
-Per-hop logon tracing reconstructs origin; MFA jump-host enf
-Service-creation plus network-logon correlation catches PsEx
-WMI auditing plus remote-invocation restriction closes this 
-Authorized-key audit plus tunnel-endpoint blocking removes r
-Socket mapping finds all relays; killing them severs externa
-Account reset invalidates stolen ticket material; cross-host
-SMB signing and EPA/channel binding make relayed authenticat
-DCOM permission restriction plus activation hunting closes O
+SYN, SYN-ACK, RST without completion is classic half-open po
+Window-full with sender pauses indicates receiver buffer exh
+Sequential IP IDs are a known host-counting/fingerprinting s
+ICMP 3/4 is the path-MTU signal: packet too big with DF set;
+Bandwidth-delay product: 64KB per 40ms RTT is about 13 Mbps 
+Identical IP ID and sequence on two mirror ports is a SPAN d
+Competing offers with attacker-chosen gateway is rogue DHCP;
+Repeated unsolicited ARP for another host's IP is an interce
+Uniform-size UDP/53 to many externals with no replies fits r
+A FIN from the receiving side ends its willingness to receiv
+Zero-TTL rapid rotation in one range defeats cache-based con
+Occasional divergent answers for a stable name suggest poiso
+Bypassing the corporate resolver removes visibility and cont
+Coordinated multi-host success to one IP fits phishing/C2 ca
+Role mismatch plus encoded-looking labels indicates tunnelli
+Data rides in the query name itself regardless of record typ
+Infrastructure pivoting expands scope to siblings and their 
+Targeted SERVFAIL can reflect authoritative tampering or tak
+PTR lookups mirroring connection sources are normal mail beh
+Resolver-dependent loopback answers suggest rebinding or spl
+Individually weak signals combine: rare stack, new domain an
+Untrusted-but-valid certs normalise warning click-through, d
+Asymmetric upload to a rare destination warrants process and
+Accepting expired certs keeps a stolen old key usable indefi
+Rarity plus known-tool match is a prioritisation signal for 
+Without forward secrecy, one long-term key decrypts all reco
+Connecting by IP while presenting correct SNI/Host evades SN
+DoH, caching and hardcoded IPs all produce DNS-less TLS; HTT
+CT-log warning enables pre-emptive blocking and hunting; wai
+A server holding a day-long outbound session with small peri
+Identity, schedule and target scoping silences the scanner w
+Fan-out to 500 destinations in minutes exceeds browsing/CDN 
+Role mismatch plus scripted client warrants investigation; n
+One-directional visibility silently cripples stateful inspec
+Role-direction reversal (server as SMB client to many workst
+Content collisions need context constraints (URI, method, di
+Summarisation trades temporal detail for volume; beacon anal
+Zeek's file analysis identifies actual content; executable c
+Clock skew corrupts joins and timelines, not byte counts; di
+Queue and severity design restores signal visibility; policy
+Rapid fan-out authentication with brief sessions fits creden
+Probing administrative shares as a standard user is reconnai
+Leave status plus missing MFA challenge overrides approved-p
+Baseline matching across source, cadence, payload and accoun
+Cross-team key use raises provenance and possible key theft 
+A workstation relaying external connections to internal admi
+Use-versus-harvest separates lateral movement from roasting;
+Chained NTLM across hosts fits relay/delegation abuse; expec
+Tool, source and change record together support authorised a
+Dormancy plus cross-tier expansion toward backup and hypervi
 Core cloud & SC-200 plane rule: management-plane logs captur
 Control-plane audit logs (Entra ID audit logs, Azure Activit
 Stolen tokens, phished sessions, and leaked keys invoke the 
