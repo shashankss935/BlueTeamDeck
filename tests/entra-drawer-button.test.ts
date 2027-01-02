@@ -20,11 +20,9 @@ describe('Identity Vault drawer entry points', () => {
     expect(triage).toContain('guided={guided}')
   })
 
-  test('left sidebar also has an Identity Vault button', () => {
-    expect(shell).toContain('data-entra-sidebar-button')
-    expect(shell).toContain("setView('triage')")
-    expect(shell).toContain('btd:open-entra')
-    expect(shell).toContain('>Identity Vault<')
+  test('left sidebar has no Identity Vault button (Alert Triage only)', () => {
+    expect(shell).not.toContain('data-entra-sidebar-button')
+    expect(shell).not.toContain('>Identity Vault<')
   })
 
   test('Identity Vault uses the premium search-first design', () => {

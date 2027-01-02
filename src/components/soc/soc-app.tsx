@@ -38,7 +38,7 @@ import { SEATS } from '@/lib/soc/shared/seat-modes'
 import { ESTATES } from '@/lib/soc/shared/estates'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles, ChevronDown, Loader2, Maximize2, Minimize2, Rows3, Rows4, Settings2, UserRound, Users, LogOut, ArrowLeft, X,
+  Terminal, GraduationCap, TrendingUp, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles, ChevronDown, Loader2, Maximize2, Minimize2, Rows3, Rows4, Settings2, UserRound, LogOut, ArrowLeft, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur, Spark } from './bits'
@@ -946,22 +946,6 @@ export function SocApp() {
               ))}
             </div>
           ))}
-
-          <button
-            type="button" data-entra-sidebar-button
-            onClick={() => {
-              try { window.sessionStorage.setItem('btd-open-entra', '1') } catch { /* private mode */ }
-              setView('triage')
-              window.setTimeout(() => window.dispatchEvent(new Event('btd:open-entra')), 350)
-            }}
-            className="rail-btn mx-2 mb-1 w-[calc(100%-1rem)]"
-            title="Open Identity Vault workbench in Alert Triage"
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <Users className="h-3.5 w-3.5 shrink-0 text-sd-cobalt" aria-hidden />
-              <span className="truncate font-semibold">Identity Vault</span>
-            </span>
-          </button>
 
           {/* Compact calm status footer (no clutter sparkline charts in nav rail) */}
           <div className="mt-auto border-t border-sd-line px-3 pb-2.5 pt-2.5">
