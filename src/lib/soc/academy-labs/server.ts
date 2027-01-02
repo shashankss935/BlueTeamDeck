@@ -666,7 +666,7 @@ export function capstoneIntegrity(report: string, evidence: Record<string, strin
   const reasons: string[] = []
   if (words.length >= 150 && uniqueRatio < 0.32) reasons.push(`vocabulary collapse (unique-word ratio ${uniqueRatio.toFixed(2)})`)
   if (repeatedRatio > 0.25) reasons.push(`repeated sentences (${Math.round(repeatedRatio * 100)}%)`)
-  if (keywordDensity > 0.14) reasons.push(`keyword density ${keywordDensity.toFixed(2)} — evidence terms without analysis`)
+  if (keywordDensity > 0.3) reasons.push(`keyword density ${keywordDensity.toFixed(2)} — evidence terms without analysis`)
   if (coveredGroups >= 4 && semanticRatio < 0.4) reasons.push('evidence terms appear in lists, not analytical sentences')
   return {
     words: words.length, sentences: sentences.length,

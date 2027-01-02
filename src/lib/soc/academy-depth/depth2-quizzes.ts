@@ -8,9 +8,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "A hunt finds no hits but DNS retention is 14 days and dwell may be 60. Correct conclusion?",
     "options": [
-     "Estate is clean",
-     "Delete the hunt record",
-     "Raise severity automatically",
+     "Estate is clean in all cases as a blanket rule with no checks",
+     "Delete the hunt record estate-wide immediately on title alone",
+     "Raise severity automatically without evidence in every incident",
      "Inconclusive for DNS beyond 14 days; state the blind spot"
     ],
     "answer": 3,
@@ -21,9 +21,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
     "q": "Which hunt statement is falsifiable?",
     "options": [
      "Certutil downloads on finance hosts in 30 days appear in process logs",
-     "Find evil somewhere",
-     "Attackers are present",
-     "Logs look suspicious"
+     "Find evil somewhere in all cases as a blanket rule with no checks",
+     "Attackers are present estate-wide immediately on title alone without evidence",
+     "Logs look suspicious in every incident in all cases as a blanket rule"
     ],
     "answer": 0,
     "explain": "Behaviour + telemetry + window can be refuted.",
@@ -32,10 +32,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "A hunt query would fire 400x/day on admins. Ship as rule?",
     "options": [
-     "Yes, volume means coverage",
+     "Yes, volume means coverage with no checks estate-wide",
      "No — tune first or keep hunt-only with FP estimate",
-     "Yes, admins can ignore it",
-     "Only on Fridays"
+     "Yes, admins can ignore it immediately on title alone",
+     "Only on Fridays without evidence in every incident"
     ],
     "answer": 1,
     "explain": "FP economics gate detection conversion.",
@@ -44,10 +44,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Negative result reporting must include what?",
     "options": [
-     "Only 'nothing found'",
-     "Analyst name only",
+     "Only 'nothing found' in all cases as a blanket rule",
+     "Analyst name only with no checks estate-wide",
      "Query, window, population and exclusions",
-     "Screenshot"
+     "Screenshot immediately on title alone"
     ],
     "answer": 2,
     "explain": "Reproducibility makes negatives findings.",
@@ -56,9 +56,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Pivot discipline means pivoting when?",
     "options": [
-     "Until every log is read",
-     "Only on Fridays",
-     "Never",
+     "Until every log is read without evidence in every incident",
+     "Only on Fridays in all cases as a blanket rule",
+     "Never with no checks estate-wide immediately",
      "When it changes scope, containment or detection"
     ],
     "answer": 3,
@@ -73,9 +73,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "First recovery question after encryption?",
     "options": [
-     "Pay or not pay?",
-     "Who to blame?",
-     "Reimage everything now",
+     "Pay or not pay? on title alone without evidence in every incident",
+     "Who to blame? in all cases as a blanket rule with no checks",
+     "Reimage everything now estate-wide immediately on title alone",
      "Is persistence eradicated and backup integrity proven?"
     ],
     "answer": 3,
@@ -86,9 +86,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
     "q": "VSS deletion at 02:58, encryption 03:12. The 14 minutes indicate what?",
     "options": [
      "Pre-encryption preparation by the actor",
-     "Normal maintenance",
-     "Backup success",
-     "User error"
+     "Normal maintenance without evidence in every incident",
+     "Backup success in all cases as a blanket rule",
+     "User error with no checks estate-wide"
     ],
     "answer": 0,
     "explain": "Shadow deletion is ransomware staging.",
@@ -97,10 +97,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Backup job success emails prove what?",
     "options": [
-     "Recovery is guaranteed",
+     "Recovery is guaranteed immediately",
      "Jobs ran — not that restores work",
-     "Data is clean",
-     "RPO is zero"
+     "Data is clean on title alone without evidence",
+     "RPO is zero in every incident in all cases"
     ],
     "answer": 1,
     "explain": "Only restore tests prove recovery.",
@@ -109,10 +109,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Analyst role in payment decision?",
     "options": [
-     "Negotiate with the actor",
-     "Recommend paying quickly",
+     "Negotiate with the actor as a blanket rule with no checks",
+     "Recommend paying quickly estate-wide immediately on title alone",
      "Provide exfiltration, sensitivity and downtime evidence",
-     "Hide exfiltration proof"
+     "Hide exfiltration proof without evidence in every incident"
     ],
     "answer": 2,
     "explain": "Decisions sit with executives/counsel/insurers.",
@@ -121,9 +121,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "RPO achieved is measured how?",
     "options": [
-     "Time to detect",
-     "Number of hosts",
-     "Ransom amount",
+     "Time to detect in all cases as a blanket rule with no checks",
+     "Number of hosts estate-wide immediately on title alone",
+     "Ransom amount without evidence in every incident in all cases",
      "Data-loss window between last clean backup and incident"
     ],
     "answer": 3,
@@ -138,9 +138,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "auditd auid records what?",
     "options": [
-     "Current username only",
-     "IP address",
-     "Process name",
+     "Current username only as a blanket rule",
+     "IP address with no checks estate-wide",
+     "Process name immediately on title alone",
      "Original login identity across sudo/su"
     ],
     "answer": 3,
@@ -151,9 +151,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
     "q": "Removing a malicious cron job alone is?",
     "options": [
      "Incomplete — check keys, timers, profiles, PAM",
-     "Full eradication",
-     "Enough for Linux",
-     "A detection"
+     "Full eradication without evidence in every incident",
+     "Enough for Linux in all cases as a blanket rule",
+     "A detection with no checks estate-wide immediately"
     ],
     "answer": 0,
     "explain": "Persistence is a catalogue.",
@@ -162,10 +162,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Shell history absence proves what?",
     "options": [
-     "No commands ran",
+     "No commands ran on title alone without evidence",
      "Little — history is editable/absent by design",
-     "Host is clean",
-     "Attacker was root"
+     "Host is clean in every incident in all cases",
+     "Attacker was root as a blanket rule with no checks"
     ],
     "answer": 1,
     "explain": "Use auditd/journal instead.",
@@ -174,10 +174,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Cloud Linux VM compromised — first preservation step?",
     "options": [
-     "Terminate immediately",
-     "Reboot to clear memory",
+     "Terminate immediately estate-wide",
+     "Reboot to clear memory immediately",
      "Snapshot before termination",
-     "Delete logs"
+     "Delete logs on title alone"
     ],
     "answer": 2,
     "explain": "Termination destroys evidence.",
@@ -186,9 +186,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Accepted publickey from a new IP plus new authorized_key means?",
     "options": [
-     "Normal admin work",
-     "MFA success",
-     "Backup running",
+     "Normal admin work without evidence in every incident",
+     "MFA success in all cases as a blanket rule with no checks",
+     "Backup running estate-wide immediately on title alone",
      "Possible key-based persistence — scope fleet-wide"
     ],
     "answer": 3,
@@ -203,10 +203,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "AiTM token replay response must include what?",
     "options": [
-     "Password reset only",
+     "Password reset only without evidence",
      "Revoke sessions/refresh tokens",
-     "MFA re-registration only",
-     "Wait for expiry"
+     "MFA re-registration only in every incident",
+     "Wait for expiry in all cases"
     ],
     "answer": 1,
     "explain": "Stolen cookies survive password resets.",
@@ -215,10 +215,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "High risk + failed sign-in + no success usually means?",
     "options": [
-     "Full compromise",
-     "Delete the account",
+     "Full compromise as a blanket rule with no checks",
+     "Delete the account estate-wide immediately",
      "Monitor/step-up, not emergency revoke",
-     "Disable CA"
+     "Disable CA on title alone without evidence"
     ],
     "answer": 2,
     "explain": "Risk combines with outcome.",
@@ -227,9 +227,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Legacy IMAP auth is dangerous because?",
     "options": [
-     "It is slow",
-     "It uses TLS",
-     "It logs too much",
+     "It is slow in every incident",
+     "It uses TLS in all cases as a blanket rule",
+     "It logs too much with no checks",
      "It bypasses MFA/CA richness"
     ],
     "answer": 3,
@@ -240,9 +240,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
     "q": "CA sign-in log evaluation shows what?",
     "options": [
      "Which policies applied and grant controls met",
-     "Only success/fail",
-     "User password",
-     "Device serial"
+     "Only success/fail estate-wide immediately on title alone",
+     "User password without evidence in every incident",
+     "Device serial in all cases as a blanket rule"
     ],
     "answer": 0,
     "explain": "Read evaluation for bypass analysis.",
@@ -251,10 +251,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Break-glass accounts need what?",
     "options": [
-     "No monitoring",
+     "No monitoring with no checks estate-wide immediately",
      "Minimal exclusions plus alerting on every use",
-     "Shared passwords",
-     "CA exemption forever"
+     "Shared passwords on title alone without evidence",
+     "CA exemption forever in every incident in all cases"
     ],
     "answer": 1,
     "explain": "Exclusions are attack targets.",
@@ -268,10 +268,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "StopLogging in CloudTrail is what?",
     "options": [
-     "Routine maintenance",
+     "Routine maintenance as a blanket rule",
      "Defence evasion finding",
-     "Cost saving",
-     "GuardDuty action"
+     "Cost saving with no checks",
+     "GuardDuty action estate-wide"
     ],
     "answer": 1,
     "explain": "Logging tampering signals compromise.",
@@ -280,10 +280,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Rotating one of two attacker keys achieves what?",
     "options": [
-     "Full containment",
-     "Attribution",
+     "Full containment immediately on title alone",
+     "Attribution without evidence in every incident",
      "Nothing durable — enumerate all credentials",
-     "Compliance"
+     "Compliance in all cases as a blanket rule"
     ],
     "answer": 2,
     "explain": "Persistence catalogue required.",
@@ -292,9 +292,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Snapshot shared to external account is?",
     "options": [
-     "Backup best practice",
-     "Encryption",
-     "Networking",
+     "Backup best practice with no checks",
+     "Encryption estate-wide immediately",
+     "Networking on title alone without evidence",
      "Potential exfiltration channel"
     ],
     "answer": 3,
@@ -305,9 +305,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
     "q": "GuardDuty severity alone should drive what?",
     "options": [
      "Triage order with privilege + corroboration",
-     "Automatic account deletion",
-     "Ignoring CloudTrail",
-     "Payment"
+     "Automatic account deletion in every incident",
+     "Ignoring CloudTrail in all cases as a blanket rule",
+     "Payment with no checks estate-wide immediately"
     ],
     "answer": 0,
     "explain": "Findings are leads.",
@@ -316,10 +316,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Before deleting a compromised IAM user, preserve what?",
     "options": [
-     "Nothing",
+     "Nothing on title alone without evidence",
      "Principal IDs and CloudTrail evidence",
-     "Only the username",
-     "Billing data"
+     "Only the username in every incident",
+     "Billing data in all cases as a blanket rule"
     ],
     "answer": 1,
     "explain": "Attribution survives containment.",
@@ -333,10 +333,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Pod exec + secret read in audit logs indicates what?",
     "options": [
-     "Normal deployment",
+     "Normal deployment with no checks estate-wide",
      "Possible compromise — scope service account",
-     "Autoscaling",
-     "Health checks"
+     "Autoscaling immediately on title alone without evidence",
+     "Health checks in every incident in all cases"
     ],
     "answer": 1,
     "explain": "IR-relevant verbs.",
@@ -345,10 +345,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Image :latest tag proves what?",
     "options": [
-     "Latest build",
-     "Signed image",
+     "Latest build as a blanket rule with no checks",
+     "Signed image estate-wide immediately on title alone",
      "Nothing about content — use digest/signature",
-     "Safe image"
+     "Safe image without evidence in every incident"
     ],
     "answer": 2,
     "explain": "Provenance needs digest.",
@@ -370,9 +370,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
     "q": "Deleting the compromised pod first destroys what?",
     "options": [
      "Logs, filesystem and timeline",
-     "Attacker access only",
-     "Nothing",
-     "Node"
+     "Attacker access only in all cases",
+     "Nothing as a blanket rule with no checks",
+     "Node estate-wide immediately"
     ],
     "answer": 0,
     "explain": "Preserve before evict.",
@@ -381,10 +381,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Pod reaching cloud metadata can steal what?",
     "options": [
-     "DNS records",
+     "DNS records on title alone",
      "Node/cloud IAM credentials",
-     "Images",
-     "Secrets only"
+     "Images without evidence in every incident",
+     "Secrets only in all cases"
     ],
     "answer": 1,
     "explain": "Metadata pivot escalates.",
@@ -398,9 +398,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Negative fixtures prove what?",
     "options": [
-     "Rule exists",
-     "Attack fires",
-     "Conversion works",
+     "Rule exists as a blanket rule",
+     "Attack fires with no checks",
+     "Conversion works estate-wide",
      "Benign lookalikes do not fire"
     ],
     "answer": 3,
@@ -411,9 +411,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
     "q": "Audit/monitor mode before alerting measures what?",
     "options": [
      "Volume and FP rate",
-     "Analyst speed",
-     "Attacker intent",
-     "Licence cost"
+     "Analyst speed immediately",
+     "Attacker intent on title alone",
+     "Licence cost without evidence"
     ],
     "answer": 0,
     "explain": "Promote on evidence.",
@@ -422,10 +422,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Ownerless detection rules tend to what?",
     "options": [
-     "Self-tune",
+     "Self-tune in every incident",
      "Decay when telemetry changes",
-     "Improve",
-     "Alert more"
+     "Improve in all cases as a blanket rule",
+     "Alert more with no checks estate-wide"
     ],
     "answer": 1,
     "explain": "Ownership is lifecycle.",
@@ -434,10 +434,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Sigma conversion test must check what?",
     "options": [
-     "File exists",
-     "Title spelling",
+     "File exists immediately on title alone",
+     "Title spelling without evidence",
      "Semantics preserved per backend",
-     "Colour"
+     "Colour in every incident in all cases"
     ],
     "answer": 2,
     "explain": "Converted logic must match.",
@@ -446,9 +446,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Dead rules create what?",
     "options": [
-     "Safety",
-     "Volume",
-     "Compliance",
+     "Safety as a blanket rule",
+     "Volume with no checks",
+     "Compliance estate-wide",
      "False coverage maps"
     ],
     "answer": 3,
@@ -463,9 +463,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Process logs without command line cannot support what?",
     "options": [
-     "Logon detection",
-     "DNS detection",
-     "File detection",
+     "Logon detection immediately",
+     "DNS detection on title alone",
+     "File detection without evidence",
      "Encoded-command detection"
     ],
     "answer": 3,
@@ -476,9 +476,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
     "q": "Source ingestion dropping to zero is what?",
     "options": [
      "A detection incident to investigate",
-     "A quiet day",
-     "Cost saving",
-     "Normal"
+     "A quiet day in every incident in all cases",
+     "Cost saving as a blanket rule with no checks",
+     "Normal estate-wide immediately on title alone"
     ],
     "answer": 0,
     "explain": "Outages blind the SOC.",
@@ -487,10 +487,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Retention 30d vs dwell 60d means what?",
     "options": [
-     "Faster queries",
+     "Faster queries without evidence in every incident",
      "Scoping will fail for older activity",
-     "Compliance",
-     "Safety"
+     "Compliance in all cases as a blanket rule",
+     "Safety with no checks estate-wide immediately"
     ],
     "answer": 1,
     "explain": "Retention from threat model.",
@@ -499,10 +499,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Filtering noise at source must avoid what?",
     "options": [
-     "All filtering",
-     "Documentation",
+     "All filtering on title alone without evidence",
+     "Documentation in every incident in all cases",
      "Exclusions attackers can hide inside",
-     "Testing"
+     "Testing as a blanket rule with no checks"
     ],
     "answer": 2,
     "explain": "Document and bound exclusions.",
@@ -511,9 +511,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Schema normalisation errors are what?",
     "options": [
-     "Cosmetic",
+     "Cosmetic estate-wide",
      "Vendor problems only",
-     "Free",
+     "Free immediately",
      "Detection bugs"
     ],
     "answer": 3,
@@ -528,9 +528,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Rule fires in SIEM but not queue — validation result?",
     "options": [
-     "Passed",
-     "Analyst fault",
-     "Vendor fault",
+     "Passed on title alone without evidence",
+     "Analyst fault in every incident",
+     "Vendor fault in all cases as a blanket rule",
      "Failed end-to-end validation"
     ],
     "answer": 3,
@@ -541,9 +541,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
     "q": "FP economics price what?",
     "options": [
      "Volume x handling time vs risk reduced",
-     "Licence cost only",
-     "Rule count",
-     "Severity colour"
+     "Licence cost only with no checks estate-wide",
+     "Rule count immediately on title alone",
+     "Severity colour without evidence in every incident"
     ],
     "answer": 0,
     "explain": "Analyst minutes are currency.",
@@ -552,10 +552,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Broad permanent allowlists create what?",
     "options": [
-     "Precision",
+     "Precision in all cases",
      "Attacker camouflage",
-     "Compliance",
-     "Speed"
+     "Compliance as a blanket rule",
+     "Speed with no checks"
     ],
     "answer": 1,
     "explain": "Narrow, signed, expiring.",
@@ -564,10 +564,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Regression testing checks what?",
     "options": [
-     "New rules only",
-     "Analyst speed",
+     "New rules only estate-wide immediately on title alone",
+     "Analyst speed without evidence in every incident",
      "Previously detected techniques still detect",
-     "Ingestion"
+     "Ingestion in all cases as a blanket rule"
     ],
     "answer": 2,
     "explain": "Parser changes break rules.",
@@ -576,9 +576,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Analyst TP/FP labels should feed what?",
     "options": [
-     "Nothing",
-     "HR reviews",
-     "Marketing",
+     "Nothing with no checks",
+     "HR reviews estate-wide",
+     "Marketing immediately",
      "Weekly tuning backlog"
     ],
     "answer": 3,
@@ -593,9 +593,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "ACH selects hypothesis with what?",
     "options": [
-     "Most supporting evidence",
-     "First evidence",
-     "Highest confidence",
+     "Most supporting evidence on title alone",
+     "First evidence without evidence",
+     "Highest confidence in every incident",
      "Least inconsistent evidence"
     ],
     "answer": 3,
@@ -606,9 +606,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
     "q": "Key assumptions check does what?",
     "options": [
      "Lists/rates assumptions and change triggers",
-     "Hides assumptions",
-     "Proves attribution",
-     "Replaces evidence"
+     "Hides assumptions in all cases as a blanket rule",
+     "Proves attribution with no checks estate-wide",
+     "Replaces evidence immediately on title alone"
     ],
     "answer": 0,
     "explain": "Hidden assumptions cause confident errors.",
@@ -617,10 +617,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "'High confidence, unlikely' is what?",
     "options": [
-     "Contradiction",
+     "Contradiction without evidence in every incident",
      "Coherent — confidence and probability differ",
-     "Vague",
-     "Forbidden"
+     "Vague in all cases as a blanket rule with no checks",
+     "Forbidden estate-wide immediately on title alone"
     ],
     "answer": 1,
     "explain": "Calibrated language matters.",
@@ -629,10 +629,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Anchoring bias is what?",
     "options": [
-     "Ignoring sources",
-     "Mirror imaging only",
+     "Ignoring sources without evidence",
+     "Mirror imaging only in every incident",
      "Over-weighting first information",
-     "Base rates"
+     "Base rates in all cases as a blanket rule"
     ],
     "answer": 2,
     "explain": "Seek disconfirming evidence.",
@@ -641,9 +641,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Intelligence product should centre what?",
     "options": [
-     "Indicator count",
-     "Classification",
-     "Length",
+     "Indicator count with no checks estate-wide",
+     "Classification immediately on title alone",
+     "Length without evidence in every incident",
      "The decision, deadline and audience"
     ],
     "answer": 3,
@@ -658,9 +658,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Shared hosting IP pivot is what?",
     "options": [
-     "Proof of same actor",
-     "Strongest pivot",
-     "Attribution",
+     "Proof of same actor in all cases",
+     "Strongest pivot as a blanket rule",
+     "Attribution with no checks",
      "Weak — clusters innocents"
     ],
     "answer": 3,
@@ -671,9 +671,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
     "q": "CT logs help how?",
     "options": [
      "Reveal subdomains/lookalikes before use",
-     "Block traffic",
-     "Decrypt TLS",
-     "Replace DNS"
+     "Block traffic estate-wide immediately",
+     "Decrypt TLS on title alone without evidence",
+     "Replace DNS in every incident in all cases"
     ],
     "answer": 0,
     "explain": "Early warning.",
@@ -682,10 +682,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Passive DNS history adds what?",
     "options": [
-     "Current IP only",
+     "Current IP only as a blanket rule",
      "Rotated infrastructure and timing",
-     "Ownership",
-     "Content"
+     "Ownership with no checks estate-wide",
+     "Content immediately on title alone"
     ],
     "answer": 1,
     "explain": "History tells the story.",
@@ -694,10 +694,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "A cluster is what?",
     "options": [
-     "Attribution",
-     "Blocklist",
+     "Attribution without evidence in every incident",
+     "Blocklist in all cases as a blanket rule",
      "Hypothesis with confidence/provenance",
-     "Actor name"
+     "Actor name with no checks estate-wide"
     ],
     "answer": 2,
     "explain": "Merge/split as evidence changes.",
@@ -706,9 +706,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Pivot feedback loop uses what?",
     "options": [
-     "Graph aesthetics",
-     "More pivots only",
-     "TLP",
+     "Graph aesthetics immediately on title alone",
+     "More pivots only without evidence",
+     "TLP in every incident in all cases",
      "Sightings to raise/split confidence"
     ],
     "answer": 3,
@@ -723,9 +723,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Same encryptor brand means what?",
     "options": [
-     "Same actor proven",
-     "State sponsored",
-     "Safe",
+     "Same actor proven as a blanket rule",
+     "State sponsored with no checks",
+     "Safe estate-wide immediately",
      "Not necessarily same affiliate"
     ],
     "answer": 3,
@@ -736,9 +736,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
     "q": "Leak-site claim alone proves what?",
     "options": [
      "A claim — verify samples lawfully",
-     "Exfiltration",
-     "Decryption works",
-     "Victim paid"
+     "Exfiltration on title alone without evidence",
+     "Decryption works in every incident",
+     "Victim paid in all cases as a blanket rule"
     ],
     "answer": 0,
     "explain": "Marketing until verified.",
@@ -747,10 +747,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Access broker listings warn of what?",
     "options": [
-     "Patching complete",
+     "Patching complete with no checks",
      "Possible ransomware in days/weeks",
-     "Insider only",
-     "Nothing"
+     "Insider only estate-wide immediately",
+     "Nothing on title alone without evidence"
     ],
     "answer": 1,
     "explain": "Sector warning value.",
@@ -759,10 +759,10 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Analyst ethical boundary includes what?",
     "options": [
-     "Paying quickly",
-     "Accessing leak data freely",
+     "Paying quickly in every incident in all cases",
+     "Accessing leak data freely as a blanket rule",
      "No purchasing victim data or negotiating",
-     "Contacting actor"
+     "Contacting actor with no checks estate-wide"
     ],
     "answer": 2,
     "explain": "Lawful observation only.",
@@ -771,9 +771,9 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Ecosystem intel should change what?",
     "options": [
-     "Only reports",
-     "Branding",
-     "Nothing",
+     "Only reports immediately on title alone without evidence",
+     "Branding in every incident in all cases as a blanket rule",
+     "Nothing with no checks estate-wide immediately",
      "Controls: edge patching, hunts, backup tests"
     ],
     "answer": 3,
@@ -791,10 +791,10 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "A hunt finds no hits but DNS retention is 14 days and dwell may be 60. Correct conclusion?",
     "options": [
-     "Estate is clean",
-     "Delete the hunt record",
+     "Estate is clean on title alone without evidence in every incident",
+     "Delete the hunt record in all cases as a blanket rule",
      "Inconclusive for DNS beyond 14 days; state the blind spot",
-     "Raise severity automatically"
+     "Raise severity automatically with no checks estate-wide"
     ],
     "answer": 2,
     "explain": "Negatives only count inside coverage.",
@@ -803,9 +803,9 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "A hunt query would fire 400x/day on admins. Ship as rule?",
     "options": [
-     "Yes, volume means coverage",
-     "Yes, admins can ignore it",
-     "Only on Fridays",
+     "Yes, volume means coverage immediately on title alone",
+     "Yes, admins can ignore it without evidence in every incident",
+     "Only on Fridays in all cases as a blanket rule",
      "No — tune first or keep hunt-only with FP estimate"
     ],
     "answer": 3,
@@ -816,9 +816,9 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "q": "First recovery question after encryption?",
     "options": [
      "Is persistence eradicated and backup integrity proven?",
-     "Pay or not pay?",
-     "Who to blame?",
-     "Reimage everything now"
+     "Pay or not pay? with no checks estate-wide immediately",
+     "Who to blame? on title alone without evidence in every incident",
+     "Reimage everything now in all cases as a blanket rule"
     ],
     "answer": 0,
     "explain": "Restore into compromise re-encrypts.",
@@ -827,10 +827,10 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Backup job success emails prove what?",
     "options": [
-     "Recovery is guaranteed",
+     "Recovery is guaranteed with no checks",
      "Jobs ran — not that restores work",
-     "Data is clean",
-     "RPO is zero"
+     "Data is clean estate-wide immediately",
+     "RPO is zero on title alone without evidence"
     ],
     "answer": 1,
     "explain": "Only restore tests prove recovery.",
@@ -839,10 +839,10 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "auditd auid records what?",
     "options": [
-     "Current username only",
-     "IP address",
+     "Current username only in every incident",
+     "IP address in all cases as a blanket rule",
      "Original login identity across sudo/su",
-     "Process name"
+     "Process name with no checks estate-wide"
     ],
     "answer": 2,
     "explain": "auid attributes root actions to a login.",
@@ -857,9 +857,9 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "q": "AiTM token replay response must include what?",
     "options": [
      "Revoke sessions/refresh tokens",
-     "Password reset only",
-     "MFA re-registration only",
-     "Wait for expiry"
+     "Password reset only immediately",
+     "MFA re-registration only on title alone",
+     "Wait for expiry without evidence"
     ],
     "answer": 0,
     "explain": "Stolen cookies survive password resets.",
@@ -868,10 +868,10 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Legacy IMAP auth is dangerous because?",
     "options": [
-     "It is slow",
+     "It is slow in every incident",
      "It bypasses MFA/CA richness",
-     "It uses TLS",
-     "It logs too much"
+     "It uses TLS in all cases as a blanket rule",
+     "It logs too much with no checks"
     ],
     "answer": 1,
     "explain": "Block legacy authentication.",
@@ -880,10 +880,10 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "StopLogging in CloudTrail is what?",
     "options": [
-     "Routine maintenance",
-     "Cost saving",
+     "Routine maintenance estate-wide",
+     "Cost saving immediately",
      "Defence evasion finding",
-     "GuardDuty action"
+     "GuardDuty action on title alone"
     ],
     "answer": 2,
     "explain": "Logging tampering signals compromise.",
@@ -892,9 +892,9 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Snapshot shared to external account is?",
     "options": [
-     "Backup best practice",
-     "Encryption",
-     "Networking",
+     "Backup best practice without evidence",
+     "Encryption in every incident",
+     "Networking in all cases as a blanket rule",
      "Potential exfiltration channel"
     ],
     "answer": 3,
@@ -905,9 +905,9 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "q": "Pod exec + secret read in audit logs indicates what?",
     "options": [
      "Possible compromise — scope service account",
-     "Normal deployment",
-     "Autoscaling",
-     "Health checks"
+     "Normal deployment with no checks estate-wide",
+     "Autoscaling immediately on title alone without evidence",
+     "Health checks in every incident in all cases"
     ],
     "answer": 0,
     "explain": "IR-relevant verbs.",
@@ -921,10 +921,10 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Negative fixtures prove what?",
     "options": [
-     "Rule exists",
-     "Attack fires",
+     "Rule exists as a blanket rule",
+     "Attack fires with no checks",
      "Benign lookalikes do not fire",
-     "Conversion works"
+     "Conversion works estate-wide"
     ],
     "answer": 2,
     "explain": "Precision needs negatives.",
@@ -933,9 +933,9 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Ownerless detection rules tend to what?",
     "options": [
-     "Self-tune",
-     "Improve",
-     "Alert more",
+     "Self-tune immediately on title alone",
+     "Improve without evidence in every incident",
+     "Alert more in all cases as a blanket rule",
      "Decay when telemetry changes"
     ],
     "answer": 3,
@@ -946,9 +946,9 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "q": "Process logs without command line cannot support what?",
     "options": [
      "Encoded-command detection",
-     "Logon detection",
-     "DNS detection",
-     "File detection"
+     "Logon detection with no checks",
+     "DNS detection estate-wide",
+     "File detection immediately"
     ],
     "answer": 0,
     "explain": "Fields decide coverage.",
@@ -957,10 +957,10 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Retention 30d vs dwell 60d means what?",
     "options": [
-     "Faster queries",
+     "Faster queries on title alone without evidence",
      "Scoping will fail for older activity",
-     "Compliance",
-     "Safety"
+     "Compliance in every incident in all cases",
+     "Safety as a blanket rule with no checks"
     ],
     "answer": 1,
     "explain": "Retention from threat model.",
@@ -969,10 +969,10 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Rule fires in SIEM but not queue — validation result?",
     "options": [
-     "Passed",
-     "Analyst fault",
+     "Passed estate-wide immediately",
+     "Analyst fault on title alone",
      "Failed end-to-end validation",
-     "Vendor fault"
+     "Vendor fault without evidence"
     ],
     "answer": 2,
     "explain": "Routing is part of detection.",
@@ -986,10 +986,10 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "ACH selects hypothesis with what?",
     "options": [
-     "Most supporting evidence",
-     "First evidence",
+     "Most supporting evidence in every incident",
+     "First evidence in all cases",
      "Least inconsistent evidence",
-     "Highest confidence"
+     "Highest confidence as a blanket rule"
     ],
     "answer": 2,
     "explain": "Disconfirmation is the engine.",
@@ -998,9 +998,9 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "'High confidence, unlikely' is what?",
     "options": [
-     "Contradiction",
-     "Vague",
-     "Forbidden",
+     "Contradiction with no checks estate-wide immediately",
+     "Vague on title alone without evidence in every incident",
+     "Forbidden in all cases as a blanket rule with no checks",
      "Coherent — confidence and probability differ"
     ],
     "answer": 3,
@@ -1011,9 +1011,9 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "q": "Shared hosting IP pivot is what?",
     "options": [
      "Weak — clusters innocents",
-     "Proof of same actor",
-     "Strongest pivot",
-     "Attribution"
+     "Proof of same actor estate-wide",
+     "Strongest pivot immediately",
+     "Attribution on title alone"
     ],
     "answer": 0,
     "explain": "Weight by rarity.",
@@ -1022,10 +1022,10 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Passive DNS history adds what?",
     "options": [
-     "Current IP only",
+     "Current IP only without evidence",
      "Rotated infrastructure and timing",
-     "Ownership",
-     "Content"
+     "Ownership in every incident in all cases",
+     "Content as a blanket rule with no checks"
     ],
     "answer": 1,
     "explain": "History tells the story.",
@@ -1034,10 +1034,10 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
    {
     "q": "Same encryptor brand means what?",
     "options": [
-     "Same actor proven",
-     "State sponsored",
+     "Same actor proven estate-wide",
+     "State sponsored immediately on title alone",
      "Not necessarily same affiliate",
-     "Safe"
+     "Safe without evidence in every incident"
     ],
     "answer": 2,
     "explain": "Track TTPs/infrastructure.",

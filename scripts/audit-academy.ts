@@ -44,8 +44,8 @@ const TRACK_SHORT: Record<string, string> = {
   'NET-401': 'NET', 'CLOUD-401': 'CLOUD', 'DET-401': 'DET', 'CTI-401': 'CTI',
 }
 const EXPECT_LESSONS: Record<string, number> = {
-  'SOC-101': 42, 'SOC-201': 31, 'SOC-301': 32,
-  'NET-401': 32, 'CLOUD-401': 26, 'DET-401': 19, 'CTI-401': 20,
+  'SOC-101': 42, 'SOC-201': 31, 'SOC-301': 35,
+  'NET-401': 32, 'CLOUD-401': 29, 'DET-401': 22, 'CTI-401': 23,
 }
 const tracks = ACADEMY_TRACKS.map((t) => ({ name: TRACK_SHORT[t.code] ?? t.code, track: t, expect: EXPECT_LESSONS[t.code] ?? t.lessons.length }))
 const allLessonIds: string[] = []
@@ -189,7 +189,7 @@ const tracksForModules = ACADEMY_TRACKS.map((t) => ({ name: TRACK_SHORT[t.code] 
 // BATCH 9 audit sync: the v53-era module counts (14/16/14/14/9/8/8)
 // drifted behind the shipped module structure (m0 + bridges + course
 // growth). Current verified: 16/17/15/15/10/10/9.
-const expectedModules: Record<string, number> = { 'SOC-101': 18, 'SOC-201': 19, 'SOC-301': 16, 'NET-401': 16, 'CLOUD-401': 11, 'DET-401': 10, 'CTI-401': 10 }
+const expectedModules: Record<string, number> = { 'SOC-101': 18, 'SOC-201': 19, 'SOC-301': 17, 'NET-401': 16, 'CLOUD-401': 12, 'DET-401': 11, 'CTI-401': 11 }
 const allModuleIds: string[] = []
 const moduleLessonRefs: Array<{ mod: string; lessonId: string }> = []
 const rewindIds: string[] = []

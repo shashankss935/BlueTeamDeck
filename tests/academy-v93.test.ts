@@ -56,7 +56,7 @@ describe('v93 §13: curriculum', () => {
     expect(nonM0.length).toBe(34) // consolidated SOC-101 corpus + 6 Batch B depth lessons
     const specialistTotal = ['NET-401', 'CLOUD-401', 'DET-401', 'CTI-401']
       .reduce((n, c) => n + trackByCode(c)!.lessons.length, 0)
-    expect(specialistTotal).toBe(97) // NET 32, CLOUD 26, DET 19 (incl. bridge), CTI 20
+    expect(specialistTotal).toBe(106) // NET 32, CLOUD 29, DET 22 (incl. bridge), CTI 23
   })
 
   test('SOC-101 has 42 lessons starting with M0, in the agreed module order', () => {
