@@ -1,7 +1,7 @@
 // ============================================================
 // Academy v93 — complete curriculum & learning-level upgrade
 // Covers the acceptance criteria of the 2026 upgrade spec:
-//   1. Curriculum: 7 paths intact, 175 unique lessons, M0 shared
+//   1. Curriculum: 7 paths intact, 202 unique lessons, M0 shared
 //      once, SOC-101 = 36 in the agreed M0→M15 order, CIA at M6
 //   2. Catalog metadata: the two previously-incomplete titles,
 //      CTI-401 code consistency, honest durations
@@ -38,8 +38,8 @@ describe('v93 §13: curriculum', () => {
     expect(codes).toEqual(['SOC-101', 'SOC-201', 'SOC-301', 'NET-401', 'CLOUD-401', 'DET-401', 'CTI-401'])
   })
 
-  test('175 unique lessons (167 current + 8 M0 on-ramp), no duplicates, no level copies', () => {
-    expect(TOTAL_LESSONS).toBe(175)
+  test('202 unique lessons (167 current + 8 M0 on-ramp + 27 depth), no duplicates, no level copies', () => {
+    expect(TOTAL_LESSONS).toBe(202)
     const all = ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => l.id))
     expect(new Set(all).size).toBe(all.length)
     // one canonical lesson per id: no id appears in two tracks
@@ -53,18 +53,18 @@ describe('v93 §13: curriculum', () => {
     // stable families: l1/l2/l3 base+expansion, specialist base+expansion, upgrade ids
     const soc101 = trackByCode('SOC-101')!
     const nonM0 = soc101.lessons.filter((l) => !l.id.startsWith('m0-'))
-    expect(nonM0.length).toBe(28) // the current consolidated SOC-101 corpus (depth folded in)
+    expect(nonM0.length).toBe(34) // consolidated SOC-101 corpus + 6 Batch B depth lessons
     const specialistTotal = ['NET-401', 'CLOUD-401', 'DET-401', 'CTI-401']
       .reduce((n, c) => n + trackByCode(c)!.lessons.length, 0)
-    expect(specialistTotal).toBe(87) // current consolidated: NET 30, CLOUD 20, DET 19 (incl. bridge), CTI 18
+    expect(specialistTotal).toBe(97) // NET 32, CLOUD 26, DET 19 (incl. bridge), CTI 20
   })
 
-  test('SOC-101 has 36 lessons starting with M0, in the agreed module order', () => {
+  test('SOC-101 has 42 lessons starting with M0, in the agreed module order', () => {
     const soc101 = trackByCode('SOC-101')!
-    expect(soc101.lessons.length).toBe(36) // 28 current + 8 M0 on-ramp
+    expect(soc101.lessons.length).toBe(42) // 28 current + 8 M0 on-ramp + 6 depth
     expect(soc101.lessons.slice(0, 8).map((l) => l.id)).toEqual(M0_ORDER)
     const mods = trackExtras('SOC-101')!.modules
-    expect(mods.length).toBe(16) // the shipped module count (m0 + m1..m15 + scripting)
+    expect(mods.length).toBe(18) // shipped modules + 2 Batch B depth modules
     // modules partition the lessons (audit invariant — as a set: the track's
     // teaching order and the modules' internal order can differ legitimately)
     const slots = mods.flatMap((m) => m.lessonIds)

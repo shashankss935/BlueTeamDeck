@@ -21,7 +21,7 @@ const VALID_VIEWS = new Set([
   'mail', 'sigma', 'coldcase', 'interview', 'admin', 'profile',
 ])
 
-describe('Academy Live Examples Workbench (175/175 coverage)', () => {
+describe('Academy Live Examples Workbench (202/202 coverage)', () => {
   test('every lesson across all 7 core tracks has a valid, rich, ATT&CK v20.2-clean live example', async () => {
     let total = 0
     let attckTags = 0
@@ -63,7 +63,7 @@ describe('Academy Live Examples Workbench (175/175 coverage)', () => {
       }
     }
 
-    expect(total).toBe(175)
+    expect(total).toBe(202)
     expect(missing).toEqual([])
     expect(bad).toEqual([])
     expect(attckTags).toBeGreaterThan(50)

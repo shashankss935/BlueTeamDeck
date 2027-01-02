@@ -52,7 +52,7 @@ import {
 // scripts/export/generate_book.py — rerun that script after lesson edits).
 // One volume covering all seven Academy courses on equal footing: the three
 // tier courses (SOC-101 · SOC-201 · SOC-301) and the four advanced courses
-// (NET-401 · CLOUD-401 · DET-401 · CTI-401) — 175 lessons, one PDF.
+// (NET-401 · CLOUD-401 · DET-401 · CTI-401) — 202 lessons, one PDF.
 const COURSE_BOOK = {
   file: 'CyberRange-SOC-Academy-Complete-Coursework.pdf',
 }

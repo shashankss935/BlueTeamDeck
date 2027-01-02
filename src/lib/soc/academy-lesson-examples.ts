@@ -231,7 +231,7 @@ const CURATED_EXAMPLES: Record<string, Omit<QuickLessonExample, 'curated'>> = {
 }
 
 /**
- * Returns a plain-English quick example for ANY of the 175 lessons:
+ * Returns a plain-English quick example for ANY of the 202 lessons:
  * curated analogy/snippet when authored, otherwise derived honestly from the
  * lesson's real worked scenario and first baseline/evidence artifact.
  */
