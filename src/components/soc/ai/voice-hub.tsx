@@ -126,6 +126,18 @@ export interface Turn {
   score?: number
 }
 
+const turnKeyMap = new WeakMap<Turn, number>()
+let turnKeySeq = 1
+function getTurnKey(t: Turn): string {
+  if (typeof t.id === 'number') return `turn-${t.id}`
+  let k = turnKeyMap.get(t)
+  if (k === undefined) {
+    k = turnKeySeq++
+    turnKeyMap.set(t, k)
+  }
+  return `turn-ref-${k}`
+}
+
 export interface VoiceAssistant {
   state: VoiceHubState
   turns: Turn[]
@@ -2452,19 +2464,6 @@ export function VoiceHub(): React.ReactElement | null {
     const id = requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }))
     return () => cancelAnimationFrame(id)
   }, [a.turns, a.mentorDisplay, a.state, a.nowSpeaking?.sentence])
-  // stable monotonic keys for rendered turns (never bare array index)
-  const turnKeyMapRef = useRef(new WeakMap<Turn, number>())
-  const turnKeySeqRef = useRef(1)
-  const getTurnKey = (t: Turn): string => {
-    if (typeof t.id === 'number') return `turn-${t.id}`
-    let k = turnKeyMapRef.current.get(t)
-    if (k === undefined) {
-      k = turnKeySeqRef.current++
-      turnKeyMapRef.current.set(t, k)
-    }
-    return `turn-ref-${k}`
-  }
-
   // v146 DRAGGABLE + MINIMIZABLE — smooth rAF direct-DOM dragging with
   // viewport clamping on mount, resize, orientationchange, ResizeObserver,
   // and toggleMinimize.
