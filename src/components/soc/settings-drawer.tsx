@@ -17,6 +17,7 @@ import { useTheme } from 'next-themes'
 import { cn } from '@/lib/utils'
 import { readStored, HEADSUP_KEY, type ShellDensity } from './shell-prefs'
 import { audioCuesEnabled, setAudioCues } from '@/lib/soc/audio-cue'
+import { instantLogout } from '@/lib/soc/account-scope'
 
 export const MOTION_KEY = 'btd-shell-motion'
 export const TEXTSIZE_KEY = 'btd-shell-textsize'
@@ -134,11 +135,7 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
     await fetch('/api/soc/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'revoke-other-sessions' }) }).catch(() => {})
     loadSessions()
   }
-  function signOut() {
-    fetch('/api/soc/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'logout' }) })
-      .catch(() => {})
-      .finally(() => { window.location.href = '/' })
-  }
+  function signOut() { instantLogout('/login') }
   const [mounted, setMounted] = useState(false)
   const [motion, setMotion] = useState<MotionMode>('on')
   const [textSize, setTextSize] = useState<TextSize>('md')
