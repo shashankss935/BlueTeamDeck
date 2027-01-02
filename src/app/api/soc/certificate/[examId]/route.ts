@@ -23,7 +23,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { examMetaById } from '@/lib/soc/academy-exam-meta'
-import { parseExamRef, EXAM_LEVELS_OF } from '@/lib/soc/academy-exam-level'
+import { parseExamRef, EXAM_LEVELS_OF, LEVEL_CHECK_DISCLOSURE } from '@/lib/soc/academy-exam-level'
 import { userForRequest } from '@/lib/soc/auth'
 import { guard } from '@/lib/soc/request-guard'
 
@@ -51,13 +51,24 @@ export async function GET(req: NextRequest) {
 
   try {
     const rawId = req.nextUrl.pathname.split('/').pop() ?? ''
-    // v156: the exam id may carry a level variant (wire@L1) — the
-    // certificate then reads the variant's own count/pass mark from
-    // the level program; bare ids keep the base meta.
     const { examId, level } = parseExamRef(rawId)
     const meta = examMetaById(examId)
     if (!meta || (level && !(EXAM_LEVELS_OF[examId] ?? []).includes(level))) {
       return NextResponse.json({ ok: false, message: 'unknown exam' }, { status: 404 })
+    }
+    // Specialist level variants (wire@L1 …) are shared-pool level
+    // checks and never issue certificates, so there is no variant
+    // certificate to print — not even relabelled from a core-exam
+    // credential the learner may also hold. Bare core ids only.
+    if (level) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'level-check-no-certificate',
+          message: `No certificate is issued for the ${examId}@${level} level check. ${LEVEL_CHECK_DISCLOSURE}`,
+        },
+        { status: 403 },
+      )
     }
     // AUDIT 2026-12-31 (MUST 1): the credential is the ISSUED Certificate
     // row — written only by the certification flow (passed cert-mode
@@ -120,7 +131,7 @@ export async function GET(req: NextRequest) {
     <div class="v">${esc(meta.name)}</div>${actor ? `
     <div class="k" style="margin-top:8px">awarded to</div>
     <div class="v" style="font-size:18px">${esc(actor.displayName || actor.username)}</div>` : ''}
-    <div class="k">course ${esc(meta.certifies)} · tier ${esc(meta.tier)}${level ? ` · certified at ${level} pitch` : ''}</div>
+    <div class="k">course ${esc(meta.certifies)} · tier ${esc(meta.tier)}</div>
     <div style="height:22px"></div>
     <div class="k">awarded</div>
     <div class="v" style="font-size:18px">${esc(meta.certificate)}</div>

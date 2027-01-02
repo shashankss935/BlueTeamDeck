@@ -9,6 +9,7 @@
 
 import type { PlatformAlert, Incident, Progress, ShiftState, Metrics } from '@/lib/soc/store'
 import { ACHIEVEMENTS } from '@/lib/soc/academy'
+import { SEV_ORDER } from '@/lib/soc/shared/severity'
 
 export interface AarDispositionRow {
   id: string
@@ -97,7 +98,6 @@ interface AarInput {
   rankName: string
 }
 
-const SEV_ORDER = ['Critical', 'High', 'Medium', 'Low', 'Info']
 
 function secondsBetween(from: string | undefined, to: string | undefined): number | undefined {
   if (!from || !to) return undefined

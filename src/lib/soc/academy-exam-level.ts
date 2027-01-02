@@ -38,9 +38,10 @@ export function isExamLevel(v: string | null | undefined): v is ExamLevel {
 }
 
 /**
- * The levels each exam certifies — for display everywhere:
- * gates show their single tier (hard for that tier); specialists
- * show the choice their curriculum spans.
+ * The levels each exam spans — for display everywhere: gates show
+ * their single certifying tier (hard for that tier); specialists
+ * show the level checks their curriculum spans (the core bare-id
+ * paper is the one that certifies).
  */
 export const EXAM_LEVELS_OF: Record<string, readonly ExamLevel[]> = {
   easy: ['L1'],
@@ -50,6 +51,24 @@ export const EXAM_LEVELS_OF: Record<string, readonly ExamLevel[]> = {
   cloud: ['L2', 'L3'],
   det: ['L2', 'L3'],
   cti: ['L2', 'L3'],
+}
+
+/**
+ * Specialist level variants are LEVEL CHECKS, not certifications:
+ * their 36–115-question pools are too small for disjoint
+ * practice/cert halves, so both modes draw from one shared shuffled
+ * pool (academy-exam-split.ts audits this). Passing one records a
+ * level-check completion only — it never issues a certificate and
+ * never satisfies a course's certification-exam requirement.
+ * Certificates come only from the 7 core exams (bare ids), whose
+ * practice/cert pools are disjoint. Client-safe disclosure copy:
+ */
+export const LEVEL_CHECK_DISCLOSURE =
+  'Specialist level variants are level checks on a shared shuffled pool — passing one records a level-check completion and does not issue a certificate. Certificates are issued only for the 7 core exams, whose practice and certification pools are disjoint.'
+
+/** True for an offered specialist level variant (wire@L1 … cti@L3). */
+export function isLevelCheckVariant(examId: string, level: string | null | undefined): boolean {
+  return isValidExamVariant(examId, level)
 }
 
 /**

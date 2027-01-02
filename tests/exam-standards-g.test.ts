@@ -98,10 +98,11 @@ describe('G1: level-relative pass marks', () => {
     expect(examPassedFromProgress('cti', { 'exam:cti:v2': 49 })).toBe(false)
     // wire tier L2 base → 60
     expect(examPassedFromProgress('wire', { 'exam:wire:v2': 60 })).toBe(true)
-    // wire L1 PAPER (variant key) → 70
+    // wire L1 PAPER (variant key) is a shared-pool LEVEL CHECK, not a
+    // certification — even a perfect variant score never passes the exam
     const wireL1: ProgressView = { lessonsDone: [], quizScores: { 'exam:wire@L1:v2': 70 } }
-    expect(examPassed('wire', wireL1)).toBe(true)
-    expect(examPassed('wire', { lessonsDone: [], quizScores: { 'exam:wire@L1:v2': 65 } })).toBe(false)
+    expect(examPassed('wire', wireL1)).toBe(false)
+    expect(examPassed('wire', { lessonsDone: [], quizScores: { 'exam:wire@L1:v2': 100 } })).toBe(false)
     // legacy raw-count fallbacks unchanged
     expect(examPassedFromProgress('easy', { 'exam:easy': 77 })).toBe(true)
   })

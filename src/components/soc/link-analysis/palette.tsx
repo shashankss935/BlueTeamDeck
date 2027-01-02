@@ -1,6 +1,8 @@
 // ============================================================
 // CyberRange SOC — v45: link-analysis shared visual grammar.
 import type { ReactNode } from 'react'
+import { SEV_ORDER } from '@/lib/soc/shared/severity'
+export { SEV_ORDER }
 // One palette for every pane (rail / canvas / inspector / AI):
 // entity types, severities and incident markers read the same
 // everywhere, the way commercial link-analysis tools keep a
@@ -27,7 +29,6 @@ export const SEV_COLOR: Record<string, string> = {
 }
 
 /** severity display order for the status-bar legend */
-export const SEV_ORDER = ['Critical', 'High', 'Medium', 'Low', 'Info'] as const
 
 /** the "already reported" marker — dashed ring on alerts, cyan everywhere */
 export const IN_INCIDENT = '#22D3EE'

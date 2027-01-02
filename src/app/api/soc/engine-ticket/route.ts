@@ -3,18 +3,11 @@
 // token; everyone else gets the analyst role (this app is a local trainer —
 // the assumption is documented in the phase report).
 import { NextRequest, NextResponse } from 'next/server'
-import { timingSafeEqual } from 'crypto'
+import { tokenEq } from '@/lib/soc/token-eq'
 import { issueEngineTicket, INSECURE_DEV_SECRET, type EngineRole } from '@/lib/soc/shared/engine-ticket'
 import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-
-function tokenEq(a: string | undefined, b: string | undefined): boolean {
-  if (!a || !b) return false
-  const x = Buffer.from(a)
-  const y = Buffer.from(b)
-  return x.length === y.length && timingSafeEqual(x, y)
-}
 
 function devSecret(): string {
   if (process.env.SOC_ENGINE_SECRET) return process.env.SOC_ENGINE_SECRET

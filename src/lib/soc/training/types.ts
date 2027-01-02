@@ -117,6 +117,9 @@ export interface TrainingSelection {
    * from another tier ("remap this scenario to my level"). templateKey pins
    * the exact scenario; the new level reshapes hints, noise and difficulty. */
   crossLevel?: boolean
+  /* client-only: launch immediately when navigating into Training Lab rather
+   * than landing on the setup form with pre-filled dropdowns. */
+  autoStart?: boolean
 }
 
 /* ---------------- scenario catalog ---------------- */

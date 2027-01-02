@@ -152,7 +152,11 @@ interface ExamPostResponse {
   passMark: number
   passed: boolean
   credential?: { id: string; issuedAt: string; isNew: boolean } | null
-  certificatePending?: { reason: 'signin' | 'course'; coursePct?: number } | null
+  certificatePending?: { reason: 'signin' | 'course' | 'guest'; coursePct?: number } | null
+  // specialist level variants: completion record, never a certificate
+  levelCheck?: boolean
+  issuesCertificate?: boolean
+  levelCheckRecord?: { recorded: true; examId: string; level: string | null; certificateIssued: false; message: string } | null
   sections: { mcq: { got: number; total: number }; pbq: { got: number; total: number; passPct: number } }
   results: QuizGradeResult[]
   pbqGrades: PbqGradeWire[]
@@ -187,6 +191,10 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
   // v47: AI exam debrief on the graded result
   const coach = useAiTask<QuizCoachData>('quiz-coach')
 
+  // Specialist level variants (id@level) are shared-pool level checks:
+  // timed and graded like the core paper, but they record a completion
+  // only and never issue a certificate (7 core exams only).
+  const isLevelCheck = examId.includes('@')
   const bestKey = examKeyV2ById(examId)
   const best = progress?.quizScores?.[bestKey]
 
@@ -341,10 +349,10 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
   if (phase === 'cert-entry') {
     const ready = certChecks.identity && certChecks.rules && certChecks.noHelp && !!user
     return (
-      <div className="fixed inset-0 z-50 overflow-y-auto bg-sd-base p-4 sm:p-8" role="dialog" aria-modal="true" aria-label="Certification exam entry check">
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-sd-base p-4 sm:p-8" role="dialog" aria-modal="true" aria-label={isLevelCheck ? 'Level-check entry check' : 'Certification exam entry check'}>
         <div className="mx-auto max-w-2xl rounded-2xl border border-sd-sevhigh-btn/40 bg-sd-surface p-6 shadow-2xl">
-          <h2 className="flex items-center gap-2 text-lg font-bold text-sd-ink"><ShieldCheck className="h-5 w-5 text-sd-sevhigh" /> Certification exam — secure entry</h2>
-          <p className="mt-2 text-[13px] leading-relaxed text-sd-sec-mid">Timed 90 minutes (enforced by the server). {examId.includes('@') ? 'Fresh shuffled paper every attempt; smaller specialist level variants draw from a shared pool (disjoint practice/cert pools apply on the 7 core exams).' : 'Fresh shuffled paper every attempt from the certification-only question pool — practice questions never appear here.'} Guide, hints, voice, and AI are locked until you submit. Answers autosave.</p>
+          <h2 className="flex items-center gap-2 text-lg font-bold text-sd-ink"><ShieldCheck className="h-5 w-5 text-sd-sevhigh" /> {isLevelCheck ? 'Level check — secure entry' : 'Certification exam — secure entry'}</h2>
+          <p className="mt-2 text-[13px] leading-relaxed text-sd-sec-mid">Timed 90 minutes (enforced by the server). {isLevelCheck ? 'Fresh shuffled paper every attempt; smaller specialist level variants draw practice and this timed attempt from a shared pool (disjoint practice/cert pools apply on the 7 core exams). Passing records a level-check completion only — it does not issue a certificate.' : 'Fresh shuffled paper every attempt from the certification-only question pool — practice questions never appear here.'} Guide, hints, voice, and AI are locked until you submit. Answers autosave.</p>
           <div className="mt-4 space-y-3 text-[13px] text-sd-sec-strong">
             <label className="flex gap-2"><input type="checkbox" checked={certChecks.identity} onChange={(e) => setCertChecks((c) => ({ ...c, identity: e.target.checked }))} /> This is my account and my attempt.</label>
             <label className="flex gap-2"><input type="checkbox" checked={certChecks.rules} onChange={(e) => setCertChecks((c) => ({ ...c, rules: e.target.checked }))} /> I understand the 90-minute server timer and cooldown rules.</label>
@@ -352,7 +360,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
           </div>
           {cooldownUntil ? <p className="mt-3 text-[12px] text-sd-sevcrit">On cooldown until {new Date(cooldownUntil).toLocaleString()}. Practice stays open.</p> : loadError ? <p className="mt-3 text-[12px] text-sd-sevcrit">{loadError}</p> : null}
           <div className="mt-6 flex flex-wrap gap-2.5">
-            <Button disabled={!ready || busy} onClick={() => { try { const fs = document.documentElement.requestFullscreen?.() as Promise<void> | undefined; fs?.catch?.(() => {}) } catch { /* fullscreen denied — exam still opens */ } startExam('cert') }} className="h-10 bg-sd-sevhigh-btn px-5 text-[13px] font-bold text-white hover:opacity-90"><Lock className="mr-1.5 h-4 w-4" /> Begin certification</Button>
+            <Button disabled={!ready || busy} onClick={() => { try { const fs = document.documentElement.requestFullscreen?.() as Promise<void> | undefined; fs?.catch?.(() => {}) } catch { /* fullscreen denied — exam still opens */ } startExam('cert') }} className="h-10 bg-sd-sevhigh-btn px-5 text-[13px] font-bold text-white hover:opacity-90"><Lock className="mr-1.5 h-4 w-4" /> {isLevelCheck ? 'Begin level check' : 'Begin certification'}</Button>
             <Button variant="outline" onClick={() => setPhase('start')} className="h-10 border-sd-line-soft bg-sd-surface px-4 text-[13px]">Cancel</Button>
           </div>
         </div>
@@ -378,7 +386,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
           <p className="mt-2 max-w-3xl text-[12px] leading-relaxed text-sd-sec-mid">
             Every attempt gives you {examId === 'easy' ? '4' : '5–6'} hands-on tasks first, then {examId.includes('@') ? 'up to 60' : '60'} scenario MCQs (multiple-choice questions) in a fresh shuffled order — questions and choices shuffle every time.
             {examId.includes('@')
-              ? ' Note: smaller specialist level variants draw practice and certification from a shared shuffled pool; the 7 core exams keep disjoint 0%-overlap pools.'
+              ? ' Note: smaller specialist level variants draw practice and the timed attempt from a shared shuffled pool; the 7 core exams keep disjoint 0%-overlap pools. A variant pass records a level-check completion only and does not issue a certificate.'
               : ' Practice and certification draw from separate question banks: the two pools are disjoint, so no practice question can appear on your certification paper; consecutive attempts also avoid repeating your last paper where the pool allows.'}
             {' '}To pass, you need both the overall score (L1: 70% · L2: 60% · L3: 50%) and at least 60% on the hands-on tasks. Scores are shown on a 100–900 scale where 750 is a pass.
           </p>
@@ -414,10 +422,10 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
               className={cn('group rounded-lg border p-4 text-left transition-colors',
                 !user ? 'border-sd-line bg-sd-surface/30 opacity-60' : 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/[0.06] hover:border-sd-sevhigh')}>
               <div className="flex items-center gap-2 text-[13px] font-bold text-sd-ink">
-                <ShieldCheck className="h-4 w-4 text-sd-sevhigh" /> Certification attempt
+                <ShieldCheck className="h-4 w-4 text-sd-sevhigh" /> {isLevelCheck ? 'Timed level-check attempt' : 'Certification attempt'}
                 {!user ? <span className="rounded-md bg-sd-line px-1.5 py-px text-[9px] font-bold uppercase text-sd-sec">sign in required</span> : null}
               </div>
-              <p className="mt-2 text-[11.5px] leading-relaxed text-sd-sec-mid">90 minutes · fresh paper · no help (guide, voice, and AI locked). Counts toward your certificate.</p>
+              <p className="mt-2 text-[11.5px] leading-relaxed text-sd-sec-mid">90 minutes · fresh paper · no help (guide, voice, and AI locked). {isLevelCheck ? 'Records a level-check completion — does not count toward a certificate.' : 'Counts toward your certificate.'}</p>
             </button>
           </div>
 
@@ -484,7 +492,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
                     : <AlertTriangle className="h-8 w-8 text-sd-sevcrit" />}
                   <div>
                     <div className="text-lg font-bold tracking-tight text-sd-ink">
-                      {result.passed ? 'Certification passed' : 'Not passed'}
+                      {result.passed ? (isLevelCheck ? 'Level check passed' : 'Certification passed') : 'Not passed'}
                       <span className={cn('ml-2.5 rounded-md border px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-[0.12em]',
                         exam.mode === 'cert' ? 'border-sd-sevhigh-btn/50 bg-sd-sevhigh-btn/10 text-sd-sevhigh' : 'border-sd-sec-dim bg-sd-line text-sd-sec')}>
                         {exam.mode === 'cert' ? 'official attempt' : 'practice'}
@@ -529,9 +537,15 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
           </div>
         </Panel>
 
-        {/* G3/C6 — the certificate outcome of this attempt */}
+        {/* G3/C6 — the certificate outcome (core) / level-check record (variant) */}
         {result.passed ? (
-          result.credential ? (
+          result.levelCheckRecord ? (
+            <Panel>
+              <p className="flex items-center gap-2 text-[12.5px] text-sd-sec">
+                <Award className="h-4 w-4 text-sd-sevhigh/70" /> {result.levelCheckRecord.message}
+              </p>
+            </Panel>
+          ) : result.credential ? (
             <Panel>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/[0.06] p-4">
                 <div className="flex items-center gap-3">
