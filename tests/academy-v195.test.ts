@@ -147,8 +147,8 @@ describe('v195: exam papers and level variants', () => {
     }
   })
 
-  test('the seven courses stay the learn model (7 tracks / 175 lessons)', () => {
+  test('the seven courses stay the learn model (7 tracks / 202 lessons)', () => {
     expect(ACADEMY_TRACKS.length).toBe(7)
-    expect(TOTAL_LESSONS).toBe(175)
+    expect(TOTAL_LESSONS).toBe(202)
   })
 })

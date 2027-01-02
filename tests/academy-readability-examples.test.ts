@@ -27,7 +27,7 @@ describe('Academy readability & example-first upgrades', () => {
     expect(splitDenseParagraph(short)).toEqual([short])
   })
 
-  test('quickExampleForLesson covers 100% of all 175 lessons and curates every track', () => {
+  test('quickExampleForLesson covers 100% of all 202 lessons and curates every track', () => {
     let total = 0
     for (const track of ACADEMY_TRACKS) {
       let curatedInTrack = 0
@@ -42,7 +42,7 @@ describe('Academy readability & example-first upgrades', () => {
       }
       expect(curatedInTrack, `expected curated examples in ${track.code}`).toBeGreaterThanOrEqual(1)
     }
-    expect(total).toBe(175)
+    expect(total).toBe(202)
   })
 
   test('LessonStudio and CourseCard wire example-first UX cleanly', () => {

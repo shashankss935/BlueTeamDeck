@@ -1,7 +1,7 @@
 // v106 The 3 Core Skills framework tests:
 //   • the mapping is TOTAL — every module in the (upgrade-completed)
 //     catalogue has a pillar decision, every lesson lands in exactly one
-//     pillar, and the three pillars add up to the full 175-lesson count
+//     pillar, and the three pillars add up to the full 202-lesson count
 //   • pillar content is sane (each pillar non-empty; pillar 1 includes the
 //     absolute-beginner M0 module; pillar 2 includes the SIEM craft modules)
 //   • progress math: read/KC-complete counting and percentages
@@ -18,7 +18,7 @@ import {
 import { lessonKcKey } from '../src/lib/soc/academy-quiz-types'
 
 describe('v106 pillar mapping is total and disjoint', () => {
-  test('pillar lesson counts add up to the full catalogue (175)', () => {
+  test('pillar lesson counts add up to the full catalogue (202)', () => {
     const groups = lessonsByPillar()
     const mapped = Object.values(groups).reduce((s, ids) => s + ids.length, 0)
     expect(mapped).toBe(TOTAL_LESSONS)
