@@ -40,6 +40,7 @@ import { LessonStudio } from './academy/lesson-studio'
 import { ExamRunner } from './academy/exam-runner'
 import { CourseCard, ExamCenter, Glossary, PathConsole, PathsTab } from './academy/catalog'
 import { AcademyAccountBar } from './academy/account-bar'
+import { AcademyLabsPanel } from './academy/labs-panel'
 import { KC_PASS, REWIND_PASS, pathStatus, moduleOfLesson, type PathStatus } from './academy/bits'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
 import type {  StudyPlanData  } from '@/lib/soc/ai-task-types'
@@ -56,7 +57,7 @@ const COURSE_BOOK = {
   file: 'CyberRange-SOC-Academy-Complete-Coursework.pdf',
 }
 
-type AcademyTab = 'paths' | 'courses' | 'exams' | 'glossary'
+type AcademyTab = 'paths' | 'courses' | 'labs' | 'exams' | 'glossary'
 
 // ============================================================
 // AcademyView — 6.0 shell: Career Paths / Courses / Exams / Glossary
@@ -184,6 +185,7 @@ export function AcademyView() {
   const TABS = [
     { key: 'paths', label: 'Paths', desc: 'Career Paths' },
     { key: 'courses', label: 'Courses', desc: 'Course catalog' },
+    { key: 'labs', label: 'Labs & Capstones', desc: 'VM-like hands-on labs' },
     { key: 'exams', label: 'Exams', desc: 'Certification Exams' },
     { key: 'glossary', label: 'Glossary', desc: 'Field Glossary' },
   ]
@@ -342,6 +344,8 @@ export function AcademyView() {
           </div>
         </>
       ) : null}
+
+      {tab === 'labs' ? <AcademyLabsPanel /> : null}
 
       {tab === 'exams' ? (
         <ExamCenter done={done} scores={scores} onOpenExam={(id) => { setExamId(id); document.querySelector('main[role="main"]')?.scrollTo({ top: 0 }) }} />
