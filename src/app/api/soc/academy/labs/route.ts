@@ -32,7 +32,7 @@ import {
   aiCapstoneJudge, aiFeedback, consumeCapstoneAttemptFor, finalizeCapstoneAttemptScore,
   gradeCapstone, gradeLab, hasLiveCapstoneFor, labHints, startCapstoneAttemptFor,
 } from '@/lib/soc/academy-labs/server'
-import { gradeArtifactPack } from '@/lib/soc/academy-artifact-packs-server'
+import { consumePackAttempt, gradeArtifactPack } from '@/lib/soc/academy-artifact-packs-server'
 import { capstoneById } from '@/lib/soc/academy-labs/catalog'
 import { capstoneKey } from '@/lib/soc/academy-progress'
 import { recordQuizFor } from '@/lib/soc/academy-user'
@@ -81,19 +81,36 @@ export async function POST(req: Request) {
       if (typeof v === 'string') answers[k] = v.slice(0, 500)
       else if (typeof v === 'number' && Number.isFinite(v)) answers[k] = String(v).slice(0, 120)
     }
+    // Attempt limit: graded packs are not an unlimited oracle.
+    // Attempts 1-3 get per-task debrief, 4-6 score only, then a
+    // rolling-hour refusal. Keyed by signed-in actor; anonymous
+    // grading shares one bucket (sign in for your own allowance).
+    const attempt = consumePackAttempt(g.actor?.id ?? 'anonymous', packId)
+    if (!attempt.allowed) {
+      return NextResponse.json({
+        ok: false,
+        error: `Graded-pack attempt limit reached for this hour. Re-examine the evidence and retry in about ${Math.ceil(attempt.retryAfterSec / 60)} minutes.`,
+        retryAfterSec: attempt.retryAfterSec, attemptsRemaining: 0,
+      }, { status: 429 })
+    }
     try {
       const grade = gradeArtifactPack(packId, answers)
       await recordBest(g.actor ?? null, `artifact-pack:${packId}`, grade.pct)
+      const perTask = attempt.debriefWithheld ? [] : grade.perTask
       return NextResponse.json({
         ok: true, guideOff: true, score: grade.pct, passed: grade.passed,
-        pct: grade.pct, perTask: grade.perTask, maxScore: grade.maxScore,
+        pct: grade.pct, perTask, maxScore: grade.maxScore,
         packId: grade.packId, points: grade.score, maxPoints: grade.maxScore,
-        checks: grade.perTask.map((t) => ({
+        attempt: attempt.attempt, attemptsRemaining: attempt.attemptsRemaining,
+        debriefWithheld: attempt.debriefWithheld,
+        checks: perTask.map((t) => ({
           id: t.taskId, label: `Task ${t.taskId.replace(/^t/, '')}`, weight: t.points, passed: t.correct,
         })),
-        feedback: grade.passed
-          ? 'Artifact pack passed. Debrief: revisit any incorrect task against the VM files while it is fresh.'
-          : 'Not yet — re-examine the VM files for the incorrect tasks and resubmit. No hints are available on graded packs.',
+        feedback: attempt.debriefWithheld
+          ? `Score only on attempt ${attempt.attempt}: per-task debrief is withheld after 3 attempts so the pack cannot be brute-forced field by field. ${attempt.attemptsRemaining} attempt(s) left this hour.`
+          : grade.passed
+            ? 'Artifact pack passed. Debrief: revisit any incorrect task against the VM files while it is fresh.'
+            : `Not yet — re-examine the VM files for the incorrect tasks and resubmit. No hints are available on graded packs. ${attempt.attemptsRemaining} attempt(s) left this hour.`,
         feedbackSource: 'artifact-pack-grader',
       })
     } catch {
@@ -167,11 +184,16 @@ export async function POST(req: Request) {
             })
             if (judge) {
               const capstone = capstoneById(capstoneId)
-              const adjusted = Math.max(0, Math.min(100, outcome.score + judge.adjustment))
+              // AI judge can never rescue a gated attempt (stuffing
+              // or too-fast paste): caps stay applied after adjustment.
+              const gated = outcome.integrity.stuffing || outcome.integrity.tooFast
+              const adjusted = gated
+                ? Math.min(49, Math.max(0, outcome.score + judge.adjustment))
+                : Math.max(0, Math.min(100, outcome.score + judge.adjustment))
               outcome = {
                 ...outcome,
                 score: adjusted,
-                passed: adjusted >= (capstone?.passMark ?? 70) && !outcome.integrity.stuffing && verified.withinWindow,
+                passed: adjusted >= (capstone?.passMark ?? 70) && !gated && verified.withinWindow,
                 aiJudge: judge,
                 feedback: `${outcome.feedback}\nAI semantic judge (${judge.source}): ${judge.verdict} (adjustment ${judge.adjustment >= 0 ? '+' : ''}${judge.adjustment}).`,
                 feedbackSource: judge.source,

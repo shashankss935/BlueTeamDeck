@@ -21,7 +21,7 @@ const newIds = UPGRADES.flatMap((u) => u.newLessons.map((l) => l.id))
 const baseCount = 161 // the v55 lesson inventory + the v134 DET bridge
 
 describe('v56: academy currency upgrade — coverage', () => {
-  test('TOTAL_LESSONS is 214 (161 base incl. M0 on-ramp + the DET bridge + 14 upgrade + 39 depth lessons)', () => {
+  test('TOTAL_LESSONS is 214 (161 base incl. M0 on-ramp + the DET bridge + 14 upgrade + 31 depth + 8 wired ghost lessons)', () => {
     expect(TOTAL_LESSONS).toBe(baseCount + 14 + 39)
   })
 
@@ -116,15 +116,18 @@ describe('v56: quiz banks and module registration', () => {
     }
   })
 
-  test('upgrade modules are registered before Batch B depth modules in each track', () => {
+  test('modules follow the canonical topical sequence in each track', async () => {
+    // 2027-01-02: depth modules moved into topical sequence (no
+    // longer appended after the upgrade module); the invariant is
+    // now module order == MODULE_ORDER and flattened module order
+    // == lesson order.
+    const { MODULE_ORDER } = await import('../src/lib/soc/academy-lesson-sequence')
     for (const t of ACADEMY_TRACKS) {
       const mods = trackExtras(t.code)?.modules ?? []
       const upgradeId = UPGRADES.find((u) => u.trackCode === t.code)!.newModule.id
-      const idx = mods.findIndex((m) => m.id === upgradeId)
-      expect(idx).toBeGreaterThanOrEqual(0)
-      // Depth modules (Batch B) append after the upgrade module; DET-401
-      // has no depth module, so its upgrade module stays last.
-      for (const m of mods.slice(idx + 1)) expect(m.id).toMatch(/-m1[0-9]$/)
+      expect(mods.some((m) => m.id === upgradeId)).toBe(true)
+      expect(mods.map((m) => m.id)).toEqual(MODULE_ORDER[t.code])
+      expect(mods.flatMap((m) => m.lessonIds)).toEqual(t.lessons.map((l) => l.id))
     }
   })
 })

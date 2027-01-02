@@ -434,7 +434,7 @@ Security log on srv-fin-db-03: no records 02:10:12-02:50:52;
 forwarder healthy; host up; rollover not configured to clear;
 no change ticket in window. ASSESSED: log cleared by an
 authenticated context holding privilege — the act itself is
-incident-grade (Defense Impairment: T1685.005 class behavior)
+incident-grade (defense impairment: indicator-removal class behavior)
 and dates attacker admin access to before 02:10.`,
         fields: [
           { name: 'EventID 1102', meaning: 'the Security channel\'s own record that it was cleared — tampering that testifies against itself' },

@@ -39,7 +39,7 @@ blindspot: Direct memory-only macro API calls without child process creation`,
     source: 'Detection Lifecycle Board (SIMULATED)',
     tier: 'Specialist',
     artifact: `STAGE       GATE                                    EXIT CRITERIA
-Draft       Hypothesis + ATT&CK v20.2 tag           Peer PR review passed
+Draft       Hypothesis + ATT&CK v20 tag           Peer PR review passed
 Staging     14d dry-run / report-only               < 2 FPs/week predicted
 Production  Live alerting + runbook link            On-call SLA verified
 Retire      Zero value / superseded / field dead    Owner signs deprecation`,
@@ -71,7 +71,7 @@ dcr_filter_set: Common (EventIDs 4624,4625,4688,4697,4698,4720,4769,1102...)
 custom_xpath: Security!*[System[(EventID=4688)] and EventData[Data[@Name='NewProcessName']]]
 wef_syslog_cef: Forwarded via AMA -> Sentinel Analytics vs Auxiliary/Data Lake tier`,
     spots: [
-      { field: 'AMA replaces legacy MMA', value: 'AMA', tone: 'normal', why: 'Verified SC-200 Jan 2027 standard for Windows Security, WEF, and Syslog/CEF ingestion.' },
+      { field: 'AMA replaces legacy MMA', value: 'AMA', tone: 'normal', why: 'Verified SC-200 Oct 2026 blueprint standard for Windows Security, WEF, and Syslog/CEF ingestion.' },
       { field: 'Event Filter Sets / XPath', value: 'custom_xpath', tone: 'context', why: 'Drops noisy irrelevant events at the host BEFORE paying SIEM ingestion cost.' },
       { field: 'Missing EventID 4697/4688?', value: '4697,4688', tone: 'signal', why: 'Check Windows Audit Policy too — DCR cannot ship events the OS never logs!' },
       { field: 'Analytics vs Data Lake', value: 'Data Lake tier', tone: 'pivot', why: 'Route alert-critical logs to Analytics; route verbose archives to lower-cost Data Lake.' },
@@ -189,7 +189,7 @@ level: high`,
     source: 'Detection-as-Code CI Pipeline (SIMULATED)',
     tier: 'Specialist',
     artifact: `steps:
-  - name: Schema & Sigma Lint   # required UUID, ATT&CK v20.2, owner, runbook
+  - name: Schema & Sigma Lint   # required UUID, ATT&CK v20, owner, runbook
   - name: Positive Variant Tests # MUST fire on exact + obfuscated/renamed samples
   - name: Benign Corpus Test     # MUST fire 0 on backups, CI runners, scanners
   - name: Drift Check            # fail if live SIEM rule differs from git main!`,
@@ -446,32 +446,32 @@ OAuth device-code abuse      YES (M365)   YES (Entra)   HIGH       BUILD NOW (#2
     tryView: { view: 'intel', label: 'Connect Intel to Rules' },
   },
   'det-15': {
-    title: 'Scalable rule naming, UUIDs & ATT&CK v20.2 tagging',
+    title: 'Scalable rule naming, UUIDs & ATT&CK v20 tagging',
     format: 'yaml',
     source: 'Detection Naming Registry (SIMULATED)',
     tier: 'Specialist',
     artifact: `name: "edr:defense-impairment:byovd-driver-load"
 uuid: "c312ab90-14e9-41a7-98b2-88aa77cc1122"
 owner: "det-eng@meridianfreight.example"
-attack_v20: { tactic: "TA0112", technique: "T1685", strategy: "DET0509" }
+attack_v20: { tactic: "TA0005", technique: "T1070", strategy: "DETxxxx" }
 severity: "high"
 runbook_url: "https://wiki.corp.example/runbooks/byovd"`,
     spots: [
       { field: 'category:class:variant name', value: 'edr:defense-impairment:byovd-driver-load', tone: 'normal', why: 'At 03:00, an analyst immediately knows sensor, tactic class, and exact behavior!' },
-      { field: 'TA0112 / T1685 / DET0509', value: 'DET0509', tone: 'context', why: 'Accurate v20.2 tags power automated coverage reporting and executive dashboards.' },
+      { field: 'TA0005 / T1070 / DETxxxx', value: 'DETxxxx', tone: 'context', why: 'Accurate v20 tags power automated coverage reporting and executive dashboards.' },
       { field: 'immutable uuid', value: 'c312ab90-14e9-41a7-98b2-88aa77cc1122', tone: 'pivot', why: 'Keeps historical FP/TP metrics intact even if the rule title gets refined.' },
       { field: 'runbook_url', value: 'runbook_url', tone: 'signal', why: 'Mandatory field — prevents un-actionable mystery alerts.' },
     ],
     steps: [
       'Enforce `category:technique-class:variant` naming across Git.',
       'Assign immutable UUIDs separate from human display titles.',
-      'Tag current ATT&CK v20.2 IDs (`TA0112`, `T1685`, `DETxxxx`).',
+      'Tag ATT&CK ids from the register baseline (`TA0005`, `T1070`, strategy pattern `DETxxxx`) and verify per release.',
       'Automate metadata completeness checks on every PR.',
     ],
     baseline: 'Consistent naming powers clean dashboards, automated routing, and calm 03:00 triage.',
     pivotQuery: { dialect: 'Audit', label: 'Lint missing runbook links or legacy v17 tags', query: 'rg -n "attack_v17|runbook_url: \"\"" rules/' },
     trap: { myth: 'Naming rules "Alert #42 - John test v2 final" is fine for small teams.', reality: 'Small teams grow fast; unsearchable names destroy metrics and panic on-call responders.' },
-    takeaway: 'Good naming + immutable UUID + v20.2 tags + runbook URL make detections self-documenting.',
+    takeaway: 'Good naming + immutable UUID + v20 tags + runbook URL make detections self-documenting.',
     tryView: { view: 'detections', label: 'Inspect Rule Metadata' },
   },
   'det-16': {
@@ -481,11 +481,11 @@ runbook_url: "https://wiki.corp.example/runbooks/byovd"`,
     tier: 'Specialist',
     artifact: `RULE_UUID   VERSION  STATUS      LAST_REVIEW   NOTES
 c312ab90    1.4.0    active      2027-01-04    Added lol-driver hash pack
-9f441102    0.9.1    deprecated  2026-08-12    Replaced by DET0509 strategy
+9f441102    0.9.1    deprecated  2026-08-12    Replaced by DETxxxx strategy
 44ab8810    1.0.0    orphaned!   2025-03-01    Owner left company — assign or retire!`,
     spots: [
       { field: 'orphaned rule (2025-03)', value: 'orphaned!', tone: 'signal', why: 'Unowned stale rule breaks silently or drifts out of compliance — assign owner or retire!' },
-      { field: 'deprecated -> DET0509', value: 'deprecated', tone: 'normal', why: 'Clean migration pointer preserves audit trail before removal.' },
+      { field: 'deprecated -> DETxxxx', value: 'deprecated', tone: 'normal', why: 'Clean migration pointer preserves audit trail before removal.' },
       { field: 'semantic version 1.4.0', value: '1.4.0', tone: 'context', why: 'Tracks minor tuning vs breaking logic changes cleanly in Git tags.' },
       { field: 'LAST_REVIEW', value: 'LAST_REVIEW', tone: 'pivot', why: 'Automate alerts for any rule unreviewed > 180 days.' },
     ],
@@ -502,12 +502,12 @@ c312ab90    1.4.0    active      2027-01-04    Added lol-driver hash pack
     tryView: { view: 'detections', label: 'Review Registry Hygiene' },
   },
   'detu-01': {
-    title: 'Authoring ATT&CK v20.2 Data Components v2.0 content',
+    title: 'Authoring ATT&CK v20 Data Components v2.0 content',
     format: 'yaml',
     source: 'Detection Strategy Schema (SIMULATED)',
     tier: 'Specialist',
-    attck: ['TA0112', 'T1685'],
-    artifact: `strategy: DET0509  # Disable or Modify Tools
+    attck: ['TA0005', 'T1070'],
+    artifact: `strategy: DETxxxx  # tool-tampering / indicator removal (verify id per release)
 log_sources:
   - data_component: "Process Creation"      # Windows 4688 / Sysmon 1
   - data_component: "Driver Load"           # Sysmon 6
@@ -515,7 +515,7 @@ log_sources:
 coverage_note: "Degraded on unmanaged BYOD and legacy Win2016 missing Sysmon 6"`,
     spots: [
       { field: 'Data Components explicit', value: 'Driver Load', tone: 'normal', why: 'Maps rules straight to real underlying sensors (SC-200/DeTTECT clarity).' },
-      { field: 'DET0509 / T1685', value: 'T1685', tone: 'context', why: 'Uses current ATT&CK v20.2 strategy IDs.' },
+      { field: 'DETxxxx / T1070', value: 'T1070', tone: 'context', why: 'Strategy-id pattern (DETxxxx/ANxxxx) — verify concrete ids in the current ATT&CK release.' },
       { field: 'Degraded on BYOD/Win2016', value: 'missing Sysmon 6', tone: 'signal', why: 'Names exact unsupported asset cohorts honestly.' },
       { field: 'Service Metadata', value: '7045 / Security 4697', tone: 'pivot', why: 'Cross-checks two independent channels when one auditing flag is missing.' },
     ],
@@ -527,7 +527,7 @@ coverage_note: "Degraded on unmanaged BYOD and legacy Win2016 missing Sysmon 6"`
     ],
     baseline: 'Strategy coverage tracks real telemetry emission, not hopeful wish lists.',
     pivotQuery: { dialect: 'KQL', label: 'Check which servers emit Sysmon Event 6', query: 'Event | where EventLog == "Microsoft-Windows-Sysmon/Operational" and EventID == 6 | summarize dcount(Computer)' },
-    trap: { myth: 'Marking DET0509 complete covers servers lacking Sysmon 6.', reality: 'Coverage applies strictly to assets emitting the required data components.' },
+    trap: { myth: 'Marking DETxxxx complete covers servers lacking Sysmon 6.', reality: 'Coverage applies strictly to assets emitting the required data components.' },
     takeaway: 'Tie strategies explicitly to verified Data Components and name uncovered OS cohorts.',
     tryView: { view: 'frameworks', label: 'Check Data Component Coverage' },
   },

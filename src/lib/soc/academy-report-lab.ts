@@ -109,7 +109,7 @@ export const REPORT_SCENARIOS: readonly ReportScenario[] = [
     evidenceFacts: [
       '21:40Z — Foreign IP 203.0.113.19 invoked sts:AssumeRole using CI token from repo ci-tools',
       '21:44Z — iam:PassRole attached staging-to-prod trust policy (escalation pivot)',
-      '21:49Z — CloudTrail StopLogging invoked (T1685) from prod-data-reader',
+      '21:49Z — CloudTrail StopLogging invoked (indicator removal) from prod-data-reader',
       '21:52Z — 4.2 GB GetObject burst across bucket corp-settlement-archive',
     ],
     requiredTerms: {
@@ -121,7 +121,7 @@ export const REPORT_SCENARIOS: readonly ReportScenario[] = [
       lessons: ['least privilege', 'scp', 'oidc', 't1685', 'immutable', 'org trail', 'trust policy'],
     },
     modelOutline:
-      'BLUF (High Confidence): Cross-account IAM role chaining resulted in 4.2 GB exfiltration from corp-settlement-archive and a 3-minute CloudTrail blind spot. Legal/privacy review recommended.\nTimeline (UTC): 21:40Z AssumeRole (203.0.113.19) → 21:44Z iam:PassRole escalation → 21:49Z StopLogging (T1685) → 21:52Z S3 GetObject burst.\nScope & Impact: CI token, prod-data-reader role, settlement archive bucket; confirm whether PII triggered notification obligations.\nEvidence: CloudTrail IAM + data events, GuardDuty finding, S3 access logs.\nContainment: Revoke role sessions, rotate CI secrets, re-enable CloudTrail, apply explicit Deny SCP, preserve forensic logs.\nPreventive Controls: Replace long-lived CI keys with short-lived OIDC, enforce Organization Trail with SCP denying StopLogging, tighten iam:PassRole resource scoping.',
+      'BLUF (High Confidence): Cross-account IAM role chaining resulted in 4.2 GB exfiltration from corp-settlement-archive and a 3-minute CloudTrail blind spot. Legal/privacy review recommended.\nTimeline (UTC): 21:40Z AssumeRole (203.0.113.19) → 21:44Z iam:PassRole escalation → 21:49Z StopLogging (T1070) → 21:52Z S3 GetObject burst.\nScope & Impact: CI token, prod-data-reader role, settlement archive bucket; confirm whether PII triggered notification obligations.\nEvidence: CloudTrail IAM + data events, GuardDuty finding, S3 access logs.\nContainment: Revoke role sessions, rotate CI secrets, re-enable CloudTrail, apply explicit Deny SCP, preserve forensic logs.\nPreventive Controls: Replace long-lived CI keys with short-lived OIDC, enforce Organization Trail with SCP denying StopLogging, tighten iam:PassRole resource scoping.',
   },
   {
     id: 'rep-net-ja4-beacon',

@@ -7,7 +7,7 @@ A hands-on training platform that teaches a complete fresher to work a real SOC 
 ## Highlights
 
 - **21 analyst modules** — Alert Triage, Incidents, Cold Cases, Threat Hunt, Mail & Malware, SIEM Terminal, Academy, Interview Room, and more (names-only navigation, no module numbers)
-- **1,135 alert templates** across L1/L2, each with its own detection logic, telemetry, and investigation pivots — not copies renamed
+- **1,247 alert templates** across L1/L2, each with its own detection logic, telemetry, and investigation pivots — not copies renamed
 - **Search-and-find investigation** — Identity Vault directory search by name or employee ID, filtered by date, time, and location; proof is found by the learner, never handed over in the alert
 - **FOR / AGAINST / UNKNOWN proof board** — verdicts are proof-gated, with a falsification check before any conclusion unlocks
 - **Guide Mode hard rule** — Guide ON teaches with a Socratic ladder; Guide OFF (Solo/Certification) gives zero hints, coaching, or AI help

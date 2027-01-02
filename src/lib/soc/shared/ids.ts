@@ -710,6 +710,13 @@ export function scrubRawLogSpoilersShared(text: string): string {
     .replace(/\s*\bgroundTruth=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
     .replace(/\s*\btool_hint=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
     .replace(/\s*\bconfidence=feed_stale\b/gi, '')
+    // Strip editorialized conclusion / approval fields so learners verify in HR/CMDB
+    .replace(/,?\s*"?\b(?:approvals?|signoff|dr_calendar|principle|design|drill_ref|inspection_ref|ticket_status)\b"?\s*[:=]\s*(?:"[^"]*"|'[^']*'|\S+)/gi, '')
+    .replace(/\s*\b[a-z_]*ticket=none\b/gi, '')
+    .replace(/\s*\(approved window\)/gi, '')
+    .replace(/,?\s*"history"\s*:\s*"identical \d+ prior[^"]*"/gi, '')
+    .replace(/,\s*}/g, '}')
+    .replace(/\{\s*,/g, '{')
     .replace(/\s*\|\s*\|/g, ' |')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/ ?\n ?/g, '\n')
@@ -750,11 +757,52 @@ export function neutralisePriorText(text: string): string {
     .replace(/authorization confirmed/gi, 'verify scope, window and host in the change system')
 }
 
+/** Wave-10 title neutralisation: titles must state observations,
+ * not outcomes. Threat-word titles were ~90% TP and benign-word
+ * titles ~88% benign in the 2027-01-02 audit — the headline
+ * decided the verdict. Outcome words are rewritten to neutral
+ * observation words pre-verdict (both directions); the authored
+ * title returns post-verdict for debrief. */
+// Both directions map to the SAME token ('recorded'): mapping
+// threat words to one token and benign words to another would
+// just rename the tell (measured: 'recorded' alone was 4% TP).
+const TITLE_OUTCOME_WORDS: Array<[RegExp, string]> = [
+  [/\bfalse positives?\b/gi, 'alerts'],
+  [/\b(malicious|benign|legitimate|authorized|authorised|approved|scheduled|expected|routine|planned|confirmed|compromised|weaponized|stolen|hijacked|ticketed)\b/gi, 'recorded'],
+  [/\b(pentest|red[- ]team|purple[- ]team)\b/gi, 'security-activity'],
+  [/\b(DR[- ]drill|drill|load[- ]test|disaster-recovery test|test[- ]bucket)\b/gi, 'activity'],
+  [/\bremediation verification\b/gi, 'review'],
+  [/\bcompromise\b/gi, 'access'],
+  [/\bhijack\b/gi, 'redirect'],
+  [/\bbackdoor\b/gi, 'remote-access tool'],
+  [/\bransomware\b/gi, 'encryption'],
+  [/\bexfiltration\b/gi, 'data movement'],
+  [/\bexfiltrated\b/gi, 'moved'],
+  [/\bbreach\b/gi, 'access'],
+  [/\battack(?!-surface)\b/gi, 'operation'],
+  [/\bmaintenance\b/gi, 'service'],
+  [/\bnormal\b/gi, 'baseline'],
+  // severity adjectives + simulation markers in titles leaked
+  // class directly (high-impact 20/20 TP, test 0/18 TP)
+  [/\b(high-impact|critical|severe)\b/gi, ''],
+  [/\b(test|simulation|simulated)\b/gi, ''],
+]
+export function neutraliseTitle(title: string): string {
+  let out = title
+  for (const [re, rep] of TITLE_OUTCOME_WORDS) out = out.replace(re, rep)
+  out = out.replace(/\(\s*\)/g, '').replace(/\s{2,}/g, ' ').replace(/[—–-]\s*$/, '').trim()
+  return out
+}
+
+/** Intel feed names whose presence/shape leaked verdict class
+ * pre-verdict (malicious/phishing/c2 kinds ~99.5% TP). */
+const INTEL_SOURCE_NAMES = /AlienVault OTX|AbuseIPDB|EmergingThreats|PhishTank|OpenPhish|CINS Army|GreyNoise|Dan\.me\.uk Tor list/gi
+
 export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, classified: boolean): T {
   const out = { ...a } as Record<string, unknown>
   if (!classified) {
     if (typeof out.rawLog === 'string') out.rawLog = scrubTicketVerdictLog(scrubRawLogSpoilersShared(out.rawLog))
-    if (typeof out.title === 'string') out.title = scrubTicketVerdictText(out.title)
+    if (typeof out.title === 'string') out.title = neutraliseTitle(scrubTicketVerdictText(out.title))
     if (typeof out.description === 'string') out.description = scrubTicketVerdictText(out.description)
     // type:'Operations' was 45/45 benign — a pure tell. Display-only
     // pre-verdict remap to source-family types that also carry TPs;
@@ -767,6 +815,18 @@ export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, cl
       }
       out.type = bySource[String(out.source ?? '')] ?? 'Execution'
     }
+    // Wave-10: level-fit + risk coarsening. Exact levels leaked
+    // hardest (L2/L3-fit was 100% TP, L1-only 24.8% TP) and
+    // riskScore is computed from intel verdict + confidence.
+    // Pre-verdict the wire carries only a coarse routing bucket
+    // (L1-routable vs L2+-routable); tierBand/difficulty/risk
+    // return post-verdict for debrief.
+    if (Array.isArray(out.levels)) {
+      out.levels = (out.levels as string[]).includes('L1') ? ['L1', 'L2'] : ['L2', 'L3']
+    }
+    delete out.tierBand
+    delete out.difficulty
+    delete out.riskScore
   }
   const evIn = out.evidence as Record<string, unknown> | undefined
   if (evIn) {
@@ -862,16 +922,25 @@ export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, cl
       const en = { ...(out.enrichment as Record<string, unknown>) }
       delete en.detectionConfidence
       if (Array.isArray(en.intelHits)) {
+        // Wave-10: strip feed source names + sighting dates too —
+        // source identity and first/last-seen windows predicted
+        // the verdict class after verdict fields were removed.
         en.intelHits = en.intelHits.map((h) => ({
           ...(h as Record<string, unknown>),
+          source: 'External feed',
           verdict: undefined,
           confidence: undefined,
           feedConfidence: undefined,
+          firstSeen: undefined,
+          lastSeen: undefined,
+          stixType: undefined,
         }))
       }
-      if (Array.isArray(en.passiveDns)) {
-        en.passiveDns = en.passiveDns.map((p) => ({ ...(p as Record<string, unknown>), verdict: undefined }))
-      }
+      // Passive-DNS shape leaked (clean = empty, flagged =
+      // staging+parked neighbours): withhold the whole block
+      // pre-verdict; the analyst searches the indicator instead.
+      delete en.passiveDns
+      delete en.intelProvider
       out.enrichment = en
     }
     if (out.packet && typeof out.packet === 'object') {
@@ -887,7 +956,8 @@ export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, cl
       // stripped — intel verdicts, change-ticket coverage, template actions.
       if (Array.isArray(pk.enrichment)) {
         pk.enrichment = pk.enrichment.map((e) => typeof e === 'string'
-          ? e.replace(/:\s*(malicious|clean|benign|suspicious|phishing)\b[^)]*(\)|$)/gi, ': verdict hidden until you classify — search the indicator yourself')
+          ? e.replace(INTEL_SOURCE_NAMES, 'External feed')
+            .replace(/:\s*(malicious|clean|benign|suspicious|phishing)\b[^)]*(\)|$)/gi, ': verdict hidden until you classify — search the indicator yourself')
           : e)
       }
       if (pk.baseline && typeof pk.baseline === 'object') {

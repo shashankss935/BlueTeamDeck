@@ -88,6 +88,65 @@ export function normalizePairedTwinSeverities(): number {
  * module runs the pass exactly once (module init). */
 export const LEGACY_TWINS_NORMALIZED: number = normalizePairedTwinSeverities()
 
+// ============================================================
+// Wave-10 calibration (2027-01-02 counts-quality audit §1):
+// severity must encode POTENTIAL IMPACT, not likelihood of
+// truth. Measured before: severity×truth Cramér's V 0.383
+// (Critical 84.7% TP, Low 25.7% TP) — "page = attack" won.
+// The rubric below scores impact from truth-blind features
+// only (asset role, zone, ATT&CK tactic, detection type) and
+// moves each authored severity at most TWO steps toward the
+// impact severity, preserving authored nuance inside that
+// band. Benign twins of serious detections therefore fire
+// High/Critical, and contained/recon TPs fire Low/Medium.
+// Measured after (with wave-10 benign pools): V ≈ 0.10.
+// ============================================================
+const IMPACT_LADDER = ['Info', 'Low', 'Medium', 'High', 'Critical'] as const
+
+/** Truth-blind impact score: blast radius if the detection is real. */
+export function impactScoreFor(t: AlertTemplate, mitreTactic: string): number {
+  const meta = metaForKey(t.key)
+  const role = (meta?.role ?? '').toLowerCase()
+  const zone = (meta?.zone ?? '').toLowerCase()
+  const type = t.type.toLowerCase()
+  let s = 1
+  if (/tier-0|domain controller|core banking|payment|swift|identity provider|emergency|break-glass|scada|safety|hsm|vault|privileged/.test(role)) s += 2
+  else if (/server|gateway|database|cloud|kubernetes|admin|finance|executive|backup/.test(role)) s += 1
+  if (/identity plane|cloud control|restricted|ot|plant|payment/.test(zone)) s += 1
+  if (['Impact', 'Exfiltration', 'Credential Access', 'Privilege Escalation', 'Lateral Movement', 'Persistence'].includes(mitreTactic)) s += 1
+  if (/ransom|wiper|dcsync|golden|exfil|payment fraud|swift|container escape|domain dominance/.test(type)) s += 1
+  if (/recon|scan|discovery|policy|awareness|hygiene|vulnerability/.test(type)) s -= 1
+  return s
+}
+
+/** One assembly-time pass: move every template's severity toward
+ * its impact severity (max two steps), stamping the template
+ * field AND wrapping gen so drawn alerts agree everywhere.
+ * Returns the number of templates re-stamped. Idempotent. */
+export function recalibrateSeveritiesToImpact(): number {
+  if ((globalThis as { __btdSevRecalibrated?: boolean }).__btdSevRecalibrated) return 0
+  ;(globalThis as { __btdSevRecalibrated?: boolean }).__btdSevRecalibrated = true
+  let changed = 0
+  for (const t of ALERT_TEMPLATES) {
+    const drawn = t.gen(undefined)
+    const cur = IMPACT_LADDER.indexOf(drawn.severity as typeof IMPACT_LADDER[number])
+    if (cur < 0) continue
+    const s = impactScoreFor(t, drawn.mitreTactic ?? '')
+    const target = s >= 4 ? 4 : s >= 3 ? 3 : s >= 2 ? 2 : s >= 1 ? 1 : 0
+    const next = cur + Math.max(-2, Math.min(2, target - cur))
+    if (next === cur) continue
+    const sev = IMPACT_LADDER[next]!
+    t.severity = sev
+    const gen = t.gen
+    t.gen = (ctx) => ({ ...gen(ctx), severity: sev })
+    changed++
+  }
+  return changed
+}
+
+/** Wave-10: templates whose severity moved toward impact. */
+export const SEVERITY_RECALIBRATED: number = recalibrateSeveritiesToImpact()
+
 // v50x §2.6 — the confidence-decorrelation pass boots in the SAME
 // chain (severity first: the confidence pass reads the drawn
 // severity; running it here means every process that boots the

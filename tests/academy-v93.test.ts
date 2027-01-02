@@ -38,7 +38,7 @@ describe('v93 §13: curriculum', () => {
     expect(codes).toEqual(['SOC-101', 'SOC-201', 'SOC-301', 'NET-401', 'CLOUD-401', 'DET-401', 'CTI-401'])
   })
 
-  test('214 unique lessons (167 current + 8 M0 on-ramp + 39 depth), no duplicates, no level copies', () => {
+  test('214 unique lessons (167 current + 8 M0 on-ramp + 31 depth + 8 wired ghosts), no duplicates, no level copies', () => {
     expect(TOTAL_LESSONS).toBe(214)
     const all = ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => l.id))
     expect(new Set(all).size).toBe(all.length)
@@ -53,7 +53,7 @@ describe('v93 §13: curriculum', () => {
     // stable families: l1/l2/l3 base+expansion, specialist base+expansion, upgrade ids
     const soc101 = trackByCode('SOC-101')!
     const nonM0 = soc101.lessons.filter((l) => !l.id.startsWith('m0-'))
-    expect(nonM0.length).toBe(34) // consolidated SOC-101 corpus + 6 Batch B depth lessons
+    expect(nonM0.length).toBe(34) // consolidated SOC-101 corpus + depth/wired lessons (2027-01-02 swaps net-zero)
     const specialistTotal = ['NET-401', 'CLOUD-401', 'DET-401', 'CTI-401']
       .reduce((n, c) => n + trackByCode(c)!.lessons.length, 0)
     expect(specialistTotal).toBe(106) // NET 32, CLOUD 29, DET 22 (incl. bridge), CTI 23
@@ -140,11 +140,13 @@ describe('v93 §13: curriculum', () => {
     expect(cloud.lessons.some((l) => l.title === 'AI agents and the SaaS supply chain: rogue OAuth apps, agent consent abuse and tenant takeover')).toBe(true)
     const det = trackByCode('DET-401')!
     expect(det.lessons.some((l) => l.title === 'Detecting the AI-assisted attack wave: quishing, deepfake social engineering and LLM-crafted lures')).toBe(true)
-    // durations honest: every lesson has a positive mins; the two upgrade lessons carry their authored values
+    // durations honest: mins are recomputed from word count by
+    // honestMinutes() (2027-01-02), so these are the true
+    // words/140 values, not authored estimates
     const cloudu = cloud.lessons.find((l) => l.id === 'cloudu-02')!
     const detu = det.lessons.find((l) => l.id === 'detu-02')!
-    expect(cloudu.mins).toBe(17)
-    expect(detu.mins).toBe(18)
+    expect(cloudu.mins).toBe(19)
+    expect(detu.mins).toBe(19)
     // CTI-401 assigned and consistent
     expect(ACADEMY_MODULES['CTI-401']).toBeTruthy()
   })

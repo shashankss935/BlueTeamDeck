@@ -276,7 +276,7 @@ legacy-florist[.]example    11 years    WP hacked!    Shared CDN     Compromised
       { field: 'session cookies exposed', value: 'session cookies', tone: 'signal', why: 'Exposes live MFA-authenticated sessions — faster priority than stale 2019 password dumps!' },
       { field: 'DO NOT buy stolen creds', value: 'DO NOT buy', tone: 'normal', why: 'Strict legal/ethics boundary — rely on vetted monitoring services.' },
       { field: 'Revoke refresh tokens', value: 'Revoke Entra refresh tokens', tone: 'pivot', why: 'Turns dark-web warning into real intrusion prevention within hours.' },
-      { field: 'AMBER+STRICT', value: 'AMBER+STRICT', tone: 'context', why: 'Exposed employee records stay strictly internal (org only).' },
+      { field: 'Isolate infected host (TLP:AMBER+STRICT)', value: 'Isolate infected host', tone: 'context', why: 'Exposed employee records stay strictly internal (org only) while IR isolates the infostealer host.' },
     ],
     steps: [
       'Separate fresh stealer logs (contains active session cookies!) from old credential breaches.',
@@ -494,7 +494,7 @@ Resurgence    W+4     42 new domains + TG bot C2    Displaced & adapting — NOT
   "audit_rule": "Trace primary source! 3 paraphrased copies = STILL 1 E4 source!"
 }`,
     spots: [
-      { field: 'Confidence laundering E4 -> B2', value: 'B2!', tone: 'signal', why: 'Automated AI scrapers paraphrase one weak rumor across blogs until it looks independently confirmed!' },
+      { field: 'Confidence laundering E4 -> B2', value: '(B2)!', tone: 'signal', why: 'Automated AI scrapers paraphrase one weak rumor across blogs until it looks independently confirmed!' },
       { field: '1 E4 source', value: 'STILL 1 E4 source!', tone: 'signal', why: 'Circular citation adds ZERO new evidentiary weight.' },
       { field: 'trace primary source', value: 'Trace primary source!', tone: 'normal', why: 'Always follow links back to original telemetry, advisory, or CVE maintainer.' },
       { field: 'indicators of behavior', value: 'feed_a', tone: 'pivot', why: 'Pair machine-speed triage with verified human judgment and primary citations.' },

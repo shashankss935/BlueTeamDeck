@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button'
 import { FileText, Printer, RefreshCw, ShieldCheck, Wrench, Quote, Loader2, Download, Braces } from 'lucide-react'
 import type { AfterActionReport } from '@/lib/soc/after-action'
 import { aarReportMd, downloadText } from '@/lib/soc/report-export'
+import { REPORT_TEMPLATES, buildReportSkeleton } from '@/lib/soc/report-templates'
+import { useState } from 'react'
 import { AiButton, useAiTask } from './ai/ai-kit'
 import type {  IncidentNarrativeData  } from '@/lib/soc/ai-task-types'
 import { useWire, wireFailed, WireError } from './wire-gate' // v211: honest error/retry contract
@@ -49,6 +51,7 @@ const VERDICT_STYLE: Record<string, string> = {
 }
 
 export function AarView() {
+  const [templateId, setTemplateId] = useState(REPORT_TEMPLATES[0].id)
   // v211: the AAR wire moves to the shared useWire gate — the old loader
   // had `finally` but NO catch, so a failed /api/soc/aar (cold serverless
   // start, 500) threw an unhandled rejection and the view spun forever.
@@ -115,6 +118,24 @@ export function AarView() {
           </Button>
           <Button variant="outline" size="sm" onClick={() => downloadText(`after-action-report.json`, JSON.stringify(report, null, 2), 'application/json')} title="Download the raw report data as JSON">
             <Braces className="mr-1.5 h-3.5 w-3.5" /> .json
+          </Button>
+          <label className="sr-only" htmlFor="aar-report-template">Report template</label>
+          <select
+            id="aar-report-template"
+            value={templateId}
+            onChange={(e) => setTemplateId(e.target.value as typeof templateId)}
+            className="min-h-[44px] rounded-md border border-sd-line bg-sd-surface px-2 py-1.5 text-[12px] text-sd-ink outline-none focus:border-sd-cobalt/60"
+          >
+            {REPORT_TEMPLATES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+          <Button
+            variant="outline"
+            size="sm"
+            className="min-h-[44px]"
+            onClick={() => downloadText(`${templateId}-template.md`, buildReportSkeleton(templateId, false), 'text/markdown;charset=utf-8')}
+            title="Download the selected professional report template with writing prompts and checklist"
+          >
+            <FileText className="mr-1.5 h-3.5 w-3.5" /> Template
           </Button>
           <Button size="sm" className="bg-sd-cobalt-btn-deep text-sd-on-cobalt hover:bg-sd-cobalt-btn" onClick={() => window.print()}>
             <Printer className="mr-1.5 h-3.5 w-3.5" /> Export PDF

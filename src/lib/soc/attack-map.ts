@@ -53,6 +53,8 @@ export const TACTIC_ORDER = [
   'Persistence', 'Privilege Escalation', 'Stealth', 'Defense Impairment', 'Credential Access',
   'Discovery', 'Lateral Movement', 'Collection', 'Command and Control',
   'Exfiltration', 'Impact',
+  // ATT&CK v20 ICS tactics used by OT/BMS templates
+  'Inhibit Response Function', 'Impair Process Control',
 ]
 
 /** Build the analyst's coverage matrix. Pure — unit-tested. */

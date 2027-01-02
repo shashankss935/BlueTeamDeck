@@ -7,6 +7,9 @@
 // layer; modules append after upgrade modules, so module order
 // matches curriculum order exactly (audit invariant).
 // Answer-free: knowledge checks live in ./quizzes (server-only).
+// 2027-01-02: 8 thin duplicate depth lessons retired (merged into
+// core via academy-lesson-sequence.ts); 31 depth lessons remain,
+// sequenced topically by that layer instead of appended.
 // ============================================================
 import type { AcademyModule } from '../academy-modules'
 import type { AcademyTrack, TrackLesson } from '../academy-types'
@@ -32,7 +35,8 @@ export const DEPTH_LESSONS: Record<string, TrackLesson[]> = {
 
 export const DEPTH_LESSON_IDS: string[] = Object.values(DEPTH_LESSONS).flatMap((ls) => ls.map((l) => l.id))
 
-/** Append depth lessons to their tracks. Throws on id collision. */
+/** Append depth lessons to their tracks (the sequence layer then
+ *  reorders them topically). Throws on id collision. */
 export function applyDepthLessons(tracks: AcademyTrack[]): AcademyTrack[] {
   return tracks.map((t) => {
     const extra = DEPTH_LESSONS[t.code]
@@ -50,12 +54,11 @@ const DEPTH_MODULE_LIST: Array<{ track: string; module: AcademyModule }> = [
   "track": "SOC-101",
   "module": {
    "id": "soc101-m16",
-   "title": "Security+ Foundations: Crypto, Architecture and Governance",
-   "blurb": "Cryptography and PKI read as evidence, Zero Trust architecture and blast radius, and the governance/risk/compliance duties behind every ticket.",
+   "title": "Security+ Foundations: Crypto and Architecture",
+   "blurb": "Cryptography and PKI read as evidence, and Zero Trust architecture and blast radius — placed with the security foundations they extend.",
    "lessonIds": [
     "d101-01",
-    "d101-02",
-    "d101-03"
+    "d101-02"
    ],
    "lab": {
     "level": "L1",
@@ -69,19 +72,18 @@ const DEPTH_MODULE_LIST: Array<{ track: string; module: AcademyModule }> = [
     "pathId": "academy-lab:soc101-m16"
    },
    "labTitle": "Classify crypto and architecture evidence like an analyst",
-   "milestone": "Completes security+ foundations: crypto, architecture and governance \u2014 ready for shift use"
+   "milestone": "Completes security+ foundations: crypto and architecture \u2014 ready for shift use"
   }
  },
  {
   "track": "SOC-101",
   "module": {
    "id": "soc101-m17",
-   "title": "Phishing Artifact Pack and Vulnerability Language",
-   "blurb": "Dissect complete phishing artifacts, cluster campaigns and run response, then read CVE/CVSS/exposure language for prioritisation.",
+   "title": "Phishing Artifact Pack: Dissection and Campaign Response",
+   "blurb": "Dissect complete phishing artifacts, cluster campaigns and run response — immediately after the email-authentication lessons.",
    "lessonIds": [
     "d101-04",
-    "d101-05",
-    "d101-06"
+    "d101-05"
    ],
    "lab": {
     "level": "L1",
@@ -95,7 +97,7 @@ const DEPTH_MODULE_LIST: Array<{ track: string; module: AcademyModule }> = [
     "pathId": "academy-lab:soc101-m17"
    },
    "labTitle": "Dissect the phishing artifact pack and scope the campaign",
-   "milestone": "Completes phishing artifact pack and vulnerability language \u2014 ready for shift use"
+   "milestone": "Completes phishing artifact pack: dissection and campaign response \u2014 ready for shift use"
   }
  },
  {
@@ -154,11 +156,10 @@ const DEPTH_MODULE_LIST: Array<{ track: string; module: AcademyModule }> = [
   "module": {
    "id": "soc301-m16",
    "title": "DFIR and Malware Analysis Depth",
-   "blurb": "Memory, disk MFT/USN, evtx forensics, malware static triage, dynamic config extraction and a combined artifact exercise.",
+   "blurb": "Memory, disk MFT/USN, malware static triage, dynamic config extraction and a combined artifact exercise.",
    "lessonIds": [
     "d301-01",
     "d301-02",
-    "d301-03",
     "d301-04",
     "d301-05",
     "d301-06"
@@ -212,11 +213,10 @@ const DEPTH_MODULE_LIST: Array<{ track: string; module: AcademyModule }> = [
   "track": "NET-401",
   "module": {
    "id": "net401-m16",
-   "title": "PCAP Depth: Reconstruction, Tunnelling and Exfiltration",
-   "blurb": "tshark session reconstruction, beacon quantification, DNS tunnelling and TLS exfiltration patterns in capture and flow data.",
+   "title": "PCAP Depth: tshark Reconstruction and Flow Timelines",
+   "blurb": "tshark session reconstruction and beacon quantification in capture and flow data, right after the Wireshark workflow.",
    "lessonIds": [
-    "dnet-01",
-    "dnet-02"
+    "dnet-01"
    ],
    "lab": {
     "level": "L2",
@@ -231,7 +231,7 @@ const DEPTH_MODULE_LIST: Array<{ track: string; module: AcademyModule }> = [
     "pathId": "academy-lab:net401-m16"
    },
    "labTitle": "Reconstruct beacon and tunnelling evidence from capture summaries",
-   "milestone": "Completes pcap depth: reconstruction, tunnelling and exfiltration \u2014 ready for shift use"
+   "milestone": "Completes pcap depth: tshark reconstruction and flow timelines \u2014 ready for shift use"
   }
  },
  {
@@ -290,12 +290,12 @@ const DEPTH_MODULE_LIST: Array<{ track: string; module: AcademyModule }> = [
  "track": "CLOUD-401",
  "module": {
   "id": "cloud401-m12",
-  "title": "Identity, AWS and Container IR Depth",
-  "blurb": "Revoke replayed sessions, sweep IAM persistence, contain container escape.",
+  "title": "GCP Security Operations: Audit Planes and Service-Account Abuse",
+  "blurb": "GCP Admin Activity versus Data Access logging, service-account and IAM-binding abuse, and operations-depth audit of the GCP estate.",
   "lessonIds": [
-   "dcloud-07",
-   "dcloud-08",
-   "dcloud-09"
+   "gcpu-01",
+   "gcpu-02",
+   "cloud-19707"
   ],
   "lab": {
    "level": "L3",
@@ -309,8 +309,8 @@ const DEPTH_MODULE_LIST: Array<{ track: string; module: AcademyModule }> = [
    "skills": [],
    "pathId": "academy-lab:cloud401-m12"
   },
-  "labTitle": "Revoke replayed sessions, sweep IAM persistence, contain container escape",
-  "milestone": "Completes identity, aws and container ir depth \u2014 ready for shift use"
+  "labTitle": "Audit the GCP planes: service accounts, bindings and Data Access enrolment",
+  "milestone": "Completes gcp security operations \u2014 ready for shift use"
  }
 },
 {
@@ -318,10 +318,10 @@ const DEPTH_MODULE_LIST: Array<{ track: string; module: AcademyModule }> = [
  "module": {
   "id": "det401-m10",
   "title": "Detection Engineering Depth: Code, Telemetry, Efficacy",
-  "blurb": "Ship tested detections with telemetry and efficacy evidence.",
+  "blurb": "Ship tested detections as code, engineer the data pipeline under them, and prove efficacy with telemetry evidence.",
   "lessonIds": [
    "ddet-01",
-   "ddet-02",
+   "det-19702",
    "ddet-03"
   ],
   "lab": {
@@ -343,12 +343,12 @@ const DEPTH_MODULE_LIST: Array<{ track: string; module: AcademyModule }> = [
  "track": "CTI-401",
  "module": {
   "id": "cti401-m11",
-  "title": "Analysis, Pivoting and Ecosystem Depth",
-  "blurb": "Run ACH, pivot infrastructure, translate ecosystem intel to controls.",
+  "title": "Pivoting, Ecosystem and Deception Depth",
+  "blurb": "Pivot infrastructure, translate ecosystem intel to controls, and run deception tripwires that prove themselves.",
   "lessonIds": [
-   "dcti-03",
    "dcti-04",
-   "dcti-05"
+   "dcti-05",
+   "cti-19701"
   ],
   "lab": {
    "level": "L2",
@@ -362,8 +362,8 @@ const DEPTH_MODULE_LIST: Array<{ track: string; module: AcademyModule }> = [
    "skills": [],
    "pathId": "academy-lab:cti401-m11"
   },
-  "labTitle": "Run ACH, pivot infrastructure, translate ecosystem intel to controls",
-  "milestone": "Completes analysis, pivoting and ecosystem depth \u2014 ready for shift use"
+  "labTitle": "Pivot infrastructure, translate ecosystem intel, grade the deception layer",
+  "milestone": "Completes pivoting, ecosystem and deception depth \u2014 ready for shift use"
  }
 }
 ]

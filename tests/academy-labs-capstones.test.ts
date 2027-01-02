@@ -64,11 +64,11 @@ describe('lab engines really execute', () => {
   })
 
   test('KQL where/summarize/project find impossible travel', () => {
-    const r = runKql('SigninLogs | where RiskLevel == "high" and ResultType == 0 | project UserPrincipalName, Country', LAB_DATASETS.signin)
+    const r = runKql('SigninLogs | where RiskLevelDuringSignIn == "high" and ResultType == 0 | project UserPrincipalName, Location', LAB_DATASETS.signin)
     expect(r.ok).toBe(true)
     expect(r.rows.length).toBe(2)
-    expect(r.rows[0].Country).toBe('BR')
-    const s = runKql('DeviceProcessEvents | where Image contains "powershell" and ParentImage contains "WINWORD"', LAB_DATASETS.process)
+    expect(r.rows[0].Location).toBe('BR')
+    const s = runKql('DeviceProcessEvents | where FolderPath contains "powershell" and InitiatingProcessFolderPath contains "WINWORD"', LAB_DATASETS.process)
     expect(s.rows.length).toBe(1)
     expect(runKql('WrongTable | take 1', LAB_DATASETS.signin).ok).toBe(false)
   })
@@ -86,7 +86,7 @@ describe('lab engines really execute', () => {
     const r = runSigma(lab.starter, LAB_DATASETS.process)
     expect(r.ok).toBe(true)
     expect(r.rows.length).toBe(1)
-    expect(String(r.rows[0].Computer)).toBe('WS-FIN-014')
+    expect(String(r.rows[0].DeviceName)).toBe('WS-FIN-014')
     expect(runSigma('title: x', LAB_DATASETS.process).ok).toBe(false)
   })
 

@@ -54,7 +54,7 @@ import {
 } from '@/lib/soc/shared/ids'
 import { buildAlert, templateByKey, CHAINS, chainBandOf, type AlertTemplate } from '@/lib/soc/shared/templates'
 import {
-  INTENSITIES, resolveIntensityKey, pickNoiseTemplate, pickBurstFamily,
+  INTENSITIES, resolveIntensityKey, pickBurstFamily,
   REPEAT_EVERY_MS, type IntensitySpec,
 } from '@/lib/soc/shared/intensity'
 import { ingestAlert } from '@/lib/soc/store'

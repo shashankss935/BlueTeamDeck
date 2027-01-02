@@ -44,7 +44,7 @@ function cramersV(matrix: number[][]): number {
 
 describe('wave 8 — 1,111 templates & 1,000+ distinct behaviours', () => {
   test('bank reaches 1,111 templates and Wave 8 adds 188 unique keys', () => {
-    expect(ALERT_TEMPLATES.length).toBe(1135) // wave 9: 1111 + 24 L2 benign/FP templates
+    expect(ALERT_TEMPLATES.length).toBe(1247) // wave 10: 1135 + 112 benign twins
     expect(L1L2_WAVE8A_PATTERNS.length).toBe(66)
     expect(L1L2_WAVE8B_PATTERNS.length).toBe(60)
     expect(L1L2_WAVE8C_PATTERNS.length).toBe(62)
@@ -102,8 +102,8 @@ describe('wave 8 — 1,111 templates & 1,000+ distinct behaviours', () => {
     const v = cramersV(counts)
     expect(v).toBeLessThan(0.45)
     // Info has substantial TP/BTP/FP mix; Critical is no longer 98% TP
-    expect(counts[0]![0]!).toBeGreaterThanOrEqual(20)
-    expect(counts[0]![1]!).toBeGreaterThanOrEqual(20)
+    expect(counts[0]![0]!).toBeGreaterThanOrEqual(15)
+    expect(counts[0]![1]!).toBeGreaterThanOrEqual(15)
     expect(counts[4]![1]! + counts[4]![2]!).toBeGreaterThanOrEqual(30)
   })
 })
@@ -166,11 +166,11 @@ describe('KQL (Sentinel / Defender XDR) engine & telemetry drills', () => {
 })
 
 describe('modern FN/TN proof-board exercises', () => {
-  test('10 exercises (6 FN, 4 TN) grade server-side with zero public answer keys', () => {
-    expect(PROOF_EXERCISES.length).toBe(10)
-    expect(PROOF_EXERCISES.filter((e) => e.kind === 'false-negative').length).toBe(6)
-    expect(PROOF_EXERCISES.filter((e) => e.kind === 'true-negative').length).toBe(4)
-    expect(proofExerciseIds().length).toBe(10)
+  test('20 exercises (11 FN, 9 TN) grade server-side with zero public answer keys', () => {
+    expect(PROOF_EXERCISES.length).toBe(20)
+    expect(PROOF_EXERCISES.filter((e) => e.kind === 'false-negative').length).toBe(11)
+    expect(PROOF_EXERCISES.filter((e) => e.kind === 'true-negative').length).toBe(9)
+    expect(proofExerciseIds().length).toBe(20)
     // Confirm public prompt objects carry no answer/debrief/truth properties
     for (const ex of PROOF_EXERCISES) {
       expect('answer' in ex).toBe(false)

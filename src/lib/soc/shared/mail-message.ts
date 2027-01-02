@@ -157,6 +157,16 @@ function profileKeyOf(inp: {
   const att = (n: string) => inp.attachments.some((a) => a.name.toLowerCase().includes(n))
   const urlHas = (s: string) => inp.urls.some((u) => u.url.toLowerCase().includes(s))
 
+  // Wave 10 benign mail lookalikes (specific fingerprints first)
+  if (has('board schedule')) return 'p2-w10-bec-lookalike-exec-assistant'
+  if (has('forwarding rule created (calendar only')) return 'p2-w10-mail-forwarding-ooo'
+  if (has('q3 reconciliation workbook')) return 'p2-w10-attachment-macro-finance'
+  if (has('threat-sharing digest')) return 'p2-w10-dmarc-fail-forwarder'
+  if (has('enrol your security key')) return 'p2-w10-qr-code-mail-it'
+  if (has('open enrolment is live')) return 'p2-w10-bulk-mail-hr-benefits'
+  if (has('countersigned copy')) return 'p2-w10-thread-hijack-lookalike'
+  if (has('case documents — encrypted archive')) return 'p2-w10-attachment-password-zip-legal'
+
   // Wave 8 & Wave 9 email stories (specific content fingerprints first)
   if (has('invoice #ns-4419') || (has('ns-4419') && has('remittance'))) return 'w8a-xmailer-tp'
   if (has('invoice #ns-4420') || has('automated billing ticket created')) return 'w8a-xmailer-btp'
@@ -955,6 +965,50 @@ function profileFor(key: string, d: string, first: string, rand: () => number, c
           S('Product Team · corp.example\nSubscribed to product announcements. Unsubscribe | Preferences'),
         ],
       }
+    // Wave 10 benign mail lookalikes — authentic expected mail bodies.
+    case 'p2-w10-bec-lookalike-exec-assistant':
+      return { xMailer: 'Microsoft Outlook 16.0', blocks: [
+        P(`Hi ${first},\n\nUpdated timings for Thursday's board session: pre-read moves to 9:30 AM, main session starts 10:00 AM in the usual room. Dial-in details are unchanged.`),
+        S('Executive Assistant · Office of the CEO'),
+      ] }
+    case 'p2-w10-mail-forwarding-ooo':
+      return { xMailer: 'Microsoft Office 365 Exchange Online', autoSubmitted: 'auto-generated', blocks: [
+        P('A mailbox forwarding rule was created on your account. Scope: calendar invitations only. Expiry: 14 days from creation.'),
+        NOTE('If you did not create this rule, contact the IT Service Desk immediately.'),
+        S('Mailbox Audit · IT Service Desk'),
+      ] }
+    case 'p2-w10-attachment-macro-finance':
+      return { xMailer: 'Microsoft Outlook 16.0', blocks: [
+        P(`Hi ${first},\n\nAttached is the Q3 reconciliation workbook (Q3_Reconciliation.xlsm) with figures for review ahead of Friday's close meeting. Macros recalculate the summary tabs locally.`),
+        S('External Audit Team · Meridian Audit'),
+      ] }
+    case 'p2-w10-dmarc-fail-forwarder':
+      return { xMailer: 'Mailman 3.3', listUnsubscribe: '<https://sector-forum.example/list/unsubscribe>', blocks: [
+        P('Weekly threat-sharing digest: three new intrusion sets tracked, updated detection guidance for identity attacks, and the quarterly exercise schedule.'),
+        S('Industry Working Group · Sector Forum'),
+      ] }
+    case 'p2-w10-qr-code-mail-it':
+      return { xMailer: 'Microsoft Outlook 16.0', blocks: [
+        P(`Hi ${first},\n\nYour security key is ready to enrol. Scan the QR code in this message with your phone to open the corporate enrolment portal, or visit the portal from your managed laptop.`),
+        L('Open the enrolment portal', 'https://enrol.corp.example/mfa'),
+        S('IT Service Desk'),
+      ] }
+    case 'p2-w10-bulk-mail-hr-benefits':
+      return { xMailer: 'Benefits Platform Mailer', listUnsubscribe: '<https://meridian-payroll.example/unsubscribe>', blocks: [
+        P(`Hi ${first},\n\nOpen enrolment is live until the end of the month. Review your benefits choices and dependants in the provider portal; HR announced this send in last week's all-staff note.`),
+        L('Review your benefits choices', 'https://portal.meridian-payroll.example/enrol'),
+        S('Benefits Provider · Enrolment Team'),
+      ] }
+    case 'p2-w10-thread-hijack-lookalike':
+      return { xMailer: 'Microsoft Outlook 16.0', blocks: [
+        P('Following the contract renewal, attached is the countersigned copy for your records. Commercial terms are unchanged from the agreed draft in this thread.'),
+        S('Vendor Account Team · Northstar Logistics'),
+      ] }
+    case 'p2-w10-attachment-password-zip-legal':
+      return { xMailer: 'Microsoft Outlook 16.0', blocks: [
+        P('Attached are the case documents in an encrypted archive (case-documents.zip). As agreed, the password will be provided by phone — please call when you are ready to open it.'),
+        S('External Counsel'),
+      ] }
     default:
       return {
         xMailer: 'Microsoft Outlook 16.0',

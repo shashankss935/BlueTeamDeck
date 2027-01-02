@@ -29,6 +29,46 @@ const SUM = (keyPoints: string[], next: string) => ({ keyPoints, next })
 
 /** SOC-101 wave: scripting + AI-shifted landscape + infostealers. */
 export const SOC101_WAVE_ENRICH: TrackEnrichment = {
+  'l1q-01': {
+    intro: `The queue is the job: most L1 failures are ordering failures, not knowledge failures — the critical alert worked third, the aging tail nobody owned, the handover that restarted the investigation. This lesson exists to make the daily rhythm deliberate: severity, decay and blast radius decide order; habits keep the tail visible; ticket discipline makes the work survive the shift change.`,
+    prereqs: ['l1-01', 'l1-02'],
+    baseline: [
+      B(`Queue ordering`, `Worked by severity, age and blast radius; aging tail reviewed first`, `Strict FIFO while a critical alert ages behind password resets`, `Order is a risk decision — state it, do not inherit it from arrival time`),
+      B(`Ticket notes`, `Contemporaneous: checked, showed, unknown, next action with owner`, `Reconstructed at handover from memory and browser tabs`, `The note is the evidence the next analyst and the auditor actually read`),
+      B(`Escalation timing`, `Early and specific: ruled out X and Y, cannot explain Z`, `Late and vague, after the timebox silently expired`, `A specific ask gets a useful answer in one round`),
+    ],
+    evidence: [{
+      label: 'Queue snapshot at shift start', source: 'SIEM queue export (synthetic training data)',
+      kind: 'other',
+      content: `# SYNTHETIC TRAINING DATA — 07:00 queue, worked in this order:
+#1 CRIT  impossible travel, finance admin        age 12m  blast: payments
+#2 HIGH  EDR tamper attempt, one workstation     age 40m  blast: host
+#3 MED   password spray, no success              age 3h   blast: tenant-wide, decaying
+# tail: 9 LOW informational, oldest 26h — reviewed, two closed as known-benign with notes`,
+      fields: [
+        { name: "age + blast columns", meaning: `ordering inputs: a young critical with payment blast radius outranks an old medium` },
+        { name: "decaying spray", meaning: `no success and source blocked: risk falls with time, so it queues behind live compromise signs` },
+        { name: "tail reviewed", meaning: `the aging tail is owned explicitly, not discovered by the next shift` },
+      ],
+      proves: 'That ordering was a stated risk decision, reproducible by the next analyst',
+      doesNotProve: 'That the verdicts are correct — ordering discipline and investigation quality are separate claims',
+      correlateWith: ['the tickets themselves', 'handover notes'],
+    }],
+    interview: [
+      'Two alerts: a 3-hour-old medium with no success and a 12-minute critical on a finance admin. What order, and what do you write down about the choice?',
+      'What belongs in a ticket note so L2 never has to restart your investigation?',
+      'When do you escalate a low-severity alert you cannot explain?',
+    ],
+    refs: [
+      R('NIST SP 800-61 Rev. 3', 'incident handling functions the queue feeds'),
+      R('ITIL incident management', 'priority as impact x urgency, the queue-ordering ancestor'),
+    ],
+    summary: SUM([
+      'Order by severity, decay and blast radius — never by arrival alone.',
+      'Notes written during the work are the handover; memory is not.',
+      'Own the aging tail explicitly every shift.',
+    ], 'Security foundations next: the vocabulary every ticket is written in.'),
+  },
   'l1x-script': {
     intro: `Every serious SOC task becomes a script eventually: the same enrichment across forty hosts, the same log pull for every ticket, the same pivot three times a day. This lesson exists because the copy-paste ceiling is real — analysts who cannot bend PowerShell, Bash and Python to the evidence workflow stay slower than the queue. The on-shift problem: automate the boring middle (pull, parse, join) without ever letting the script destroy evidence or hide its own steps.`,
     // v153: l1-19 (Practical SIEM Craft) sits five lessons AFTER this one in
@@ -504,6 +544,126 @@ C) Social beacon: dest=social-platform CDN, interval 45s CoV 0.19, asymmetric 2.
 
 /** CLOUD-401 wave: device-code phishing + AI agents/SaaS. */
 export const CLOUD401_WAVE_ENRICH: TrackEnrichment = {
+  'gcpu-01': {
+    intro: `CLOUD-401 taught Microsoft and AWS planes in depth and left GCP as a mention — yet the audit question is identical: which log proves the action, and was it even being collected? This lesson exists because GCP splits that answer in two: Admin Activity logs are always on, Data Access logs are opt-in per service, and confusing the two manufactures false assurance.`,
+    prereqs: ['cloud-01', 'cloud-06'],
+    baseline: [
+      B(`Admin Activity plane`, `Always-on management events: IAM changes, resource creation, policy edits`, `Assumed to also prove object reads — it does not`, `Management events prove configuration, never data access`),
+      B(`Data Access enrolment`, `Enabled deliberately on sensitive services, cost accepted in peacetime`, `Never enabled; zero rows read as zero activity`, `Absence in an unenrolled plane proves nothing`),
+      B(`Log scope`, `Project, folder and organisation sinks understood; org sink catches new projects`, `Project-only sinks that new projects silently escape`, `Scope decides which estates your evidence covers`),
+    ],
+    evidence: [{
+      label: 'GCP audit log slice', source: 'Cloud Audit Logs export (synthetic training data)',
+      kind: 'other',
+      content: `# SYNTHETIC TRAINING DATA
+{ "logName": "projects/fin-prod/logs/cloudaudit.googleapis.com%2Factivity",
+  "protoPayload": { "methodName": "storage.buckets.update",
+    "authenticationInfo": { "principalEmail": "svc-deploy@fin-prod.iam.gserviceaccount.com" },
+    "resourceName": "projects/_/buckets/fin-exports" } }
+# Data Access log for the same bucket: NOT ENROLLED — object reads unprovable`,
+      fields: [
+        { name: "methodName", meaning: `the management verb: configuration changed, by the named principal` },
+        { name: "principalEmail", meaning: `service-account actor — join to key age and impersonation chain` },
+        { name: "NOT ENROLLED note", meaning: `the blind spot stated as a finding, not hidden by a clean search` },
+      ],
+      proves: 'That the bucket policy changed, by that service account, at that time',
+      doesNotProve: 'Whether anyone read the objects afterwards — that plane was never collected',
+      correlateWith: ['IAM policy diff', 'Data Access enrolment census'],
+    }],
+    interview: [
+      'A bucket was made public for six hours and Data Access logging was off. What can you prove, and what must the report state?',
+      'Why is Admin Activity always-on but Data Access opt-in, and who should own that decision?',
+      'Where do folder- and organisation-level sinks change your evidence coverage?',
+    ],
+    refs: [
+      R('Google Cloud Audit Logs documentation', 'the four log types and their retention'),
+      R('GCP IAM best practices', 'service-account hygiene the logs audit'),
+    ],
+    summary: SUM([
+      'Admin Activity proves configuration; Data Access proves reads — never confuse them.',
+      'Enrolment is a peacetime decision; absence in an unenrolled plane proves nothing.',
+      'Scope sinks at folder/organisation level or new projects escape evidence.',
+    ], 'Next: GCP identity abuse — service accounts, bindings and workload identity.'),
+  },
+  'gcpu-02': {
+    intro: `GCP identity abuse rarely looks like a password attack: it looks like a service account doing exactly what its bindings allow, from somewhere it should never be. This lesson exists to read bindings, keys and impersonation chains as the attack surface, and to replace standing keys with workload identity before an incident forces the issue.`,
+    prereqs: ['gcpu-01', 'cloud-14'],
+    baseline: [
+      B(`Service-account keys`, `Rare, short-lived, inventoried; federation preferred`, `Years-old user-managed keys copied into CI variables and laptops`, `A key is a password that never expires until you make it`),
+      B(`IAM bindings`, `Least-privilege roles, conditions, group-based grants`, `Primitive Owner/Editor on projects, direct user bindings, no conditions`, `Bindings are the paths-to-admin census — read them as surface`),
+      B(`Impersonation chains`, `Short, logged, purpose-bound token creator grants`, `Chains that let a low-privilege identity mint admin tokens unnoticed`, `Impersonation joins identities; audit the joins, not just the nodes`),
+    ],
+    evidence: [{
+      label: 'Binding and key census extract', source: 'GCP IAM policy export (synthetic training data)',
+      kind: 'other',
+      content: `# SYNTHETIC TRAINING DATA
+binding: roles/storage.admin  member: serviceAccount:etl@fin-prod.iam.gserviceaccount.com
+key: etl key created 2024-03-11, last used 2026-12-30 from ASN never seen before
+binding: roles/iam.serviceAccountTokenCreator  member: user:contractor@example.com
+  -> can impersonate etl@ -> storage.admin on fin-exports`,
+      fields: [
+        { name: "key age + new ASN", meaning: `a dormant credential resurrecting from new geography is the finding` },
+        { name: "TokenCreator binding", meaning: `the impersonation join that turns a contractor login into storage admin` },
+        { name: "primitive scope", meaning: `storage.admin on the project, not one bucket — blast radius by binding` },
+      ],
+      proves: 'That a standing path from contractor identity to storage admin existed and a dormant key woke up',
+      doesNotProve: 'Who used the key — attribution needs the Data Access and network planes joined',
+      correlateWith: ['Admin Activity log', 'key usage census'],
+    }],
+    interview: [
+      'Why does deleting a leaked service-account key not close the incident by itself?',
+      'What makes an impersonation chain more dangerous than a single over-privileged account?',
+      'When does workload identity federation remove the key problem entirely?',
+    ],
+    refs: [
+      R('GCP service account best practices', 'keyless authentication patterns'),
+      R('Workload Identity Federation documentation', 'external identity exchange without stored keys'),
+    ],
+    summary: SUM([
+      'Bindings, keys and impersonation chains are the GCP attack surface.',
+      'Dormant keys resurrecting from new ASNs are findings, not noise.',
+      'Federation beats rotation: remove the standing credential where possible.',
+    ], 'Next: GCP operations depth — the standing audit that keeps this surface honest.'),
+  },
+  'cloud-19707': {
+    intro: `Knowing the GCP planes is not the same as operating them: estates drift, bindings accumulate, and the monthly review is where a forged token or a dormant key surfaces before data loss does. This lesson exists to turn the audit planes, service-account economics and org-policy perimeter into a standing review with outputs an owner can act on.`,
+    prereqs: ['gcpu-01', 'gcpu-02'],
+    baseline: [
+      B(`Paths-to-admin census`, `Counted, versioned, diffed monthly; growth explained per path`, `Unknown until an incident enumerates it for you`, `The diff is the detection: unexplained growth is the alert`),
+      B(`Org-policy perimeter`, `Constraints deny dangerous shapes (public buckets, SA key creation)`, `Policies assumed from a slide, exemptions granted quietly`, `A constraint that can be exempted silently is a suggestion`),
+      B(`Multi-cloud join`, `One grammar across Azure, AWS and GCP: verb, principal, census`, `Three consoles, three vocabularies, no joined timeline`, `Attackers cross clouds in one story; evidence must too`),
+    ],
+    evidence: [{
+      label: 'Monthly GCP surface review extract', source: 'Cloud asset inventory export (synthetic training data)',
+      kind: 'other',
+      content: `# SYNTHETIC TRAINING DATA — monthly diff
+paths-to-admin: 13 -> 17  (4 explained: time-boxed migration grants, ticketed)
+SA keys older than 180d: 6   Data Access enrolment gaps: 2 sensitive services
+org-policy exemptions granted this month: 1 (no ticket reference) <- investigate`,
+      fields: [
+        { name: "paths-to-admin diff", meaning: `growth decomposed into explained and unexplained — the review product` },
+        { name: "key age census", meaning: `standing credentials made visible before they are abused` },
+        { name: "exemption without ticket", meaning: `the guardrail hole with an actor and a timestamp` },
+      ],
+      proves: 'That the admin surface grew and one exemption lacks an owner or ticket',
+      doesNotProve: 'That the growth is malicious — decomposition comes before verdict',
+      correlateWith: ['IAM binding census', 'change tickets'],
+    }],
+    interview: [
+      'What makes a monthly surface review a detection rather than a report?',
+      'Which org-policy constraint would you propose first for a typical estate, and what shape does it eliminate?',
+      'How do you join one actor story across Azure, AWS and GCP evidence?',
+    ],
+    refs: [
+      R('GCP organisation policy documentation', 'constraint catalogue and exemption mechanics'),
+      R('Cloud Asset Inventory', 'the census source for surface reviews'),
+    ],
+    summary: SUM([
+      'Diff the surface monthly; unexplained growth is the alert.',
+      'Org policies make dangerous shapes impossible — audit the exemptions.',
+      'One investigative grammar, three cloud dialects.',
+    ], 'Next: Kubernetes and container security, where identity meets workload.'),
+  },
   'cloudu-01': {
     intro: `The cloud entry technique this lesson investigates needs no phishing page and no password capture: a device-code flow shows the user a code and a link, and approving it (often after a helpdesk-style vishing nudge) hands the adversary an authenticated session in the tenant. It exists because the attack moved from credentials to authorization flows, and the investigation must read OAuth grant logs, device-code sign-in patterns and conditional-access gaps rather than password hashes. The on-shift problem: recognize the device-code fingerprint and unwind what the granted token can reach.`,
     prereqs: ['cloud-02', 'cloud-03'],
@@ -599,6 +759,45 @@ activity: 02:00-04:00 nightly, 4.1 GB external egress, sessions from 2 ASNs
 
 /** DET-401 wave: bridge + ATT&CK v20 authoring + AI-attack detection. */
 export const DET401_WAVE_ENRICH: TrackEnrichment = {
+  'det-19702': {
+    intro: `Detections are only as good as the data pipeline under them: schemas drift, fields empty out, ingestion bills grow, and rules keep firing on yesterday shape of the data. This lesson exists because detection engineers who cannot engineer data — schema contracts, cost models, parquet-scale storage — ship rules that silently stop meaning anything.`,
+    prereqs: ['det-13', 'det-14'],
+    baseline: [
+      B(`Schema contract`, `Versioned fields, change review, field-population monitored`, `Collector update renames a field; joins empty out silently`, `A renamed field is a detection outage with no error message`),
+      B(`Cost model`, `Cost per source weighed against detections fired from it`, `Verbose sources ingested forever because nobody owns the bill`, `Unpriced telemetry gets cut in a panic, usually the wrong source`),
+      B(`Retention tiers`, `Hot tier for alerting, parquet lake for retrospective hunting`, `Everything hot until finance deletes history wholesale`, `Tiering decided in peacetime beats deletion decided in a budget meeting`),
+    ],
+    evidence: [{
+      label: 'Field-population and cost extract', source: 'SIEM ingestion report (synthetic training data)',
+      kind: 'other',
+      content: `# SYNTHETIC TRAINING DATA — weekly data-quality gate
+source=edr_process  field=process.command_line  populated=98.2%  cost=$1,840/mo  rules_fired=41
+source=proxy        field=url.category          populated=61.0%  cost=$2,310/mo  rules_fired=3  <- fix or cut
+schema change: auth.result -> auth.outcome (collector v9) — 6 rules join on old name`,
+      fields: [
+        { name: "populated %", meaning: `the gate: below threshold, rules joining on the field are fiction` },
+        { name: "cost vs rules fired", meaning: `the economics sentence for keeping, fixing or cutting a source` },
+        { name: "schema change line", meaning: `the silent outage, caught by contract review instead of an incident` },
+      ],
+      proves: 'That one source is expensive and thin, and a schema change threatens six rules',
+      doesNotProve: 'That the detections themselves are good — data quality is necessary, not sufficient',
+      correlateWith: ['rule registry', 'collector change log'],
+    }],
+    interview: [
+      'A field your rules join on drops from 98% to 60% populated. What do you do before the next alert?',
+      'How do you argue to keep an expensive source, in numbers a budget owner accepts?',
+      'What belongs in a schema contract between collector owners and detection engineers?',
+    ],
+    refs: [
+      R('Apache Parquet format documentation', 'columnar storage for hunting-scale retention'),
+      R('ECS / CIM schema references', 'normalisation targets the contract pins'),
+    ],
+    summary: SUM([
+      'Schema contracts prevent silent detection outages.',
+      'Price every source against the detections it feeds.',
+      'Tier retention deliberately; hunt the lake, alert on the hot tier.',
+    ], 'Next: efficacy — proving the detections on this pipeline actually work.'),
+  },
   'det-bridge-01': {
     intro: `This bridge exists because the jump from SOC-201 investigator to DET-401 detection engineer used to be a cliff: two vocabularies, no shared artifact, no on-ramp. It carries exactly four things across the gap — the behavioral spec (what to detect, stated as adversary behavior), the query-shaping budget (what your data can answer at what cost), the tuning loop (false-positive budget as an engineering number), and the content lifecycle (rules are living artifacts under review). The on-shift problem it solves: an L2 with a strong hypothesis and no idea how it becomes a rule.`,
     prereqs: ['l2-05', 'l2-11'],
@@ -743,6 +942,45 @@ R3 variant-stable: browser-cred-store read by unsigned binary (family behavior)
 
 /** CTI-401 wave: disruption/post-takedown + AI in the cycle. */
 export const CTI401_WAVE_ENRICH: TrackEnrichment = {
+  'cti-19701': {
+    intro: `Intelligence that never touches a control is commentary. Deception closes the loop: planted credentials, canary documents and honeytokens turn adversary curiosity into high-fidelity alerts, and grading those tripwires like sensors tells you whether your intelligence about actor behaviour was right. This lesson exists to operationalise intel, not just publish it.`,
+    prereqs: ['cti-07', 'cti-08'],
+    baseline: [
+      B(`Honeytoken silence`, `Planted, registered, monitored; legitimate use near zero`, `Tokens planted and forgotten, or triggered weekly by backups until muted`, `A tripwire nobody watches is decoration`),
+      B(`Operationalization loop`, `Intel -> control or tripwire -> observation -> revised intel`, `Reports published, nothing changed, nobody measured`, `The loop closing is the product; the report is an intermediate`),
+      B(`Deception grading`, `Time-to-page and false-trigger rate measured like any sensor`, `Assumed effective because it exists`, `Ungraded deception is a hypothesis, not a control`),
+    ],
+    evidence: [{
+      label: 'Honeytoken tripwire event', source: 'Deception platform alert (synthetic training data)',
+      kind: 'other',
+      content: `# SYNTHETIC TRAINING DATA
+2026-12-28T02:14Z canary credential used: AKIA-CANARY-EXAMPLE from 203.0.113.44
+  planted: repo wiki page, owner=cti-team, expected silence=total
+  first use since planting (74 days) — page SOC, preserve source, hunt sibling tokens`,
+      fields: [
+        { name: "expected silence", meaning: `legitimate use near zero is what makes the alert high-fidelity` },
+        { name: "owner + planting record", meaning: `the register that stops responders chasing their own tripwires` },
+        { name: "sibling tokens", meaning: `one trip means check the whole deception layer for the same actor` },
+      ],
+      proves: 'That someone used a credential that exists only to be stolen',
+      doesNotProve: 'Who, or how far they got — the tripwire starts the investigation, it does not finish it',
+      correlateWith: ['cloud audit log for the source', 'deception register'],
+    }],
+    interview: [
+      'Why is a honeytoken alert higher fidelity than most signature alerts?',
+      'What operational failures turn deception into noise?',
+      'How does a tripwire observation revise the intelligence that planted it?',
+    ],
+    refs: [
+      R('MITRE Engage', 'deception planning framework'),
+      R('Canarytokens documentation', 'practical token types and alerting'),
+    ],
+    summary: SUM([
+      'Deception turns intel into observation: plant, register, monitor, grade.',
+      'Expected silence is the fidelity mechanism.',
+      'Close the loop: observations revise the intelligence that planted the trap.',
+    ], 'Next: sharing communities and proving CTI value to the people who fund it.'),
+  },
   'ctiu-01': {
     intro: `Disruption operations — Lumma\'s May 2025 takedown, its weeks-later resurgence, the takedown-pipeline of sinkhole-and-seize — changed what CTI has to deliver: post-takedown ecosystem intelligence, not just actor profiles. This lesson exists because your consumers now ask "what actually changed when the banner came down" and the honest answer requires tracking infrastructure migration, brand recycling and affiliate dispersion across providers. The on-shift problem: read a takedown\'s aftermath as a map of who rebuilt, where, and how fast.`,
     prereqs: ['cti-04', 'cti-11'],

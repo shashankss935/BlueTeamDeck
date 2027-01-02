@@ -486,7 +486,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
             guided={guided}
           />
         </TabsContent>
-        {ev?.endpoint ? <TabsContent value="endpoint"><EndpointTab e={ev.endpoint} /></TabsContent> : null}
+        {ev?.endpoint ? <TabsContent value="endpoint"><EndpointTab e={ev.endpoint} classified={Boolean(a.classification)} /></TabsContent> : null}
         {ev?.network ? <TabsContent value="network"><NetworkTab e={ev.network} /></TabsContent> : null}
         {ev?.cloud ? <TabsContent value="cloud"><CloudTab e={ev.cloud} /></TabsContent> : null}
         {ev?.corp ? <TabsContent value="context"><CorpContextTab a={a} level={level === 'all' ? 'L2' : (level as 'L1' | 'L2' | 'L3')} /></TabsContent> : null}

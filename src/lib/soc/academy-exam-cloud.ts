@@ -583,15 +583,15 @@ const QUESTIONS: ExamQuestion[] = [
   },
   {
     topic: 'Defender & XDR',
-    q: 'Defender for Endpoint emits an alert on a production Linux server missing from the security team’s deployment inventory. What should you confirm first?',
+    q: 'Defender for Cloud Apps flags an approved-brand OAuth app with Mail.ReadWrite and dormant activity suddenly calling Microsoft Graph from a hosting ASN. What is the best SC-200 control pairing?',
     options: [
-      'Launch an immediate automated full-disk antivirus scan before identifying who owns or built the host',
-      'Confirm asset ownership and enrollment legitimacy to resolve shadow onboarding or inventory gaps',
-      'Close the alert as testing noise because untracked servers rarely host sensitive production secrets',
-      'Review tenant E5 licensing capacity limits before triaging alerts tied to non-inventoried workloads',
+      'Trust the app permanently because the OAuth consent display name matches an approved enterprise vendor',
+      'Revoke the grant in App Governance and enforce Conditional Access App Control session policies',
+      'Disable Shadow IT firewall discovery uploads so legitimate users no longer trigger SaaS app alerts',
+      'Delete the Microsoft Entra tenant Conditional Access baseline and rely solely on password expiration',
     ],
     answer: 1,
-    explain: 'An alert from an unknown host flags an inventory blind spot or unauthorized enrollment. Determining ownership, criticality, and whether your SOC actually controls the host must precede destructive containment actions like isolation—while keeping active investigation alive.',
+    explain: 'App names are trivially spoofed; always verify the verified publisher ID, app registration GUID, and granted scopes. App Governance flags risky or over-privileged OAuth apps and supports revocation, while Conditional Access App Control enforces session-level controls (monitor, block downloads, protect files).',
   },
   {
     topic: 'Defender & XDR',
@@ -607,15 +607,15 @@ const QUESTIONS: ExamQuestion[] = [
   },
   {
     topic: 'Defender & XDR',
-    q: 'During post-incident review, analysts discover a Defender XDR alert-tuning suppression rule hid activity matching a live intrusion. What failed?',
+    q: 'An analyst wires an AI agent to the Microsoft Sentinel MCP Server to triage phishing alerts and draft KQL queries. Which control prevents silent poisoning and unauthorized containment?',
     options: [
-      'Nothing failed, because permanent suppression rules improve analyst efficiency and eliminate fatigue',
-      'Suppressions lacked lifecycle governance—owners, rationale, expiry dates, and regression testing',
-      'The Defender XDR cloud portal suffered a silent memory leak requiring manual browser cache resets',
-      'Tenant administrators cannot create alert-suppression rules; only Microsoft SOC engineers own them',
+      'Assign Owner role permissions on the Sentinel workspace so the agent can disable broken analytics rules',
+      'Enforce read-only RBAC, treat log fields as untrusted input, and validate KQL schemas before trusting zero rows',
+      'Pass raw phishing email bodies straight into privileged system instructions to improve triage accuracy',
+      'Permit automatic account deletion whenever an LLM summary estimates greater than fifty percent confidence',
     ],
     answer: 1,
-    explain: 'Alert-tuning and suppression rules are negative detection content: they dictate what the SOC chooses not to see. Like detection rules, every suppression needs an owner, documented justification, expiration date, and periodic review when attacker tradecraft evolves.',
+    explain: 'Sentinel MCP Server tool collections expose data exploration and triage operations; run them with read-only least-privilege RBAC, require human approval for containment, treat retrieved email/log content as untrusted data (mitigating indirect prompt injection T1698), and verify AI-drafted KQL field names against live tables.',
   },
   {
     topic: 'Defender & XDR',

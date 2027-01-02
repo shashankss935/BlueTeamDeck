@@ -35,7 +35,7 @@ export const ARTIFACT_PACKS: ArtifactPack[] = [
     id: 'pack-dfir-host',
     title: 'DFIR Host Artefacts: Memory, MFT, USN, EVTX',
     trackCode: 'SOC-301',
-    lessonIds: ['d301-01', 'd301-02', 'd301-03', 'd301-06'],
+    lessonIds: ['d301-01', 'd301-02', 'd301-06'],
     guideOff: true,
     simulated: true,
     vm: {

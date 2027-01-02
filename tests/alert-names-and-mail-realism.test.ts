@@ -9,7 +9,7 @@ import { setSeed } from '../src/lib/soc/shared/ids'
 import { renderMailMessage } from '../src/lib/soc/shared/mail-message'
 
 describe('standard alert titles across full catalogue', () => {
-  test('zero severity prefixes, CHG ticket spoilers, meta suffixes, or verdict spoilers across 1,135 templates x 4 seeds', () => {
+  test('zero severity prefixes, CHG ticket spoilers, meta suffixes, or verdict spoilers across 1,247 templates x 4 seeds', () => {
     const violations: string[] = []
     for (const t of ALERT_TEMPLATES) {
       for (const s of [1, 2, 3, 4]) {
@@ -90,7 +90,7 @@ describe('authentic email evidence, bodies, and RFC 5322 headers', () => {
 })
 
 describe('endpoint and malware bench telemetry quality', () => {
-  test('zero parent-proc or flagged-proc placeholder nodes across all 1,135 templates', () => {
+  test('zero parent-proc or flagged-proc placeholder nodes across all 1,247 templates', () => {
     const stubs: string[] = []
     for (const t of ALERT_TEMPLATES) {
       setSeed(77)

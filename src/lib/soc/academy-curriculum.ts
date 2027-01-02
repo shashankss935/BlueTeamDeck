@@ -20,6 +20,7 @@ import { attachLessonGlossary } from './academy-glossary-terms'
 import { applyUpgrades } from './academy-upgrade'
 import { applyExamReadinessSections } from './academy-exam-readiness-overlay'
 import { applyDepthLessons } from './academy-depth'
+import { applyLessonSequence, honestMinutes } from './academy-lesson-sequence'
 
 // Academy 5.0: the enrichment overlay (intro, prereqs, baseline,
 // evidence artifacts, interview prep, references, summary) is merged
@@ -27,10 +28,14 @@ import { applyDepthLessons } from './academy-depth'
 // v56: the 2026 currency upgrade (web-researched reality-check sections
 // on every lesson + new gap lessons) is spliced on top of that, followed
 // by the M0 + 2026-wave overlays and per-track Exam-Readiness Mastery
-// sections aligned to SC-200 (Oct 2026), CySA+ V4, and Security+.
+// sections aligned to SC-200 (Oct 2026 blueprint), CySA+ (CS0-004) and Security+ SY0-801 as recorded in academy-standards.ts.
 export const ACADEMY_TRACKS: AcademyTrack[] = (() => {
   const enriched = enrichAll([L1_TRACK, L2_TRACK, L3_TRACK, NET_TRACK, CLOUD_TRACK, DET_TRACK, CTI_TRACK])
-  const upgraded = applyExamReadinessSections(applyDepthLessons(enrichLateAdditions(applyUpgrades(enriched))))
+  // Sequence layer (2027-01-02): wires 8 ghost lessons in, puts
+  // depth lessons in topical order, then re-runs late enrichment
+  // for the wired lessons and recomputes honest minutes last.
+  const sequenced = applyLessonSequence(applyDepthLessons(enrichLateAdditions(applyUpgrades(enriched))))
+  const upgraded = honestMinutes(applyExamReadinessSections(enrichLateAdditions(sequenced)))
   for (const t of upgraded) attachLessonGlossary(t.lessons)
   return upgraded
 })()

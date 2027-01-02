@@ -877,7 +877,7 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
                 <TabsContent value="logs"><LogsTab a={focus} /></TabsContent>
                 {ev?.email ? <TabsContent value="email"><EmailTab e={ev.email} /></TabsContent> : null}
                 {ev?.identity ? <TabsContent value="identity"><IdentityTab e={ev.identity} /></TabsContent> : null}
-                {ev?.endpoint ? <TabsContent value="endpoint"><EndpointTab e={ev.endpoint} /></TabsContent> : null}
+                {ev?.endpoint ? <TabsContent value="endpoint"><EndpointTab e={ev.endpoint} classified={Boolean(focus.classification)} /></TabsContent> : null}
                 {ev?.network ? <TabsContent value="network"><NetworkTab e={ev.network} /></TabsContent> : null}
                 {ev?.cloud ? <TabsContent value="cloud"><CloudTab e={ev.cloud} /></TabsContent> : null}
                 {ev?.corp ? <TabsContent value="context"><CorpContextTab a={focus} level={sel.level} /></TabsContent> : null}

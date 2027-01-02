@@ -121,15 +121,19 @@ export async function loadAcademyTrack(code: string): Promise<AcademyTrack | nul
     'DET-401': async () => ({ lessons: (await import('./academy-depth/depth2')).DEPTH2_DET401_LESSONS }),
     'CTI-401': async () => ({ lessons: [...(await import('./academy-depth/cti-401')).DEPTH_CTI401_LESSONS, ...(await import('./academy-depth/depth2')).DEPTH2_CTI401_LESSONS] }),
   }
-  const p = Promise.all([loader(), DEPTH_LOADERS[code]?.() ?? Promise.resolve({ lessons: [] })])
-    .then(([{ track, enrich, upgrade, late }, depth]) => {
+  const p = Promise.all([loader(), DEPTH_LOADERS[code]?.() ?? Promise.resolve({ lessons: [] }), import('./academy-lesson-sequence')])
+    .then(([{ track, enrich, upgrade, late }, depth, sequence]) => {
       const base = mergeEnrich(track, enrich)
       const upgradedLessons = base.lessons.map((l) => {
         const c = upgrade.currency[l.id]
         return c ? { ...l, sections: [...l.sections, { h: c.h, md: c.md }] } : l
       })
       const withNew = mergeEnrich({ ...base, lessons: [...upgradedLessons, ...upgrade.newLessons] }, late)
-      const withDepth = [...withNew.lessons, ...depth.lessons]
+      // Sequence layer (2027-01-02): wire ghost lessons in, retire
+      // thin depth duplicates, topical order — same as curriculum.ts,
+      // then late enrichment for the wired lessons.
+      const sequenced = sequence.applyLessonSequence([{ ...withNew, lessons: [...withNew.lessons, ...depth.lessons] }])[0]!
+      const withDepth = mergeEnrich(sequenced, late).lessons
       const readiness = EXAM_READINESS_SECTIONS[code]
       const finalLessons = readiness
         ? withDepth.map((l) =>
@@ -138,8 +142,9 @@ export async function loadAcademyTrack(code: string): Promise<AcademyTrack | nul
               : l,
           )
         : withDepth
-      attachLessonGlossary(finalLessons)
-      const assembled: AcademyTrack = { ...withNew, lessons: finalLessons }
+      const honest = sequence.honestMinutes([{ ...withNew, lessons: finalLessons }])[0]!
+      attachLessonGlossary(honest.lessons)
+      const assembled: AcademyTrack = honest
       cache.set(code, assembled)
       inflight.delete(code)
       return assembled

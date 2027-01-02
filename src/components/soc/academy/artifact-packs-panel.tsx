@@ -17,7 +17,7 @@
 //   • Strict sd-* Signal Desk tokens (zero hardcoded hex).
 // ============================================================
 
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, useEffect  } from 'react'
 import {
   Bookmark, CheckCircle2, ChevronLeft, Copy, FileText, FolderOpen,
   Layers, Package, Search, Send, Shield, StickyNote, TerminalSquare, X, XCircle,
@@ -38,7 +38,11 @@ export interface ArtifactPackGradeResult {
   maxScore: number
   pct: number
   passed: boolean
-  perTask: Array<{ taskId: string; correct: boolean; points: number; earned: number }>
+  perTask: Array<{ taskId: string; correct: boolean; partial?: boolean; points: number; earned: number }>
+  attempt?: number
+  attemptsRemaining?: number
+  debriefWithheld?: boolean
+  feedback?: string
   guideOff?: boolean
 }
 
@@ -335,18 +339,32 @@ export function ArtifactPackRunner({
   const [activePath, setActivePath] = useState(pack.vm.files[0]?.path ?? '')
   const [lineFilter, setLineFilter] = useState('')
   const [bookmarks, setBookmarks] = useState<string[]>([])
-  const [scratchpad, setScratchpad] = useState('')
+  const [scratchpad, setScratchpad] = useState(() => {
+    try { return localStorage.getItem(`btd-academy-draft:pack:${pack.id}:notes`) ?? '' } catch { return '' }
+  })
   const [summaryCopied, setSummaryCopied] = useState(false)
   const [cmd, setCmd] = useState('')
   const [termLog, setTermLog] = useState<Array<{ cmd: string; out: string }>>([])
   const [history, setHistory] = useState<string[]>([])
   const [histIdx, setHistIdx] = useState<number>(-1)
-  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const packDraftKey = `btd-academy-draft:pack:${pack.id}`
+  const [answers, setAnswers] = useState<Record<string, string>>(() => {
+    try { return JSON.parse(localStorage.getItem(`${packDraftKey}:answers`) ?? '{}') as Record<string, string> } catch { return {} }
+  })
   const [busy, setBusy] = useState(false)
   const [grade, setGrade] = useState<ArtifactPackGradeResult | null>(null)
   const [copied, setCopied] = useState(false)
   const termEndRef = useRef<HTMLDivElement | null>(null)
 
+  useEffect(() => {
+    const id = setTimeout(() => {
+      try {
+        localStorage.setItem(`${packDraftKey}:answers`, JSON.stringify(answers))
+        localStorage.setItem(`${packDraftKey}:notes`, scratchpad)
+      } catch { /* device-local only */ }
+    }, 400)
+    return () => clearTimeout(id)
+  }, [answers, scratchpad, packDraftKey])
   const activeFile = pack.vm.files.find((f) => f.path === activePath) ?? pack.vm.files[0]
   const totalPts = pack.tasks.reduce((s, t) => s + t.points, 0)
   const filledCount = pack.tasks.filter((t) => (answers[t.id] ?? '').trim().length > 0).length
@@ -687,12 +705,14 @@ export function ArtifactPackRunner({
                       onChange={(e) => setAnswers((prev) => ({ ...prev, [task.id]: e.target.value }))}
                       placeholder="Enter evidence value…"
                       aria-label={`Answer for task ${idx + 1}`}
-                      className="mt-2 h-8 w-full rounded-md border border-sd-line bg-sd-surface px-2.5 font-mono text-[11.5px] text-sd-ink placeholder:text-sd-sec-dim outline-none focus:border-sd-cobalt"
+                      className="mt-2 min-h-[44px] w-full rounded-md border border-sd-line bg-sd-surface px-2.5 font-mono text-[11.5px] text-sd-ink placeholder:text-sd-sec-dim outline-none focus:border-sd-cobalt"
                     />
                     {res ? (
                       <div className="mt-1.5 flex items-center gap-1.5 font-mono text-[10.5px]">
                         {res.correct ? (
                           <><CheckCircle2 className="h-3.5 w-3.5 text-sd-mint-text" aria-hidden /><span className="font-semibold text-sd-mint-text">Correct ({res.earned}/{res.points})</span></>
+                        ) : res.partial ? (
+                          <><CheckCircle2 className="h-3.5 w-3.5 text-sd-sevmed" aria-hidden /><span className="font-semibold text-sd-sevmed">Partial credit ({res.earned}/{res.points}) — close; check the exact evidence value</span></>
                         ) : (
                           <><XCircle className="h-3.5 w-3.5 text-sd-accent" aria-hidden /><span className="font-semibold text-sd-accent">Incorrect ({res.earned}/{res.points})</span></>
                         )}
@@ -708,13 +728,13 @@ export function ArtifactPackRunner({
                 type="button"
                 disabled={busy}
                 onClick={() => void submitPack()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-sd-cobalt px-4 py-2 text-[12px] font-semibold text-sd-base transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-sd-cobalt px-4 py-2 text-[12px] font-semibold text-sd-base transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" aria-hidden /> {busy ? 'Grading…' : 'Submit for server grading'}
               </button>
               <button
                 type="button"
-                onClick={() => { setAnswers({}); setGrade(null) }}
+                onClick={() => { setAnswers({}); setGrade(null); try { localStorage.removeItem(`${packDraftKey}:answers`) } catch { /* local only */ } }}
                 className="rounded-md border border-sd-line bg-sd-surface2 px-3 py-2 text-[11.5px] text-sd-sec hover:text-sd-ink"
               >
                 Reset
@@ -731,7 +751,7 @@ export function ArtifactPackRunner({
                     : 'border-sd-line bg-sd-surface2 text-sd-ink',
               )}>
                 {!grade.ok ? (
-                  <p className="text-[12px] text-sd-accent">{grade.error}</p>
+                  <p className="text-[12px] text-sd-accent" role="alert">{grade.error}</p>
                 ) : (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -740,9 +760,12 @@ export function ArtifactPackRunner({
                         {grade.passed ? 'Passed' : 'Not yet passed'} — {grade.pct}% ({grade.score}/{grade.maxScore} pts)
                       </span>
                     </div>
-                    <span className="font-mono text-[10px] text-sd-sec-mid">server-graded · 70% pass</span>
+                    <span className="font-mono text-[10px] text-sd-sec-mid">
+                        server-graded · 70% pass{typeof grade.attemptsRemaining === 'number' ? ` · ${grade.attemptsRemaining} attempt(s) left this hour` : ''}
+                      </span>
                   </div>
                 )}
+                {grade.ok && grade.feedback ? <p className="mt-2 text-[11.5px] leading-relaxed text-sd-sec" aria-live="polite">{grade.feedback}</p> : null}
               </div>
             ) : null}
           </Panel>

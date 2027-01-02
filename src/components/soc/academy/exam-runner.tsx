@@ -134,7 +134,14 @@ interface ExamWire {
   questions: McqView[]
 }
 
-interface PbqGradeWire { id: string; type: string; earned: number; possible: number; explain: string }
+interface PbqGradeWire {
+  id: string; type: string; earned: number; possible: number; explain: string
+  // per-interaction correctness from the server grader (row/field/blank
+  // ids -> correct?). Computed by gradePbq and already on the wire;
+  // the debrief below renders it so learners see WHICH interactions
+  // scored, not just the total (2027-01-02 counts audit §5).
+  detail?: Record<string, boolean>
+}
 interface ExamPostResponse {
   ok: boolean
   mode: string
@@ -574,6 +581,21 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
                       </span>
                       <span className={cn('font-mono text-[12px] font-bold', pct >= 0.6 ? 'text-sd-mint-text' : 'text-sd-sevcrit')}>{g.earned}/{g.possible} pts</span>
                     </div>
+                    {g.detail && Object.keys(g.detail).length ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Per-interaction results">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-sd-sec-mid">
+                          {Object.values(g.detail).filter(Boolean).length}/{Object.keys(g.detail).length} interactions
+                        </span>
+                        {Object.entries(g.detail).map(([key, ok]) => (
+                          <span key={key} title={key}
+                            className={cn('rounded-md border px-1.5 py-px font-mono text-[10px] font-semibold',
+                              ok ? 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text'
+                                 : 'border-sd-sevcrit/40 bg-sd-sevcrit/10 text-sd-sevcrit')}>
+                            {ok ? '✓' : '✗'} {key.replace(':cls', ' class').replace(':escalate', ' escalate').replace(':sev', ' severity').replace(':act', ' handling')}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                     <p className="mt-1.5 text-[11.5px] leading-relaxed text-sd-sec">{g.explain}</p>
                   </div>
                 )

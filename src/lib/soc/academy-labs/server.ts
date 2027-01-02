@@ -81,9 +81,9 @@ export const LAB_GRADING: Record<string, LabGrading> = {
   },
   'kql-impossible-travel': {
     hints: [
-      'SigninLogs | where RiskLevel == "high" is the fastest cut.',
+      'SigninLogs | where RiskLevelDuringSignIn == "high" is the fastest cut (== is case-sensitive in KQL).',
       'Add and ResultType == 0 to keep only successful sign-ins.',
-      'Project UserPrincipalName, Country, IPAddress for the report.',
+      'Project UserPrincipalName, Location, IPAddress for the report.',
     ],
     checks: [
       c('ran', 'Query returned the high-risk sign-ins', 30, 'resultContains', ['m.petrova']),
@@ -95,13 +95,13 @@ export const LAB_GRADING: Record<string, LabGrading> = {
   },
   'kql-process-tree': {
     hints: [
-      'where Image contains "powershell" shows three PowerShells — only one is evil.',
-      'Add and ParentImage contains "WINWORD" to isolate the document-spawned shell.',
-      'Then search ParentImage contains "powershell" to see what it launched.',
+      'where FolderPath contains "powershell" shows three PowerShells — only one is evil.',
+      'Add and InitiatingProcessFolderPath contains "WINWORD" to isolate the document-spawned shell.',
+      'Then search InitiatingProcessFolderPath contains "powershell" to see what it launched.',
     ],
     checks: [
       c('ran', 'Query found the malicious PowerShell', 30, 'resultContains', ['-enc', 'winword']),
-      c('parent', 'Used parent-process reasoning', 20, 'inputUses', ['parentimage']),
+      c('parent', 'Used parent-process reasoning', 20, 'inputUses', ['initiatingprocessfolderpath', 'initiatingprocessfilename', 'parentimage']),
       c('chain', 'Findings describe the chain', 25, 'findingsMention', ['winword', 'invoice', 'rundll32', 'certutil']),
       c('host', 'Findings name host and user', 25, 'findingsMention', ['ws-fin-014', 'a.rahman']),
     ],
@@ -136,7 +136,7 @@ export const LAB_GRADING: Record<string, LabGrading> = {
   },
   'sigma-encoded-powershell': {
     hints: [
-      'Selection fields indent six spaces under selection:.',
+      'Standard Sigma YAML: 2-space indent — selection: under detection:, fields one level deeper (any consistent indent works here).',
       'Image|endswith: \'\\powershell.exe\' plus CommandLine|contains: \'-enc\'.',
       'The build script uses -File and Get-Service has no flags — your rule should spare both.',
     ],
@@ -331,7 +331,7 @@ export const LAB_GRADING: Record<string, LabGrading> = {
     ],
   },
   "kql-certutil-hunt": {
-    hints: ["Image contains certutil is broad; urlcache narrows to download.", "Project Computer/Account — scoping fields, not raw dumps.", "A negative hunt needs the same query across the fleet window."],
+    hints: ["FolderPath contains certutil is broad; urlcache in ProcessCommandLine narrows to download.", "Project DeviceName/AccountName — scoping fields, not raw dumps.", "A negative hunt needs the same query across the fleet window."],
     checks: [
       c("ran", "Hunt found certutil download", 35, "resultContains", ["ws-fin-014"]),
       c("filter", "Filtered download flags", 15, "inputUses", ["urlcache"]),
@@ -465,7 +465,7 @@ export const LAB_GRADING: Record<string, LabGrading> = {
     ],
   },
   "kql-process-baseline": {
-    hints: ["distinct Image is the baseline inventory.", "powershell/certutil/rundll32 are dual-use — parent+commandline decides.", "Rare images on finance hosts deserve first-seen alerting."],
+    hints: ["distinct FolderPath is the baseline inventory.", "powershell/certutil/rundll32 are dual-use — parent+commandline decides.", "Rare images on finance hosts deserve first-seen alerting."],
     checks: [
       c("ran", "Listed distinct images", 30, "resultContains", ["powershell"]),
       c("distinct", "Used distinct", 20, "inputUses", ["distinct"]),
@@ -654,48 +654,48 @@ export function labHints(labId: string): string[] | null {
 const CAPSTONE_EVIDENCE: Record<string, Record<string, string[][]>> = {
   'capstone-l1-shift': {
     summary: [['severity', 'critical', 'high'], ['escalat', 'handover', 'shift lead']],
-    evidence: [['svc.backup'], ['203.0.113.77'], ['invoice.docm', 'winword'], ['4625', 'failures']],
+    evidence: [['svc.backup'], ['203.0.113.77'], ['invoice.docm', 'winword'], ['4625', 'failures'], ['4624', 'logon type', 'type 10'], ['dmarc', 'return-path', 'reply-to', 'header']],
     classification: [['true positive', 'malicious', 'real attack'], ['false positive', 'benign', 'normal logon', 'noise']],
-    escalation: [['disable', 'reset password', 'lock'], ['isolate', 'block'], ['escalate', 'level 2', 'l2']],
+    escalation: [['disable', 'reset password', 'lock'], ['isolate', 'block'], ['escalate', 'level 2', 'l2'], ['authority', 'within l1', 'request', 'packet']],
     handover: [['open question', 'next check', 'follow up', 'pending'], ['timeline', 'times', 'overnight']],
   },
   'capstone-l2-intrusion': {
-    timeline: [['invoice.docm', 'download'], ['powershell', '-enc', 'encoded'], ['rundll32', 'persistence', 'run key'], ['certutil'], ['proxy', 'post', 'exfil']],
-    scope: [['ws-fin-014'], ['a.rahman'], ['other hosts', 'fleet', 'estate', 'search', 'hunt']],
+    timeline: [['invoice.docm', 'download'], ['powershell', '-enc', 'encoded'], ['rundll32', 'persistence', 'run key', '4698', 'scheduled task'], ['certutil'], ['proxy', 'post', 'exfil']],
+    scope: [['ws-fin-014'], ['a.rahman'], ['other hosts', 'fleet', 'estate', 'search', 'hunt'], ['malfind', 'volatility', 'memory', 'rwx'], ['kerberos', '4769', 'adcs', '4662', 'active directory']],
     containment: [['isolate'], ['persistence', 'run key', 'remove'], ['reset', 'revoke'], ['block']],
     impact: [['bytes', 'mb', 'megabyte', 'volume'], ['pastebin-mirror', 'destination']],
     detection: [['sigma', 'yara', 'spl', 'kql', 'rule', 'query'], ['alert', 'detect', 'monitor']],
   },
   'capstone-l3-hunt': {
-    hypothesis: [['hypothesis'], ['data source', 'telemetry', 'dataset', 'logs']],
-    hunt: [['query', 'filter', 'spl', 'kql'], ['pivot'], ['negative', 'no other', 'not found', 'ruled out']],
-    forensics: [['prefetch', 'shimcache'], ['run key', 'persistence'], ['executed']],
-    detection: [['sigma'], ['yara'], ['false positive', 'tuning', 'allowlist']],
+    hypothesis: [['hypothesis'], ['data source', 'telemetry', 'dataset', 'logs'], ['connector', 'coverage', 'ingestion', 'silent', 'lag']],
+    hunt: [['query', 'filter', 'spl', 'kql'], ['pivot'], ['negative', 'no other', 'not found', 'ruled out'], ['4104', '1102', 'script block', 'log clear'], ['4662', 'dcsync', '4769', 'kerberoast']],
+    forensics: [['prefetch', 'shimcache'], ['run key', 'persistence'], ['executed'], ['malfind', 'volatility', 'rwx', 'lsass', 'sysmon 10']],
+    detection: [['sigma'], ['yara'], ['false positive', 'tuning', 'allowlist'], ['uint16', 'pe magic', 'wildcard', 'filesize']],
     risk: [['residual', 'remaining risk', 'limit'], ['next hunt', 'follow-up hunt', 'future']],
   },
   'capstone-networking': {
-    dns: [['tunnel.example.net'], ['frame.len', 'large', 'oversized', '940'], ['dns.qry.name', 'subdomain', 'encoded']],
-    http: [['post'], ['198.51.100.77'], ['cleartext', 'plain http', 'unencrypted']],
-    correlation: [['10.20.4.31'], ['same host', 'same source', 'both channels']],
-    controls: [['block'], ['dns', 'resolver', 'egress'], ['proxy', 'firewall'], ['alert', 'threshold', 'monitor']],
+    dns: [['tunnel.example.net'], ['frame.len', 'large', 'oversized', '940'], ['dns.qry.name', 'subdomain', 'encoded'], ['txt', 'hex-encoded', 'hex encoded']],
+    http: [['post'], ['198.51.100.77'], ['cleartext', 'plain http', 'unencrypted'], ['ja4', 'sni', 'tls fingerprint', 'curl']],
+    correlation: [['10.20.4.31'], ['same host', 'same source', 'both channels'], ['sysmon 3', 'eventid 3', 'netscan', 'socket', 'pid']],
+    controls: [['block'], ['dns', 'resolver', 'egress'], ['proxy', 'firewall'], ['alert', 'threshold', 'monitor'], ['ja4 hunt', 'fingerprint hunt', 'allowlist resolver', 'dns policy']],
   },
   'capstone-cloud-identity': {
     timeline: [['m.petrova'], ['brazil', 'br'], ['germany', 'de', 'normal']],
-    assessment: [['impossible travel'], ['high risk', 'risklevel', 'risk level'], ['exchange', 'mailbox']],
-    containment: [['revoke', 'sessions'], ['reset'], ['mfa'], ['forwarding', 'inbox rule', 'rules']],
-    policy: [['conditional access'], ['mfa', 'multifactor', 'multi-factor'], ['legacy auth', 'compliant device', 'risk-based']],
+    assessment: [['impossible travel'], ['high risk', 'risklevel', 'risk level'], ['exchange', 'mailbox'], ['5136', 'gpo', 'group policy'], ['connector', 'lag', 'silent', 'blind spot', 'telemetry']],
+    containment: [['revoke', 'sessions'], ['reset'], ['mfa'], ['forwarding', 'inbox rule', 'rules'], ['entra connect', 'sync isolation', 'isolate sync']],
+    policy: [['conditional access'], ['mfa', 'multifactor', 'multi-factor'], ['legacy auth', 'compliant device', 'risk-based'], ['phishing-resistant', 'fido2', 'passkey', 'number matching']],
   },
   'capstone-detection': {
-    coverage: [['powershell'], ['certutil'], ['dns', 'tunnel', 'office', 'winword']],
-    precision: [['false positive'], ['build.ps1', 'benign', 'get-service', 'normal dns'], ['test', 'matched', 'spared']],
-    triage: [['level 1', 'l1', 'triage'], ['isolate', 'escalate', 'first']],
-    lifecycle: [['tuning'], ['owner', 'review', 'cadence'], ['drift', 'version', 'test']],
+    coverage: [['powershell'], ['certutil'], ['dns', 'tunnel', 'office', 'winword'], ['adcs', 'esc1', '4887', 'enrollee_supplies_subject'], ['1102', 'log clear', 'wevtutil']],
+    precision: [['false positive'], ['build.ps1', 'benign', 'get-service', 'normal dns'], ['test', 'matched', 'spared'], ['fixture', 'regression', 'ci gate', 'pipeline']],
+    triage: [['level 1', 'l1', 'triage'], ['isolate', 'escalate', 'first'], ['transpile', 'spl', 'kql', 'sentinel', 'splunk']],
+    lifecycle: [['tuning'], ['owner', 'review', 'cadence'], ['drift', 'version', 'test'], ['schema drift', 'column rename', 'breaking change']],
   },
   'capstone-cti': {
-    ttps: [['phishing', 'lure', 'invoice'], ['powershell'], ['persistence'], ['dns tunnel', 'tunnelling', 'exfiltration'], ['att&ck', 'mitre', 'technique']],
-    indicators: [['198.51.100.77', '203.0.113.77'], ['confidence'], ['expiry', 'expire', 'shelf life']],
-    inference: [['inference', 'assess', 'likely'], ['observed', 'observation'], ['attribution', 'cannot attribute', 'unknown actor']],
-    collection: [['collect', 'collection'], ['requirement', 'gap', 'next']],
+    ttps: [['phishing', 'lure', 'invoice'], ['powershell'], ['persistence'], ['dns tunnel', 'tunnelling', 'exfiltration'], ['att&ck', 'mitre', 'technique'], ['stix', 'opencti', 'intrusion-set']],
+    indicators: [['198.51.100.77', '203.0.113.77'], ['confidence'], ['expiry', 'expire', 'shelf life'], ['warninglist', 'to_ids', 'decay', 'misp'], ['revoked', 'rumor', 'unverified']],
+    inference: [['inference', 'assess', 'likely'], ['observed', 'observation'], ['attribution', 'cannot attribute', 'unknown actor'], ['diamond', 'adversary', 'capability', 'victim']],
+    collection: [['collect', 'collection'], ['requirement', 'gap', 'next'], ['tlp', 'dissemination', 'sharing', 'sanitiz']],
   },
 }
 
@@ -778,7 +778,8 @@ export function capstoneIntegrity(
   const sectionSignals = ['summary', 'timeline', 'evidence', 'scope', 'containment', 'impact', 'detection', 'handover', 'recommend', 'risk', 'conclusion', 'assessment', 'controls', 'policy', 'collection', 'hypothesis', 'hunt', 'forensic', 'triage', 'lifecycle', 'inference', 'indicator']
   const sections = sectionSignals.filter((s) => lower.includes(s)).length
   const briefOverlap = briefEchoRatio(report, extra?.briefText)
-  const tooFast = Boolean(extra?.certGate && typeof extra.elapsedSec === 'number' && extra.elapsedSec < 90 && words.length >= 300)
+  const tooFast = Boolean(extra?.certGate && typeof extra.elapsedSec === 'number' && words.length >= 300
+    && (extra.elapsedSec < 90 || extra.elapsedSec < words.length / 3))
   const reasons: string[] = []
   if (words.length >= 150 && uniqueRatio < 0.32) reasons.push(`vocabulary collapse (unique-word ratio ${uniqueRatio.toFixed(2)})`)
   if (repeatedRatio > 0.25) reasons.push(`repeated sentences (${Math.round(repeatedRatio * 100)}%)`)
@@ -786,7 +787,7 @@ export function capstoneIntegrity(
   if (coveredGroups >= 4 && semanticRatio < 0.4) reasons.push('evidence terms appear in lists, not analytical sentences')
   if (briefOverlap >= 0.65 && words.length >= 120) reasons.push(`high brief echo (${Math.round(briefOverlap * 100)}% copied phrasing)`)
   const hardStuffing = reasons.length > 0
-  if (tooFast) reasons.push(`unusually fast submission (${extra!.elapsedSec}s for ${words.length} words — review flag)`)
+  if (tooFast) reasons.push(`paste-speed submission (${extra!.elapsedSec}s for ${words.length} words — gated below the pass line, not just flagged)`)
   return {
     words: words.length, sentences: sentences.length,
     uniqueRatio: Math.round(uniqueRatio * 100) / 100,
@@ -846,18 +847,30 @@ export function gradeCapstone(capstoneId: string, report: string, opts: Capstone
   // Anti-stuffing cap: a stuffed or copied-brief report cannot pass.
   if (integrity.stuffing) score = Math.min(score, 49)
   if (opts.certGate && integrity.sections < 3) score = Math.min(score, 59)
+  // Too-fast paste gate: a 300+ word cert report arriving faster
+  // than sustained human drafting (>180 wpm incl. thinking time,
+  // or <90s outright) cannot pass this attempt, however good the
+  // text is. It is gated, not merely flagged for review.
+  const gates: string[] = []
+  if (opts.certGate && integrity.tooFast) {
+    score = Math.min(score, 49)
+    gates.push('too-fast paste gate: report arrived faster than it could be drafted in the timed window — start a fresh attempt and write inside it')
+  }
   const withinWindow = opts.withinWindow ?? true
-  const passed = score >= capstone.passMark && !integrity.stuffing && withinWindow
+  const passed = score >= capstone.passMark && !integrity.stuffing && !integrity.tooFast && withinWindow
   const feedback = integrity.words < minWords
     ? `Your report is ${integrity.words} words — ${opts.certGate ? 'a timed certification capstone needs at least 300' : 'a capstone report needs at least 150'} words of real analysis before evidence scoring applies. Use the deliverable sections as headings and cite evidence under each.`
     : integrity.stuffing
       ? `Integrity check: this reads as keyword-stuffed or prompt-echoed (${integrity.reasons.join('; ')}), so the score is capped below the pass line. Rewrite as analysis: one claim per sentence, evidence cited, reasoning shown.`
-      : !withinWindow
-        ? 'Submitted outside the timed window, so this attempt cannot satisfy the certification gate. Start a fresh timed attempt and submit inside the window.'
-        : deterministicFeedback(capstone.title, score, checks)
+      : gates.length
+        ? `Integrity gate: ${gates.join('; ')}. This attempt is capped below the pass line.`
+        : !withinWindow
+          ? 'Submitted outside the timed window, so this attempt cannot satisfy the certification gate. Start a fresh timed attempt and submit inside the window.'
+          : deterministicFeedback(capstone.title, score, checks)
   return {
     ok: true, score, passed, checks, run: null, feedback, feedbackSource: 'deterministic',
     integrity,
+    ...(gates.length ? { gates } : {}),
     ...(opts.certGate ? { certGate: { trackCode: capstone.trackCode, timedMinutes: capstone.timedMinutes, elapsedSec: opts.elapsedSec ?? null, withinWindow } } : {}),
   }
 }

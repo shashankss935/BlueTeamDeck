@@ -925,6 +925,17 @@ Migration is incremental and political, so sequence it by blast radius: start wi
 
 The sequence: confirm scope (which consumers use this secret, from the inventory or from auth telemetry), choose the order, execute with a break-glass path ready — local administrator access, console fallback — then **verify**: watch authentication-failure telemetry for consumers you missed, confirm the attacker-side failure (the operations stop), and document timestamps for the incident record. The runbook is rehearsed or it is theoretical: tabletop it with the platform team before you need it at 03:00, because the middle of an incident is the worst possible time to discover the consumer list was stale.`,
     },
+    {
+      h: 'SC-200 platform operations: Defender for Cloud Apps, Sentinel MCP Server, Security Copilot, Summary Rules, ASR & Attack Disruption',
+      md: `Modern Microsoft SOC operations span six tightly coupled capabilities tested across SC-200 (Oct 2026) and day-to-day enterprise triage:
+
+- **Defender for Cloud Apps (Cloud App Security / App Governance):** discovers Shadow IT via firewall/proxy logs, enforces **Conditional Access App Control** session policies (monitor, block download, require encryption), and flags over-privileged or dormant **OAuth apps** under App Governance. Never confuse an approved SaaS app with an approved *tenant* or *OAuth grant*—attacker apps frequently mimic trusted SaaS names.
+- **Microsoft Sentinel MCP Server (Model Context Protocol):** exposes curated, **read-only** Sentinel data exploration and triage tool collections to AI agents and analysts. Always bind MCP Server access to least-privilege RBAC, treat retrieved log/email text as **untrusted data** (defense against indirect prompt injection, **T1698**), and require human approval before any containment action.
+- **Security Copilot (embedded SOC assistance):** accelerates incident summarization, script deobfuscation, and NL-to-KQL drafting. Always verify generated KQL tables, time ranges, and filters against live schema before trusting zero-row results—an LLM hallucinated field name silently produces a false negative.
+- **Summary Rules (Sentinel cost & long-horizon hunting):** run scheduled KQL aggregations into custom log tables on predictable cadences (e.g., hourly/daily identity or egress rollups), shrinking raw ingestion/query cost while keeping 180–365 day baselines fast to hunt.
+- **Attack Surface Reduction (ASR) rules:** deploy in **Audit mode** first to measure business line-of-business exclusions (Office child processes, LSASS credential stealing, unsigned USB/PSExec) before flipping to **Block mode** or **Warn**—never flip straight to Block across production fleets without telemetry review.
+- **Automatic Attack Disruption (Defender XDR):** autonomously contains high-confidence, multi-stage attacks (HumOR/AiTM-class BEC, ransomware) in real time by isolating devices or disabling Entra accounts across signals. On shift, always validate whether automated disruption already fired (check action status and revert legitimate business blocks only after verifying proof, never blindly).`,
+    },
   ],
   tips: [
     'Baseline per-identity usage grammar — user-agent, ASN, operation mix — because a stolen key is visible only as deviation from one identity history, never a global average.',

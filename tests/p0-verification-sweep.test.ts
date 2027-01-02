@@ -120,7 +120,7 @@ describe('v50x P0 — severity must not predict truth (the structural half, bank
     // v603 wave 3 adds 9 Critical stories; their Medium benign twins are
     // re-stamped High by the same pass (twin one step below TP — the P0
     // rule). Measured: 20 legacy + 9 wave-3 = 29.
-    expect(LEGACY_TWINS_NORMALIZED).toBe(29)
+    expect(LEGACY_TWINS_NORMALIZED).toBe(28) // wave 10: one former pair now shares its rule with a third template
     // and the wave half stays equalized
     const waveTwins = ALERT_TEMPLATES.filter((t) => WAVE_KEYS.includes(t.key))
     expect(waveTwins.length).toBe(26)

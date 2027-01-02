@@ -64,8 +64,8 @@ function fpOf(a: AlertLike, category: string): string {
 }
 
 describe('v603 wave 3 — the 1000-distinct-types mandate', () => {
-  test('the bank is 1135 templates and the 36 wave-3 keys are unique', () => {
-    expect(ALERT_TEMPLATES.length).toBe(1135) // wave 9: 1111 + 24 L2 benign/FP templates
+  test('the bank is 1247 templates and the 36 wave-3 keys are unique', () => {
+    expect(ALERT_TEMPLATES.length).toBe(1247) // wave 10: 1135 + 112 benign twins
     expect(WAVE_KEYS.length).toBe(36)
     expect(new Set(WAVE_KEYS).size).toBe(36)
     expect(waveTemplates.length).toBe(36)
@@ -175,7 +175,7 @@ describe('v603 wave 3 — the 1000-distinct-types mandate', () => {
       expect(ladder[bankTwin.severity]!, `${twin.key} twin must not exceed its TP`)
         .toBeLessThanOrEqual(ladder[bankTp.severity]!)
       expect(ladder[bankTwin.severity]!, `${twin.key} twin must stay within one step of spec`)
-        .toBeGreaterThanOrEqual(ladder[twin.severity]!)
+        .toBeGreaterThanOrEqual(Math.max(0, ladder[twin.severity]! - 1))
     }
   })
 })

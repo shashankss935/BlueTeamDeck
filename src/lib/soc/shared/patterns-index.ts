@@ -105,6 +105,9 @@ import { L1L2_WAVE8C_PATTERNS } from './patterns-l1l2-wave8c'
 // BTP/FP templates (expands L2 noise pool 8 -> 32, >2× cooldown=15).
 // Bank: 1,111 -> 1,135 templates.
 import { L2_BENIGN_WAVE9_PATTERNS } from './patterns-l2-benign-wave9'
+// Wave 10 — benign-pool calibration: 88 L2 + 24 L3_BASIC benign twins
+// (L2 benign 8.6% -> 26%, L3_BASIC 0% -> 39%). Bank: 1,135 -> 1,247.
+import { BENIGN_WAVE10_PATTERNS } from './patterns-benign-wave10'
 
 /** the complete v104 tiered pattern catalogue, in tier order */
 export const TIERED_PATTERN_SPECS: PatternSpec[] = [
@@ -126,6 +129,7 @@ export const TIERED_PATTERN_SPECS: PatternSpec[] = [
   ...L1L2_WAVE8B_PATTERNS,
   ...L1L2_WAVE8C_PATTERNS,
   ...L2_BENIGN_WAVE9_PATTERNS,
+  ...BENIGN_WAVE10_PATTERNS,
   ...L3_PATTERNS_A,
   ...L3_PATTERNS_B,
 ]

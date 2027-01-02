@@ -15,11 +15,11 @@ import { ALERT_TEMPLATES } from '@/lib/soc/shared/templates'
 
 test('[wiring] the [test] preload runs the severity pass before this file imports templates', () => {
   // scheduled-egress-lookalike: the c2-beacon story's benign twin —
-  // authored Low, normalized to ONE step below its Critical TP
+  // authored Low, recalibrated (2027-01-02, V<=0.20) below its Critical TP
   const twin = ALERT_TEMPLATES.find((t) => t.key === 'scheduled-egress-lookalike')!
   expect(twin).toBeTruthy()
-  expect(twin.gen(undefined).severity).toBe('High')
+  expect(twin.gen(undefined).severity).toBe('Medium')
   // and the drawn gen output matches the re-stamped template field
   const again = ALERT_TEMPLATES.find((t) => t.key === 'noise-mfa-reenroll')!
-  expect(again.severity).toBe('High') // twin of the Critical mfa-new-device-after-risk TP
+  expect(again.severity).toBe('Critical') // recalibrated twin of the Critical mfa-new-device-after-risk TP (severity no longer predicts truth)
 })

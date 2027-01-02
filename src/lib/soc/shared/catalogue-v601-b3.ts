@@ -545,7 +545,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     description: `The finance reporting service generated ${eventCount} reports and exported ${count} GB in the quarter-close window — scheduled job FIN-QC, service account, destination the finance share, exactly like the previous four quarters.`,
     srcIP: intIp(ctx), dstIP: intIp(ctx, 'second'), srcPort: eport(), dstPort: 445, protocol: 'SMB',
     hostname: 'fin-rpt-01', username: 'svc-finance-rpt',
-    rawLog: `{"ts":"${logTs(200)}","job":"FIN-QC (quarter close)","service":"svc-finance-rpt","reports":${eventCount},"gb":${count},"destination":"finance share (documented)","history":"identical 4 prior quarters","approvals":"controller sign-off in place"}`,
+    rawLog: `{"ts":"${logTs(200)}","job":"FIN-QC","service":"svc-finance-rpt","reports":${eventCount},"gb":${count},"destination":"//fin-srv/exports"}`,
     mitreId: 'T1560', mitreName: 'Archive Collected Data', mitreTactic: 'Collection',
     groundTruth: 'Benign True Positive',
     triageGuide: 'Mass export rules catch insiders; the scheduled finance job is the recurring legitimate bulk exporter. Service account, documented destination, and quarter-close history close it.',
