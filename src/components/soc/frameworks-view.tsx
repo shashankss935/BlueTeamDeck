@@ -42,10 +42,84 @@ import type {  FrameworkTutorData  } from '@/lib/soc/ai-task-types'
 import { TRAINING_CATEGORIES, difficultySpec, lengthSpec, modeSpec } from '@/lib/soc/training/types'
 import { levelsForKey } from '@/lib/soc/shared/level-fit'
 import type { AnalystLevel, TrainingSelection } from '@/lib/soc/training/types'
+import { launchTrainingScenario } from '@/lib/soc/training/launch-client'
 import {
   Milestone, Network, Search, ChevronDown, Target, Layers, Route, ShieldAlert,
-  Sparkles, BookOpen, Table2, Play, Diamond, Triangle, Wrench, Award, ArrowRight,
+  Sparkles, BookOpen, Table2, Play, Diamond, Triangle, Wrench, Award, Loader2, ArrowRight,
 } from 'lucide-react'
+
+const TOOLKIT_EXAMPLES: Record<string, { plain: string; example: string; useWhen: string }> = {
+  diamond: {
+    plain: 'Connects four sides of every single alert: Who (Adversary), Tool (Capability), Server/IP (Infrastructure), and Target (Victim).',
+    example: 'One beacon alert links: Unknown crew → th.exe hash → 198.51.100.77 → FRT-APP-02. Pivot any corner to find related alerts.',
+    useWhen: 'Pivoting from one clue to scope an entire campaign.',
+  },
+  pyramid: {
+    plain: 'Ranks indicators by how painful it is for an attacker to change them — hashes at the bottom (easy), behaviors/TTPs at the top (hard).',
+    example: 'Blocking a file hash fails the second malware is rebuilt; detecting "Office spawns encoded PowerShell" catches every rebuild.',
+    useWhen: 'Choosing whether to write a quick block or a lasting detection rule.',
+  },
+  ukc: {
+    plain: 'Modern 18-step upgrade to the 7-stage Kill Chain grouped into IN (get access), THROUGH (move inside), and OUT (steal/impact).',
+    example: 'Pass 1 enters by phish; Pass 2 loops back through Delivery internally via SMB with stolen credentials — something the 7-stage chain cannot show.',
+    useWhen: 'Documenting multi-stage intrusions that loop or pivot internally.',
+  },
+  'nist-csf': {
+    plain: 'Leadership-level map of a whole security program across 6 functions: Govern, Identify, Protect, Detect, Respond, Recover.',
+    example: 'SIEM rules live in Detect; patching sits in Protect; incident playbooks sit in Respond; clean backups sit in Recover.',
+    useWhen: 'Explaining SOC coverage and gaps to managers or auditors.',
+  },
+  'nist-ir': {
+    plain: 'The official 4-phase incident response playbook: Prepare → Detect & Analyze → Contain/Eradicate/Recover → Post-Incident Activity.',
+    example: 'Confirming a live beacon puts you in Detect & Analyze; isolating the host and removing the scheduled task completes Containment & Eradication.',
+    useWhen: 'Running a real incident from first alert to lessons learned.',
+  },
+  picerl: {
+    plain: 'SANS 6-step IR checklist: Preparation, Identification, Containment, Eradication, Recovery, Lessons Learned.',
+    example: 'Disabling the VPN account contained access, but skipping Eradication left the scheduled task alive — beacons kept running for 9 days.',
+    useWhen: 'Checking you did not skip a step during a stressful shift.',
+  },
+  d3fend: {
+    plain: 'The defensive partner to MITRE ATT&CK: maps concrete countermeasures (harden, detect, isolate, evict) directly to attack techniques.',
+    example: 'Against T1059.001 PowerShell abuse, D3FEND recommends Script Execution Analysis (detect) and Execution Isolation (contain).',
+    useWhen: 'Turning an ATT&CK finding into concrete remediation actions.',
+  },
+  'intel-cycle': {
+    plain: 'Turns raw noisy data into usable decisions through 6 repeating steps: Direction, Collection, Processing, Analysis, Dissemination, Feedback.',
+    example: 'SOC asks "are we targeted by QR phishing?" → CTI collects feeds, filters false clues, briefs analysts, and tunes rules based on hits.',
+    useWhen: 'Building or reviewing a threat intelligence brief.',
+  },
+  tlp: {
+    plain: 'Traffic Light Protocol 2.0 sets who is allowed to read a report: RED (named people), AMBER+STRICT (your org only), AMBER (org+clients), GREEN (community), CLEAR (public).',
+    example: 'If your internal report quotes one TLP:RED line from a partner, the entire document becomes TLP:RED unless they approve downgrading it.',
+    useWhen: 'Sharing IOCs, post-mortems, or advisories inside or outside your org.',
+  },
+  admiralty: {
+    plain: 'Grades intel with two honest tags: Source Reliability (A=proven reliable to F=unknown) and Info Credibility (1=confirmed to 6=unknown).',
+    example: 'An unverified anonymous forum post about an exploit is rated E4 — never write it in a CISO brief as if it were A1 confirmed fact.',
+    useWhen: 'Separating solid telemetry from rumors in threat intel.',
+  },
+  stride: {
+    plain: 'Breaks security threats into 6 broken properties: Spoofing, Tampering, Repudiation, Info Disclosure, Denial of Service, Elevation of Privilege.',
+    example: 'Clearing Windows Security logs breaks Repudiation (the audit trail is gone); an API showing another customer’s invoice breaks Info Disclosure.',
+    useWhen: 'Reviewing a new app, API, or alert to name what actually broke.',
+  },
+  cvss: {
+    plain: 'Scores how severe a flaw is in theory (0.0–10.0) — always combine it with Exposure, Asset Value, EPSS, and CISA KEV before patching.',
+    example: 'A 7.1 internet-facing VPN flaw on CISA KEV gets patched tonight before a 9.8 bug sitting on an isolated offline lab server.',
+    useWhen: 'Deciding which vulnerabilities deserve emergency patching first.',
+  },
+  peak: {
+    plain: 'Splunk’s 3-step hunting framework (Prepare, Execute, Act with Knowledge) with 3 hunt types: Hypothesis, Baseline, and Model-Assisted.',
+    example: 'Hypothesis: "Attackers hide persistence in scheduled tasks." Query 4698 events, rule out IT tickets, then convert real finds into alerts.',
+    useWhen: 'Proactively hunting for threats that did not trigger an alert.',
+  },
+  hmm: {
+    plain: 'Hunting Maturity Model (HMM0–HMM4) measures how ready your SOC is to hunt — from relying only on alerts (0) to automating hunts (4).',
+    example: 'A team with centralized logs but no repeatable hunt notebooks is usually HMM1/HMM2; writing scheduled hunts moves it to HMM3.',
+    useWhen: 'Planning how to level up a SOC team’s detection and hunting maturity.',
+  },
+}
 
 /* ---------------- small building blocks ---------------- */
 
@@ -163,7 +237,17 @@ function trainSelectionFor(key: string): TrainingSelection {
     .map((c) => c.id)
   const fit = levelsForKey(key)
   const level: AnalystLevel = fit[0] ?? 'L1'
-  return { level, mode: 'guided', categories: cats.slice(0, 2), difficulty: 'standard', length: 'standard', skills: [], pathId: undefined }
+  return {
+    level,
+    mode: 'guided',
+    categories: cats.slice(0, 2),
+    difficulty: 'standard',
+    length: 'standard',
+    skills: [],
+    pathId: undefined,
+    templateKey: key,
+    autoStart: true,
+  }
 }
 
 /* ---------------- tab 1 — Cyber Kill Chain ---------------- */
@@ -262,6 +346,8 @@ function TechniqueCard({ tech, open, onToggle, templateIdx }: {
 }) {
   const setTrainingPreset = useSoc((s) => s.setTrainingPreset)
   const setView = useSoc((s) => s.setView)
+  const pushNotif = useSoc((s) => s.pushNotif)
+  const [busyKey, setBusyKey] = useState<string | null>(null)
   // v42: AI technique tutor — plain-English + per-tier on-shift usage
   const tutor = useAiTask<FrameworkTutorData>('framework-tutor')
   const refs = templateIdx.get(tech.id) ?? []
@@ -328,21 +414,34 @@ function TechniqueCard({ tech, open, onToggle, templateIdx }: {
             <Block title="Detection advice" items={tech.detection} tone="text-sd-mint/90" />
             <Block title="Benign lookalikes" items={tech.lookalikes} tone="text-sd-sevhigh/90" />
             <div>
-              <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-mid/90">Practise it in this platform</div>
+              <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-mid/90">Practise this exact alert</div>
               {refs.length ? (
                 <div className="space-y-1">
-                  {refs.map((r) => (
-                    <div key={r.key} className="flex items-center gap-1.5 rounded border border-sd-line bg-sd-base/60 px-1.5 py-1">
-                      <span className={cn('rounded px-1 font-mono text-[8px] font-bold',
-                        r.severity === 'Critical' ? 'bg-sd-sevcrit-btn/15 text-sd-sevcrit-soft' : r.severity === 'High' ? 'bg-sd-orange-btn/15 text-sd-orange-ink' : 'bg-sd-line text-sd-sec')}>{r.severity}</span>
-                      <span className="min-w-0 flex-1 truncate text-[10px] text-sd-sec-strong">{r.title}</span>
-                      <button
-                        onClick={() => { setTrainingPreset(trainSelectionFor(r.key)); setView('training') }}
-                        className="press flex items-center gap-1 rounded bg-sd-cobalt px-1.5 py-0.5 text-[9px] font-bold text-sd-base">
-                        <Play className="h-2.5 w-2.5" /> Train
-                      </button>
-                    </div>
-                  ))}
+                  {refs.map((r) => {
+                    const isBusy = busyKey === r.key
+                    return (
+                      <div key={r.key} className="flex items-center gap-1.5 rounded border border-sd-line bg-sd-base/60 px-2 py-1.5">
+                        <span className={cn('shrink-0 rounded px-1 py-px font-mono text-[8.5px] font-bold',
+                          r.severity === 'Critical' ? 'bg-sd-sevcrit-btn/15 text-sd-sevcrit-soft' : r.severity === 'High' ? 'bg-sd-orange-btn/15 text-sd-orange-ink' : 'bg-sd-line text-sd-sec')}>{r.severity}</span>
+                        <span className="min-w-0 flex-1 truncate text-[10.5px] text-sd-sec-strong" title={r.title}>{r.title}</span>
+                        <button
+                          type="button"
+                          disabled={busyKey !== null}
+                          title={`Launch Training Lab directly on "${r.title}"`}
+                          onClick={() => {
+                            setBusyKey(r.key)
+                            void launchTrainingScenario(
+                              trainSelectionFor(r.key),
+                              { setTrainingPreset, setView, pushNotif, label: r.title },
+                            ).finally(() => setBusyKey(null))
+                          }}
+                          className="press inline-flex shrink-0 items-center gap-1 rounded bg-sd-cobalt-btn px-2 py-0.5 text-[9.5px] font-bold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep disabled:opacity-60">
+                          {isBusy ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Play className="h-2.5 w-2.5" />}
+                          {isBusy ? 'Starting…' : 'Train'}
+                        </button>
+                      </div>
+                    )
+                  })}
                 </div>
               ) : <p className="text-[10px] text-sd-sec-mid">No template in this simulator exercises {tech.id} yet — read the detection advice as your hunt hypothesis.</p>}
             </div>
@@ -579,6 +678,49 @@ function DiamondTab({ bestScore, onComplete }: { bestScore?: number; onComplete:
         <p className="mt-1.5 text-[11px] leading-snug text-sd-sec">
           Every intrusion event connects four vertices: an <span className="font-bold text-sd-ink-2">Adversary</span> deploys a <span className="font-bold text-sd-ink-2">Capability</span> over <span className="font-bold text-sd-ink-2">Infrastructure</span> against a <span className="font-bold text-sd-ink-2">Victim</span>. The model&apos;s superpower is not the picture — it is that ANY feature on ANY vertex pivots to every other vertex. One event = one diamond; an intrusion = a chain of diamonds linked by pivots.
         </p>
+      </div>
+
+      {/* interactive visual diamond */}
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-text">Visual map — click any corner to inspect pivots</span>
+          <span className="text-[10px] text-sd-sec-dim">1 event = 1 diamond</span>
+        </div>
+        <div className="mx-auto max-w-[420px]">
+          <svg viewBox="0 0 420 220" className="h-auto w-full" role="img" aria-label="Diamond Model of Intrusion Analysis connecting Adversary, Capability, Infrastructure, and Victim">
+            <line x1="210" y1="36" x2="78" y2="110" className="stroke-sd-line-soft" strokeWidth="2" />
+            <line x1="210" y1="36" x2="342" y2="110" className="stroke-sd-line-soft" strokeWidth="2" />
+            <line x1="78" y1="110" x2="210" y2="184" className="stroke-sd-line-soft" strokeWidth="2" />
+            <line x1="342" y1="110" x2="210" y2="184" className="stroke-sd-line-soft" strokeWidth="2" />
+            <line x1="78" y1="110" x2="342" y2="110" className="stroke-sd-cobalt/40" strokeWidth="1.5" strokeDasharray="4 4" />
+            <line x1="210" y1="36" x2="210" y2="184" className="stroke-sd-cobalt/40" strokeWidth="1.5" strokeDasharray="4 4" />
+            {[
+              { i: 0, x: 210, y: 28, label: DIAMOND_VERTICES[0]?.name ?? 'Adversary' },
+              { i: 1, x: 78, y: 110, label: DIAMOND_VERTICES[1]?.name ?? 'Capability' },
+              { i: 2, x: 342, y: 110, label: DIAMOND_VERTICES[2]?.name ?? 'Infrastructure' },
+              { i: 3, x: 210, y: 192, label: DIAMOND_VERTICES[3]?.name ?? 'Victim' },
+            ].map((node) => {
+              const active = sel === node.i
+              return (
+                <g key={node.i} role="button" tabIndex={0} className="cursor-pointer focus:outline-none"
+                  onClick={() => setSel(node.i)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(node.i) } }}>
+                  <rect
+                    x={node.x - 62} y={node.y - 18} width="124" height="36" rx="10"
+                    className={active ? 'fill-sd-cobalt-btn stroke-sd-cobalt-btn' : 'fill-sd-base stroke-sd-line-soft hover:stroke-sd-cobalt'}
+                    strokeWidth={active ? 2 : 1.5}
+                  />
+                  <text
+                    x={node.x} y={node.y + 4} textAnchor="middle"
+                    className={cn('text-[11px] font-bold', active ? 'fill-sd-on-cobalt' : 'fill-sd-ink')}
+                  >
+                    {node.label}
+                  </text>
+                </g>
+              )
+            })}
+          </svg>
+        </div>
       </div>
 
       {/* vertex rail */}
@@ -851,8 +993,25 @@ function ToolkitDetail({
 }) {
   const setView = useSoc((s) => s.setView)
   const drillId = TOOLKIT_DRILL_FOR[id]
+  const guide = TOOLKIT_EXAMPLES[id]
   return (
     <div className="space-y-2.5">
+      {guide ? (
+        <div className="grid gap-2 md:grid-cols-3">
+          <div className="rounded-md border border-sd-cobalt/25 bg-sd-cobalt/[0.04] p-2.5">
+            <div className="text-[9px] font-black uppercase tracking-wider text-sd-cobalt-text">How it works (plain English)</div>
+            <p className="mt-1 text-[10.5px] leading-relaxed text-sd-sec-strong">{guide.plain}</p>
+          </div>
+          <div className="rounded-md border border-sd-mint/25 bg-sd-mint/[0.04] p-2.5">
+            <div className="text-[9px] font-black uppercase tracking-wider text-sd-mint-text">Real example</div>
+            <p className="mt-1 text-[10.5px] leading-relaxed text-sd-sec-strong">{guide.example}</p>
+          </div>
+          <div className="rounded-md border border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/[0.04] p-2.5">
+            <div className="text-[9px] font-black uppercase tracking-wider text-sd-sevhigh">When to use it</div>
+            <p className="mt-1 text-[10.5px] leading-relaxed text-sd-sec-strong">{guide.useWhen}</p>
+          </div>
+        </div>
+      ) : null}
       <p className="text-[11px] leading-snug text-sd-sec-strong"><span className="font-bold text-sd-cobalt-text">Why it matters:</span> {why}</p>
       {id === 'diamond' ? (
         <div className="space-y-1.5">
@@ -1239,18 +1398,63 @@ function ToolkitTab({
 /* ---------------- root view ---------------- */
 
 const TABS = [
-  { id: 'chain', label: 'Cyber Kill Chain', icon: Milestone, blurb: 'The 7-stage attack progression model — behaviors, evidence, lookalikes, response — plus the CRIMSON TOLL investigation console: triage 21 artifacts, classify, tag ATT&CK, file verdicts.' },
-  { id: 'attack', label: 'MITRE ATT&CK', icon: Network, blurb: 'The Enterprise tactics & techniques catalog, cross-linked to the alerts this platform generates — search it, train any technique, then prove it in the technique-naming drill.' },
-  { id: 'diamond', label: 'Diamond Model', icon: Diamond, blurb: 'The four-vertex correlation model — adversaries, capabilities, infrastructure, victims — with the pivot questions, and a drill where YOU file the features on the diamond.' },
-  { id: 'pyramid', label: 'Pyramid of Pain', icon: Triangle, blurb: 'Six indicator classes ranked by the pain blocking them causes the adversary — plus the rotation drill: which of your detections survive the adversary retooling tonight?' },
-  { id: 'toolkit', label: 'Analyst Toolkit', icon: Wrench, blurb: 'The rest of the canon — Unified Kill Chain, NIST CSF & IR, PICERL, D3FEND, F3EAD, STRIDE, CVSS, intel cycle, TLP, Admiralty, PEAK/HMM — each with its own field drill or workflow link.' },
-  { id: 'use', label: 'Compare & Use', icon: Table2, blurb: 'How the models relate, where each one is blind, and how L1/L2/L3 apply them on shift — from alert to framework-mapped report.' },
+  { id: 'chain', label: 'Cyber Kill Chain', icon: Milestone, blurb: 'See the 7-stage attack story from first scan to final impact — with a full worked intrusion and triage console.' },
+  { id: 'attack', label: 'MITRE ATT&CK', icon: Network, blurb: 'Look up every attacker behavior by tactic and technique ID, and launch any linked alert directly in the Training Lab.' },
+  { id: 'diamond', label: 'Diamond Model', icon: Diamond, blurb: 'Link Who, Tool, Server, and Victim on one visual map — pivot from any clue to uncover the rest of the campaign.' },
+  { id: 'pyramid', label: 'Pyramid of Pain', icon: Triangle, blurb: 'Rank indicators by how hard they are for attackers to replace — focus on rules that survive overnight retooling.' },
+  { id: 'toolkit', label: 'Analyst Toolkit', icon: Wrench, blurb: 'Every other core SOC framework in plain English with real examples — UKC, NIST, PICERL, D3FEND, STRIDE, CVSS, TLP, Admiralty, PEAK/HMM.' },
+  { id: 'use', label: 'Compare & Use', icon: Table2, blurb: 'Side-by-side cheat sheet: which framework answers which question, and how L1, L2, and L3 use them together.' },
 ] as const
 
+type FrameworkTabId = (typeof TABS)[number]['id']
+
+const QUICK_MAP: Array<{ id: FrameworkTabId; name: string; question: string; example: string }> = [
+  { id: 'chain', name: 'Cyber Kill Chain', question: 'What stage is the attack in?', example: 'Phish landed = Delivery; task created = Installation.' },
+  { id: 'attack', name: 'MITRE ATT&CK', question: 'What exact behavior happened?', example: 'T1059.001 = encoded PowerShell ran.' },
+  { id: 'diamond', name: 'Diamond Model', question: 'How do these clues connect?', example: 'IP → Domain → Hash → User pivot.' },
+  { id: 'pyramid', name: 'Pyramid of Pain', question: 'Will my block last tomorrow?', example: 'Hash dies fast; behavior rule lasts.' },
+  { id: 'toolkit', name: 'Analyst Toolkit', question: 'How do we respond, rank & share?', example: 'PICERL steps, CVSS+KEV, TLP 2.0.' },
+  { id: 'use', name: 'Compare & Use', question: 'Which model fits this ticket?', example: 'Kill Chain tells the story; ATT&CK tags the moves.' },
+]
+
+const TAB_GUIDES: Record<FrameworkTabId, { how: string; example: string; remember: string }> = {
+  chain: {
+    how: 'Follows an intrusion step-by-step from outside reconnaissance (1) to final impact (7).',
+    example: 'A phished password skips Weaponization & Exploitation and jumps straight to Delivery → Installation → C2.',
+    remember: 'Classify every stage honestly: Supported, Suspected, Not observed, or Not applicable.',
+  },
+  attack: {
+    how: 'Organizes real attacker goals (Tactics) and specific methods (Techniques like T1566.001) without forcing a fixed order.',
+    example: 'Open any technique below and click Train on an alert row to launch that exact alert in the Training Lab.',
+    remember: 'Since v19/v20.2, former Defense Evasion is split into Stealth (TA0005) and Defense Impairment (TA0112).',
+  },
+  diamond: {
+    how: 'Maps one single event onto 4 corners — Adversary, Capability, Infrastructure, Victim — so any clue pivots to the other three.',
+    example: 'Start with a beacon IP (Infrastructure) → find every host hitting it (Victim) → pull the process hash (Capability).',
+    remember: 'One event = one diamond. Real incidents are chains of diamonds linked by pivots.',
+  },
+  pyramid: {
+    how: 'Shows 6 layers of indicators ranked by attacker cost: Hashes (bottom, easy to change) up to TTPs (top, hardest to change).',
+    example: 'Rebuilding malware changes its SHA-256 hash in seconds, but "Office spawns PowerShell" still fires.',
+    remember: 'Use IPs/hashes to scope fast today; write behavior/TTP rules to stay protected tomorrow.',
+  },
+  toolkit: {
+    how: 'Plain-English cards for the 14 other frameworks you hear in interviews, incident calls, and compliance reviews.',
+    example: 'Open any card below to see How it works, a Real example, When to use it, and a quick drill.',
+    remember: 'Frameworks are checklists that stop you from forgetting key questions — not rules that detect malware by themselves.',
+  },
+  use: {
+    how: 'Combines the models so every team member speaks the same clear language from first triage to final report.',
+    example: '"Reached Installation (Kill Chain) via T1053.005 Scheduled Task (ATT&CK); eradicated under PICERL step 4."',
+    remember: 'Use the simplest framework that answers your current question — never stuff jargon into a ticket.',
+  },
+}
+
 export function FrameworksView() {
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('chain')
+  const [tab, setTab] = useState<FrameworkTabId>('chain')
   const [progress, setProgress] = useState<FrameworkProgress>({})
   const active = TABS.find((t) => t.id === tab)!
+  const guide = TAB_GUIDES[tab]
 
   useEffect(() => {
     const t = window.setTimeout(() => setProgress(readFrameworkProgress()), 0)
@@ -1282,27 +1486,27 @@ export function FrameworksView() {
   return (
     <div className="space-y-4">
       {/* header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-sd-ink">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sd-cobalt-deep/15 shadow-sm">
               <Target className="h-4 w-4 text-sd-cobalt-text" />
             </span>
-            Framework <span className="text-neon-gradient">Library</span>
+            Framework Library
           </h1>
-          <p className="mt-0.5 max-w-3xl text-xs text-sd-sec">{active.blurb}</p>
+          <p className="mt-0.5 max-w-2xl text-xs text-sd-sec">{active.blurb}</p>
         </div>
-        <div className="flex flex-wrap gap-1 rounded-lg border border-sd-line bg-sd-surface/60 p-1">
+        <div role="tablist" aria-label="Security frameworks" className="flex flex-wrap gap-1 rounded-lg border border-sd-line bg-sd-surface/60 p-1">
           {TABS.map((t) => {
             const badge = tabBadge(t.id)
             return (
-              <button key={t.id} onClick={() => setTab(t.id)}
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
                 className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all',
-                  tab === t.id ? 'bg-sd-cobalt text-sd-base shadow-sm' : 'text-sd-sec-mid hover:text-sd-ink-2')}>
+                  tab === t.id ? 'bg-sd-cobalt-btn text-sd-on-cobalt shadow-sm' : 'text-sd-sec-mid hover:bg-sd-base/60 hover:text-sd-ink')}>
                 <t.icon className="h-3.5 w-3.5" /> {t.label}
                 {badge ? (
                   <span className={cn('rounded px-1 py-px font-mono text-[9px] font-bold',
-                    tab === t.id ? 'bg-sd-base/20 text-sd-base' : 'bg-sd-mint/15 text-sd-mint-text')}>
+                    tab === t.id ? 'bg-sd-on-cobalt/20 text-sd-on-cobalt' : 'bg-sd-mint/15 text-sd-mint-text')}>
                     {badge}
                   </span>
                 ) : null}
@@ -1312,37 +1516,40 @@ export function FrameworksView() {
         </div>
       </div>
 
-      {/* grounding banner */}
-      {tab === 'chain' ? (
-        <div className="rounded-lg border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/5 p-3 text-[11px] leading-snug text-sd-sec-strong">
-          <span className="flex items-center gap-1.5 font-bold text-sd-cobalt-text"><Sparkles className="h-3.5 w-3.5" /> Read this before the stages</span>
-          <p className="mt-1">The kill chain is a PROGRESSION model: it structures the story of an intrusion from the outside in. Real intrusions skip stages (a valid-account login has no Weaponization), loop stages (C2 re-triggers Delivery inside), and run stages your telemetry cannot see. Absence of evidence is never evidence of absence — that is why every stage gets classified, not just the ones you can prove.</p>
+      {/* clean cheat-sheet map: pick a framework by the question you have */}
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {QUICK_MAP.map((m) => {
+          const isCur = tab === m.id
+          return (
+            <button key={m.id} type="button" onClick={() => setTab(m.id)}
+              className={cn('group rounded-lg border px-3 py-2 text-left transition-all',
+                isCur ? 'border-sd-cobalt-btn/60 bg-sd-cobalt/10' : 'border-sd-line bg-sd-surface/40 hover:border-sd-cobalt/40 hover:bg-sd-surface')}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={cn('text-[11px] font-bold', isCur ? 'text-sd-cobalt-text' : 'text-sd-ink')}>{m.name}</span>
+                <ArrowRight className={cn('h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5', isCur ? 'text-sd-cobalt-text' : 'text-sd-sec-dim')} />
+              </div>
+              <p className="mt-0.5 text-[10.5px] font-medium text-sd-sec-strong">{m.question}</p>
+              <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-mid">{m.example}</p>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* clean 3-part learning card for the active framework */}
+      <div className="grid gap-2 rounded-lg border border-sd-line bg-sd-surface/50 p-3 md:grid-cols-3">
+        <div className="rounded-md border border-sd-cobalt/20 bg-sd-cobalt/[0.04] p-2.5">
+          <div className="flex items-center gap-1 text-[9.5px] font-black uppercase tracking-wider text-sd-cobalt-text"><Sparkles className="h-3 w-3" /> How it works</div>
+          <p className="mt-1 text-[11px] leading-relaxed text-sd-sec-strong">{guide.how}</p>
         </div>
-      ) : null}
-      {tab === 'diamond' ? (
-        <div className="rounded-lg border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/5 p-3 text-[11px] leading-snug text-sd-sec-strong">
-          <span className="flex items-center gap-1.5 font-bold text-sd-cobalt-text"><Sparkles className="h-3.5 w-3.5" /> Events, not incidents</span>
-          <p className="mt-1">The Diamond Model works at the EVENT level: one diamond per observed event, then pivots link diamonds into an incident. If your incident note shows one diamond, you have not finished walking the pivots — and the Adversary vertex is inference, never telemetry. Treat it as a completeness checklist, not a drawing exercise.</p>
+        <div className="rounded-md border border-sd-mint/25 bg-sd-mint/[0.04] p-2.5">
+          <div className="flex items-center gap-1 text-[9.5px] font-black uppercase tracking-wider text-sd-mint-text"><Play className="h-3 w-3" /> Quick example</div>
+          <p className="mt-1 text-[11px] leading-relaxed text-sd-sec-strong">{guide.example}</p>
         </div>
-      ) : null}
-      {tab === 'pyramid' ? (
-        <div className="rounded-lg border border-sd-sevhigh/25 bg-sd-sevhigh/5 p-3 text-[11px] leading-snug text-sd-sec-strong">
-          <span className="flex items-center gap-1.5 font-bold text-sd-sevhigh"><Sparkles className="h-3.5 w-3.5" /> Every indicator you touch sits somewhere on this pyramid</span>
-          <p className="mt-1">The question the pyramid answers is not “is this indicator good?” but “what does blocking this COST the attacker?”. Levels 1-3 (hashes, IPs, domains) reset with every infrastructure rotation; levels 4-6 (artifacts, tools, TTPs) survive it. Both work belongs in your shift — the skill is knowing which one you are holding.</p>
+        <div className="rounded-md border border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/[0.04] p-2.5">
+          <div className="flex items-center gap-1 text-[9.5px] font-black uppercase tracking-wider text-sd-sevhigh"><BookOpen className="h-3 w-3" /> Remember this</div>
+          <p className="mt-1 text-[11px] leading-relaxed text-sd-sec-strong">{guide.remember}</p>
         </div>
-      ) : null}
-      {tab === 'toolkit' ? (
-        <div className="rounded-lg border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/5 p-3 text-[11px] leading-snug text-sd-sec-strong">
-          <span className="flex items-center gap-1.5 font-bold text-sd-cobalt-text"><Sparkles className="h-3.5 w-3.5" /> Frameworks are lenses, not rules</span>
-          <p className="mt-1">Every model here is a way of asking better questions — none of them detect anything by themselves. Learn each one as a discipline (what it makes you check, what it makes you admit), not as trivia: interviews and incident reviews use these names daily, and the analyst who can say “that recommendation is D3FEND eviction, not hardening” sounds exactly as senior as the work behind it.</p>
-        </div>
-      ) : null}
-      {tab === 'use' ? (
-        <div className="rounded-lg border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/5 p-3 text-[11px] leading-snug text-sd-sec-strong">
-          <span className="flex items-center gap-1.5 font-bold text-sd-cobalt-text"><Sparkles className="h-3.5 w-3.5" /> Two models, one discipline</span>
-          <p className="mt-1">Neither framework detects anything by itself. Their value is the VOCABULARY: a queue of 5,000 alerts becomes measurable when every alert, incident and detection rule carries a technique tag, and every incident tells its stage story with honest classifications.</p>
-        </div>
-      ) : null}
+      </div>
 
       {tab === 'chain' ? (
         <KillChainTab bestScore={progress['crimson-toll']} onComplete={recordScore} />
@@ -1360,7 +1567,7 @@ export function FrameworksView() {
 
       {/* footer note */}
       <p className="pb-2 text-center text-[9px] leading-snug text-sd-sec-dim">
-        Sources, condensed for training: MITRE ATT&amp;CK Enterprise &amp; D3FEND (mitre.org) · Cyber Kill Chain, Lockheed Martin · Unified Kill Chain, Paul Pols (GPL) · Diamond Model, Caltagirone et al. · Pyramid of Pain &amp; HMM, David J. Bianco · NIST CSF 2.0 &amp; SP 800-61 · SANS PICERL · STRIDE, Microsoft · CVSS &amp; TLP 2.0, FIRST · PEAK, Splunk SURGe. The {modeSpec('guided').name.toLowerCase()} mode, {difficultySpec('standard').name.toLowerCase()} difficulty and {lengthSpec('standard').name.toLowerCase()} length are pre-selected when you train a technique — adjust them in the Training Lab.
+        Sources, condensed for training: MITRE ATT&amp;CK Enterprise &amp; D3FEND (mitre.org) · Cyber Kill Chain, Lockheed Martin · Unified Kill Chain, Paul Pols (GPL) · Diamond Model, Caltagirone et al. · Pyramid of Pain &amp; HMM, David J. Bianco · NIST CSF 2.0 &amp; SP 800-61 · SANS PICERL · STRIDE, Microsoft · CVSS &amp; TLP 2.0, FIRST · PEAK, Splunk SURGe. Clicking Train on any alert opens that exact alert directly in {modeSpec('guided').name.toLowerCase()} mode ({difficultySpec('standard').name.toLowerCase()} · {lengthSpec('standard').name.toLowerCase()}).
       </p>
     </div>
   )

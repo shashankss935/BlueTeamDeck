@@ -14,13 +14,12 @@
 
 import type { AcademyTrack } from '@/lib/soc/academy-types'
 import type { AcademyModule, TrackExtras } from '@/lib/soc/academy-modules'
-import { LESSON_KC_QUESTIONS, REWIND_QUESTIONS, QUIZ_PASS_PCT, lessonKcKey, rewindKey } from '@/lib/soc/academy-quiz-types'
+import { KC_PASS, REWIND_PASS, lessonKcKey, rewindKey } from '@/lib/soc/academy-quiz-types'
 import type { PathAccent } from '@/lib/soc/academy-paths'
 import { cn } from '@/lib/utils'
 
-// ---------- pass thresholds (mirror of the server grading rule) ----------
-export const KC_PASS = Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT)   // 4 of 5 correct
-export const REWIND_PASS = Math.ceil(REWIND_QUESTIONS * QUIZ_PASS_PCT)  // 4 of 5 correct
+// ---------- pass thresholds (canonical in academy-quiz-types) ----------
+export { KC_PASS, REWIND_PASS }
 
 // ---------- tier badge styles ----------
 export const TIER_STYLES: Record<string, string> = {

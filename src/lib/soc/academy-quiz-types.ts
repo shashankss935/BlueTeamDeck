@@ -48,6 +48,11 @@ export const LESSON_KC_QUESTIONS = 5
 export const REWIND_QUESTIONS = 5
 /** Fraction required to pass a knowledge check / rewind quiz (rounded up). */
 export const QUIZ_PASS_PCT = 0.7
+/** Knowledge-check pass mark (questions, e.g. 4 of 5) — ONE canonical
+ *  definition; academy-progress and academy/bits re-export it. */
+export const KC_PASS = Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT)
+/** Module-assessment / rewind pass mark (questions, e.g. 4 of 5). */
+export const REWIND_PASS = Math.ceil(REWIND_QUESTIONS * QUIZ_PASS_PCT)
 
 /** Storage key for a lesson knowledge check in progress.quizScores */
 export function lessonKcKey(lessonId: string): string {

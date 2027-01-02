@@ -3,7 +3,7 @@
 // post-investigation; the raw world mid-case would leak stage truths).
 // Ownership: the case analyst or admin, same as the replay debrief.
 import { NextRequest, NextResponse } from 'next/server'
-import { timingSafeEqual } from 'node:crypto'
+import { tokenEq } from '@/lib/soc/token-eq'
 import { db } from '@/lib/db'
 import { deriveWorld } from '@/lib/soc/investigation'
 import { ownsCase, type SessionRole } from '@/lib/soc/investigation/access'
@@ -12,13 +12,6 @@ import type { Tier } from '@/lib/soc/investigation'
 import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-
-function tokenEq(a: string | null, b: string | undefined): boolean {
-  if (!a || !b) return false
-  const x = Buffer.from(a)
-  const y = Buffer.from(b)
-  return x.length === y.length && timingSafeEqual(x, y)
-}
 
 function caller(req: NextRequest, actorRole?: 'ADMIN' | 'LEARNER'): { role: SessionRole; analystToken: string | null } {
   const isAdmin = actorRole === 'ADMIN' || tokenEq(req.headers.get('x-soc-admin-token'), process.env.SOC_ADMIN_TOKEN)

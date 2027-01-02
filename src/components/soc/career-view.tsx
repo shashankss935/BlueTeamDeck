@@ -371,11 +371,18 @@ export function CareerView() {
       if (r.ok) {
         setView('training')
       } else {
-        const j = (await r.json().catch(() => ({}))) as { message?: string; error?: string }
-        setDrillError(j.message ?? j.error ?? `Could not launch drill scenario (${r.status}).`)
+        let detail = `HTTP ${r.status}`
+        try {
+          const j = (await r.json()) as { error?: string; message?: string }
+          if (j?.error || j?.message) detail = `${detail} — ${j.error ?? j.message}`
+        } catch { /* non-JSON response */ }
+        setDrillError(`Could not launch drill scenario (${detail}).`)
+        useSoc.getState().pushNotif('crit', `Could not launch drill (${templateKey})`, detail)
       }
-    } catch {
-      setDrillError('Could not launch drill scenario — Training Lab API did not respond.')
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'network error'
+      setDrillError(`Could not launch drill scenario — ${detail}.`)
+      useSoc.getState().pushNotif('crit', `Could not launch drill (${templateKey})`, detail)
     } finally {
       setDrilling(null)
     }
@@ -1097,7 +1104,7 @@ export function CareerView() {
               ))}
             </div>
             <p className="mt-2 text-[10px] leading-relaxed text-sd-sec-dim">
-              Exams are 220 questions each in the Academy Exam Center (225 for the L2/L3 gates); on those 7 core exams practice and certification draw from separate question banks (0% overlap). The smaller specialist level papers (for example NET-401 at L1/L2/L3) draw both modes from a shared shuffled pool, so treat them as level checks, not unseen-paper certifications. Every certification includes hands-on investigation cases; pass lines are L1 70% · L2 60% · L3 50% plus at least 60% on the hands-on tasks. Certified exams stay on your record.
+              Exams are 220 questions each in the Academy Exam Center (225 for the L2/L3 gates); on those 7 core exams practice and certification draw from separate question banks (0% overlap). The smaller specialist level papers (for example NET-401 at L1/L2/L3) draw both modes from a shared shuffled pool, so treat them as level checks, not unseen-paper certifications: passing one records a level-check completion and does not issue a certificate. Every core certification includes hands-on investigation cases; pass lines are L1 70% · L2 60% · L3 50% plus at least 60% on the hands-on tasks. Certified exams stay on your record.
             </p>
           </Panel>
         </div>

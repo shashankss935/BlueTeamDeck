@@ -22,6 +22,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { launchTrainingScenario } from '@/lib/soc/training/launch-client'
 import { loadLabProgress, saveLabProgress, emptyLabProgress } from '@/lib/soc/training/module-lessons'
 import type { LabProgress } from '@/lib/soc/training/module-lessons'
 import { LEVELS } from '@/lib/soc/training/types'
@@ -137,13 +138,15 @@ export function InvestigationPlaybooks() {
 
   function practice(pb: Playbook) {
     const launch = LEVEL_LAUNCH[level]
-    setTrainingPreset({
-      level, mode: launch.mode, categories: [pb.id],
-      difficulty: launch.difficulty, length: 'standard', skills: [],
-      templateKey: pb.templateKeys[0],
-    })
     openPlaybook(null)
-    setView('training')
+    void launchTrainingScenario(
+      {
+        level, mode: launch.mode, categories: [pb.id],
+        difficulty: launch.difficulty, length: 'standard', skills: [],
+        templateKey: pb.templateKeys[0], autoStart: true,
+      },
+      { setTrainingPreset, setView, pushNotif, label: pb.title },
+    )
   }
 
   const stepCounts = useMemo(() => {
