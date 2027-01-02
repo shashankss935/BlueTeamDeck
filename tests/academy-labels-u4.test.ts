@@ -8,7 +8,7 @@
 // papers carry 15. This suite pins the REAL numbers so they can
 // never silently drift again:
 //   7 career paths · 7 courses · 202 lessons · 100 modules
-//   7 exams · 850 questions · 305 glossary terms
+//   7 exams · 1550 questions · 305 glossary terms
 //   difficulty: easy='Easy', the six tier/specialist gates='Hard'
 //   medium/hard caseCount = 15 and their blurbs say 15
 // ============================================================
@@ -29,12 +29,12 @@ describe('U4 canonical counts', () => {
   test('100 modules across the 7 courses', () => {
     expect(ACADEMY_TRACKS.reduce((s, t) => s + trackExtras(t.code).modules.length, 0)).toBe(100)
   })
-  test('7 exams · 850 questions', () => {
+  test('7 exams · 1550 questions', () => {
     expect(ACADEMY_EXAM_META.length).toBe(7)
     expect(SOC_EXAMS.length).toBe(7)
-    expect(ACADEMY_EXAM_META.reduce((s, m) => s + m.count, 0)).toBe(850)
-    expect(TOTAL_EXAM_QUESTIONS).toBe(850)
-    expect(SOC_EXAMS.reduce((s, e) => s + e.questions.length, 0)).toBe(850)
+    expect(ACADEMY_EXAM_META.reduce((s, m) => s + m.count, 0)).toBe(1550)
+    expect(TOTAL_EXAM_QUESTIONS).toBe(1550)
+    expect(SOC_EXAMS.reduce((s, e) => s + e.questions.length, 0)).toBe(1550)
   })
   test('305 glossary terms', () => {
     expect(FIELD_GLOSSARY.length).toBe(305)
