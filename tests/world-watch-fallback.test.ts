@@ -1,4 +1,5 @@
 // World Watch fallback: ZAI_BASE_URL missing must not kill the scan.
+// (CI re-run after main moved under this PR.)
 // Covers the exact production gap (GLM_API_KEY present, no base URL),
 // the key-free public feed parsers, and deterministic no-AI findings.
 
