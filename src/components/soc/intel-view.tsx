@@ -377,15 +377,24 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
   const vs = result ? VERDICT_STYLE[result.verdict] : null
   const busy = phase === 'running'
 
-  // runtime API-key coverage — fetched so the strip works before the first search
+  // Reputation keys run in the background — statuses are fetched only so an
+  // "add key" prompt can appear when a source is actually missing its key.
+  // Live/keyless sources are never displayed.
   const [keyStatuses, setKeyStatuses] = useState<IntelKeyStatus[]>([])
+  const [keyLoadFailed, setKeyLoadFailed] = useState(false)
   const [showKeys, setShowKeys] = useState(false)
   const refreshKeys = useCallback(() => {
     fetch('/api/soc/intel/keys')
       .then((r) => r.json())
-      .then((d) => { if (d?.keys) setKeyStatuses(d.keys as IntelKeyStatus[]) })
-      .catch(() => { /* strip simply shows defaults */ })
+      .then((d) => {
+        if (d?.keys) { setKeyStatuses(d.keys as IntelKeyStatus[]); setKeyLoadFailed(false) }
+        else setKeyLoadFailed(true)
+      })
+      .catch(() => setKeyLoadFailed(true))
   }, [])
+  const missingKeys = keyStatuses.length
+    ? KEY_CHIPS.filter((c) => !keyStatuses.find((k) => k.id === c.id)?.active)
+    : []
   useEffect(() => { refreshKeys() }, [refreshKeys])
 
   // recent lookups — persisted locally so the analyst can re-run pivots fast
@@ -427,7 +436,6 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
   return (
     <Panel
       title={<span data-soc-guide="intel.lookup" className="flex items-center gap-2"><Radar className="h-4 w-4 text-sd-sevhigh" /> Real-time IOC search</span>}
-      right={<span className="text-[10px] text-sd-sec-dim">live internet: ip-api · Shodan · Tor · FeodoTracker · FireHOL · ipsum · dShield · OTX · ProxyCheck · StopForumSpam · blocklist.de · Google DNS · RDAP · crt.sh · OpenPhish · hashlookup · NVD · EPSS</span>}
     >
       <div className="flex gap-2">
         <div className="relative flex-1">
@@ -545,30 +553,31 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
         </div>
       ) : null}
 
-      {/* live source status + reputation-key coverage strip */}
-      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[9px] text-sd-sec-dim">
-        <span className="flex items-center gap-1 text-sd-mint/80"><LiveDot /> connected to the live internet</span>
-        {KEY_CHIPS.map((c) => {
-          const on = keyStatuses.find((k) => k.id === c.id)?.active
-          return (
+      {/* Keys run in the background: nothing is shown while every source is
+          configured. Only a missing key surfaces an "add key" prompt. */}
+      {missingKeys.length || keyLoadFailed ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[9px] text-sd-sec-dim">
+          {missingKeys.map((c) => (
             <button
               key={c.id}
               onClick={() => setShowKeys(true)}
-              title={on ? `${c.label}: key active` : `${c.label}: no key yet — click to configure`}
-              className={cn('flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider transition-colors',
-                on ? 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/[0.06] text-sd-sevhigh hover:border-sd-sevhigh-btn/60')}
+              title={`${c.label}: no key yet — click to add one`}
+              className="flex items-center gap-1 rounded border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/[0.06] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sevhigh transition-colors hover:border-sd-sevhigh-btn/60"
             >
-              <KeyRound className="h-2.5 w-2.5" /> {c.label}: {on ? ((c.id === 'otx' || c.id === 'greynoise') && !keyStatuses.find((k) => k.id === c.id)?.hint ? 'live keyless' : 'live') : 'add key'}
+              <KeyRound className="h-2.5 w-2.5" /> {c.label}: add key
             </button>
-          )
-        })}
-        <button
-          onClick={() => setShowKeys((v) => !v)}
-          className="ml-auto flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec-strong transition-colors hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh"
-        >
-          <KeyRound className="h-2.5 w-2.5" /> API keys
-        </button>
-      </div>
+          ))}
+          {keyLoadFailed && !missingKeys.length ? (
+            <button
+              onClick={() => setShowKeys(true)}
+              title="Key status unavailable — click to add a key if needed"
+              className="flex items-center gap-1 rounded border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/[0.06] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sevhigh transition-colors hover:border-sd-sevhigh-btn/60"
+            >
+              <KeyRound className="h-2.5 w-2.5" /> add key
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {showKeys ? (
         <KeySettingsPanel
           onSaved={() => { refreshKeys(); if (q.trim() && phase === 'done') onRun(q) }}
@@ -776,7 +785,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
         </div>
       ) : phase === 'idle' ? (
         <p className="mt-3 text-[11px] leading-relaxed text-sd-sec-dim">
-          Tip: paste any indicator — an external IP, C2 domain, file hash, suspicious URL or CVE id — and the platform queries real internet threat sources in real time, merges your curated campaign intel, and pivots the result into your live alert pool. Reputation keys (VirusTotal, AbuseIPDB, GreyNoise, OTX) can be pasted at runtime via the <span className="font-semibold text-sd-sec-mid">API keys</span> button — they activate instantly, no restart. Keyless sources stay keyless; unqueried sources are always shown as “key needed”, never silently skipped.
+          Tip: paste any indicator — an external IP, C2 domain, file hash, suspicious URL or CVE id — and the platform queries real internet threat sources in real time, merges your curated campaign intel, and pivots the result into your live alert pool. Reputation sources run in the background; an “add key” prompt appears only if a source still needs a key, and a pasted key activates instantly, no restart.
         </p>
       ) : null}
     </Panel>

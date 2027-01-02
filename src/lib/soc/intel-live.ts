@@ -574,7 +574,7 @@ function noKeyCard(provider: string, what: string, previewUrl: string | null): L
     summary: `Not queried — no API key configured yet. This source is SKIPPED, so treat the overall verdict as limited, not clean.`,
     details: [
       { k: 'What you are missing', v: what },
-      { k: 'How to enable', v: `set ${provider === 'VirusTotal' ? 'VIRUSTOTAL_API_KEY' : provider === 'AbuseIPDB' ? 'ABUSEIPDB_API_KEY' : 'the provider API key'} in Vercel Production + Preview and redeploy, or click "API keys" above the results → paste a free key → re-run` },
+      { k: 'How to enable', v: `set ${provider === 'VirusTotal' ? 'VIRUSTOTAL_API_KEY' : provider === 'AbuseIPDB' ? 'ABUSEIPDB_API_KEY' : 'the provider API key'} in Vercel Production + Preview and redeploy, or use the "add key" prompt above the results → paste a free key → re-run` },
       ...(previewUrl ? [{ k: 'Manual check', v: previewUrl }] : []),
     ],
     latencyMs: 0,
@@ -585,7 +585,7 @@ async function pAbuseIpdb(ip: string, key: string): Promise<LiveProviderResult |
   if (!key || !takeToken('abuseipdb', 40)) return null
   try {
     const r = await xfetch(`https://api.abuseipdb.com/api/v2/check?ipAddress=${encodeURIComponent(ip)}&maxAgeInDays=90`, { headers: { Key: key, Accept: 'application/json' } })
-    if (r.status === 401 || r.status === 403) return { provider: 'AbuseIPDB', live: false, status: 'info', summary: 'API key rejected — re-check the AbuseIPDB key in the "API keys" panel', details: [], latencyMs: 0 }
+    if (r.status === 401 || r.status === 403) return { provider: 'AbuseIPDB', live: false, status: 'info', summary: 'API key rejected — re-check the AbuseIPDB key via the "add key" prompt', details: [], latencyMs: 0 }
     if (r.status === 429) return { provider: 'AbuseIPDB', live: false, status: 'info', summary: 'AbuseIPDB rate limit reached (free tier: 1,000/day) — retry later', details: [], latencyMs: 0 }
     if (!r.ok) return null
     const j = await r.json()
@@ -766,7 +766,7 @@ async function pVt(kind: IocKind, value: string, key: string): Promise<LiveProvi
     const r = await xfetch(`https://www.virustotal.com/api/v3/${path}`, { headers: { 'x-apikey': key } }, 7000)
     if (!r.ok) {
       if (r.status === 404) return { provider: 'VirusTotal', live: true, status: 'clean', summary: 'Not in the VirusTotal corpus (never submitted / fresh indicator)', details: [{ k: 'Note', v: 'absence of data ≠ safe — fresh infrastructure is common' }], latencyMs: 0 }
-      if (r.status === 401 || r.status === 403) return { provider: 'VirusTotal', live: false, status: 'info', summary: 'API key rejected — re-check the VirusTotal key in the "API keys" panel', details: [], latencyMs: 0 }
+      if (r.status === 401 || r.status === 403) return { provider: 'VirusTotal', live: false, status: 'info', summary: 'API key rejected — re-check the VirusTotal key via the "add key" prompt', details: [], latencyMs: 0 }
       if (r.status === 429) return { provider: 'VirusTotal', live: false, status: 'info', summary: 'VirusTotal free-tier rate limit reached (4 lookups/min) — retry in about a minute', details: [], latencyMs: 0 }
       return null
     }
@@ -1203,7 +1203,7 @@ export async function lookupIntel(rawQuery: string, relatedAlerts: RelatedAlert[
   if (!caps.abuseipdb && (kind === 'IP' || kind === 'IPv6')) missing.push('AbuseIPDB')
   const coverageNote = missing.length === 0
     ? 'Full reputation coverage — VirusTotal, AbuseIPDB, OTX and GreyNoise all queried live.'
-    : `LIMITED coverage — ${missing.join(' + ')} not queried (no key; set ${missing.map((m) => m === 'VirusTotal' ? 'VIRUSTOTAL_API_KEY' : 'ABUSEIPDB_API_KEY').join(' / ')} in Vercel or API keys panel). OTX + GreyNoise queried keyless. Score uses keyless feeds only${verdict === 'No Hits' ? '; this indicator may still be flagged on the sources below' : ''}.`
+    : `LIMITED coverage — ${missing.join(' + ')} not queried (no key; set ${missing.map((m) => m === 'VirusTotal' ? 'VIRUSTOTAL_API_KEY' : 'ABUSEIPDB_API_KEY').join(' / ')} in Vercel or via the add-key prompt). OTX + GreyNoise queried keyless. Score uses keyless feeds only${verdict === 'No Hits' ? '; this indicator may still be flagged on the sources below' : ''}.`
 
   // ---- providers: live first, then SIM cards when they add scenario context ----
   const providers: LiveProviderResult[] = [...live.providers]
