@@ -21,7 +21,7 @@ import {
 
 const SECTIONS: Array<{ title: string; items: ShortcutDef[] }> = [
   { title: 'Global', items: GLOBAL_SHORTCUTS },
-  { title: 'Go to module — two-key sequences (v221)', items: GOTO_SHORTCUTS },
+  { title: 'Go to module — two-key sequences', items: GOTO_SHORTCUTS },
   { title: 'Lesson Studio — Academy course reader', items: ACADEMY_SHORTCUTS },
   { title: 'Alert Triage — keyboard workflow', items: TRIAGE_SHORTCUTS },
 ]

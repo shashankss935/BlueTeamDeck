@@ -14,7 +14,7 @@ export type PivotKind =
 
 export interface PivotSpec { kind: PivotKind; label: string; searches: string }
 export const PIVOT_CATALOGUE: PivotSpec[] = [
-  { kind: 'identity', label: 'Identity / Entra ID', searches: 'UPN, dept, manager, roles, MFA, risk, sign-ins, CA policy, devices, dormant/peer check (SIM)' },
+  { kind: 'identity', label: 'Identity Vault', searches: 'UPN, dept, manager, roles, MFA, risk, sign-ins, CA policy, devices, dormant/peer check (SIM)' },
   { kind: 'ip', label: 'IP address', searches: 'geo, ASN/ISP, reputation, first/last seen, other hosts/users touched' },
   { kind: 'domain', label: 'Domain / URL', searches: 'age, registrar, passive DNS, category, detonation' },
   { kind: 'hash', label: 'File hash', searches: 'reputation, signer, prevalence, first seen, other endpoints' },
@@ -189,13 +189,13 @@ export function runPivot(alert: AnyRec, kind: PivotKind): PivotResult {
   switch (kind) {
     case 'identity': {
       const hr = corp.hr; const idn = ev.identity
-      if (hr) push(`Entra ID (SIM): ${hr.employee} — ${hr.title}, ${hr.department}, manager ${hr.manager}, site ${hr.site}, status ${hr.status}${hr.travelNote ? `; ${hr.travelNote}` : ''}`, 'Identity / Entra ID (SIM)', ts, 'high')
-      if (alert?.username) push(`Account under investigation: ${alert.username}${idn ? ` (${idn.accountType}, privilege ${idn.privilegeLevel})` : ''}`, 'Identity / Entra ID (SIM)')
-      if (idn?.mfa) push(`MFA: ${idn.mfa.method}, registered ${idn.mfa.registered}; events: ${(idn.mfa.events ?? []).map((e: AnyRec) => `${e.ts} ${e.method} ${e.result}`).join('; ') || 'none recorded'}`, 'Identity / Entra ID (SIM)')
+      if (hr) push(`Identity Vault (SIM): ${hr.employee} — ${hr.title}, ${hr.department}, manager ${hr.manager}, site ${hr.site}, status ${hr.status}${hr.travelNote ? `; ${hr.travelNote}` : ''}`, 'Identity Vault (SIM)', ts, 'high')
+      if (alert?.username) push(`Account under investigation: ${alert.username}${idn ? ` (${idn.accountType}, privilege ${idn.privilegeLevel})` : ''}`, 'Identity Vault (SIM)')
+      if (idn?.mfa) push(`MFA: ${idn.mfa.method}, registered ${idn.mfa.registered}; events: ${(idn.mfa.events ?? []).map((e: AnyRec) => `${e.ts} ${e.method} ${e.result}`).join('; ') || 'none recorded'}`, 'Identity Vault (SIM)')
       for (const a of (idn?.authHistory ?? []).slice(0, 6)) push(`Sign-in ${a.ts}: ${a.user} ${a.result} via ${a.method} from ${a.src}${a.geo ? ` (${a.geo})` : ''}${a.note ? ` — ${a.note}` : ''}`, 'IdP sign-in logs (SIM)', a.ts, 'high')
       for (const s of (idn?.sessions ?? []).slice(0, 4)) push(`Session ${s.id}: ${s.status}, src ${s.src} (${s.geo}), device ${s.device}, trust ${s.trust}`, 'IdP sessions (SIM)', s.startedAt)
       for (const r of (idn?.riskSignals ?? [])) push(`ID Protection risk signal: ${r}`, 'Identity risk (SIM)')
-      if (idn?.passwordChangedAt) push(`Last password change: ${idn.passwordChangedAt}`, 'Identity / Entra ID (SIM)')
+      if (idn?.passwordChangedAt) push(`Last password change: ${idn.passwordChangedAt}`, 'Identity Vault (SIM)')
       if (corp.peerBaseline) push(`Peer comparison: ${corp.peerBaseline}`, 'Identity peer baseline (SIM)')
       break
     }

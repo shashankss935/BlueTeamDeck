@@ -1041,7 +1041,7 @@ const LEVEL_METHOD: Record<Exclude<LevelFocus, 'all'>, { icon: typeof Route; tit
 }
 
 function LevelCoach({ level, guided, a, all, onOpenPeer }: { level: LevelFocus; guided: boolean; a: AlertView; all: AlertView[]; onOpenPeer: (id: string) => void }) {
-  if (level === 'all') return null
+  if (level === 'all' || (!guided && !a.classification)) return null
   const m = LEVEL_METHOD[level]
   const Icon = m.icon
   const pointer = level === 'L1'
@@ -1186,7 +1186,7 @@ export function TriageView() {
   const [bulkBusy, setBulkBusy] = useState(false)
   const [proofBoardsByAlert, setProofBoardsByAlert] = useState<Record<string, ProofItem[]>>({})
   const [detailTabByAlert, setDetailTabByAlert] = useState<Record<string, string>>({})
-  const guided = guideMode !== 'solo' && (progress?.guidedMode ?? true)
+  const guided = (guideMode === 'learn' || guideMode === 'guided') && (progress?.guidedMode ?? true)
   const [entraOpen, setEntraOpen] = useState(false)
   const openEntra = () => {
     setEntraOpen(true)
