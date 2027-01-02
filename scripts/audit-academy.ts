@@ -96,14 +96,14 @@ check(dupTitles.length === 0, `duplicate lesson titles: ${[...new Set(dupTitles)
 // --- Exams ---
 const exams = [
   // Depth wave: +10 MCQs per bank on the composed pool.
-  // MEDIUM and HARD carry 15 cases (125 questions); the rest 120/10.
-  { name: 'EASY', exam: EASY_EXAM, expect: 120, expectCases: 10 },
-  { name: 'MEDIUM', exam: MEDIUM_EXAM, expect: 125, expectCases: 15 },
-  { name: 'HARD', exam: HARD_EXAM, expect: 125, expectCases: 15 },
-  { name: 'WIRE', exam: WIRE_EXAM, expect: 120, expectCases: 10 },
-  { name: 'CLOUD', exam: CLOUD_EXAM, expect: 120, expectCases: 10 },
-  { name: 'DET', exam: DET_EXAM, expect: 120, expectCases: 10 },
-  { name: 'CTI', exam: CTI_EXAM, expect: 120, expectCases: 10 },
+  // MEDIUM and HARD carry 15 cases (225 questions); the rest 220/10.
+  { name: 'EASY', exam: EASY_EXAM, expect: 220, expectCases: 10 },
+  { name: 'MEDIUM', exam: MEDIUM_EXAM, expect: 225, expectCases: 15 },
+  { name: 'HARD', exam: HARD_EXAM, expect: 225, expectCases: 15 },
+  { name: 'WIRE', exam: WIRE_EXAM, expect: 220, expectCases: 10 },
+  { name: 'CLOUD', exam: CLOUD_EXAM, expect: 220, expectCases: 10 },
+  { name: 'DET', exam: DET_EXAM, expect: 220, expectCases: 10 },
+  { name: 'CTI', exam: CTI_EXAM, expect: 220, expectCases: 10 },
 ]
 const allQTexts: string[] = []
 for (const e of exams) {

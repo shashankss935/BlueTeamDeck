@@ -14,12 +14,15 @@ import { DET_EXAM } from './academy-exam-det'
 import { CTI_EXAM } from './academy-exam-cti'
 import { applySc200ExamUpgrades } from './academy-exam-sc200-upgrades'
 import { applyExamDepth } from './academy-exam-depth'
+import { applyExamSeparation } from './exam-separation'
 
 // Depth extension appends AFTER the SC-200 overlay (index patches
-// stay put): banks hold 120 MCQs (125 for medium/hard).
-export const SOC_EXAMS: SocExam[] = applyExamDepth(applySc200ExamUpgrades([
+// stay put); the separation wave then adds +100 MCQs per bank:
+// banks hold 220 MCQs (225 for medium/hard), so practice and
+// certification draw from disjoint halves (see pbq/serve.ts).
+export const SOC_EXAMS: SocExam[] = applyExamSeparation(applyExamDepth(applySc200ExamUpgrades([
   EASY_EXAM, MEDIUM_EXAM, HARD_EXAM, WIRE_EXAM, CLOUD_EXAM, DET_EXAM, CTI_EXAM,
-]))
+])))
 
 export const TOTAL_EXAM_QUESTIONS = SOC_EXAMS.reduce((s, e) => s + e.questions.length, 0)
 

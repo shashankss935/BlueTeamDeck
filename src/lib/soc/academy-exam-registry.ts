@@ -51,7 +51,7 @@ export function isExamPassedById(id: ExamId, bestScore: number | undefined | nul
 
 /** Legacy raw-count pass marks, frozen at the pre-depth bank sizes
  *  (110 MCQs, 115 for medium/hard). Legacy scores were earned
- *  against those banks; deepening the pool to 120/125 must not
+ *  against those banks; deepening the pool (now 220/225) must not
  *  retroactively revoke an earned pass. New attempts bank a v2
  *  percentage, so this only guards historical records. */
 const LEGACY_BANK_COUNTS: Record<string, number> = {

@@ -4,7 +4,7 @@
 // certReadinessList() in academy-cert-readiness.ts builds every
 // cert's practice paper from the REAL exam banks just to count the
 // questions — importing it from a client component (cert-drills.tsx
-// did) pulls ALL 850 bank questions with answers + explanations
+// did) pulls ALL 1550 bank questions with answers + explanations
 // into the client bundle.
 //
 // This static mirror carries the same metadata with ZERO bank
