@@ -92,9 +92,9 @@ export async function glmWebSearch(query: string, count = 5, fetchFn: typeof fet
   try {
     const r = await fetchFn(endpoint, { method: 'POST', signal: ctl.signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ search_engine: 'search-prime', search_query: query, count: Math.min(50, Math.max(1, count)), search_recency_filter: 'oneMonth' }) })
     if (!r.ok) throw new Error(`GLM web_search HTTP ${r.status}`)
-    const j: any = await r.json()
+    const j = (await r.json()) as { search_result?: Array<Record<string, unknown>> }
     const rows = Array.isArray(j?.search_result) ? j.search_result : []
-    return rows.map((x: any) => { const url = String(x.link ?? x.url ?? ''); let host = String(x.media ?? x.host_name ?? ''); if (!host) { try { host = new URL(url).hostname.replace(/^www\./, '') } catch { host = 'web' } } return { title: String(x.title ?? x.name ?? '').slice(0,220), url, host, date: String(x.publish_date ?? x.date ?? ''), snippet: String(x.content ?? x.snippet ?? '').slice(0,400) } }).filter((x: GlmWebSearchHit) => x.url && x.title)
+    return rows.map((x) => { const url = String(x.link ?? x.url ?? ''); let host = String(x.media ?? x.host_name ?? ''); if (!host) { try { host = new URL(url).hostname.replace(/^www\./, '') } catch { host = 'web' } } return { title: String(x.title ?? x.name ?? '').slice(0,220), url, host, date: String(x.publish_date ?? x.date ?? ''), snippet: String(x.content ?? x.snippet ?? '').slice(0,400) } }).filter((x: GlmWebSearchHit) => x.url && x.title)
   } finally { clearTimeout(t) }
 }
 

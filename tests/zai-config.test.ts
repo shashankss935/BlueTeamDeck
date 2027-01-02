@@ -67,7 +67,7 @@ describe('v57 zai accessor — missing configuration (the downloaded-copy bug)',
       caught = e
     }
     expect(caught instanceof ZaiNotConfiguredError).toBe(true)
-    expect((caught as Error).message).toContain('.z-ai-config')
+    expect((caught as Error).message).toContain('GLM_API_KEY')
     expect((caught as Error).message).toContain('ZAI_API_KEY')
   })
 
@@ -89,23 +89,19 @@ describe('v57 zai accessor — environment variable configuration', () => {
     expect(await isZaiConfigured()).toBe(true)
   })
 
-  test('partial env vars (key but no baseUrl) are NOT configuration', async () => {
+  test('key alone configures via official default base URL', async () => {
     process.env.ZAI_API_KEY = 'test-key-only'
-    let caught: unknown = null
-    try {
-      await getZai()
-    } catch (e) {
-      caught = e
-    }
-    expect(caught instanceof ZaiNotConfiguredError).toBe(true)
+    const inst = await getZai()
+    expect(typeof inst.chat?.completions?.create).toBe('function')
+    expect(await isZaiConfigured()).toBe(true)
   })
 
-  test('GLM_API_KEY aliases ZAI_API_KEY with baseUrl, and stays unconfigured without baseUrl', async () => {
+  test('GLM_API_KEY aliases ZAI_API_KEY and configures with default base URL', async () => {
     expect(resolveGlmKeySource()).toBeNull()
     process.env.GLM_API_KEY = 'test-glm-alias'
     expect(resolveGlmKeySource()).toBe('GLM_API_KEY')
-    expect(await isZaiConfigured()).toBe(false)
-
+    expect(await isZaiConfigured()).toBe(true)
+    resetZaiForTest()
     process.env.GLM_BASE_URL = 'https://glm.example.com/v1'
     const inst = await getZai()
     expect(typeof inst.chat?.completions?.create).toBe('function')
