@@ -1,16 +1,25 @@
 // ============================================================
-// Academy Labs & Capstones API.
+// Academy Labs, Artifact Packs & Capstones API.
 //   POST { action: 'hint', labId, hintIndex }
 //   POST { action: 'grade-lab', labId, input, findings, aiFeedback? }
-//   POST { action: 'grade-capstone', capstoneId, report, aiFeedback? }
+//   POST { action: 'grade-artifact-pack', packId, answers }
+//   POST { action: 'start-capstone', capstoneId }
+//   POST { action: 'grade-capstone', capstoneId, report, aiFeedback?,
+//          certGate?, attemptToken? }
 //
 // Guide contract, enforced server-side via serverGuideGate:
 // Guide OFF / Solo / a live certification attempt = zero hints
 // and zero AI coaching (403 for hint requests; grading still
 // returns the deterministic score + check debrief after submit,
-// which is assessment, not coaching). AI feedback rides the
-// existing NVIDIA → GLM → Kimi → MiniMax ladder with a
-// deterministic fallback, and consumes the shared AI budget.
+// which is assessment, not coaching). Artifact packs are Guide
+// OFF by design: no hints, no AI feedback, per-task debrief only
+// after submission. The timed capstone cert gate is Guide OFF
+// too; the AI semantic judge there is post-submission grading
+// (bounded adjustment, cannot rescue keyword stuffing), never
+// coaching. AI rides the NVIDIA → GLM → Kimi → MiniMax ladder
+// with deterministic fallback and consumes the shared AI budget.
+// Passing the timed capstone records the course capstone gate
+// score (capstoneKey) so certification completion can see it.
 // ============================================================
 
 import { NextResponse } from 'next/server'
@@ -19,10 +28,29 @@ import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 import { serverGuideGate, guideOffResponse } from '@/lib/soc/server-guide-gate'
 import { checkAndConsumeAiBudget, aiBudgetExceededPayload } from '@/lib/soc/ai-budget'
 import { nvidiaStatus } from '@/lib/soc/nvidia'
-import { aiFeedback, gradeCapstone, gradeLab, labHints } from '@/lib/soc/academy-labs/server'
+import {
+  aiCapstoneJudge, aiFeedback, gradeCapstone, gradeLab, issueCapstoneAttempt,
+  labHints, verifyCapstoneAttempt,
+} from '@/lib/soc/academy-labs/server'
 import { gradeArtifactPack } from '@/lib/soc/academy-artifact-packs-server'
+import { capstoneById } from '@/lib/soc/academy-labs/catalog'
+import { capstoneKey } from '@/lib/soc/academy-progress'
+import { recordQuizFor } from '@/lib/soc/academy-user'
 
 export const dynamic = 'force-dynamic'
+
+function hasAiUpstream(): boolean {
+  return nvidiaStatus().configured || Boolean(
+    process.env.ZAI_API_KEY?.trim() || process.env.GLM_API_KEY?.trim() ||
+    process.env.KIMI_API_KEY?.trim() || process.env.MINIMAX_API_KEY?.trim(),
+  )
+}
+
+/** Best-score recording must never fail grading. */
+async function recordBest(actor: Parameters<typeof recordQuizFor>[0] | null, key: string, score: number) {
+  if (!actor) return
+  try { await recordQuizFor(actor, key, Math.round(score), 100, 0) } catch { /* grading stands */ }
+}
 
 export async function POST(req: Request) {
   const g = await guard(req, { route: 'academy-labs', limit: 60, windowMs: 60_000, maxBodyBytes: 128 * 1024 })
@@ -42,27 +70,30 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, hint: hints[idx], hintIndex: idx, totalHints: hints.length })
   }
 
-  if (action === 'grade-pack') {
-    const packId = typeof body.packId === 'string' ? body.packId.trim() : ''
-    const rawAnswers = body.answers && typeof body.answers === 'object' && !Array.isArray(body.answers)
-      ? body.answers as Record<string, unknown>
-      : {}
+  if (action === 'grade-artifact-pack' || action === 'grade-pack') {
+    // Guide OFF by design, whatever the client claims: no hints and
+    // no AI coaching/feedback on a graded pack — score + per-task
+    // correct/incorrect debrief after submission only.
+    const packId = typeof body.packId === 'string' ? body.packId : ''
+    const rawAnswers = (body.answers ?? {}) as Record<string, unknown>
     const answers: Record<string, string> = {}
-    for (const [k, v] of Object.entries(rawAnswers)) {
+    for (const [k, v] of Object.entries(rawAnswers).slice(0, 20)) {
       if (typeof v === 'string') answers[k] = v.slice(0, 500)
       else if (typeof v === 'number' && Number.isFinite(v)) answers[k] = String(v).slice(0, 120)
     }
     try {
-      const graded = gradeArtifactPack(packId, answers)
+      const grade = gradeArtifactPack(packId, answers)
+      await recordBest(g.actor ?? null, `artifact-pack:${packId}`, grade.pct)
       return NextResponse.json({
-        ok: true,
-        packId: graded.packId,
-        score: graded.score,
-        maxScore: graded.maxScore,
-        pct: graded.pct,
-        passed: graded.passed,
-        perTask: graded.perTask,
-        guideOff: true,
+        ok: true, guideOff: true, score: grade.pct, passed: grade.passed,
+        pct: grade.pct, perTask: grade.perTask, maxScore: grade.maxScore,
+        packId: grade.packId, points: grade.score, maxPoints: grade.maxScore,
+        checks: grade.perTask.map((t) => ({
+          id: t.taskId, label: `Task ${t.taskId.replace(/^t/, '')}`, weight: t.points, passed: t.correct,
+        })),
+        feedback: grade.passed
+          ? 'Artifact pack passed. Debrief: revisit any incorrect task against the VM files while it is fresh.'
+          : 'Not yet — re-examine the VM files for the incorrect tasks and resubmit. No hints are available on graded packs.',
         feedbackSource: 'artifact-pack-grader',
       })
     } catch {
@@ -70,8 +101,24 @@ export async function POST(req: Request) {
     }
   }
 
+  if (action === 'start-capstone') {
+    const capstoneId = typeof body.capstoneId === 'string' ? body.capstoneId : ''
+    if (!g.actor) return NextResponse.json({ ok: false, error: 'Sign in to start a timed capstone attempt.' }, { status: 401 })
+    const attempt = issueCapstoneAttempt(g.actor.id, capstoneId)
+    if (!attempt) return NextResponse.json({ ok: false, error: 'Unknown capstone.' }, { status: 404 })
+    return NextResponse.json({
+      ok: true, guideOff: true, certGate: true,
+      attemptToken: attempt.token, capstoneId: attempt.capstoneId, trackCode: attempt.trackCode,
+      startedAt: attempt.startedAt, deadlineAt: attempt.deadlineAt, timedMinutes: attempt.timedMinutes,
+      message: `Timed certification capstone started: ${attempt.timedMinutes} minutes, Guide OFF, minimum 300 words. Submit inside the window to satisfy the ${attempt.trackCode} capstone gate.`,
+    })
+  }
+
   if (action === 'grade-lab' || action === 'grade-capstone') {
-    const wantAi = body.aiFeedback === true && !gate.off
+    const certGate = action === 'grade-capstone' && body.certGate === true
+    // Cert gate is Guide OFF by law: AI coaching feedback never runs;
+    // only the post-submission semantic judge may adjust the grade.
+    const wantAi = body.aiFeedback === true && !gate.off && !certGate
     let outcome
     let title = ''
     let excerpt = ''
@@ -81,21 +128,55 @@ export async function POST(req: Request) {
       outcome = gradeLab(typeof body.labId === 'string' ? body.labId : '', input, findings)
       title = typeof body.labId === 'string' ? body.labId : 'lab'
       excerpt = `${input}\n\nFindings: ${findings}`
+      if (outcome.ok) await recordBest(g.actor ?? null, `academy-lab:${title}`, outcome.score)
     } else {
       const report = typeof body.report === 'string' ? body.report.slice(0, 30000) : ''
-      outcome = gradeCapstone(typeof body.capstoneId === 'string' ? body.capstoneId : '', report)
-      title = typeof body.capstoneId === 'string' ? body.capstoneId : 'capstone'
+      const capstoneId = typeof body.capstoneId === 'string' ? body.capstoneId : ''
+      title = capstoneId || 'capstone'
       excerpt = report
+      if (certGate) {
+        if (!g.actor) return NextResponse.json({ ok: false, error: 'Sign in for a timed capstone attempt.' }, { status: 401 })
+        const token = typeof body.attemptToken === 'string' ? body.attemptToken : ''
+        const verified = verifyCapstoneAttempt(g.actor.id, capstoneId, token)
+        if (!verified.ok) return NextResponse.json({ ok: false, error: verified.error }, { status: 403 })
+        outcome = gradeCapstone(capstoneId, report, {
+          certGate: true, elapsedSec: verified.elapsedSec, withinWindow: verified.withinWindow,
+        })
+        if (outcome.ok && outcome.integrity && hasAiUpstream() && process.env.AI_DISABLED !== '1') {
+          const budget = await checkAndConsumeAiBudget(g.actor)
+          if (budget.allowed) {
+            const judge = await aiCapstoneJudge({
+              title, report, deterministicScore: outcome.score, checks: outcome.checks,
+              integrity: outcome.integrity, userId: g.actor.id, userRole: g.actor.role,
+              isGuest: g.actor.isGuest, budgetChecked: true,
+            })
+            if (judge) {
+              const capstone = capstoneById(capstoneId)
+              const adjusted = Math.max(0, Math.min(100, outcome.score + judge.adjustment))
+              outcome = {
+                ...outcome,
+                score: adjusted,
+                passed: adjusted >= (capstone?.passMark ?? 70) && !outcome.integrity.stuffing && verified.withinWindow,
+                aiJudge: judge,
+                feedback: `${outcome.feedback}\nAI semantic judge (${judge.source}): ${judge.verdict} (adjustment ${judge.adjustment >= 0 ? '+' : ''}${judge.adjustment}).`,
+                feedbackSource: judge.source,
+              }
+            }
+          }
+        }
+        if (outcome.ok && outcome.passed) {
+          const capstone = capstoneById(capstoneId)
+          if (capstone) await recordBest(g.actor, capstoneKey(capstone.trackCode), outcome.score)
+        }
+      } else {
+        outcome = gradeCapstone(capstoneId, report)
+      }
     }
     if (!outcome.ok) return NextResponse.json({ ok: false, error: outcome.error }, { status: 404 })
 
     if (wantAi) {
-      const hasUpstream = nvidiaStatus().configured || Boolean(
-        process.env.ZAI_API_KEY?.trim() || process.env.GLM_API_KEY?.trim() ||
-        process.env.KIMI_API_KEY?.trim() || process.env.MINIMAX_API_KEY?.trim(),
-      )
       let budgetChecked = false
-      if (hasUpstream && process.env.AI_DISABLED !== '1') {
+      if (hasAiUpstream() && process.env.AI_DISABLED !== '1') {
         const budget = await checkAndConsumeAiBudget(g.actor)
         if (!budget.allowed) return NextResponse.json(aiBudgetExceededPayload(budget), { status: 429 })
         budgetChecked = true
@@ -106,8 +187,8 @@ export async function POST(req: Request) {
       })
       outcome = { ...outcome, feedback: ai.feedback, feedbackSource: ai.source }
     }
-    return NextResponse.json({ ...outcome, guideOff: gate.off })
+    return NextResponse.json({ ...outcome, guideOff: gate.off || certGate })
   }
 
-  return NextResponse.json({ ok: false, error: 'Unknown action. Use hint, grade-pack, grade-lab or grade-capstone.' }, { status: 400 })
+  return NextResponse.json({ ok: false, error: 'Unknown action. Use hint, grade-lab, grade-pack, grade-artifact-pack, start-capstone or grade-capstone.' }, { status: 400 })
 }

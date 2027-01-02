@@ -266,7 +266,7 @@ for (const e of REWIND_QUIZZES) {
     check(!!q.hint && q.hint.length > 10, `module assessment ${e.id} q${i + 1}: missing hint`)
   }
 }
-// All 100 modules across all 7 courses (including soc101-m0 via hardened
+// All 104 modules across all 7 courses (including soc101-m0 via hardened
 // M0_REWIND) carry a live module assessment — zero exemptions.
 const NO_REWIND_MODULES = new Set<string>()
 const rewindExpectedIds = allModuleIds.filter((id) => !NO_REWIND_MODULES.has(id))

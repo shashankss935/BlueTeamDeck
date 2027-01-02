@@ -81,12 +81,12 @@ describe('v194: the alignment index (cert → core-course chapters)', () => {
 })
 
 describe('v194: the barrel contract — no cert-course shells', () => {
-  test('ACADEMY_TRACKS stays the seven core courses with 202 lessons', () => {
+  test('ACADEMY_TRACKS stays the seven core courses with 214 lessons', () => {
     expect(ACADEMY_TRACKS.length).toBe(7)
     expect(ACADEMY_TRACKS.map((t) => t.code)).toEqual([
       'SOC-101', 'SOC-201', 'SOC-301', 'NET-401', 'CLOUD-401', 'DET-401', 'CTI-401',
     ])
-    expect(TOTAL_LESSONS).toBe(202)
+    expect(TOTAL_LESSONS).toBe(214)
   })
 
   test('the retired cert-course shell modules resolve nothing', () => {
