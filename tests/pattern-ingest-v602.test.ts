@@ -35,10 +35,10 @@ const V602_KEYS = feed.candidates.map((c) => c.key)
 
 // the 3 deliberate NEAR siblings — each template's `why` must name the
 // closest existing template and the differentiator (DIFFERENTIATOR clause)
-const NEAR_KEYS = ['dev-ide-ext-credential-drain', 'web-mass-exploit-appliance', 'identity-wordlist-spray-idp']
+const NEAR_KEYS = ['dev-ide-ext-credential-drain', 'web-mass-exploit-appliance', 'identity-wordlist-spray-idp', 'c2-quic-http3', 'cloud-agentic-insider-staging'] // +2 since wave-10 benign twins (2027-01-02) now near-match these feed candidates
 
 describe('v602: automatic dedup gate — the researched feed', () => {
-  test('the feed screens to the pinned verdicts (11 NEW · 3 NEAR · 0 DUPLICATE)', () => {
+  test('the feed screens to the pinned verdicts (9 NEW · 5 NEAR · 0 DUPLICATE)', () => {
     // screening is against everything the catalogue held BEFORE this wave
     // (the v602 keys are skipped — they exist only because this feed was
     // screened first, then authored)
@@ -46,7 +46,7 @@ describe('v602: automatic dedup gate — the researched feed', () => {
     const before = screenFeed(feed.candidates, digests, { skipKeys: V602_KEYS })
     expect(before.screened).toBe(14)
     expect(before.duplicates.length).toBe(0)
-    expect(before.newPatterns.length).toBe(11)
+    expect(before.newPatterns.length).toBe(9)
     expect(before.nearDuplicates.map((r) => r.key).sort()).toEqual([...NEAR_KEYS].sort())
     // and the plain screen (self-inclusive) now reports every candidate as
     // its own registered duplicate — the registration itself is the proof
@@ -109,6 +109,7 @@ describe('v602: catalogue self-audit — no accidental duplicates anywhere', () 
   const norm = (x: string, y: string) => [x, y].sort().join('|')
   const KNOWN_FAMILY_PAIRS = new Set([
     ['calendar-invite-phish', 'p1-phish-calendar-invite'],
+    ['p2-w10-ai-agent-tool-burst', 'p3-w10-ai-eval-tool-call'], // wave-10 AI tool-call benign twins: read-only research burst vs sandbox eval boundary-cross
     ['pass-the-hash', 'p2-pass-the-hash'],
     ['dormant-account-return', 'p1-dormant-account-live'],
     ['lateral-wmi', 'p2-wmi-lateral'],
@@ -120,6 +121,7 @@ describe('v602: catalogue self-audit — no accidental duplicates anywhere', () 
     ['edr-wmi-persistence', 'p2-wmi-event-subscription'],
     ['p1-vpn-new-device', 'p1-vpn-concurrent'],
     ['p3-hunt-hypothesis-confirmed', 'p3-hunt-hypothesis-unconfirmed'],
+    ['p3-w10-wildcard-dns-split-horizon', 'p3-ad-dns-zone-wildcard'], // wave-10 benign split-horizon wildcard vs AD zone wildcard attack twin
   ].map(([x, y]) => norm(x, y)))
 
   // v310 (S100 site test): the self-audit digests ALL 815 catalogue

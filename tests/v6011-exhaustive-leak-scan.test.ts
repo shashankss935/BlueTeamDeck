@@ -66,7 +66,7 @@ describe('v60.1.1: exhaustive public-payload leak scan (post-review)', () => {
     expect(alertsScanned).toBe(ALERT_TEMPLATES.length)
     expect(variantBuilds).toBeGreaterThan(200) // the sweep exercised variants broadly
     expect(seenVariantKeys.size).toBeGreaterThan(50) // across many distinct variant keys
-  })
+  }, 30_000) // 1,247-template bank (2027-01-02) outgrew the 5s default
 
   test('variant truth inheritance: FP templates keep FP truth under base variants', () => {
     // the cold-case seal regression, stated directly: a known FP template
