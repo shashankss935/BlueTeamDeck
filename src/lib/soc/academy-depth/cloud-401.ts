@@ -474,7 +474,7 @@ export const DEPTH_CLOUD401_LESSONS: TrackLesson[] = [
     "label": "Email and identity correlation extract",
     "source": "Defender XDR export (SIMULATED training data) \u2014 synthetic training data",
     "kind": "email",
-    "content": "EmailEvents: Sender=payroll@corp-payroll.example Recipients=41 Delivery=Delivered AttachmentHash=9f2c\u2026a41b\nUrlClickEvents: j.mensah clicked hxxps://payroll-verify.example/login 08:07, verdict=Malicious at click\nIdentity alert: Kerberoasting suspected, user=j.mensah source=WS-4417 09:12\nSigninLogs: j.mensah success 08:19 from 198.51.100.23, risk=high, token replay suspected",
+    "content": "EmailEvents: Sender=payroll@corp-payroll.example Recipients=41 Delivery=Delivered AttachmentHash=9f2c\u2026a41b\nUrlClickEvents: j.mensah clicked hxxps://payroll-verify.example/login 08:07, ActionType=ClickAllowed ThreatTypes=Phishing\nIdentity alert: Kerberoasting suspected, user=j.mensah source=WS-4417 09:12\nSigninLogs: j.mensah success 08:19 from 198.51.100.23, risk=high, token replay suspected",
     "proves": "Phish click, anomalous sign-in and AD attack alert chain one identity.",
     "doesNotProve": "Correlation suggests compromise; confirm token and rule evidence before declaring scope final."
    }
