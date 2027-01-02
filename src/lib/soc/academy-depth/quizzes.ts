@@ -15,7 +15,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "A hashing failure in the browser, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Issuer change against baseline is the signal; capture the chain and falsify legitimate migration before closing."
+    "explain": "Issuer change against baseline is the signal; capture the chain and falsify legitimate migration before closing.",
+    "hint": "Revisit 'Cryptography and PKI for Analysts' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Which statement correctly separates hashing from encryption?",
@@ -26,7 +27,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Signatures encrypt bulk data quickly, without checking other sources"
     ],
     "answer": 2,
-    "explain": "Hashes are one-way fingerprints; symmetric encryption protects bulk data; signatures prove integrity and origin."
+    "explain": "Hashes are one-way fingerprints; symmetric encryption protects bulk data; signatures prove integrity and origin.",
+    "hint": "Revisit 'Cryptography and PKI for Analysts' and weigh which option the evidence pattern supports."
    },
    {
     "q": "A binary has a valid code signature from an unknown signer. What does that prove?",
@@ -37,7 +39,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "The signer identity is the software vendor"
     ],
     "answer": 1,
-    "explain": "A valid signature proves key possession and integrity, not safety or vendor identity."
+    "explain": "A valid signature proves key possession and integrity, not safety or vendor identity.",
+    "hint": "Revisit 'Cryptography and PKI for Analysts' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Why does certificate revocation not instantly protect every client?",
@@ -48,7 +51,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Browsers ignore expiry after revocation, without checking other sources"
     ],
     "answer": 1,
-    "explain": "CRL/OCSP checking is imperfect and often fails open, so revoked certificates may still be accepted."
+    "explain": "CRL/OCSP checking is imperfect and often fails open, so revoked certificates may still be accepted.",
+    "hint": "Revisit 'Cryptography and PKI for Analysts' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Which set should an analyst capture from a suspicious certificate first?",
@@ -59,7 +63,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "User password and browser history"
     ],
     "answer": 1,
-    "explain": "Serial, issuer, dates, host and IP are the pivots for scoping and comparison."
+    "explain": "Serial, issuer, dates, host and IP are the pivots for scoping and comparison.",
+    "hint": "Revisit 'Cryptography and PKI for Analysts' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -75,7 +80,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Certificate validity on the host"
     ],
     "answer": 1,
-    "explain": "Segmentation reachability defines whether one host becomes an enterprise incident."
+    "explain": "Segmentation reachability defines whether one host becomes an enterprise incident.",
+    "hint": "Revisit 'Security Architecture and Zero Trust in Practice' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Zero Trust policy decisions should primarily use which inputs?",
@@ -86,7 +92,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Whether traffic is internal"
     ],
     "answer": 1,
-    "explain": "Zero Trust verifies explicitly using identity, device posture and context, not location."
+    "explain": "Zero Trust verifies explicitly using identity, device posture and context, not location.",
+    "hint": "Revisit 'Security Architecture and Zero Trust in Practice' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Denied zone-crossing logs during an incident are best treated as what?",
@@ -97,7 +104,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "A reason to open the firewall, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Denies prove paths were closed and show what was attempted next. This is the evidence-based call to defend in the ticket."
+    "explain": "Denies prove paths were closed and show what was attempted next. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Security Architecture and Zero Trust in Practice' and weigh which option the evidence pattern supports."
    },
    {
     "q": "An internet-facing storage bucket is opened by an admin action. How should SOC treat it?",
@@ -108,7 +116,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "As outside SOC scope entirely, without checking other sources"
     ],
     "answer": 0,
-    "explain": "Cloud architecture changes are control-plane actions with actor, time and reachable data."
+    "explain": "Cloud architecture changes are control-plane actions with actor, time and reachable data.",
+    "hint": "Revisit 'Security Architecture and Zero Trust in Practice' and weigh which option the evidence pattern supports."
    },
    {
     "q": "What belongs in a ticket when an attack succeeded through a missing boundary?",
@@ -119,7 +128,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "A request to disable logging, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Architecture findings need path, control gap, owner and risk so they get fixed."
+    "explain": "Architecture findings need path, control gap, owner and risk so they get fixed.",
+    "hint": "Revisit 'Security Architecture and Zero Trust in Practice' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -135,7 +145,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Compliance owns risk acceptance for leadership, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Governance decides accountability/appetite, risk treats threats, compliance proves controls."
+    "explain": "Governance decides accountability/appetite, risk treats threats, compliance proves controls.",
+    "hint": "Revisit 'Governance, Risk and Compliance for the SOC' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Why do triage timestamps carry legal weight?",
@@ -146,7 +157,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "UTC timestamps encrypt evidence, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Notification windows often run from discovery or determination, making first-known time significant."
+    "explain": "Notification windows often run from discovery or determination, making first-known time significant.",
+    "hint": "Revisit 'Governance, Risk and Compliance for the SOC' and weigh which option the evidence pattern supports."
    },
    {
     "q": "A strong risk statement names which elements?",
@@ -157,7 +169,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Vendor name and product version, without checking other sources"
     ],
     "answer": 0,
-    "explain": "Actionable risk statements name asset, scenario, likelihood, impact, owner and controls."
+    "explain": "Actionable risk statements name asset, scenario, likelihood, impact, owner and controls.",
+    "hint": "Revisit 'Governance, Risk and Compliance for the SOC' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Who should determine whether an incident is a reportable breach?",
@@ -168,7 +181,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "The scanner vendor, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Analysts state facts; reportable-breach determination is a governed legal/compliance decision."
+    "explain": "Analysts state facts; reportable-breach determination is a governed legal/compliance decision.",
+    "hint": "Revisit 'Governance, Risk and Compliance for the SOC' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Which ticket closure survives audit sampling best?",
@@ -179,7 +193,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "No alerts since, probably benign, as the default assumption"
     ],
     "answer": 1,
-    "explain": "Audit-ready tickets let a stranger replay evidence, reasoning, times and approvals."
+    "explain": "Audit-ready tickets let a stranger replay evidence, reasoning, times and approvals.",
+    "hint": "Revisit 'Governance, Risk and Compliance for the SOC' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -195,7 +210,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "The gateway stamp must be forged, without checking other sources"
     ],
     "answer": 1,
-    "explain": "DMARC requires SPF or DKIM alignment with the visible From domain. This is the evidence-based call to defend in the ticket."
+    "explain": "DMARC requires SPF or DKIM alignment with the visible From domain. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Phishing Artifact Pack: Headers, URLs and Attachments' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Which Received header stamps are most trustworthy?",
@@ -206,7 +222,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Subject line timestamps, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Sender can forge early hops; your gateway stamps are your evidence. This is the evidence-based call to defend in the ticket."
+    "explain": "Sender can forge early hops; your gateway stamps are your evidence. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Phishing Artifact Pack: Headers, URLs and Attachments' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Attachment named Bank_Update.pdf.html with HTML content indicates what?",
@@ -217,7 +234,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Signed vendor document, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Extension versus actual type mismatch is a classic phishing attachment tell."
+    "explain": "Extension versus actual type mismatch is a classic phishing attachment tell.",
+    "hint": "Revisit 'Phishing Artifact Pack: Headers, URLs and Attachments' and weigh which option the evidence pattern supports."
    },
    {
     "q": "After dissecting one phish, what turns analysis into response?",
@@ -228,7 +246,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Deleting headers to save space, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Scope search and purge protect recipients beyond the reporter. This is the evidence-based call to defend in the ticket."
+    "explain": "Scope search and purge protect recipients beyond the reporter. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Phishing Artifact Pack: Headers, URLs and Attachments' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Why defang URLs before sharing indicators?",
@@ -239,7 +258,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "To convert them to hashes, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Defanging prevents accidental execution while preserving the indicator."
+    "explain": "Defanging prevents accidental execution while preserving the indicator.",
+    "hint": "Revisit 'Phishing Artifact Pack: Headers, URLs and Attachments' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -255,7 +275,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Recipient job titles, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Kits persist longer than domains; cluster on several signals. This is the evidence-based call to defend in the ticket."
+    "explain": "Kits persist longer than domains; cluster on several signals. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Phishing Campaign Clustering and Response' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Correct response order after confirmed credential submission is what?",
@@ -266,7 +287,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Block domain and wait a week, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Stolen tokens survive resets, so revoke sessions and audit persistence."
+    "explain": "Stolen tokens survive resets, so revoke sessions and audit persistence.",
+    "hint": "Revisit 'Phishing Campaign Clustering and Response' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Exposure funnel reporting should include which stages?",
@@ -277,7 +299,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Opened count as certain fact, as the default assumption"
     ],
     "answer": 1,
-    "explain": "The funnel measures harm stages needing different actions. This is the evidence-based call to defend in the ticket."
+    "explain": "The funnel measures harm stages needing different actions. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Phishing Campaign Clustering and Response' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Why audit mailbox rules after phishing compromise?",
@@ -288,7 +311,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Rules are required for purge, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Hidden forwarding rules monetise mailbox access through fraud. This is the evidence-based call to defend in the ticket."
+    "explain": "Hidden forwarding rules monetise mailbox access through fraud. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Phishing Campaign Clustering and Response' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Which metric best shows reporting culture improving?",
@@ -299,7 +323,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Fewer mailboxes in tenant, as the default assumption"
     ],
     "answer": 1,
-    "explain": "Time-to-first-report trends show users acting as sensors. This is the evidence-based call to defend in the ticket."
+    "explain": "Time-to-first-report trends show users acting as sensors. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Phishing Campaign Clustering and Response' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -315,7 +340,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "The one with longer CVE description"
     ],
     "answer": 1,
-    "explain": "Reachability and exploitability can outrank raw score. This is the evidence-based call to defend in the ticket."
+    "explain": "Reachability and exploitability can outrank raw score. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Language: CVE, CVSS and Exposure' and weigh which option the evidence pattern supports."
    },
    {
     "q": "What does the CVSS vector add beyond the score?",
@@ -326,7 +352,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Patch download link"
     ],
     "answer": 0,
-    "explain": "The vector shows vector, complexity, privileges, interaction and impacts."
+    "explain": "The vector shows vector, complexity, privileges, interaction and impacts.",
+    "hint": "Revisit 'Vulnerability Language: CVE, CVSS and Exposure' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Scanner matches a banner but build is patched. Correct handling?",
@@ -337,7 +364,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Escalate as confirmed breach, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Version evidence documents false positives for audit. This is the evidence-based call to defend in the ticket."
+    "explain": "Version evidence documents false positives for audit. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Language: CVE, CVSS and Exposure' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Known-exploited plus internet-facing status should trigger what?",
@@ -348,7 +376,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Scanner rescan next quarter, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Exploited and exposed means incident-style urgency. This is the evidence-based call to defend in the ticket."
+    "explain": "Exploited and exposed means incident-style urgency. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Language: CVE, CVSS and Exposure' and weigh which option the evidence pattern supports."
    },
    {
     "q": "How is a vulnerability finding properly closed?",
@@ -359,7 +388,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Scanner licence renewed, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Closure needs verification evidence, not intention. This is the evidence-based call to defend in the ticket."
+    "explain": "Closure needs verification evidence, not intention. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Language: CVE, CVSS and Exposure' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -375,7 +405,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Password expiry process, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "RC4 downgrade plus SPN cardinality from a workstation is the roasting pattern."
+    "explain": "RC4 downgrade plus SPN cardinality from a workstation is the roasting pattern.",
+    "hint": "Revisit 'Kerberoasting Detection and Response' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Why does response rotate targeted service passwords?",
@@ -386,7 +417,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "gMSA requires user resets, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Offline cracking targets service passwords inside harvested tickets. This is the evidence-based call to defend in the ticket."
+    "explain": "Offline cracking targets service passwords inside harvested tickets. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Kerberoasting Detection and Response' and weigh which option the evidence pattern supports."
    },
    {
     "q": "What makes a service account crack-resistant?",
@@ -397,7 +429,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Account hidden from address book"
     ],
     "answer": 1,
-    "explain": "Long random or managed passwords make offline cracking impractical. This is the evidence-based call to defend in the ticket."
+    "explain": "Long random or managed passwords make offline cracking impractical. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Kerberoasting Detection and Response' and weigh which option the evidence pattern supports."
    },
    {
     "q": "4769 evidence alone does not prove what?",
@@ -408,7 +441,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Requesting account identity"
     ],
     "answer": 1,
-    "explain": "Cracking happens offline after harvesting; logons must be hunted separately."
+    "explain": "Cracking happens offline after harvesting; logons must be hunted separately.",
+    "hint": "Revisit 'Kerberoasting Detection and Response' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Best detection design for roasting combines which fields?",
@@ -419,7 +453,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Printer SPNs only, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Pattern fields separate roasting from application baseline. This is the evidence-based call to defend in the ticket."
+    "explain": "Pattern fields separate roasting from application baseline. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Kerberoasting Detection and Response' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -435,7 +470,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Group policy refresh, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Replication-all from non-DC is domain-compromise evidence. This is the evidence-based call to defend in the ticket."
+    "explain": "Replication-all from non-DC is domain-compromise evidence. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'DCSync, Delegation Abuse and Replication Rights' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Why rotate krbtgt twice after confirmed DCSync?",
@@ -446,7 +482,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "To clear event logs, based on the available evidence, in the ordinary course of triage"
     ],
     "answer": 1,
-    "explain": "Exposed krbtgt enables golden tickets; double rotation invalidates them."
+    "explain": "Exposed krbtgt enables golden tickets; double rotation invalidates them.",
+    "hint": "Revisit 'DCSync, Delegation Abuse and Replication Rights' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Resource-based constrained delegation risk centres on what?",
@@ -457,7 +494,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Mailbox delegation only, without checking other sources"
     ],
     "answer": 0,
-    "explain": "RBCD control sits with resource owner; write access becomes impersonation power."
+    "explain": "RBCD control sits with resource owner; write access becomes impersonation power.",
+    "hint": "Revisit 'DCSync, Delegation Abuse and Replication Rights' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Persistence attackers plant that password resets do not remove includes what?",
@@ -468,7 +506,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Printer drivers, based on the available evidence"
     ],
     "answer": 0,
-    "explain": "ACL and delegation grants survive password resets. This is the evidence-based call to defend in the ticket."
+    "explain": "ACL and delegation grants survive password resets. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'DCSync, Delegation Abuse and Replication Rights' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Legitimate replication sources should be baselined by what?",
@@ -479,7 +518,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Vendor support accounts, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Baseline replicators by identity, host and schedule. This is the evidence-based call to defend in the ticket."
+    "explain": "Baseline replicators by identity, host and schedule. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'DCSync, Delegation Abuse and Replication Rights' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -495,7 +535,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Smartcard hardware required, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Those four fields let low-privilege users mint logon certs as others. This is the evidence-based call to defend in the ticket."
+    "explain": "Those four fields let low-privilege users mint logon certs as others. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'ADCS Abuse Detection: ESC Paths for Defenders' and weigh which option the evidence pattern supports."
    },
    {
     "q": "SAN naming administrator while requester is helpdesk user indicates what?",
@@ -506,7 +547,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Kerberos delegation, without checking other sources"
     ],
     "answer": 1,
-    "explain": "SAN/requester mismatch is high-fidelity ADCS abuse evidence. This is the evidence-based call to defend in the ticket."
+    "explain": "SAN/requester mismatch is high-fidelity ADCS abuse evidence. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'ADCS Abuse Detection: ESC Paths for Defenders' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Fixing the template but leaving issued admin certificates valid results in what?",
@@ -517,7 +559,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Admin password changes cert, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Issued certificates must be revoked by serial. This is the evidence-based call to defend in the ticket."
+    "explain": "Issued certificates must be revoked by serial. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'ADCS Abuse Detection: ESC Paths for Defenders' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Which CA flag can convert safe templates into ESC1-like risk?",
@@ -528,7 +571,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Template display name, without checking other sources"
     ],
     "answer": 0,
-    "explain": "That flag lets requesters add SANs regardless of template design. This is the evidence-based call to defend in the ticket."
+    "explain": "That flag lets requesters add SANs regardless of template design. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'ADCS Abuse Detection: ESC Paths for Defenders' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Hunting historical ADCS abuse should search what?",
@@ -539,7 +583,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Expired user passwords, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Attackers may already hold valid impersonation certificates. This is the evidence-based call to defend in the ticket."
+    "explain": "Attackers may already hold valid impersonation certificates. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'ADCS Abuse Detection: ESC Paths for Defenders' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -555,7 +600,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Patch is 71 percent effective, as the default assumption"
     ],
     "answer": 1,
-    "explain": "EPSS estimates exploitation probability, not severity. This is the evidence-based call to defend in the ticket."
+    "explain": "EPSS estimates exploitation probability, not severity. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Prioritisation: CVSS, EPSS, KEV and Exposure' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Tier 0 in a sound model is defined by what?",
@@ -566,7 +612,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Vendor critical label alone"
     ],
     "answer": 1,
-    "explain": "Confirmed exploitation plus exposure overrides score order. This is the evidence-based call to defend in the ticket."
+    "explain": "Confirmed exploitation plus exposure overrides score order. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Prioritisation: CVSS, EPSS, KEV and Exposure' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Authenticated versus unauthenticated scans differ how?",
@@ -577,7 +624,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "No operational difference, based on the available evidence, in the ordinary course of triage"
     ],
     "answer": 0,
-    "explain": "Both views are needed and should be labelled. This is the evidence-based call to defend in the ticket."
+    "explain": "Both views are needed and should be labelled. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Prioritisation: CVSS, EPSS, KEV and Exposure' and weigh which option the evidence pattern supports."
    },
    {
     "q": "A valid vulnerability exception requires what?",
@@ -588,7 +636,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Leadership ignorance, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Exceptions expire and carry compensating controls. This is the evidence-based call to defend in the ticket."
+    "explain": "Exceptions expire and carry compensating controls. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Prioritisation: CVSS, EPSS, KEV and Exposure' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Best programme metric for leadership is what?",
@@ -599,7 +648,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Average CVSS of lows, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Exploited exposure age measures attacker-relevant risk. This is the evidence-based call to defend in the ticket."
+    "explain": "Exploited exposure age measures attacker-relevant risk. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Prioritisation: CVSS, EPSS, KEV and Exposure' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -615,7 +665,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Which user clicked, without checking other sources"
     ],
     "answer": 1,
-    "explain": "SBOM inventory maps components to services and versions. This is the evidence-based call to defend in the ticket."
+    "explain": "SBOM inventory maps components to services and versions. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SBOM, Dependency and Container Scanning' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Transitive dependencies matter because they what?",
@@ -626,7 +677,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Only affect documentation, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Transitive and shaded copies execute and carry flaws. This is the evidence-based call to defend in the ticket."
+    "explain": "Transitive and shaded copies execute and carry flaws. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SBOM, Dependency and Container Scanning' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Container image vulnerability fix normally requires what?",
@@ -637,7 +689,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Deleting scan results, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Images are rebuilt; running containers do not self-patch. This is the evidence-based call to defend in the ticket."
+    "explain": "Images are rebuilt; running containers do not self-patch. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SBOM, Dependency and Container Scanning' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Reachability analysis refines priority by asking what?",
@@ -648,7 +701,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Whether service has logo, based on the available evidence"
     ],
     "answer": 0,
-    "explain": "Callable vulnerable paths raise real risk. This is the evidence-based call to defend in the ticket."
+    "explain": "Callable vulnerable paths raise real risk. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SBOM, Dependency and Container Scanning' and weigh which option the evidence pattern supports."
    },
    {
     "q": "SBOM trust decays when what happens?",
@@ -659,7 +713,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Provenance is signed, based on the available evidence"
     ],
     "answer": 0,
-    "explain": "Untracked builds create unknown exposure. This is the evidence-based call to defend in the ticket."
+    "explain": "Untracked builds create unknown exposure. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SBOM, Dependency and Container Scanning' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -675,7 +730,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Logs are stored only in RAM, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Volatility order preserves evidence reboot destroys. This is the evidence-based call to defend in the ticket."
+    "explain": "Volatility order preserves evidence reboot destroys. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Memory Forensics: Processes, Injection and Hidden Code' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Wrong-path svchost with unbacked RWX region and external connection indicates what?",
@@ -686,7 +742,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Benign JIT in every case, as the default assumption"
     ],
     "answer": 1,
-    "explain": "Flag stack requires region dump and content analysis. This is the evidence-based call to defend in the ticket."
+    "explain": "Flag stack requires region dump and content analysis. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Memory Forensics: Processes, Injection and Hidden Code' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Unbacked executable memory alone does not prove injection because what also creates it?",
@@ -697,7 +754,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "File explorer icons"
     ],
     "answer": 0,
-    "explain": "Context and extracted content separate benign from malicious. This is the evidence-based call to defend in the ticket."
+    "explain": "Context and extracted content separate benign from malicious. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Memory Forensics: Processes, Injection and Hidden Code' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Memory image evidence needs which provenance?",
@@ -708,7 +766,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "User consent form only, as the default assumption"
     ],
     "answer": 1,
-    "explain": "Provenance makes memory findings defensible. This is the evidence-based call to defend in the ticket."
+    "explain": "Provenance makes memory findings defensible. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Memory Forensics: Processes, Injection and Hidden Code' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Attributing C2 connection to injected process uses which mapping?",
@@ -719,7 +778,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Desktop wallpaper, without checking other sources"
     ],
     "answer": 1,
-    "explain": "PID mapping attributes network activity correctly. This is the evidence-based call to defend in the ticket."
+    "explain": "PID mapping attributes network activity correctly. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Memory Forensics: Processes, Injection and Hidden Code' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -735,7 +795,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Parent folder is Downloads"
     ],
     "answer": 1,
-    "explain": "Timestamp-set disagreement exposes backdating. This is the evidence-based call to defend in the ticket."
+    "explain": "Timestamp-set disagreement exposes backdating. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Disk Forensics: MFT, USN Journal and Deleted Files' and weigh which option the evidence pattern supports."
    },
    {
     "q": "USN journal reason sequence FILE_CREATE, RENAME to exe, FILE_DELETE suggests what?",
@@ -746,7 +807,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Windows update cleanup always"
     ],
     "answer": 1,
-    "explain": "Filesystem sequence tells the dropper story. This is the evidence-based call to defend in the ticket."
+    "explain": "Filesystem sequence tells the dropper story. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Disk Forensics: MFT, USN Journal and Deleted Files' and weigh which option the evidence pattern supports."
    },
    {
     "q": "MFT presence of a deleted executable does not prove what?",
@@ -757,7 +819,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Name and size were recorded"
     ],
     "answer": 1,
-    "explain": "Execution needs prefetch, Amcache or EDR corroboration. This is the evidence-based call to defend in the ticket."
+    "explain": "Execution needs prefetch, Amcache or EDR corroboration. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Disk Forensics: MFT, USN Journal and Deleted Files' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Carved file content without MFT metadata carries what confidence?",
@@ -768,7 +831,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Automatic chain of custody, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Carving recovers fragments without filesystem context. This is the evidence-based call to defend in the ticket."
+    "explain": "Carving recovers fragments without filesystem context. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Disk Forensics: MFT, USN Journal and Deleted Files' and weigh which option the evidence pattern supports."
    },
    {
     "q": "USN journal limitation analysts must state is what?",
@@ -779,7 +843,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Timestamps are always forged"
     ],
     "answer": 1,
-    "explain": "Journal wrap creates bounded gaps. This is the evidence-based call to defend in the ticket."
+    "explain": "Journal wrap creates bounded gaps. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Disk Forensics: MFT, USN Journal and Deleted Files' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -795,7 +860,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Data was exfiltrated"
     ],
     "answer": 1,
-    "explain": "Gap arithmetic proves absence and bounds, not contents. This is the evidence-based call to defend in the ticket."
+    "explain": "Gap arithmetic proves absence and bounds, not contents. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Event Log Forensics: EVTX Gaps, Clearing and Carving' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Event 1102 records what?",
@@ -806,7 +872,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Password changed"
     ],
     "answer": 1,
-    "explain": "1102 is audit log cleared in Security channel. This is the evidence-based call to defend in the ticket."
+    "explain": "1102 is audit log cleared in Security channel. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Event Log Forensics: EVTX Gaps, Clearing and Carving' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Before calling a record gap attacker deletion, check what?",
@@ -817,7 +884,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Printer queue, without checking other sources"
     ],
     "answer": 0,
-    "explain": "Benign causes must be falsified first. This is the evidence-based call to defend in the ticket."
+    "explain": "Benign causes must be falsified first. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Event Log Forensics: EVTX Gaps, Clearing and Carving' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Best architectural defence against local log clearing is what?",
@@ -828,7 +896,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Weekly manual export, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Forwarded copies survive host compromise. This is the evidence-based call to defend in the ticket."
+    "explain": "Forwarded copies survive host compromise. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Event Log Forensics: EVTX Gaps, Clearing and Carving' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Carved evtx records should be reported with what?",
@@ -839,7 +908,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Attacker name assumed, as the default assumption, in the ordinary course of triage"
     ],
     "answer": 1,
-    "explain": "Recovery provenance determines confidence. This is the evidence-based call to defend in the ticket."
+    "explain": "Recovery provenance determines confidence. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Event Log Forensics: EVTX Gaps, Clearing and Carving' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -855,7 +925,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "File compression"
     ],
     "answer": 1,
-    "explain": "That trio is classic remote injection capability. This is the evidence-based call to defend in the ticket."
+    "explain": "That trio is classic remote injection capability. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Malware Static Triage: PE Structure, Strings and Imports' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Sparse imports plus high-entropy section most likely indicates what?",
@@ -866,7 +937,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Empty executable, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Packing hides imports and compresses payload. This is the evidence-based call to defend in the ticket."
+    "explain": "Packing hides imports and compresses payload. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Malware Static Triage: PE Structure, Strings and Imports' and weigh which option the evidence pattern supports."
    },
    {
     "q": "High entropy alone does not prove malice because what also packs?",
@@ -877,7 +949,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Event logs, based on the available evidence"
     ],
     "answer": 0,
-    "explain": "Context separates installer compression from loaders. This is the evidence-based call to defend in the ticket."
+    "explain": "Context separates installer compression from loaders. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Malware Static Triage: PE Structure, Strings and Imports' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Static triage confidence should be phrased as what?",
@@ -888,7 +961,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Safe to run, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Static analysis indicates capability; dynamic observes behaviour. This is the evidence-based call to defend in the ticket."
+    "explain": "Static analysis indicates capability; dynamic observes behaviour. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Malware Static Triage: PE Structure, Strings and Imports' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Strings extracted from a sample are best treated as what?",
@@ -899,7 +973,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Safe indicators to click"
     ],
     "answer": 1,
-    "explain": "Strings can be planted or unused. This is the evidence-based call to defend in the ticket."
+    "explain": "Strings can be planted or unused. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Malware Static Triage: PE Structure, Strings and Imports' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -915,7 +990,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Analyst workstation execution, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Isolation plus fake services elicits behaviour safely. This is the evidence-based call to defend in the ticket."
+    "explain": "Isolation plus fake services elicits behaviour safely. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Dynamic Analysis and Malware Config Extraction' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Highest-value dynamic output for clustering is what?",
@@ -926,7 +1002,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Run duration alone, as the default assumption"
     ],
     "answer": 1,
-    "explain": "Config clusters campaigns beyond changing hashes. This is the evidence-based call to defend in the ticket."
+    "explain": "Config clusters campaigns beyond changing hashes. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Dynamic Analysis and Malware Config Extraction' and weigh which option the evidence pattern supports."
    },
    {
     "q": "After detonation identifies C2 pattern, immediate scope question is what?",
@@ -937,7 +1014,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Analyst shift end, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Retrospective hunt finds true scope. This is the evidence-based call to defend in the ticket."
+    "explain": "Retrospective hunt finds true scope. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Dynamic Analysis and Malware Config Extraction' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Behaviour report reading order recommended is what?",
@@ -948,7 +1026,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Strings only, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Process lineage frames every later artefact. This is the evidence-based call to defend in the ticket."
+    "explain": "Process lineage frames every later artefact. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Dynamic Analysis and Malware Config Extraction' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Sandbox behaviour limitation is what?",
@@ -959,7 +1038,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Config never extracts, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Environment-dependent evidence needs caveats. This is the evidence-based call to defend in the ticket."
+    "explain": "Environment-dependent evidence needs caveats. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Dynamic Analysis and Malware Config Extraction' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -975,7 +1055,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Leadership preference only"
     ],
     "answer": 1,
-    "explain": "Volatile evidence first bounds conclusions. This is the evidence-based call to defend in the ticket."
+    "explain": "Volatile evidence first bounds conclusions. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'DFIR Artifact Exercise: One Host, Every Source' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Contradicting artefacts should be handled how?",
@@ -986,7 +1067,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Report both as equal fact, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Timestomped fields lose to corroborated sources. This is the evidence-based call to defend in the ticket."
+    "explain": "Timestomped fields lose to corroborated sources. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'DFIR Artifact Exercise: One Host, Every Source' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Fleet scoping from one host uses which artefacts?",
@@ -997,7 +1079,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Desktop theme, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Artefacts become fleet queries. This is the evidence-based call to defend in the ticket."
+    "explain": "Artefacts become fleet queries. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'DFIR Artifact Exercise: One Host, Every Source' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Observed versus inferred separation means what?",
@@ -1008,7 +1091,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Unknowns are hidden, based on the available evidence"
     ],
     "answer": 0,
-    "explain": "Source-tagged facts plus labelled inference. This is the evidence-based call to defend in the ticket."
+    "explain": "Source-tagged facts plus labelled inference. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'DFIR Artifact Exercise: One Host, Every Source' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Report unknowns should be presented how?",
@@ -1019,7 +1103,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Only in appendix jokes, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Bounded unknowns let leadership act proportionately. This is the evidence-based call to defend in the ticket."
+    "explain": "Bounded unknowns let leadership act proportionately. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'DFIR Artifact Exercise: One Host, Every Source' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1035,7 +1120,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Retention deleted alerts"
     ],
     "answer": 1,
-    "explain": "Absence must alert as detection failure mode. This is the evidence-based call to defend in the ticket."
+    "explain": "Absence must alert as detection failure mode. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Sentinel Ingestion, Connectors and Data Tiers' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Basic logs tier trade-off is what?",
@@ -1046,7 +1132,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "No ingestion cost, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Basic tier limits query capability. This is the evidence-based call to defend in the ticket."
+    "explain": "Basic tier limits query capability. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Sentinel Ingestion, Connectors and Data Tiers' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Cost reduction should never drop which data first?",
@@ -1057,7 +1144,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Known scanner noise, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Identity evidence stays hot. This is the evidence-based call to defend in the ticket."
+    "explain": "Identity evidence stays hot. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Sentinel Ingestion, Connectors and Data Tiers' and weigh which option the evidence pattern supports."
    },
    {
     "q": "New source onboarding before analytics rules requires what?",
@@ -1068,7 +1156,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Incident closure, without checking other sources, in the ordinary course of triage"
     ],
     "answer": 1,
-    "explain": "Unvalidated fields produce rules that never fire. This is the evidence-based call to defend in the ticket."
+    "explain": "Unvalidated fields produce rules that never fire. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Sentinel Ingestion, Connectors and Data Tiers' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Ingestion lag affects detection how?",
@@ -1079,7 +1168,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Deletes entities, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Lag plus cadence sets detection latency. This is the evidence-based call to defend in the ticket."
+    "explain": "Lag plus cadence sets detection latency. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Sentinel Ingestion, Connectors and Data Tiers' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1095,7 +1185,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Entity mapping, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "NRT constraints exclude joins and watchlists. This is the evidence-based call to defend in the ticket."
+    "explain": "NRT constraints exclude joins and watchlists. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Analytics Rules, Automation and Workbooks' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Entity mapping in analytics rules enables what?",
@@ -1106,7 +1197,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Automatic patching, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Entities make incidents actionable. This is the evidence-based call to defend in the ticket."
+    "explain": "Entities make incidents actionable. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Analytics Rules, Automation and Workbooks' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Rule precision is measured by what?",
@@ -1117,7 +1209,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Workbook views, as the default assumption"
     ],
     "answer": 1,
-    "explain": "Precision tracking drives tuning or retirement. This is the evidence-based call to defend in the ticket."
+    "explain": "Precision tracking drives tuning or retirement. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Analytics Rules, Automation and Workbooks' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Automation rules versus Logic App playbooks boundary is what?",
@@ -1128,7 +1221,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "No difference, based on the available evidence, in the ordinary course of triage"
     ],
     "answer": 1,
-    "explain": "Native versus external action layers. This is the evidence-based call to defend in the ticket."
+    "explain": "Native versus external action layers. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Analytics Rules, Automation and Workbooks' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Exclusions in analytics rules require what?",
@@ -1139,7 +1233,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Vendor approval"
     ],
     "answer": 1,
-    "explain": "Exclusions decay or become blind spots. This is the evidence-based call to defend in the ticket."
+    "explain": "Exclusions decay or become blind spots. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Analytics Rules, Automation and Workbooks' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1155,7 +1250,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Printer driver update, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Parent-child plus network pattern is high fidelity. This is the evidence-based call to defend in the ticket."
+    "explain": "Parent-child plus network pattern is high fidelity. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Defender XDR and Defender for Endpoint' and weigh which option the evidence pattern supports."
    },
    {
     "q": "ASR audit-mode hits mean what?",
@@ -1166,7 +1262,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "User is malicious, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Audit logs without preventing. This is the evidence-based call to defend in the ticket."
+    "explain": "Audit logs without preventing. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Defender XDR and Defender for Endpoint' and weigh which option the evidence pattern supports."
    },
    {
     "q": "XDR incident correlation value is what?",
@@ -1177,7 +1274,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Guarantees attribution, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Cross-plane scope, still verify each signal. This is the evidence-based call to defend in the ticket."
+    "explain": "Cross-plane scope, still verify each signal. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Defender XDR and Defender for Endpoint' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Device isolation action record must include what?",
@@ -1188,7 +1286,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "User password, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Response actions need accountability. This is the evidence-based call to defend in the ticket."
+    "explain": "Response actions need accountability. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Defender XDR and Defender for Endpoint' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Fleet hunt after one device compromise should search what?",
@@ -1199,7 +1298,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Browser bookmarks, as the default assumption, in the ordinary course of triage"
     ],
     "answer": 1,
-    "explain": "Indicators scope the fleet. This is the evidence-based call to defend in the ticket."
+    "explain": "Indicators scope the fleet. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Defender XDR and Defender for Endpoint' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1215,7 +1315,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Disable mailbox permanently, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Tokens survive password resets. This is the evidence-based call to defend in the ticket."
+    "explain": "Tokens survive password resets. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Defender for Office 365 and Defender for Identity' and weigh which option the evidence pattern supports."
    },
    {
     "q": "UrlClickEvents malicious verdict for a user triggers what?",
@@ -1226,7 +1327,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Domain purchase, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Clickers need identity review. This is the evidence-based call to defend in the ticket."
+    "explain": "Clickers need identity review. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Defender for Office 365 and Defender for Identity' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Defender for Identity Kerberoasting alert validation checks what?",
@@ -1237,7 +1339,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Printer status, as the default assumption, in the ordinary course of triage"
     ],
     "answer": 0,
-    "explain": "Scanners mimic reconnaissance; source context decides. This is the evidence-based call to defend in the ticket."
+    "explain": "Scanners mimic reconnaissance; source context decides. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Defender for Office 365 and Defender for Identity' and weigh which option the evidence pattern supports."
    },
    {
     "q": "ZAP in Defender for Office does what?",
@@ -1248,7 +1351,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Blocks all URLs, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Zero-hour auto purge removes later-judged mail. This is the evidence-based call to defend in the ticket."
+    "explain": "Zero-hour auto purge removes later-judged mail. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Defender for Office 365 and Defender for Identity' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Mailbox rule audit after compromise looks for what?",
@@ -1259,7 +1363,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Out-of-office text, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Rules enable BEC persistence. This is the evidence-based call to defend in the ticket."
+    "explain": "Rules enable BEC persistence. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: Defender for Office 365 and Defender for Identity' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1275,7 +1380,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "has only works on numbers, without checking other sources"
     ],
     "answer": 0,
-    "explain": "Operator choice affects performance and precision. This is the evidence-based call to defend in the ticket."
+    "explain": "Operator choice affects performance and precision. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: KQL Hunting Across Sentinel and XDR Tables' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Why specify join kind explicitly in KQL?",
@@ -1286,7 +1392,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Kind filters time, based on the available evidence"
     ],
     "answer": 0,
-    "explain": "Explicit kind prevents silent row effects. This is the evidence-based call to defend in the ticket."
+    "explain": "Explicit kind prevents silent row effects. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: KQL Hunting Across Sentinel and XDR Tables' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Failed-then-success hunt needs correlation with what before verdict?",
@@ -1297,7 +1404,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Office location, without checking other sources"
     ],
     "answer": 0,
-    "explain": "Counts alone do not prove attacker success. This is the evidence-based call to defend in the ticket."
+    "explain": "Counts alone do not prove attacker success. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: KQL Hunting Across Sentinel and XDR Tables' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Table grain means what?",
@@ -1308,7 +1416,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Column count, based on the available evidence"
     ],
     "answer": 0,
-    "explain": "Grain prevents double-counting and bad joins. This is the evidence-based call to defend in the ticket."
+    "explain": "Grain prevents double-counting and bad joins. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: KQL Hunting Across Sentinel and XDR Tables' and weigh which option the evidence pattern supports."
    },
    {
     "q": "A hunt finding nothing should become what?",
@@ -1319,7 +1428,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Incident, based on the available evidence, in the ordinary course of triage"
     ],
     "answer": 1,
-    "explain": "Negative hunts are coverage evidence. This is the evidence-based call to defend in the ticket."
+    "explain": "Negative hunts are coverage evidence. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200: KQL Hunting Across Sentinel and XDR Tables' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1335,7 +1445,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Normal payroll process, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Correlation raises severity and scope. This is the evidence-based call to defend in the ticket."
+    "explain": "Correlation raises severity and scope. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200 Case Exercise: Identity-Led Cloud Compromise' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Containment sequence starts with what?",
@@ -1346,7 +1457,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Reset service accounts first"
     ],
     "answer": 1,
-    "explain": "Sessions first stops token reuse. This is the evidence-based call to defend in the ticket."
+    "explain": "Sessions first stops token reuse. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200 Case Exercise: Identity-Led Cloud Compromise' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Scope table rows should contain what?",
@@ -1357,7 +1469,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Vendor names, without checking other sources"
     ],
     "answer": 0,
-    "explain": "Evidence per row closes scope arguments. This is the evidence-based call to defend in the ticket."
+    "explain": "Evidence per row closes scope arguments. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200 Case Exercise: Identity-Led Cloud Compromise' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Detection content shipped from case should include what?",
@@ -1368,7 +1481,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "No owner, based on the available evidence"
     ],
     "answer": 0,
-    "explain": "Content quality is measured after shipping. This is the evidence-based call to defend in the ticket."
+    "explain": "Content quality is measured after shipping. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200 Case Exercise: Identity-Led Cloud Compromise' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Unknown after full correlation might be what?",
@@ -1379,7 +1493,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Device name, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Bounded unknowns remain honest. This is the evidence-based call to defend in the ticket."
+    "explain": "Bounded unknowns remain honest. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200 Case Exercise: Identity-Led Cloud Compromise' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1395,7 +1510,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Backup job always"
     ],
     "answer": 1,
-    "explain": "Interval and size regularity quantifies beaconing. This is the evidence-based call to defend in the ticket."
+    "explain": "Interval and size regularity quantifies beaconing. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: tshark Reconstruction and Flow Timelines' and weigh which option the evidence pattern supports."
    },
    {
     "q": "SYNs to DC with resets and no completions prove what?",
@@ -1406,7 +1522,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Capture failure always"
     ],
     "answer": 1,
-    "explain": "Flags separate attempts from success. This is the evidence-based call to defend in the ticket."
+    "explain": "Flags separate attempts from success. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: tshark Reconstruction and Flow Timelines' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Capture drop counters help separate what?",
@@ -1417,7 +1534,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "TLS versions, without checking other sources"
     ],
     "answer": 0,
-    "explain": "Drops bound PCAP conclusions. This is the evidence-based call to defend in the ticket."
+    "explain": "Drops bound PCAP conclusions. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: tshark Reconstruction and Flow Timelines' and weigh which option the evidence pattern supports."
    },
    {
     "q": "TLS metadata visible despite encryption includes what?",
@@ -1428,7 +1546,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "File contents, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Metadata remains analysable. This is the evidence-based call to defend in the ticket."
+    "explain": "Metadata remains analysable. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: tshark Reconstruction and Flow Timelines' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Display filters are best described as what?",
@@ -1439,7 +1558,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Capture replacement, as the default assumption"
     ],
     "answer": 1,
-    "explain": "Each filter tests a question. This is the evidence-based call to defend in the ticket."
+    "explain": "Each filter tests a question. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: tshark Reconstruction and Flow Timelines' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1455,7 +1575,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Cached answers, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Quantified pattern exposes tunnelling. This is the evidence-based call to defend in the ticket."
+    "explain": "Quantified pattern exposes tunnelling. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: DNS Tunnelling and TLS Exfiltration Patterns' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Upload-heavy TLS to first-seen destination needs what before theft verdict?",
@@ -1466,7 +1587,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "User interview only, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Backups mimic shape; host evidence attributes. This is the evidence-based call to defend in the ticket."
+    "explain": "Backups mimic shape; host evidence attributes. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: DNS Tunnelling and TLS Exfiltration Patterns' and weigh which option the evidence pattern supports."
    },
    {
     "q": "DNS baselines should be segmented by what?",
@@ -1477,7 +1599,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Weekday name"
     ],
     "answer": 0,
-    "explain": "Servers and workstations differ wildly. This is the evidence-based call to defend in the ticket."
+    "explain": "Servers and workstations differ wildly. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: DNS Tunnelling and TLS Exfiltration Patterns' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Preserving encoded DNS logs matters because they prove what?",
@@ -1488,7 +1611,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Password values, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Encoded payloads still evidence scope. This is the evidence-based call to defend in the ticket."
+    "explain": "Encoded payloads still evidence scope. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: DNS Tunnelling and TLS Exfiltration Patterns' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Allowlist entries for odd legitimate DNS require what?",
@@ -1499,7 +1623,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "No documentation"
     ],
     "answer": 1,
-    "explain": "Allowlists decay or blind detection. This is the evidence-based call to defend in the ticket."
+    "explain": "Allowlists decay or blind detection. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: DNS Tunnelling and TLS Exfiltration Patterns' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1515,7 +1640,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Analyst password, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Context makes indicators actionable. This is the evidence-based call to defend in the ticket."
+    "explain": "Context makes indicators actionable. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'MISP Product Lab: Events, Attributes and Sharing' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Correlation across MISP events is best treated as what?",
@@ -1526,7 +1652,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Sharing approval, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Shared infrastructure correlates innocents too. This is the evidence-based call to defend in the ticket."
+    "explain": "Shared infrastructure correlates innocents too. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'MISP Product Lab: Events, Attributes and Sharing' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Sharing sanitisation must remove what?",
@@ -1537,7 +1664,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Confidence scores, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Protect victims while sharing infrastructure. This is the evidence-based call to defend in the ticket."
+    "explain": "Protect victims while sharing infrastructure. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'MISP Product Lab: Events, Attributes and Sharing' and weigh which option the evidence pattern supports."
    },
    {
     "q": "IP indicator feed expiry should be what relative to hashes?",
@@ -1548,7 +1676,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Never fed, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Decay by indicator type. This is the evidence-based call to defend in the ticket."
+    "explain": "Decay by indicator type. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'MISP Product Lab: Events, Attributes and Sharing' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Sightings improve intelligence by what?",
@@ -1559,7 +1688,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Encrypting attributes, as the default assumption"
     ],
     "answer": 1,
-    "explain": "Sightings teach value and decay. This is the evidence-based call to defend in the ticket."
+    "explain": "Sightings teach value and decay. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'MISP Product Lab: Events, Attributes and Sharing' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1575,7 +1705,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Victim data, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Provenance makes pivots trustworthy. This is the evidence-based call to defend in the ticket."
+    "explain": "Provenance makes pivots trustworthy. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'OpenCTI Product Lab: Knowledge Graph and Intel Products' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Graph proximity between campaign and actor proves what?",
@@ -1586,7 +1717,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Sharing permission, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Proximity is not attribution. This is the evidence-based call to defend in the ticket."
+    "explain": "Proximity is not attribution. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'OpenCTI Product Lab: Knowledge Graph and Intel Products' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Decayed observables should be handled how?",
@@ -1597,7 +1729,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Shared publicly, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Decay feeds, keep history. This is the evidence-based call to defend in the ticket."
+    "explain": "Decay feeds, keep history. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'OpenCTI Product Lab: Knowledge Graph and Intel Products' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Automated observable extraction requires what?",
@@ -1608,7 +1741,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "Report deletion, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Automation proposes, analyst disposes. This is the evidence-based call to defend in the ticket."
+    "explain": "Automation proposes, analyst disposes. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'OpenCTI Product Lab: Knowledge Graph and Intel Products' and weigh which option the evidence pattern supports."
    },
    {
     "q": "One graph supports products at which altitudes?",
@@ -1619,7 +1753,8 @@ export const DEPTH_LESSON_QUIZZES: QuizBankEntry[] = [
      "None, based on the available evidence, in the ordinary course of triage"
     ],
     "answer": 1,
-    "explain": "Audience-fit products share evidence base. This is the evidence-based call to defend in the ticket."
+    "explain": "Audience-fit products share evidence base. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'OpenCTI Product Lab: Knowledge Graph and Intel Products' and weigh which option the evidence pattern supports."
    }
   ]
  }
@@ -1638,7 +1773,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Reset all passwords, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Issuer change is impersonation signal until proven otherwise. This is the evidence-based call to defend in the ticket."
+    "explain": "Issuer change is impersonation signal until proven otherwise. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Security+ Foundations: Crypto, Architecture and Governance' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Zero Trust replaces location trust with what?",
@@ -1649,7 +1785,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Internal network trust"
     ],
     "answer": 0,
-    "explain": "Verify explicitly per request. This is the evidence-based call to defend in the ticket."
+    "explain": "Verify explicitly per request. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Security+ Foundations: Crypto, Architecture and Governance' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Notification clock starts at what point in many regimes?",
@@ -1660,7 +1797,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Ticket closure"
     ],
     "answer": 1,
-    "explain": "Timestamps become legal evidence. This is the evidence-based call to defend in the ticket."
+    "explain": "Timestamps become legal evidence. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Security+ Foundations: Crypto, Architecture and Governance' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Valid signature on unknown binary proves what?",
@@ -1671,7 +1809,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Vendor identity certain"
     ],
     "answer": 1,
-    "explain": "Signature is integrity, not safety. This is the evidence-based call to defend in the ticket."
+    "explain": "Signature is integrity, not safety. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Security+ Foundations: Crypto, Architecture and Governance' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Segmentation denies during incident should be reported as what?",
@@ -1682,7 +1821,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Reason to open rules, as the default assumption"
     ],
     "answer": 1,
-    "explain": "Denies credit controls and bound scope. This is the evidence-based call to defend in the ticket."
+    "explain": "Denies credit controls and bound scope. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Security+ Foundations: Crypto, Architecture and Governance' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1698,7 +1838,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "User error, based on the available evidence"
     ],
     "answer": 0,
-    "explain": "Alignment with visible From decides. This is the evidence-based call to defend in the ticket."
+    "explain": "Alignment with visible From decides. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Phishing Artifact Pack and Vulnerability Language' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Campaign clustering strongest persistent signal is what?",
@@ -1709,7 +1850,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Send hour only, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Kits outlive domains. This is the evidence-based call to defend in the ticket."
+    "explain": "Kits outlive domains. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Phishing Artifact Pack and Vulnerability Language' and weigh which option the evidence pattern supports."
    },
    {
     "q": "After credential submission, first identity action is what?",
@@ -1720,7 +1862,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Wait for fraud, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Tokens survive resets. This is the evidence-based call to defend in the ticket."
+    "explain": "Tokens survive resets. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Phishing Artifact Pack and Vulnerability Language' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Attachment type mismatch example is what?",
@@ -1731,7 +1874,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Calendar invite, without checking other sources"
     ],
     "answer": 0,
-    "explain": "Extension versus content mismatch. This is the evidence-based call to defend in the ticket."
+    "explain": "Extension versus content mismatch. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Phishing Artifact Pack and Vulnerability Language' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Exposure funnel stage needing identity review is what?",
@@ -1742,7 +1886,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Sent by attacker"
     ],
     "answer": 1,
-    "explain": "Clickers and submitters need review. This is the evidence-based call to defend in the ticket."
+    "explain": "Clickers and submitters need review. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Phishing Artifact Pack and Vulnerability Language' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1758,7 +1903,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Group policy"
     ],
     "answer": 1,
-    "explain": "Downgrade plus cardinality. This is the evidence-based call to defend in the ticket."
+    "explain": "Downgrade plus cardinality. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Active Directory Attack Detection Sequence' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Replication-all from workstation equals what?",
@@ -1769,7 +1915,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Printer access, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Non-DC replication is incident. This is the evidence-based call to defend in the ticket."
+    "explain": "Non-DC replication is incident. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Active Directory Attack Detection Sequence' and weigh which option the evidence pattern supports."
    },
    {
     "q": "ESC1 template risk fields are what?",
@@ -1780,7 +1927,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Short validity only, based on the available evidence"
     ],
     "answer": 0,
-    "explain": "Four-field combination escalates. This is the evidence-based call to defend in the ticket."
+    "explain": "Four-field combination escalates. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Active Directory Attack Detection Sequence' and weigh which option the evidence pattern supports."
    },
    {
     "q": "After DCSync, krbtgt handling is what?",
@@ -1791,7 +1939,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Delete krbtgt, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Invalidate golden tickets. This is the evidence-based call to defend in the ticket."
+    "explain": "Invalidate golden tickets. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Active Directory Attack Detection Sequence' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Issued impersonation certificate remediation requires what?",
@@ -1802,7 +1951,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "CA rename, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Issued certs remain credentials. This is the evidence-based call to defend in the ticket."
+    "explain": "Issued certs remain credentials. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Active Directory Attack Detection Sequence' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1818,7 +1968,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Patch quality"
     ],
     "answer": 1,
-    "explain": "Probability, not severity. This is the evidence-based call to defend in the ticket."
+    "explain": "Probability, not severity. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Management: Prioritisation and SBOM' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Tier 0 definition is what?",
@@ -1829,7 +1980,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Vendor label, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Exploitation plus exposure first. This is the evidence-based call to defend in the ticket."
+    "explain": "Exploitation plus exposure first. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Management: Prioritisation and SBOM' and weigh which option the evidence pattern supports."
    },
    {
     "q": "SBOM answers which question?",
@@ -1840,7 +1992,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Click scope, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Inventory mapping. This is the evidence-based call to defend in the ticket."
+    "explain": "Inventory mapping. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Management: Prioritisation and SBOM' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Container fix requires what?",
@@ -1851,7 +2004,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Delete scan"
     ],
     "answer": 1,
-    "explain": "Images rebuild. This is the evidence-based call to defend in the ticket."
+    "explain": "Images rebuild. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Management: Prioritisation and SBOM' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Exception validity requires what?",
@@ -1862,7 +2016,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "No review, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Exceptions expire. This is the evidence-based call to defend in the ticket."
+    "explain": "Exceptions expire. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'Vulnerability Management: Prioritisation and SBOM' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1878,7 +2033,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "MFT records, as the default assumption"
     ],
     "answer": 1,
-    "explain": "Volatility order. This is the evidence-based call to defend in the ticket."
+    "explain": "Volatility order. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'DFIR and Malware Analysis Depth' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Timestomping is exposed by what?",
@@ -1889,7 +2045,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Extension, without checking other sources"
     ],
     "answer": 0,
-    "explain": "Timestamp sets contradict. This is the evidence-based call to defend in the ticket."
+    "explain": "Timestamp sets contradict. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'DFIR and Malware Analysis Depth' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Record-ID gap proves what?",
@@ -1900,7 +2057,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Exfiltration, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Arithmetic bounds loss. This is the evidence-based call to defend in the ticket."
+    "explain": "Arithmetic bounds loss. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'DFIR and Malware Analysis Depth' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Packed sample static signs are what?",
@@ -1911,7 +2069,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Text strings only, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Loader pattern. This is the evidence-based call to defend in the ticket."
+    "explain": "Loader pattern. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'DFIR and Malware Analysis Depth' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Config extraction value is what?",
@@ -1922,7 +2081,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Hash change, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Config outlives hashes. This is the evidence-based call to defend in the ticket."
+    "explain": "Config outlives hashes. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'DFIR and Malware Analysis Depth' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1938,7 +2098,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Tier downgrade"
     ],
     "answer": 1,
-    "explain": "Silence is failure mode. This is the evidence-based call to defend in the ticket."
+    "explain": "Silence is failure mode. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200 Track: Sentinel and Defender Operations' and weigh which option the evidence pattern supports."
    },
    {
     "q": "NRT rules cannot use what?",
@@ -1949,7 +2110,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Entities"
     ],
     "answer": 1,
-    "explain": "NRT constraints. This is the evidence-based call to defend in the ticket."
+    "explain": "NRT constraints. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200 Track: Sentinel and Defender Operations' and weigh which option the evidence pattern supports."
    },
    {
     "q": "ASR audit hit means what?",
@@ -1960,7 +2122,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Malicious user"
     ],
     "answer": 1,
-    "explain": "Audit does not prevent. This is the evidence-based call to defend in the ticket."
+    "explain": "Audit does not prevent. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200 Track: Sentinel and Defender Operations' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Compromised identity first action is what?",
@@ -1971,7 +2134,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Isolate printer"
     ],
     "answer": 1,
-    "explain": "Tokens survive resets. This is the evidence-based call to defend in the ticket."
+    "explain": "Tokens survive resets. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200 Track: Sentinel and Defender Operations' and weigh which option the evidence pattern supports."
    },
    {
     "q": "KQL has operator advantage is what?",
@@ -1982,7 +2146,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Automatic joins"
     ],
     "answer": 0,
-    "explain": "Performance and precision. This is the evidence-based call to defend in the ticket."
+    "explain": "Performance and precision. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'SC-200 Track: Sentinel and Defender Operations' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -1998,7 +2163,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Capture size, without checking other sources"
     ],
     "answer": 0,
-    "explain": "Timing plus size pattern. This is the evidence-based call to defend in the ticket."
+    "explain": "Timing plus size pattern. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: Reconstruction, Tunnelling and Exfiltration' and weigh which option the evidence pattern supports."
    },
    {
     "q": "SYN resets to DC prove what?",
@@ -2009,7 +2175,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "DNS tunnelling"
     ],
     "answer": 1,
-    "explain": "Flags separate attempt/success. This is the evidence-based call to defend in the ticket."
+    "explain": "Flags separate attempt/success. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: Reconstruction, Tunnelling and Exfiltration' and weigh which option the evidence pattern supports."
    },
    {
     "q": "DNS tunnelling metrics include what?",
@@ -2020,7 +2187,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "TTL only, based on the available evidence"
     ],
     "answer": 0,
-    "explain": "Quantified pattern. This is the evidence-based call to defend in the ticket."
+    "explain": "Quantified pattern. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: Reconstruction, Tunnelling and Exfiltration' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Upload-heavy TLS needs what join before theft verdict?",
@@ -2031,7 +2199,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "User blame, based on the available evidence"
     ],
     "answer": 0,
-    "explain": "Backups mimic shape. This is the evidence-based call to defend in the ticket."
+    "explain": "Backups mimic shape. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: Reconstruction, Tunnelling and Exfiltration' and weigh which option the evidence pattern supports."
    },
    {
     "q": "PCAP finding must state what?",
@@ -2042,7 +2211,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Actor name, based on the available evidence"
     ],
     "answer": 1,
-    "explain": "Capture bounds conclusions. This is the evidence-based call to defend in the ticket."
+    "explain": "Capture bounds conclusions. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'PCAP Depth: Reconstruction, Tunnelling and Exfiltration' and weigh which option the evidence pattern supports."
    }
   ]
  },
@@ -2058,7 +2228,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Confidence"
     ],
     "answer": 1,
-    "explain": "Protect victims. This is the evidence-based call to defend in the ticket."
+    "explain": "Protect victims. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'CTI Product Labs: MISP and OpenCTI' and weigh which option the evidence pattern supports."
    },
    {
     "q": "IP feed decay versus hash is what?",
@@ -2069,7 +2240,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Equal always"
     ],
     "answer": 1,
-    "explain": "IPs decay fast. This is the evidence-based call to defend in the ticket."
+    "explain": "IPs decay fast. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'CTI Product Labs: MISP and OpenCTI' and weigh which option the evidence pattern supports."
    },
    {
     "q": "OpenCTI relationship needs what?",
@@ -2080,7 +2252,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Password, based on the available evidence"
     ],
     "answer": 0,
-    "explain": "Trustworthy pivots. This is the evidence-based call to defend in the ticket."
+    "explain": "Trustworthy pivots. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'CTI Product Labs: MISP and OpenCTI' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Graph proximity proves what?",
@@ -2091,7 +2264,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Sharing rights"
     ],
     "answer": 1,
-    "explain": "Proximity is not attribution. This is the evidence-based call to defend in the ticket."
+    "explain": "Proximity is not attribution. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'CTI Product Labs: MISP and OpenCTI' and weigh which option the evidence pattern supports."
    },
    {
     "q": "Decayed observables are handled how?",
@@ -2102,7 +2276,8 @@ export const DEPTH_REWIND_QUIZZES: QuizBankEntry[] = [
      "Published, without checking other sources"
     ],
     "answer": 1,
-    "explain": "Decay feeds, keep history. This is the evidence-based call to defend in the ticket."
+    "explain": "Decay feeds, keep history. This is the evidence-based call to defend in the ticket.",
+    "hint": "Revisit 'CTI Product Labs: MISP and OpenCTI' and weigh which option the evidence pattern supports."
    }
   ]
  }
