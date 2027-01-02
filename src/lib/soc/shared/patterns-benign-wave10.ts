@@ -238,7 +238,7 @@ const L2: Row[] = [
     'the tool signer and whether an import/migration was in progress for this user',
     'Stealers read credential stores; signed import tools do it with the user present.'],
   ['p2-w10-wmi-subscription-monitoring', 'Persistence', 'SIEM', 'Medium', 'Benign True Positive', 'Persistence', 'SIEM-WMI-EVENT-SUBSCRIPTION', 'Internal corporate', 'Server fleet (admin plane)', 'Medium', 'T1546.003', 'Event Triggered Execution: WMI Event Subscription', 'Persistence',
-    ['WMI event subscription created', 'Permanent event consumer registered', 'WMI persistence location modified'],
+    ['WMI event subscription created', 'WMI permanent event consumer registration observed', 'WMI persistence location modified'],
     'The monitoring platform registered a WMI event subscription on {host} watching service state, with the consumer binary signed and deployed by the monitoring agent.',
     'ts={sha8} siem rule=SIEM-WMI-EVENT-SUBSCRIPTION host={host} user={user} consumer=signed_monitoring_agent filter=service_state',
     'the consumer binary signer and deployment source',
