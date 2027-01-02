@@ -45,10 +45,11 @@ const scoreTriage: Scorer = (pbq, answer) => {
   for (const row of rows) {
     const want = rubric[row.id]
     if (!want) continue
-    const cell = isObj(a[row.id]) ? a[row.id] as Record<string, unknown> : {}
+    const cell = isObj(a[row.id]) ? a[row.id] as Record<string, unknown> : null
     total += 2
-    const clsOk = cell.cls === want.cls
-    const escOk = !!cell.escalate === want.escalate
+    const answered = Boolean(cell && (typeof cell.cls === 'string' && cell.cls.trim().length > 0))
+    const clsOk = answered && cell!.cls === want.cls
+    const escOk = answered && !!cell!.escalate === want.escalate
     if (clsOk) got++
     if (escOk) got++
     detail[`${row.id}:cls`] = clsOk
@@ -157,7 +158,13 @@ const scoreContain: Scorer = (pbq, answer) => {
 const scoreMatching: Scorer = (pbq, answer) => {
   const want = new Set(pbq.rubric.matching ?? [])
   const events = pbq.events ?? []
-  const chosen = new Set((Array.isArray(answer) ? answer : []).map(String))
+  const pickedList = Array.isArray(answer) ? answer.map(String) : []
+  if (pickedList.length === 0 && want.size > 0) {
+    const detail: Record<string, boolean> = {}
+    for (const ev of events) detail[ev.id] = false
+    return { got: 0, total: Math.max(1, events.length), detail }
+  }
+  const chosen = new Set(pickedList)
   let got = 0
   const detail: Record<string, boolean> = {}
   for (const ev of events) {

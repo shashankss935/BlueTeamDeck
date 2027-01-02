@@ -438,8 +438,11 @@ export function runSpl(query: string, dataset: LabDataset): RunResult {
     const m = /^([\w.]+)\s*(>=|<=|!=|=|>|<)\s*(.+)$/.exec(term)
     if (m) {
       const [, field, op, value] = m
-      if (field === 'index' && stripQuotes(value) !== dataset.table) {
-        return fail(`index=${stripQuotes(value)} has no events in this lab VM. This dataset is index=${dataset.table}.`)
+      if (field === 'index') {
+        if (stripQuotes(value) !== dataset.table) {
+          return fail(`index=${stripQuotes(value)} has no events in this lab VM. This dataset is index=${dataset.table}.`)
+        }
+        continue
       }
       rows = rows.filter((r) => compare(r[field], op, value))
     } else {
@@ -461,7 +464,7 @@ export function runSpl(query: string, dataset: LabDataset): RunResult {
       const seen = new Set<string>()
       rows = rows.filter((r) => { const k = String(r[m![1]] ?? ''); if (seen.has(k)) return false; seen.add(k); return true })
     } else if ((m = /^table\s+(.+)$/i.exec(s))) {
-      const cols = m[1].split(',').map((c) => c.trim()).filter(Boolean)
+      const cols = m[1].split(/[,\s]+/).map((c) => c.trim()).filter(Boolean)
       rows = rows.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? ''])))
     } else return fail(`Unsupported SPL stage: "${s}". Supported: stats count by, where, sort, head, dedup, table.`)
   }
@@ -629,17 +632,42 @@ export function runSigma(text: string, dataset: LabDataset): RunResult {
   const rule = parseSigma(text)
   if (typeof rule === 'string') return fail(rule)
   const matchesSelection = (row: LabRow, name: string) => {
-    const fields = rule.selections[name]
-    if (!fields) return false
-    return fields.every(([field, op, values]) => values.some((v) => compare(row[field], op, v)))
+    const entry = Object.entries(rule.selections).find(([k]) => k.toLowerCase() === name.toLowerCase())
+    if (!entry) return false
+    return entry[1].every(([field, op, values]) => values.some((v) => compare(row[field], op, v)))
   }
-  const cond = rule.condition.toLowerCase()
+  const selNames = Object.keys(rule.selections)
+  const condRaw = rule.condition.trim()
   const rows = dataset.rows.filter((row) => {
-    const notMatch = /and\s+not\s+(\w+)/.exec(cond)
-    const main = (/^(\w+)/.exec(cond)?.[1]) ?? 'selection'
-    if (!matchesSelection(row, main)) return false
-    if (notMatch && matchesSelection(row, notMatch[1])) return false
-    return true
+    let expr = condRaw
+    // Support "1 of sel*" / "all of sel*"
+    expr = expr.replace(/\b(1|all|any)\s+of\s+([a-z0-9_]+)\*/gi, (_, q: string, prefix: string) => {
+      const group = selNames.filter((n) => n.toLowerCase().startsWith(prefix.toLowerCase()))
+      if (!group.length) return 'false'
+      const matched = group.filter((n) => matchesSelection(row, n)).length
+      return String(q.toLowerCase() === 'all' ? matched === group.length : matched >= 1)
+    })
+    // Replace selection identifiers with booleans
+    expr = expr.replace(/\b([a-zA-Z_]\w*)\b/g, (tok) => {
+      const low = tok.toLowerCase()
+      if (low === 'and') return '&&'
+      if (low === 'or') return '||'
+      if (low === 'not') return '!'
+      if (low === 'true' || low === 'false') return low
+      return String(matchesSelection(row, tok))
+    })
+    if (!/^[truefals\s&|!()]+$/.test(expr)) {
+      const notMatch = /and\s+not\s+(\w+)/i.exec(condRaw)
+      const main = (/^(\w+)/.exec(condRaw)?.[1]) ?? 'selection'
+      if (!matchesSelection(row, main)) return false
+      if (notMatch && matchesSelection(row, notMatch[1])) return false
+      return true
+    }
+    try {
+      return Boolean(Function(`"use strict"; return (${expr})`)())
+    } catch {
+      return false
+    }
   })
   const r = ok(rows, 'matching events')
   r.summary = `Rule "${rule.title}" matched ${rows.length} events`
