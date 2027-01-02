@@ -1,5 +1,5 @@
 # U3 answer-key bundle-scan needles — DO NOT hand-edit (regenerate:
-# bun /home/z/my-project/scripts/gen-u3-needles.ts)
+# bun scripts/gen-u3-needles.ts)
 # One distinctive 60-char slice of every answer-key explanation:
 # upgrade-lesson KC banks + module assessments + guided-walk checks
 # + the 7 exam banks (1550 questions) that leaked via cert-drills
@@ -233,6 +233,116 @@ Beaconing is identified by regularity, not volume. HOST-FIN-
 Long, unique, high-entropy subdomain labels queried via A an
 The payload genuinely executed on disk, so it is not a false
 Ticket SOC-14012 is already present, yet the draft gives onl
+MTTA measures firing-to-pickup (7 minutes); containment elap
+Signed updaters can be abused, but context decides: lineage,
+The detection logic matched real failed logons, yet investig
+Fixed-interval, small, outbound sessions to a rare destinati
+SPF alone does not authenticate the visible From domain. Fai
+4720 is the account-created event. 4624/4634 are logon/logof
+SSH and sudo write to the auth log/journal. /etc/hosts is na
+Credential stuffing replays known breached pairs. Spraying u
+Network isolation stops spread and C2 while preserving volat
+Hash reputation, detonation results and prevalence across ho
+True positive: the detection fired on genuine hostile behavi
+False positive: the logic matched but investigation proves l
+Benign true positive: the event truly happened yet was autho
+False negative: hostile activity passed unseen because cover
+Severity rating: impact and asset value together drive urgen
+SLA clock: response targets measure time to acknowledgement,
+Escalation package: a complete handover lets the next tier a
+Handover note: continuity depends on recorded state, not on 
+Asset criticality: identical alerts carry different risk dep
+Queue ageing: unworked queues hide real incidents and distor
+MFA fatigue: repeated prompts wear the user down until one i
+Password spraying: low-and-slow guessing across many account
+Credential stuffing: attackers reuse leaked pairs because pe
+Impossible travel: the distance cannot be crossed in the ela
+Dormant account: stale accounts keep valid access with nobod
+Service account: non-human accounts should never behave like
+Least privilege: access beyond job need turns one phished ac
+Session token theft: stolen cookies bypass passwords and MFA
+Account lockout: old saved passwords retry silently and lock
+Privileged group change: new top-level privilege without a t
+SPF failure: the sending server is not listed as allowed for
+DKIM signature: a valid signature proves the domain authoris
+DMARC alignment: alignment ties authentication to the addres
+Lookalike domain: visual similarity tricks busy readers into
+QR phishing: codes move the victim to a personal phone where
+Macro attachment: macros remain a reliable way to turn a doc
+URL rewriting: time-of-click checks catch links that were cl
+Business email compromise: authority plus urgency plus secre
+Thread hijacking: attackers reuse real threads so the reques
+Malicious mailbox rule: rules give silent, durable access to
+Process tree review: parent-child relationships reveal how e
+Signer verification: a broken signature means the file was a
+Hash reputation: unknown hashes deserve behaviour evidence, 
+Run key persistence: autostart locations restart malware aft
+Scheduled task abuse: tasks blend into legitimate automation
+Living-off-the-land binary: trusted system tools bypass cont
+Host isolation: cutting network paths stops spread while pre
+File quarantine: quarantine neutralises the file but says no
+Sandbox detonation: controlled execution reveals behaviour t
+Autoruns review: persistence hides in the full set of startu
+DNS tunnelling: data hidden inside DNS queries rides a proto
+Beaconing: fixed-interval check-ins are how implants ask the
+Port scanning: reconnaissance maps exposed services before a
+TLS server name: the handshake still reveals the destination
+Proxy log analysis: proxy records tie network activity to id
+DHCP lease evidence: addresses are reused, so identity must 
+NAT translation: shared egress hides which internal machine 
+Firewall deny logs: denies prove the control worked, but pat
+Flow records: volume and destination changes expose exfiltra
+Syslog severity: volume without prioritisation buries the me
+Act on true positive first: the detection fired on genuine h
+Act on false positive first: the logic matched but investiga
+Act on benign true positive first: the event truly happened 
+Act on false negative first: hostile activity passed unseen 
+Act on severity rating first: impact and asset value togethe
+Act on sla clock first: response targets measure time to ack
+Act on escalation package first: a complete handover lets th
+Act on handover note first: continuity depends on recorded s
+Act on asset criticality first: identical alerts carry diffe
+Act on queue ageing first: unworked queues hide real inciden
+Act on mfa fatigue first: repeated prompts wear the user dow
+Act on password spraying first: low-and-slow guessing across
+Act on credential stuffing first: attackers reuse leaked pai
+Act on impossible travel first: the distance cannot be cross
+Act on dormant account first: stale accounts keep valid acce
+Act on service account first: non-human accounts should neve
+Act on least privilege first: access beyond job need turns o
+Act on session token theft first: stolen cookies bypass pass
+Act on account lockout first: old saved passwords retry sile
+Act on privileged group change first: new top-level privileg
+Act on spf failure first: the sending server is not listed a
+Act on dkim signature first: a valid signature proves the do
+Act on dmarc alignment first: alignment ties authentication 
+Act on lookalike domain first: visual similarity tricks busy
+Act on qr phishing first: codes move the victim to a persona
+Act on macro attachment first: macros remain a reliable way 
+Act on url rewriting first: time-of-click checks catch links
+Act on business email compromise first: authority plus urgen
+Act on thread hijacking first: attackers reuse real threads 
+Act on malicious mailbox rule first: rules give silent, dura
+Act on process tree review first: parent-child relationships
+Act on signer verification first: a broken signature means t
+Act on hash reputation first: unknown hashes deserve behavio
+Act on run key persistence first: autostart locations restar
+Act on scheduled task abuse first: tasks blend into legitima
+Act on living-off-the-land binary first: trusted system tool
+Act on host isolation first: cutting network paths stops spr
+Act on file quarantine first: quarantine neutralises the fil
+Act on sandbox detonation first: controlled execution reveal
+Act on autoruns review first: persistence hides in the full 
+Act on dns tunnelling first: data hidden inside DNS queries 
+Act on beaconing first: fixed-interval check-ins are how imp
+Act on port scanning first: reconnaissance maps exposed serv
+Act on tls server name first: the handshake still reveals th
+Act on proxy log analysis first: proxy records tie network a
+Act on dhcp lease evidence first: addresses are reused, so i
+Act on nat translation first: shared egress hides which inte
+Act on firewall deny logs first: denies prove the control wo
+Act on flow records first: volume and destination changes ex
+Act on syslog severity first: volume without prioritisation 
 Windows aggressively recycles numeric ProcessIds (PIDs). Sys
 Windows quickly reuses numeric PIDs after processes exit, cr
 GrantedAccess 0x1010 grants PROCESS_QUERY_LIMITED_INFORMATIO
@@ -348,6 +458,116 @@ A defensible first-fact entry requires corroboration and cau
 Event 4769 (TGS-REQ) shows one workstation (WS-FIN-114) requ
 WS-HQ-217 saw an interactive logon (Type 2) for j.mensah at 
 Network isolation halts the active transfer immediately whil
+Requesting TGS tickets to crack service-account passwords of
+services.exe does not normally spawn interactive shells; tha
+Fan-out to many hosts on one admin port with failures is sca
+Triage value is actionable IOCs, behaviours and hunt queries
+Rapid privilege creation is a high-confidence compromise pat
+Persistence artefacts must be preserved and hunted across th
+If backups are encrypted or deleted, recovery collapses; iso
+Shared infrastructure indicators need confidence scoring and
+Actively exploited edge flaws are initial-access gold; emerg
+Valid accounts give Initial Access, RDP is Lateral Movement,
+Hypothesis testing: structured theories stop confirmation bi
+Scoping: response fails when the true boundary of compromise
+Timeline reconstruction: a defensible sequence separates cau
+Pivoting: each artifact leads to the next until the campaign
+Evidence preservation: untouched originals keep findings adm
+Chain of custody: undocumented handling undermines trust in 
+Blast radius: privilege multiplied by time defines the worst
+Dwell time: long undetected access means early evidence is o
+Root cause analysis: without the entry point, the same intru
+Lessons learned: repeat causes are organisational findings, 
+Prefetch analysis: the loader cache records program launches
+Shimcache evidence: the cache proves presence and metadata, 
+Amcache records: the hive inventories programs with hashes i
+SRUM data: Windows quietly records per-app network and energ
+USN journal: the journal logs file system changes even when 
+MFT analysis: file metadata often survives deletion until re
+Registry run keys: user-level persistence needs no admin rig
+Event 4688: creation events with arguments turn vague alerts
+Sysmon process create: rich process telemetry makes lineage 
+LNK file artifacts: shortcuts preserve where files lived and
+Auth log review: identity events on Linux concentrate in the
+Journald queries: the binary journal keeps structured, boot-
+Cron persistence: scheduled jobs give reliable re-execution 
+Systemd service abuse: service definitions are durable persi
+Shell history limits: history is user-controlled and easily 
+Auditd telemetry: kernel auditing captures execution that sh
+LD_PRELOAD hooking: userland hooking makes live tools lie ab
+Launch agent persistence: launch agents are the standard mac
+TCC permissions: privacy grants decide which apps can read p
+Unified log analysis: Apple consolidates app and system even
+Kerberoasting: tickets can be cracked offline to recover ser
+AS-REP roasting: missing pre-auth lets anyone request materi
+Pass-the-hash: NTLM accepts the hash itself, so theft equals
+Pass-the-ticket: bearer tickets work from wherever they are 
+Golden ticket: compromise of the signing key lets attackers 
+DCSync attack: replication rights expose every password hash
+Shadow credentials: added keys let attackers authenticate as
+Token theft: long-lived tokens turn one phish into durable c
+AiTM session relay: real-time relay defeats codes that are n
+Consent phishing: delegated permissions persist after passwo
+Process hollowing: the visible image lies while injected cod
+DLL sideloading: search order abuse makes trusted programs e
+Reflective loading: fileless loading evades controls that sc
+Domain fronting: the visible destination borrows trust from 
+Beacon jitter: randomised timing defeats simple fixed-interv
+Dead drop resolver: legitimate services become covert direct
+Cobalt Strike beacon: framework fingerprints help separate c
+Rundll32 proxy execution: signed hosts executing arbitrary c
+Mshta abuse: a legacy helper still executes script outside b
+Certutil download: administrative utilities double as downlo
+Act on hypothesis testing first: structured theories stop co
+Act on scoping first: response fails when the true boundary 
+Act on timeline reconstruction first: a defensible sequence 
+Act on pivoting first: each artifact leads to the next until
+Act on evidence preservation first: untouched originals keep
+Act on chain of custody first: undocumented handling undermi
+Act on blast radius first: privilege multiplied by time defi
+Act on dwell time first: long undetected access means early 
+Act on root cause analysis first: without the entry point, t
+Act on lessons learned first: repeat causes are organisation
+Act on prefetch analysis first: the loader cache records pro
+Act on shimcache evidence first: the cache proves presence a
+Act on amcache records first: the hive inventories programs 
+Act on srum data first: Windows quietly records per-app netw
+Act on usn journal first: the journal logs file system chang
+Act on mft analysis first: file metadata often survives dele
+Act on registry run keys first: user-level persistence needs
+Act on event 4688 first: creation events with arguments turn
+Act on sysmon process create first: rich process telemetry m
+Act on lnk file artifacts first: shortcuts preserve where fi
+Act on auth log review first: identity events on Linux conce
+Act on journald queries first: the binary journal keeps stru
+Act on cron persistence first: scheduled jobs give reliable 
+Act on systemd service abuse first: service definitions are 
+Act on shell history limits first: history is user-controlle
+Act on auditd telemetry first: kernel auditing captures exec
+Act on ld_preload hooking first: userland hooking makes live
+Act on launch agent persistence first: launch agents are the
+Act on tcc permissions first: privacy grants decide which ap
+Act on unified log analysis first: Apple consolidates app an
+Act on kerberoasting first: tickets can be cracked offline t
+Act on as-rep roasting first: missing pre-auth lets anyone r
+Act on pass-the-hash first: NTLM accepts the hash itself, so
+Act on pass-the-ticket first: bearer tickets work from where
+Act on golden ticket first: compromise of the signing key le
+Act on dcsync attack first: replication rights expose every 
+Act on shadow credentials first: added keys let attackers au
+Act on token theft first: long-lived tokens turn one phish i
+Act on aitm session relay first: real-time relay defeats cod
+Act on consent phishing first: delegated permissions persist
+Act on process hollowing first: the visible image lies while
+Act on dll sideloading first: search order abuse makes trust
+Act on reflective loading first: fileless loading evades con
+Act on domain fronting first: the visible destination borrow
+Act on beacon jitter first: randomised timing defeats simple
+Act on dead drop resolver first: legitimate services become 
+Act on cobalt strike beacon first: framework fingerprints he
+Act on rundll32 proxy execution first: signed hosts executin
+Act on mshta abuse first: a legacy helper still executes scr
+Act on certutil download first: administrative utilities dou
 SC-200 Oct 2026 Domain 3 blueprint explicitly tests Sentinel
 Every completed hunt yields value through a new/improved ana
 Intelligence-led hypotheses translate adversary behavior int
@@ -463,6 +683,116 @@ All ~400 daily firings across Mon–Thu come from 11 hosts in
 Hex 0x1a4c equals decimal 6732, so both tables hold the exac
 Prioritize gaps by threat prevalence multiplied by implement
 PowerShell accepts unambiguous prefixes of `-EncodedCommand`
+A measurable hunt states behaviour, telemetry, baseline and 
+Behavioural detection on LSASS access survives renaming; fil
+Volatile evidence is collected first: registers/cache, RAM, 
+Anomaly scores are leads, not proof; context on role, data, 
+Sleep and interaction checks evade automated sandboxes that 
+Command owns decision-making and coordination; technical wor
+Purple teaming tests detect-and-respond end to end; an untri
+Ingestion latency directly limits MTTD and response options 
+Standing privilege is the risk; JIT elevation, recording and
+Tooling is shared, sold and mimicked; sound attribution weig
+Hypothesis-driven hunt: testable hypotheses turn searching i
+Baseline deviation: anomaly only means something against a k
+Rare process analysis: rarity concentrates analyst attention
+Stack counting: frequency analysis surfaces the abnormal ent
+Long-tail analysis: the tail of a distribution holds the del
+Hunt maturity: mature programs convert individual skill into
+Data source coverage: absence of evidence in missing data pr
+Atomic testing: small controlled tests validate each link fr
+Purple team exercise: collaborative testing closes gaps fast
+Hunt reporting: value is shown through coverage gained, not 
+Sigma rule authoring: shared rule formats multiply coverage 
+Threshold tuning: counts alone cannot separate attacks from 
+Suppression window: deduplication protects analysts while ke
+Allowlist risk: wide exclusions become blind spots attackers
+Detection as code: engineering discipline makes detection ch
+Test fixtures: fixtures catch silent breakage before attacke
+ATT&CK mapping: technique mapping exposes gaps that raw aler
+Precision measurement: low precision burns analyst trust unt
+Recall measurement: recall asks what was missed, the questio
+Rule lifecycle: detections decay as environments change arou
+Join versus lookup: lookups enrich cheaply while joins multi
+Time bucketing: aggregation over time reveals patterns singl
+Mv-expand usage: array fields must be flattened before group
+Summarize aggregation: server-side aggregation returns answe
+Eventstats enrichment: group statistics can annotate rows wh
+Transaction grouping: sessionisation turns fragments into a 
+Rare command: rarity queries operationalise long-tail huntin
+Accelerated summaries: pre-aggregation trades storage for re
+Watchlist matching: watchlists operationalise intel without 
+Parser extraction: unparsed data cannot be searched reliably
+Containment sequencing: order matters because panic actions 
+Eradication verification: attackers plant redundancy precise
+Recovery validation: recovery without validation reintroduce
+Crisis communication: silence cedes the narrative and multip
+Legal hold: preservation duties override normal retention on
+Ransom decision process: payment decisions are governance ca
+Rebuild versus clean: deep compromise makes the operating sy
+Credential reset scope: cached credentials extend exposure f
+Tabletop exercise: rehearsed decisions are faster and calmer
+After-action review: blameless review surfaces systemic fixe
+Priority intel requirement: focused requirements stop intel 
+IOC ageing: stale indicators block innocents and miss curren
+TTP versus IOC: behaviour outlives the disposable infrastruc
+Diamond model: the model structures relationships instead of
+Kill chain disruption: earlier disruption prevents every dow
+Attribution confidence: honest uncertainty protects decision
+Feed scoring: value is proven by detections enabled, not ind
+Retro hunt: past data often contains the first, missed chapt
+Watchlist expiry: unbounded watchlists dilute attention into
+TLP sharing discipline: traffic light markings keep sharing 
+Act on hypothesis-driven hunt first: testable hypotheses tur
+Act on baseline deviation first: anomaly only means somethin
+Act on rare process analysis first: rarity concentrates anal
+Act on stack counting first: frequency analysis surfaces the
+Act on long-tail analysis first: the tail of a distribution 
+Act on hunt maturity first: mature programs convert individu
+Act on data source coverage first: absence of evidence in mi
+Act on atomic testing first: small controlled tests validate
+Act on purple team exercise first: collaborative testing clo
+Act on hunt reporting first: value is shown through coverage
+Act on sigma rule authoring first: shared rule formats multi
+Act on threshold tuning first: counts alone cannot separate 
+Act on suppression window first: deduplication protects anal
+Act on allowlist risk first: wide exclusions become blind sp
+Act on detection as code first: engineering discipline makes
+Act on test fixtures first: fixtures catch silent breakage b
+Act on att&ck mapping first: technique mapping exposes gaps 
+Act on precision measurement first: low precision burns anal
+Act on recall measurement first: recall asks what was missed
+Act on rule lifecycle first: detections decay as environment
+Act on join versus lookup first: lookups enrich cheaply whil
+Act on time bucketing first: aggregation over time reveals p
+Act on mv-expand usage first: array fields must be flattened
+Act on summarize aggregation first: server-side aggregation 
+Act on eventstats enrichment first: group statistics can ann
+Act on transaction grouping first: sessionisation turns frag
+Act on rare command first: rarity queries operationalise lon
+Act on accelerated summaries first: pre-aggregation trades s
+Act on watchlist matching first: watchlists operationalise i
+Act on parser extraction first: unparsed data cannot be sear
+Act on containment sequencing first: order matters because p
+Act on eradication verification first: attackers plant redun
+Act on recovery validation first: recovery without validatio
+Act on crisis communication first: silence cedes the narrati
+Act on legal hold first: preservation duties override normal
+Act on ransom decision process first: payment decisions are 
+Act on rebuild versus clean first: deep compromise makes the
+Act on credential reset scope first: cached credentials exte
+Act on tabletop exercise first: rehearsed decisions are fast
+Act on after-action review first: blameless review surfaces 
+Act on priority intel requirement first: focused requirement
+Act on ioc ageing first: stale indicators block innocents an
+Act on ttp versus ioc first: behaviour outlives the disposab
+Act on diamond model first: the model structures relationshi
+Act on kill chain disruption first: earlier disruption preve
+Act on attribution confidence first: honest uncertainty prot
+Act on feed scoring first: value is proven by detections ena
+Act on retro hunt first: past data often contains the first,
+Act on watchlist expiry first: unbounded watchlists dilute a
+Act on tlp sharing discipline first: traffic light markings 
 Same-VLAN communication stays on the local access switch at 
 A SPAN sees only what crosses the monitored ports; same-VLAN
 A MAC pins activity to an L2 broadcast domain — genuinely us
@@ -573,6 +903,116 @@ The six-hour gap (03:10–09:04Z) aligns directly with endpoin
 34 distinct SPNs requested by svc-fin-reporting from WS-0142
 Silence means different things per row: subnet-b has logging
 Endpoint telemetry proves collection (rar.exe wrote 212 MB q
+Over-broad content matches drown analysts in false positives
+Metadata — timing, sizes, SNI, certificate and destination r
+Volume anomalies are leads: process, destination reputation 
+Timeline reconstruction starts with time-base normalisation 
+Default-deny network policies plus metadata-endpoint blockin
+QUIC's UDP transport and encrypted headers limit middlebox i
+Scoped tuning, staged enforcement and change review balance 
+Domain-validated certificates prove control of a domain, not
+Tunnelling encodes data in subdomains: length, entropy, volu
+Partial captures seed indicators; broader telemetry scopes d
+TCP retransmission: retransmissions signal delivery trouble 
+RST injection: injected resets carry fingerprints inconsiste
+SYN flood: unanswered handshakes consume state until legitim
+TTL expiry: each router decrements TTL and reports when it r
+MTU black hole: oversized packets die silently when fragment
+IP fragmentation: fragmentation can hide payloads from devic
+ARP spoofing: forged ARP replies redirect local traffic thro
+DHCP starvation: exhausted pools deny addresses to legitimat
+Spanning tree loop: loops amplify broadcasts exponentially w
+Asymmetric routing: stateful devices drop flows whose halves
+DNS tunnelling: queries become a covert channel when labels 
+Domain generation algorithm: generated domains let malware r
+Fast flux hosting: rotation frustrates takedown and blocklis
+DNS over HTTPS abuse: encrypted resolution blinds internal D
+NXDOMAIN spike: failure bursts often mark malware searching 
+TXT record exfiltration: TXT records carry arbitrary text in
+Cache poisoning: false answers redirect users while the real
+Subdomain entropy: encoded data looks statistically unlike h
+Passive DNS pivoting: resolution history connects infrastruc
+Sinkholing: sinkholes turn attacker infrastructure into a vi
+JA4 fingerprinting: handshake choices identify software even
+SNI mismatch: name and certificate disagreement signals spoo
+Certificate transparency: public logs make rogue certificate
+TLS downgrade: weak versions reopen attacks that modern TLS 
+QUIC visibility gap: new transports bypass controls built on
+Encrypted client hello: ECH removes a long-used network visi
+Self-signed certificate: unverifiable identity trains users 
+Beacon timing analysis: metadata alone can expose command ch
+Session resumption abuse: resumption speeds connections but 
+ALPN negotiation: protocol negotiation reveals what software
+Suricata rule craft: precise rules balance detection against
+Threshold configuration: counting rules convert floods into 
+Flow record analysis: flow data scales to backbone volumes p
+Zeek conn log: structured connection logs answer scoping que
+Zeek ssl log: certificate metadata exposes spoofing and rogu
+Zeek dns log: DNS logs are among the highest-value hunting d
+Zeek notice log: notices surface framework-level findings be
+SPAN port saturation: oversubscribed mirrors create blind sp
+Sampling bias: sampling hides exactly the small, regular tra
+IPFIX templates: flexible export only helps when collectors 
+SMB admin share: administrative shares turn stolen credentia
+WinRM movement: management protocols are legitimate tools wi
+RDP hopping: chained sessions obscure the true origin of lat
+PsExec service creation: remote service installation is a cl
+WMI remote execution: WMI executes code without dropping obv
+SSH tunnelling: encrypted tunnels punch holes through perime
+Port forwarding abuse: relays let external attackers reach s
+Kerberos ticket reuse: replayed tickets betray theft because
+NTLM relay: relayed credentials authenticate the attacker as
+DCOM activation: legacy component protocols still offer quie
+Act on tcp retransmission first: retransmissions signal deli
+Act on rst injection first: injected resets carry fingerprin
+Act on syn flood first: unanswered handshakes consume state 
+Act on ttl expiry first: each router decrements TTL and repo
+Act on mtu black hole first: oversized packets die silently 
+Act on ip fragmentation first: fragmentation can hide payloa
+Act on arp spoofing first: forged ARP replies redirect local
+Act on dhcp starvation first: exhausted pools deny addresses
+Act on spanning tree loop first: loops amplify broadcasts ex
+Act on asymmetric routing first: stateful devices drop flows
+Act on dns tunnelling first: queries become a covert channel
+Act on domain generation algorithm first: generated domains 
+Act on fast flux hosting first: rotation frustrates takedown
+Act on dns over https abuse first: encrypted resolution blin
+Act on nxdomain spike first: failure bursts often mark malwa
+Act on txt record exfiltration first: TXT records carry arbi
+Act on cache poisoning first: false answers redirect users w
+Act on subdomain entropy first: encoded data looks statistic
+Act on passive dns pivoting first: resolution history connec
+Act on sinkholing first: sinkholes turn attacker infrastruct
+Act on ja4 fingerprinting first: handshake choices identify 
+Act on sni mismatch first: name and certificate disagreement
+Act on certificate transparency first: public logs make rogu
+Act on tls downgrade first: weak versions reopen attacks tha
+Act on quic visibility gap first: new transports bypass cont
+Act on encrypted client hello first: ECH removes a long-used
+Act on self-signed certificate first: unverifiable identity 
+Act on beacon timing analysis first: metadata alone can expo
+Act on session resumption abuse first: resumption speeds con
+Act on alpn negotiation first: protocol negotiation reveals 
+Act on suricata rule craft first: precise rules balance dete
+Act on threshold configuration first: counting rules convert
+Act on flow record analysis first: flow data scales to backb
+Act on zeek conn log first: structured connection logs answe
+Act on zeek ssl log first: certificate metadata exposes spoo
+Act on zeek dns log first: DNS logs are among the highest-va
+Act on zeek notice log first: notices surface framework-leve
+Act on span port saturation first: oversubscribed mirrors cr
+Act on sampling bias first: sampling hides exactly the small
+Act on ipfix templates first: flexible export only helps whe
+Act on smb admin share first: administrative shares turn sto
+Act on winrm movement first: management protocols are legiti
+Act on rdp hopping first: chained sessions obscure the true 
+Act on psexec service creation first: remote service install
+Act on wmi remote execution first: WMI executes code without
+Act on ssh tunnelling first: encrypted tunnels punch holes t
+Act on port forwarding abuse first: relays let external atta
+Act on kerberos ticket reuse first: replayed tickets betray 
+Act on ntlm relay first: relayed credentials authenticate th
+Act on dcom activation first: legacy component protocols sti
 Core cloud & SC-200 plane rule: management-plane logs captur
 Control-plane audit logs (Entra ID audit logs, Azure Activit
 Stolen tokens, phished sessions, and leaked keys invoke the 
@@ -683,6 +1123,116 @@ Control-plane events (UpdateAssumeRolePolicy on role ci-depl
 New-InboxRule does log full parameters in the M365 Unified A
 Audit logs prove visibility exists (27 grants, 3 unverified 
 Service account svc-aadsync logging on interactively via RDP
+Subscription Owner grants are critical privilege changes req
+CloudTrail event history by principal/session is the scoping
+Privileged plus hostPath effectively removes container isola
+Unpinned, unverified dependencies are a classic supply-chain
+Publicly exposed keys are harvested within minutes; revocati
+Broad delegated scopes concentrate risk in a vendor; least-p
+Exposure response needs containment, access-log scoping and 
+Hybrid compromise must be contained at the identity source a
+Deleting telemetry before an attack is impairment behaviour;
+Signed-image admission plus scan gates enforce supply-chain 
+Sign-in risk detection: risk signals aggregate behaviour no 
+Conditional access policy: report-only previews impact befor
+PIM activation: eligible roles shrink standing privilege to 
+Token replay: replayed tokens mean the session secret left t
+Device code phishing: the victim authenticates the attacker 
+OAuth consent grant: consent creates durable delegated acces
+Service principal abuse: workload identities are privileged 
+Managed identity scope: cloud identities need least privileg
+Federation trust abuse: trust in an identity provider extend
+Break-glass account: emergency access should alarm loudly wh
+Inbox rule creation: rules hide fraud evidence from the mail
+External mail forwarding: forwarding exfiltrates continuousl
+Unified audit log: one audit stream ties identity actions to
+eDiscovery hold: holds preserve evidence that routine polici
+Transport rule abuse: tenant-level rules intercept mail far 
+Spoof intelligence: exceptions to anti-spoofing become attac
+Safe Links click data: click telemetry identifies exactly wh
+Tenant allow list: allow lists outlive their reasons and reo
+Mailbox delegation: delegated access acts with the owner's i
+Mailbox search purge: post-delivery remediation shrinks expo
+CloudTrail analysis: the control plane audit trail reconstru
+GuardDuty finding: managed detection correlates threat intel
+Role assumption chain: chained assumptions launder privilege
+S3 public policy: one policy line can expose an entire datas
+Security group exposure: network rules decide reachability b
+VPC flow logs: flow records prove network behaviour without 
+Access key leak: committed keys are harvested within minutes
+Service control policy: organisation policies bound even adm
+Config rule evaluation: configuration recording catches drif
+Detective investigation: visual correlation speeds scoping a
+Activity log review: control plane logs record who changed t
+Diagnostic setting deletion: attackers blind defenders befor
+Role assignment audit: owner rights include granting further
+Managed disk snapshot: snapshots copy entire disks outside n
+Key Vault access: vault access concentrates the keys to ever
+GCP audit logs: default logging may omit the reads that prov
+Service account key: exported keys authenticate from anywher
+Organisation policy: guardrails stop whole classes of miscon
+VPC service controls: perimeters limit where managed service
+Workload identity federation: federation removes stored keys
+Pods exec abuse: exec access turns orchestration rights into
+Privileged container: privileged containers erase the bounda
+Image signing: signatures prove provenance from build to dep
+SBOM analysis: inventories turn vulnerability response into 
+CI token theft: build systems hold production keys by design
+Pull request target risk: dangerous triggers mix attacker co
+Dependency confusion: resolvers may prefer public packages o
+Secret scanning: prevention at commit time beats rotation af
+Admission controller: admission is the last gate before work
+Runtime eBPF sensor: kernel visibility sees behaviour contai
+Act on sign-in risk detection first: risk signals aggregate 
+Act on conditional access policy first: report-only previews
+Act on pim activation first: eligible roles shrink standing 
+Act on token replay first: replayed tokens mean the session 
+Act on device code phishing first: the victim authenticates 
+Act on oauth consent grant first: consent creates durable de
+Act on service principal abuse first: workload identities ar
+Act on managed identity scope first: cloud identities need l
+Act on federation trust abuse first: trust in an identity pr
+Act on break-glass account first: emergency access should al
+Act on inbox rule creation first: rules hide fraud evidence 
+Act on external mail forwarding first: forwarding exfiltrate
+Act on unified audit log first: one audit stream ties identi
+Act on ediscovery hold first: holds preserve evidence that r
+Act on transport rule abuse first: tenant-level rules interc
+Act on spoof intelligence first: exceptions to anti-spoofing
+Act on safe links click data first: click telemetry identifi
+Act on tenant allow list first: allow lists outlive their re
+Act on mailbox delegation first: delegated access acts with 
+Act on mailbox search purge first: post-delivery remediation
+Act on cloudtrail analysis first: the control plane audit tr
+Act on guardduty finding first: managed detection correlates
+Act on role assumption chain first: chained assumptions laun
+Act on s3 public policy first: one policy line can expose an
+Act on security group exposure first: network rules decide r
+Act on vpc flow logs first: flow records prove network behav
+Act on access key leak first: committed keys are harvested w
+Act on service control policy first: organisation policies b
+Act on config rule evaluation first: configuration recording
+Act on detective investigation first: visual correlation spe
+Act on activity log review first: control plane logs record 
+Act on diagnostic setting deletion first: attackers blind de
+Act on role assignment audit first: owner rights include gra
+Act on managed disk snapshot first: snapshots copy entire di
+Act on key vault access first: vault access concentrates the
+Act on gcp audit logs first: default logging may omit the re
+Act on service account key first: exported keys authenticate
+Act on organisation policy first: guardrails stop whole clas
+Act on vpc service controls first: perimeters limit where ma
+Act on workload identity federation first: federation remove
+Act on pods exec abuse first: exec access turns orchestratio
+Act on privileged container first: privileged containers era
+Act on image signing first: signatures prove provenance from
+Act on sbom analysis first: inventories turn vulnerability r
+Act on ci token theft first: build systems hold production k
+Act on pull request target risk first: dangerous triggers mi
+Act on dependency confusion first: resolvers may prefer publ
+Act on secret scanning first: prevention at commit time beat
+Act on admission controller first: admission is the last gat
+Act on runtime ebpf sensor first: kernel visibility sees beh
 Silence and safety look identical on a fire-rate chart. A su
 Enumerating expected false positives tests whether the autho
 A single weekday misses periodic admin jobs, backups, and bi
@@ -793,6 +1343,116 @@ Of 54 techniques with telemetry and rules, 31 fired in 90 da
 True positives hit 5–15 events from interactive hosts to fir
 The condition `$a and $b` failed solely because `$a` hard-co
 Effective efficacy testing is targeted and governed: rotate 
+Specificity comes from string combinations, offsets and size
+Efficacy balances coverage, fidelity, latency and operationa
+Narrow, expiring exclusions preserve detection elsewhere; br
+Hashes rotate quickly; behaviours and TTPs endure across sam
+Layered design keeps expensive correlation on pre-filtered, 
+Schema normalisation at ingestion makes detections portable 
+Data modelling and summarisation make incident-time queries 
+Detections need ownership, testing and retirement when telem
+Honest coverage mapping distinguishes partial, tool-specific
+Content cues degrade; infrastructure, identity and behaviour
+Use case specification: specified detections can be built, t
+Data onboarding: detections inherit every flaw of the data b
+Parser validation: broken extraction creates invisible gaps 
+Rule promotion: graduated promotion prevents alert storms fr
+Peer review: second eyes catch blind spots authors rationali
+Version control: source control makes detection state reprod
+Rollback plan: fast rollback limits damage when changes beha
+Deprecation process: dead rules dilute attention and distort
+Coverage mapping: honest maps direct investment to real gaps
+Backlog prioritisation: prioritisation converts limited time
+Sigma selection logic: structured selections keep portable r
+Filter negation: negation errors silently disable detections
+Field mapping: normalised fields let one rule work across he
+Backend conversion: conversion is code generation and needs 
+Correlation rule: sequences reveal attacks that individual e
+Threshold count rule: rate context separates attacks from or
+Temporal proximity: closeness in time and identity implies c
+Value count rule: breadth of access exposes discovery and la
+Error handling: silent query failure looks identical to a qu
+Test fixture design: adversarial fixtures prove precision as
+Sysmon configuration: collection choices decide what detecti
+ETW provider telemetry: tracing providers reveal internals b
+eBPF sensor design: kernel observation catches activity user
+Audit policy tuning: default policies leave decisive events 
+Command line logging: arguments turn a program name into an 
+Script block logging: recorded script content defeats obfusc
+AMSI integration: runtime inspection sees deobfuscated code 
+Sensor tamper detection: disabling telemetry is itself a hig
+Log forwarding gap: missing data must alarm louder than nois
+Time synchronisation: correlation across systems depends on 
+Benign corpus: measured false positives beat anecdotes in tu
+Exclusion scope: broad exclusions are reusable hiding places
+Exclusion expiry: risk accepted temporarily must not become 
+Owner approval: accountability keeps exceptions deliberate r
+False positive rate: unmeasured noise cannot be prioritised 
+Precision tracking: precision quantifies analyst trust in ea
+Alert fatigue: fatigue converts real alerts into ignored bac
+Severity downgrade: severity should reflect confidence and i
+Suppression design: deduplication preserves the first signal
+Exception review: environments change and exceptions must ch
+Atomic test execution: small tests isolate exactly which lin
+Adversary emulation plan: campaign tests reveal gaps between
+Coverage percentage: tested coverage is the only number lead
+Mean time to detect: slow detection quietly extends attacker
+Evasion variant testing: attackers adapt, so detections must
+Blind testing: foreknowledge inflates results beyond operati
+Control validation: controls decay through misconfiguration 
+Breach simulation platform: automation keeps validation freq
+Regression testing: regression suites catch silent breakage 
+Gap remediation tracking: tracked gaps close; untracked gaps
+Act on use case specification first: specified detections ca
+Act on data onboarding first: detections inherit every flaw 
+Act on parser validation first: broken extraction creates in
+Act on rule promotion first: graduated promotion prevents al
+Act on peer review first: second eyes catch blind spots auth
+Act on version control first: source control makes detection
+Act on rollback plan first: fast rollback limits damage when
+Act on deprecation process first: dead rules dilute attentio
+Act on coverage mapping first: honest maps direct investment
+Act on backlog prioritisation first: prioritisation converts
+Act on sigma selection logic first: structured selections ke
+Act on filter negation first: negation errors silently disab
+Act on field mapping first: normalised fields let one rule w
+Act on backend conversion first: conversion is code generati
+Act on correlation rule first: sequences reveal attacks that
+Act on threshold count rule first: rate context separates at
+Act on temporal proximity first: closeness in time and ident
+Act on value count rule first: breadth of access exposes dis
+Act on error handling first: silent query failure looks iden
+Act on test fixture design first: adversarial fixtures prove
+Act on sysmon configuration first: collection choices decide
+Act on etw provider telemetry first: tracing providers revea
+Act on ebpf sensor design first: kernel observation catches 
+Act on audit policy tuning first: default policies leave dec
+Act on command line logging first: arguments turn a program 
+Act on script block logging first: recorded script content d
+Act on amsi integration first: runtime inspection sees deobf
+Act on sensor tamper detection first: disabling telemetry is
+Act on log forwarding gap first: missing data must alarm lou
+Act on time synchronisation first: correlation across system
+Act on benign corpus first: measured false positives beat an
+Act on exclusion scope first: broad exclusions are reusable 
+Act on exclusion expiry first: risk accepted temporarily mus
+Act on owner approval first: accountability keeps exceptions
+Act on false positive rate first: unmeasured noise cannot be
+Act on precision tracking first: precision quantifies analys
+Act on alert fatigue first: fatigue converts real alerts int
+Act on severity downgrade first: severity should reflect con
+Act on suppression design first: deduplication preserves the
+Act on exception review first: environments change and excep
+Act on atomic test execution first: small tests isolate exac
+Act on adversary emulation plan first: campaign tests reveal
+Act on coverage percentage first: tested coverage is the onl
+Act on mean time to detect first: slow detection quietly ext
+Act on evasion variant testing first: attackers adapt, so de
+Act on blind testing first: foreknowledge inflates results b
+Act on control validation first: controls decay through misc
+Act on breach simulation platform first: automation keeps va
+Act on regression testing first: regression suites catch sil
+Act on gap remediation tracking first: tracked gaps close; u
 A strong PIR is specific, decision-linked, time-bounded, and
 Strong PIRs specify an adversary behavior, the relevant targ
 Evaluation and feedback close the intelligence cycle by link
@@ -903,6 +1563,116 @@ Six domains across incidents A and B share an identical 7–8
 Feed value equals precision × freshness × actionability. 6 t
 Defensible attribution separates layers and confidence: TTP 
 Operationalize strategic intel by mapping named trends again
+Operational intel changes detections, hunts and priorities, 
+Estimative language with confidence and evidence gaps is the
+Pre-positioning builds future options; absence of disruption
+Collection tradecraft protects the organisation through mana
+Domain takedowns are whack-a-mole unless kit hosting, accoun
+AI assistance needs grounding, citations and human verificat
+Traffic Light Protocol governs redistribution, enabling trus
+Moderate confidence signals partial corroboration and remain
+Relevance, confidence and expiry turn indicator volume into 
+Transparent handling of conflicting evidence with reliabilit
+Priority intelligence requirement: requirements focus collec
+Collection plan: planned collection avoids both blind spots 
+Request for information: precise requests produce usable ans
+Estimative language: shared definitions stop readers inflati
+Analysis of competing hypotheses: structured challenge count
+Key assumptions check: hidden assumptions are where assessme
+Red team analysis: adversarial thinking exposes comfortable 
+Confidence level: confidence describes evidence quality, not
+Source reliability: track records should shape how much new 
+Admiralty code grading: a reliable source can still pass one
+Intrusion set clustering: clusters organise evidence without
+Attribution assessment: attribution is an intelligence judge
+TTP overlap analysis: methods persist while infrastructure a
+Infrastructure reuse: recycled infrastructure betrays operat
+Malware family tracking: family evolution predicts what defe
+Campaign timeline: sequence reveals planning, pauses and esc
+Victimology analysis: who is chosen reveals intent as clearl
+False flag indicators: obvious clues may be designed to misl
+Naming collisions: name confusion creates phantom actors and
+Actor capability assessment: capability shifts change risk f
+Passive DNS pivoting: history connects assets that current l
+Certificate pivoting: reused certificates link servers opera
+ASN clustering: hosting choices reflect cost, tolerance and 
+Bulletproof hosting: some hosts sell resilience against enfo
+Sinkhole telemetry: sinkholes census victims who do not know
+Stealer log analysis: stolen session and password data fuels
+Loader ecosystem: loaders are a marketplace layer between ac
+C2 panel fingerprinting: operator tooling leaves recognisabl
+Domain ageing signal: fresh domains correlate strongly with 
+Favicon hash search: small artifacts cluster infrastructure 
+STIX bundle structure: structured intel preserves context th
+TAXII feed consumption: silent feed failure looks like a qui
+MISP event sharing: community sharing multiplies detection b
+TLP AMBER handling: markings balance usefulness against sour
+Indicator validity window: expired indicators punish innocen
+Sighting feedback: feedback separates useful intel from publ
+Indicator pattern syntax: precise patterns prevent both miss
+Relationship objects: graphs of relationships enable pivotin
+OpenCTI knowledge graph: graphs amplify both good curation a
+ISAC sharing practice: sector trust networks warn members be
+Retro hunt tasking: old data often holds the first chapter o
+Detection requirement: intel earns value when it becomes wor
+Blocklist expiry: unreviewed blocking trades security for si
+Hunt hypothesis from intel: intel-driven hunts look where ad
+Stakeholder product design: format decides whether intellige
+BLUF reporting: busy readers act on the first lines or not a
+Tactical versus strategic intel: mixing horizons serves neit
+Disruption operations: disruption targets the ecosystem, not
+Takedown evidence package: complete packages get faster acti
+Feed grading practice: grading turns intel spending into an 
+Act on priority intelligence requirement first: requirements
+Act on collection plan first: planned collection avoids both
+Act on request for information first: precise requests produ
+Act on estimative language first: shared definitions stop re
+Act on analysis of competing hypotheses first: structured ch
+Act on key assumptions check first: hidden assumptions are w
+Act on red team analysis first: adversarial thinking exposes
+Act on confidence level first: confidence describes evidence
+Act on source reliability first: track records should shape 
+Act on admiralty code grading first: a reliable source can s
+Act on intrusion set clustering first: clusters organise evi
+Act on attribution assessment first: attribution is an intel
+Act on ttp overlap analysis first: methods persist while inf
+Act on infrastructure reuse first: recycled infrastructure b
+Act on malware family tracking first: family evolution predi
+Act on campaign timeline first: sequence reveals planning, p
+Act on victimology analysis first: who is chosen reveals int
+Act on false flag indicators first: obvious clues may be des
+Act on naming collisions first: name confusion creates phant
+Act on actor capability assessment first: capability shifts 
+Act on passive dns pivoting first: history connects assets t
+Act on certificate pivoting first: reused certificates link 
+Act on asn clustering first: hosting choices reflect cost, t
+Act on bulletproof hosting first: some hosts sell resilience
+Act on sinkhole telemetry first: sinkholes census victims wh
+Act on stealer log analysis first: stolen session and passwo
+Act on loader ecosystem first: loaders are a marketplace lay
+Act on c2 panel fingerprinting first: operator tooling leave
+Act on domain ageing signal first: fresh domains correlate s
+Act on favicon hash search first: small artifacts cluster in
+Act on stix bundle structure first: structured intel preserv
+Act on taxii feed consumption first: silent feed failure loo
+Act on misp event sharing first: community sharing multiplie
+Act on tlp amber handling first: markings balance usefulness
+Act on indicator validity window first: expired indicators p
+Act on sighting feedback first: feedback separates useful in
+Act on indicator pattern syntax first: precise patterns prev
+Act on relationship objects first: graphs of relationships e
+Act on opencti knowledge graph first: graphs amplify both go
+Act on isac sharing practice first: sector trust networks wa
+Act on retro hunt tasking first: old data often holds the fi
+Act on detection requirement first: intel earns value when i
+Act on blocklist expiry first: unreviewed blocking trades se
+Act on hunt hypothesis from intel first: intel-driven hunts 
+Act on stakeholder product design first: format decides whet
+Act on bluf reporting first: busy readers act on the first l
+Act on tactical versus strategic intel first: mixing horizon
+Act on disruption operations first: disruption targets the e
+Act on takedown evidence package first: complete packages ge
+Act on feed grading practice first: grading turns intel spen
 2":{"cls":"tp","escalate":true},"r3":{"cls":"benign","escala
 AL-1001 is benign (Benign True Positive — 6 hours London→Ber
 ","s2","s3","s4","s5","s6"]}
@@ -927,6 +1697,26 @@ W1 (9-minute span, 03:05–03:14) and W4 (7-minute span, 11:02
 Banners expose external display-name spoofing, fresh look-al
 ","success"]],"when":[["03:14","3:14","0314"]],"where":[["fi
 A complete escalation names the account (svc_backup), the ev
+The sequence runs intake and evidence first, then scoping an
+ify-login456.info"],"hash":["9f2c41aa07b3d5e18c6a04f7b2910d5
+The blocking set is 198.51.100.44, verify-login456.info and 
+":["none"],"dmarc":["fail"],"domain":["verify-login456.info"
+SPF fails, DKIM is absent and DMARC fails for verify-login45
+1":"a","p2":"b","p3":"a"}}
+Filter to failure results, group by the user identity, and c
+1.100.44"],"port":["8443"],"host":["WS-FIN-114"]}}
+The flow leaves WS-FIN-114 for 198.51.100.44 on port 8443 wi
+Delivery precedes credential submission, which enables the h
+"c2":{"sev":"medium","act":"monitor"},"c3":{"sev":"low","act
+Active encryption is critical and escalates now. The contain
+Revoke and reset, block the infrastructure, hunt for sibling
+Only the sequences with ten or more failures inside the wind
+1":"b","h2":"b","h3":"b"}}
+Each correct setting enforces the control before or during a
+,"impact":[["mailbox","forwarding","scope","account"]],"next
+A complete ticket names the user, host and hostile infrastru
+"cls":"benign","escalate":false},"r3":{"cls":"fp","escalate"
+Failures-then-success and a new external forwarding rule are
 "cls":"tp","escalate":true},"r3":{"cls":"fp","escalate":fals
 F-1 (psexec lateral movement) and F-2 (public-folder persist
 L2 works the case: confirm the handoff, find the entry point
@@ -950,6 +1740,13 @@ E1 and E3 match every clause. E2 is a benign admin path; E4
 Risk-based re-auth kills replayed sessions; legacy auth bypa
 key","runkey","registry","onedrivesync"],["task","scheduled"
 Entry: brute-force success on svc_backup. Scope: FIN-LEG-01 
+pdate-mirror.example"],"hash":["41aa07b39f2c5e18d5e18c6a04f7
+The blocking set is 203.0.113.88, cdn-update-mirror.example 
+["none"],"dmarc":["fail"],"domain":["cdn-update-mirror.examp
+SPF fails, DKIM is absent and DMARC fails for cdn-update-mir
+.113.88"],"port":["8443"],"host":["SRV-APP-07"]}}
+The flow leaves SRV-APP-07 for 203.0.113.88 on port 8443 wit
+le"]],"impact":[["mailbox","forwarding","scope","account"]],
 "cls":"fp","escalate":true},"r3":{"cls":"fp","escalate":true
 A: exclude the signed agent path (fp noise). B: tune for egr
 Hunt = hypothesis → data scope → query → validation → docume
@@ -971,7 +1768,13 @@ v2 covers schtasks + PowerShell + WMI task creation (T-1, T-
 The bypass matrix maps 1:1 to real Windows sources: Security
 ingle","one source","only"]],"impact":[["dwell","unseen","mi
 The AAR names the dark paths (PowerShell Register-ScheduledT
-"cls":"benign","escalate":false},"r3":{"cls":"fp","escalate"
+etry-sync.example"],"hash":["07b39f2c41aa5e18c6a04f7b2910d55
+The blocking set is 192.0.2.140, telemetry-sync.example and 
+:["none"],"dmarc":["fail"],"domain":["telemetry-sync.example
+SPF fails, DKIM is absent and DMARC fails for telemetry-sync
+.2.140"],"port":["8443"],"host":["DC-CORE-01"]}}
+The flow leaves DC-CORE-01 for 192.0.2.140 on port 8443 with
+e"]],"impact":[["mailbox","forwarding","scope","account"]],"
 N-1 is DNS tunneling/C2 (tp, escalate — exfil channel). N-4 
 Wire method: anchor conversation → pivot endpoints → extract
 rt":["8443"],"sni":["cmd-srv456.info"],"interval":["62","62s
@@ -991,6 +1794,13 @@ F-1 (9/40s) and F-5 (7/50s) match: external source, TCP SYN
 IPv6 allow-listing closes the side channel; resolver pinning
 e":[["1 gb","1gb","2x500","2×500","500 mb","500mb","1000 mb"
 Vector: exploit POST to the web server. Channel: 62s beacon 
+relay-fast.example"],"hash":["b39f2c41aa07d5e18c6a04f7b2910d
+The blocking set is 203.0.113.201, dns-relay-fast.example an
+:["none"],"dmarc":["fail"],"domain":["dns-relay-fast.example
+SPF fails, DKIM is absent and DMARC fails for dns-relay-fast
+.113.201"],"port":["8443"],"host":["EDGE-FW-02"]}}
+The flow leaves EDGE-FW-02 for 203.0.113.201 on port 8443 wi
+"]],"impact":[["mailbox","forwarding","scope","account"]],"n
 cls":"benign","escalate":false},"r3":{"cls":"tp","escalate":
 C-1 is MFA-fatigue-driven account takeover (tp, escalate — t
 Cloud-first order: kill the live session BEFORE the inventor
@@ -1011,6 +1821,13 @@ S-1 (hosting + unregistered), S-4 (risk ≥ medium), S-5 (host
 Verified-publisher consent + admin workflow stops consent ph
 ite","mailbox"]],"exfil":[["wire","240","fraud","bec"],["ews
 Entry: AiTM session theft + MFA fatigue. Persistence: the OA
+-verify-secure.example"],"hash":["2c41aa07b39fd5e18c6a04f7b2
+The blocking set is 198.51.100.97, login-verify-secure.examp
+["none"],"dmarc":["fail"],"domain":["login-verify-secure.exa
+SPF fails, DKIM is absent and DMARC fails for login-verify-s
+.100.97"],"port":["8443"],"host":["tenant-prod"]}}
+The flow leaves tenant-prod for 198.51.100.97 on port 8443 w
+ple"]],"impact":[["mailbox","forwarding","scope","account"]]
 "cls":"fp","escalate":false},"r3":{"cls":"benign","escalate"
 BL-1 and BL-4 ship this sprint (uncovered + proven). BL-3 is
 Author-with-tests → CI lint → backtest → peer review → shado
@@ -1031,6 +1848,12 @@ T-1, T-3, T-5 alert: long encoded blobs (>200 chars) from un
 Shadow-before-enforce, owned-or-no-merge, mandatory ATT&CK m
 oor"]],"fix":[["exclusion","updatechecker","updater"],["leng
 Symptom: 4,000 alerts/day burying real work. Root: keyword-o
+st-fixture.example"],"hash":["aa07b39f2c41d5e18c6a04f7b2910d
+The blocking set is 192.0.2.77, rule-test-fixture.example an
+["none"],"dmarc":["fail"],"domain":["rule-test-fixture.examp
+SPF fails, DKIM is absent and DMARC fails for rule-test-fixt
+0.2.77"],"port":["8443"],"host":["siem-prod"]}}
+The flow leaves siem-prod for 192.0.2.77 on port 8443 with a
 cls":"fp","escalate":false},"r3":{"cls":"benign","escalate":
 FD-1 enters ops (validated, sector-relevant, timely). FD-3 i
 Classic CTI Intelligence Cycle: Direction (PIRs) → Collectio
@@ -1050,830 +1873,7 @@ Indicators carry machine-consumable STIX 2.1 PATTERNS: domai
 Expiring IOC blocks prevent stale-infrastructure collateral 
 et"]],"ourstate":[["one host","1 host","one asset","1 asset"
 An honest exec brief: actor described by evidence-linked clu
-MTTA measures firing-to-pickup (7 minutes); containment elap
-Signed updaters can be abused, but context decides: lineage,
-The detection logic matched real failed logons, yet investig
-Fixed-interval, small, outbound sessions to a rare destinati
-SPF alone does not authenticate the visible From domain. Fai
-4720 is the account-created event. 4624/4634 are logon/logof
-SSH and sudo write to the auth log/journal. /etc/hosts is na
-Credential stuffing replays known breached pairs. Spraying u
-Network isolation stops spread and C2 while preserving volat
-Hash reputation, detonation results and prevalence across ho
-Requesting TGS tickets to crack service-account passwords of
-services.exe does not normally spawn interactive shells; tha
-Fan-out to many hosts on one admin port with failures is sca
-Triage value is actionable IOCs, behaviours and hunt queries
-Rapid privilege creation is a high-confidence compromise pat
-Persistence artefacts must be preserved and hunted across th
-If backups are encrypted or deleted, recovery collapses; iso
-Shared infrastructure indicators need confidence scoring and
-Actively exploited edge flaws are initial-access gold; emerg
-Valid accounts give Initial Access, RDP is Lateral Movement,
-A measurable hunt states behaviour, telemetry, baseline and 
-Behavioural detection on LSASS access survives renaming; fil
-Volatile evidence is collected first: registers/cache, RAM, 
-Anomaly scores are leads, not proof; context on role, data, 
-Sleep and interaction checks evade automated sandboxes that 
-Command owns decision-making and coordination; technical wor
-Purple teaming tests detect-and-respond end to end; an untri
-Ingestion latency directly limits MTTD and response options 
-Standing privilege is the risk; JIT elevation, recording and
-Tooling is shared, sold and mimicked; sound attribution weig
-Over-broad content matches drown analysts in false positives
-Metadata — timing, sizes, SNI, certificate and destination r
-Volume anomalies are leads: process, destination reputation 
-Timeline reconstruction starts with time-base normalisation 
-Default-deny network policies plus metadata-endpoint blockin
-QUIC's UDP transport and encrypted headers limit middlebox i
-Scoped tuning, staged enforcement and change review balance 
-Domain-validated certificates prove control of a domain, not
-Tunnelling encodes data in subdomains: length, entropy, volu
-Partial captures seed indicators; broader telemetry scopes d
-Subscription Owner grants are critical privilege changes req
-CloudTrail event history by principal/session is the scoping
-Privileged plus hostPath effectively removes container isola
-Unpinned, unverified dependencies are a classic supply-chain
-Publicly exposed keys are harvested within minutes; revocati
-Broad delegated scopes concentrate risk in a vendor; least-p
-Exposure response needs containment, access-log scoping and 
-Hybrid compromise must be contained at the identity source a
-Deleting telemetry before an attack is impairment behaviour;
-Signed-image admission plus scan gates enforce supply-chain 
-Specificity comes from string combinations, offsets and size
-Efficacy balances coverage, fidelity, latency and operationa
-Narrow, expiring exclusions preserve detection elsewhere; br
-Hashes rotate quickly; behaviours and TTPs endure across sam
-Layered design keeps expensive correlation on pre-filtered, 
-Schema normalisation at ingestion makes detections portable 
-Data modelling and summarisation make incident-time queries 
-Detections need ownership, testing and retirement when telem
-Honest coverage mapping distinguishes partial, tool-specific
-Content cues degrade; infrastructure, identity and behaviour
-Operational intel changes detections, hunts and priorities, 
-Estimative language with confidence and evidence gaps is the
-Pre-positioning builds future options; absence of disruption
-Collection tradecraft protects the organisation through mana
-Domain takedowns are whack-a-mole unless kit hosting, accoun
-AI assistance needs grounding, citations and human verificat
-Traffic Light Protocol governs redistribution, enabling trus
-Moderate confidence signals partial corroboration and remain
-Relevance, confidence and expiry turn indicator volume into 
-Transparent handling of conflicting evidence with reliabilit
-True positive: the detection fired on genuine hostile behavi
-False positive: the logic matched but investigation proves l
-Benign true positive: the event truly happened yet was autho
-False negative: hostile activity passed unseen because cover
-Severity rating: impact and asset value together drive urgen
-SLA clock: response targets measure time to acknowledgement,
-Escalation package: a complete handover lets the next tier a
-Handover note: continuity depends on recorded state, not on
-Asset criticality: identical alerts carry different risk dep
-Queue ageing: unworked queues hide real incidents and distor
-MFA fatigue: repeated prompts wear the user down until one i
-Password spraying: low-and-slow guessing across many account
-Credential stuffing: attackers reuse leaked pairs because pe
-Impossible travel: the distance cannot be crossed in the ela
-Dormant account: stale accounts keep valid access with nobod
-Service account: non-human accounts should never behave like
-Least privilege: access beyond job need turns one phished ac
-Session token theft: stolen cookies bypass passwords and MFA
-Account lockout: old saved passwords retry silently and lock
-Privileged group change: new top-level privilege without a t
-SPF failure: the sending server is not listed as allowed for
-DKIM signature: a valid signature proves the domain authoris
-DMARC alignment: alignment ties authentication to the addres
-Lookalike domain: visual similarity tricks busy readers into
-QR phishing: codes move the victim to a personal phone where
-Macro attachment: macros remain a reliable way to turn a doc
-URL rewriting: time-of-click checks catch links that were cl
-Business email compromise: authority plus urgency plus secre
-Thread hijacking: attackers reuse real threads so the reques
-Malicious mailbox rule: rules give silent, durable access to
-Process tree review: parent-child relationships reveal how e
-Signer verification: a broken signature means the file was a
-Hash reputation: unknown hashes deserve behaviour evidence,
-Run key persistence: autostart locations restart malware aft
-Scheduled task abuse: tasks blend into legitimate automation
-Living-off-the-land binary: trusted system tools bypass cont
-Host isolation: cutting network paths stops spread while pre
-File quarantine: quarantine neutralises the file but says no
-Sandbox detonation: controlled execution reveals behaviour t
-Autoruns review: persistence hides in the full set of startu
-DNS tunnelling: data hidden inside DNS queries rides a proto
-Beaconing: fixed-interval check-ins are how implants ask the
-Port scanning: reconnaissance maps exposed services before a
-TLS server name: the handshake still reveals the destination
-Proxy log analysis: proxy records tie network activity to id
-DHCP lease evidence: addresses are reused, so identity must
-NAT translation: shared egress hides which internal machine
-Firewall deny logs: denies prove the control worked, but pat
-Flow records: volume and destination changes expose exfiltra
-Syslog severity: volume without prioritisation buries the me
-Act on true positive first: the detection fired on genuine h
-Act on false positive first: the logic matched but investiga
-Act on benign true positive first: the event truly happened
-Act on false negative first: hostile activity passed unseen
-Act on severity rating first: impact and asset value togethe
-Act on sla clock first: response targets measure time to ack
-Act on escalation package first: a complete handover lets th
-Act on handover note first: continuity depends on recorded s
-Act on asset criticality first: identical alerts carry diffe
-Act on queue ageing first: unworked queues hide real inciden
-Act on mfa fatigue first: repeated prompts wear the user dow
-Act on password spraying first: low-and-slow guessing across
-Act on credential stuffing first: attackers reuse leaked pai
-Act on impossible travel first: the distance cannot be cross
-Act on dormant account first: stale accounts keep valid acce
-Act on service account first: non-human accounts should neve
-Act on least privilege first: access beyond job need turns o
-Act on session token theft first: stolen cookies bypass pass
-Act on account lockout first: old saved passwords retry sile
-Act on privileged group change first: new top-level privileg
-Act on spf failure first: the sending server is not listed a
-Act on dkim signature first: a valid signature proves the do
-Act on dmarc alignment first: alignment ties authentication
-Act on lookalike domain first: visual similarity tricks busy
-Act on qr phishing first: codes move the victim to a persona
-Act on macro attachment first: macros remain a reliable way
-Act on url rewriting first: time-of-click checks catch links
-Act on business email compromise first: authority plus urgen
-Act on thread hijacking first: attackers reuse real threads
-Act on malicious mailbox rule first: rules give silent, dura
-Act on process tree review first: parent-child relationships
-Act on signer verification first: a broken signature means t
-Act on hash reputation first: unknown hashes deserve behavio
-Act on run key persistence first: autostart locations restar
-Act on scheduled task abuse first: tasks blend into legitima
-Act on living-off-the-land binary first: trusted system tool
-Act on host isolation first: cutting network paths stops spr
-Act on file quarantine first: quarantine neutralises the fil
-Act on sandbox detonation first: controlled execution reveal
-Act on autoruns review first: persistence hides in the full
-Act on dns tunnelling first: data hidden inside DNS queries
-Act on beaconing first: fixed-interval check-ins are how imp
-Act on port scanning first: reconnaissance maps exposed serv
-Act on tls server name first: the handshake still reveals th
-Act on proxy log analysis first: proxy records tie network a
-Act on dhcp lease evidence first: addresses are reused, so i
-Act on nat translation first: shared egress hides which inte
-Act on firewall deny logs first: denies prove the control wo
-Act on flow records first: volume and destination changes ex
-Act on syslog severity first: volume without prioritisation
-Hypothesis testing: structured theories stop confirmation bi
-Scoping: response fails when the true boundary of compromise
-Timeline reconstruction: a defensible sequence separates cau
-Pivoting: each artifact leads to the next until the campaign
-Evidence preservation: untouched originals keep findings adm
-Chain of custody: undocumented handling undermines trust in
-Blast radius: privilege multiplied by time defines the worst
-Dwell time: long undetected access means early evidence is o
-Root cause analysis: without the entry point, the same intru
-Lessons learned: repeat causes are organisational findings,
-Prefetch analysis: the loader cache records program launches
-Shimcache evidence: the cache proves presence and metadata,
-Amcache records: the hive inventories programs with hashes i
-SRUM data: Windows quietly records per-app network and energ
-USN journal: the journal logs file system changes even when
-MFT analysis: file metadata often survives deletion until re
-Registry run keys: user-level persistence needs no admin rig
-Event 4688: creation events with arguments turn vague alerts
-Sysmon process create: rich process telemetry makes lineage
-LNK file artifacts: shortcuts preserve where files lived and
-Auth log review: identity events on Linux concentrate in the
-Journald queries: the binary journal keeps structured, boot-
-Cron persistence: scheduled jobs give reliable re-execution
-Systemd service abuse: service definitions are durable persi
-Shell history limits: history is user-controlled and easily
-Auditd telemetry: kernel auditing captures execution that sh
-LD_PRELOAD hooking: userland hooking makes live tools lie ab
-Launch agent persistence: launch agents are the standard mac
-TCC permissions: privacy grants decide which apps can read p
-Unified log analysis: Apple consolidates app and system even
-Kerberoasting: tickets can be cracked offline to recover ser
-AS-REP roasting: missing pre-auth lets anyone request materi
-Pass-the-hash: NTLM accepts the hash itself, so theft equals
-Pass-the-ticket: bearer tickets work from wherever they are
-Golden ticket: compromise of the signing key lets attackers
-DCSync attack: replication rights expose every password hash
-Shadow credentials: added keys let attackers authenticate as
-Token theft: long-lived tokens turn one phish into durable c
-AiTM session relay: real-time relay defeats codes that are n
-Consent phishing: delegated permissions persist after passwo
-Process hollowing: the visible image lies while injected cod
-DLL sideloading: search order abuse makes trusted programs e
-Reflective loading: fileless loading evades controls that sc
-Domain fronting: the visible destination borrows trust from
-Beacon jitter: randomised timing defeats simple fixed-interv
-Dead drop resolver: legitimate services become covert direct
-Cobalt Strike beacon: framework fingerprints help separate c
-Rundll32 proxy execution: signed hosts executing arbitrary c
-Mshta abuse: a legacy helper still executes script outside b
-Certutil download: administrative utilities double as downlo
-Act on hypothesis testing first: structured theories stop co
-Act on scoping first: response fails when the true boundary
-Act on timeline reconstruction first: a defensible sequence
-Act on pivoting first: each artifact leads to the next until
-Act on evidence preservation first: untouched originals keep
-Act on chain of custody first: undocumented handling undermi
-Act on blast radius first: privilege multiplied by time defi
-Act on dwell time first: long undetected access means early
-Act on root cause analysis first: without the entry point, t
-Act on lessons learned first: repeat causes are organisation
-Act on prefetch analysis first: the loader cache records pro
-Act on shimcache evidence first: the cache proves presence a
-Act on amcache records first: the hive inventories programs
-Act on srum data first: Windows quietly records per-app netw
-Act on usn journal first: the journal logs file system chang
-Act on mft analysis first: file metadata often survives dele
-Act on registry run keys first: user-level persistence needs
-Act on event 4688 first: creation events with arguments turn
-Act on sysmon process create first: rich process telemetry m
-Act on lnk file artifacts first: shortcuts preserve where fi
-Act on auth log review first: identity events on Linux conce
-Act on journald queries first: the binary journal keeps stru
-Act on cron persistence first: scheduled jobs give reliable
-Act on systemd service abuse first: service definitions are
-Act on shell history limits first: history is user-controlle
-Act on auditd telemetry first: kernel auditing captures exec
-Act on ld_preload hooking first: userland hooking makes live
-Act on launch agent persistence first: launch agents are the
-Act on tcc permissions first: privacy grants decide which ap
-Act on unified log analysis first: Apple consolidates app an
-Act on kerberoasting first: tickets can be cracked offline t
-Act on as-rep roasting first: missing pre-auth lets anyone r
-Act on pass-the-hash first: NTLM accepts the hash itself, so
-Act on pass-the-ticket first: bearer tickets work from where
-Act on golden ticket first: compromise of the signing key le
-Act on dcsync attack first: replication rights expose every
-Act on shadow credentials first: added keys let attackers au
-Act on token theft first: long-lived tokens turn one phish i
-Act on aitm session relay first: real-time relay defeats cod
-Act on consent phishing first: delegated permissions persist
-Act on process hollowing first: the visible image lies while
-Act on dll sideloading first: search order abuse makes trust
-Act on reflective loading first: fileless loading evades con
-Act on domain fronting first: the visible destination borrow
-Act on beacon jitter first: randomised timing defeats simple
-Act on dead drop resolver first: legitimate services become
-Act on cobalt strike beacon first: framework fingerprints he
-Act on rundll32 proxy execution first: signed hosts executin
-Act on mshta abuse first: a legacy helper still executes scr
-Act on certutil download first: administrative utilities dou
-Hypothesis-driven hunt: testable hypotheses turn searching i
-Baseline deviation: anomaly only means something against a k
-Rare process analysis: rarity concentrates analyst attention
-Stack counting: frequency analysis surfaces the abnormal ent
-Long-tail analysis: the tail of a distribution holds the del
-Hunt maturity: mature programs convert individual skill into
-Data source coverage: absence of evidence in missing data pr
-Atomic testing: small controlled tests validate each link fr
-Purple team exercise: collaborative testing closes gaps fast
-Hunt reporting: value is shown through coverage gained, not
-Sigma rule authoring: shared rule formats multiply coverage
-Threshold tuning: counts alone cannot separate attacks from
-Suppression window: deduplication protects analysts while ke
-Allowlist risk: wide exclusions become blind spots attackers
-Detection as code: engineering discipline makes detection ch
-Test fixtures: fixtures catch silent breakage before attacke
-ATT&CK mapping: technique mapping exposes gaps that raw aler
-Precision measurement: low precision burns analyst trust unt
-Recall measurement: recall asks what was missed, the questio
-Rule lifecycle: detections decay as environments change arou
-Join versus lookup: lookups enrich cheaply while joins multi
-Time bucketing: aggregation over time reveals patterns singl
-Mv-expand usage: array fields must be flattened before group
-Summarize aggregation: server-side aggregation returns answe
-Eventstats enrichment: group statistics can annotate rows wh
-Transaction grouping: sessionisation turns fragments into a
-Rare command: rarity queries operationalise long-tail huntin
-Accelerated summaries: pre-aggregation trades storage for re
-Watchlist matching: watchlists operationalise intel without
-Parser extraction: unparsed data cannot be searched reliably
-Containment sequencing: order matters because panic actions
-Eradication verification: attackers plant redundancy precise
-Recovery validation: recovery without validation reintroduce
-Crisis communication: silence cedes the narrative and multip
-Legal hold: preservation duties override normal retention on
-Ransom decision process: payment decisions are governance ca
-Rebuild versus clean: deep compromise makes the operating sy
-Credential reset scope: cached credentials extend exposure f
-Tabletop exercise: rehearsed decisions are faster and calmer
-After-action review: blameless review surfaces systemic fixe
-Priority intel requirement: focused requirements stop intel
-IOC ageing: stale indicators block innocents and miss curren
-TTP versus IOC: behaviour outlives the disposable infrastruc
-Diamond model: the model structures relationships instead of
-Kill chain disruption: earlier disruption prevents every dow
-Attribution confidence: honest uncertainty protects decision
-Feed scoring: value is proven by detections enabled, not ind
-Retro hunt: past data often contains the first, missed chapt
-Watchlist expiry: unbounded watchlists dilute attention into
-TLP sharing discipline: traffic light markings keep sharing
-Act on hypothesis-driven hunt first: testable hypotheses tur
-Act on baseline deviation first: anomaly only means somethin
-Act on rare process analysis first: rarity concentrates anal
-Act on stack counting first: frequency analysis surfaces the
-Act on long-tail analysis first: the tail of a distribution
-Act on hunt maturity first: mature programs convert individu
-Act on data source coverage first: absence of evidence in mi
-Act on atomic testing first: small controlled tests validate
-Act on purple team exercise first: collaborative testing clo
-Act on hunt reporting first: value is shown through coverage
-Act on sigma rule authoring first: shared rule formats multi
-Act on threshold tuning first: counts alone cannot separate
-Act on suppression window first: deduplication protects anal
-Act on allowlist risk first: wide exclusions become blind sp
-Act on detection as code first: engineering discipline makes
-Act on test fixtures first: fixtures catch silent breakage b
-Act on att&ck mapping first: technique mapping exposes gaps
-Act on precision measurement first: low precision burns anal
-Act on recall measurement first: recall asks what was missed
-Act on rule lifecycle first: detections decay as environment
-Act on join versus lookup first: lookups enrich cheaply whil
-Act on time bucketing first: aggregation over time reveals p
-Act on mv-expand usage first: array fields must be flattened
-Act on summarize aggregation first: server-side aggregation
-Act on eventstats enrichment first: group statistics can ann
-Act on transaction grouping first: sessionisation turns frag
-Act on rare command first: rarity queries operationalise lon
-Act on accelerated summaries first: pre-aggregation trades s
-Act on watchlist matching first: watchlists operationalise i
-Act on parser extraction first: unparsed data cannot be sear
-Act on containment sequencing first: order matters because p
-Act on eradication verification first: attackers plant redun
-Act on recovery validation first: recovery without validatio
-Act on crisis communication first: silence cedes the narrati
-Act on legal hold first: preservation duties override normal
-Act on ransom decision process first: payment decisions are
-Act on rebuild versus clean first: deep compromise makes the
-Act on credential reset scope first: cached credentials exte
-Act on tabletop exercise first: rehearsed decisions are fast
-Act on after-action review first: blameless review surfaces
-Act on priority intel requirement first: focused requirement
-Act on ioc ageing first: stale indicators block innocents an
-Act on ttp versus ioc first: behaviour outlives the disposab
-Act on diamond model first: the model structures relationshi
-Act on kill chain disruption first: earlier disruption preve
-Act on attribution confidence first: honest uncertainty prot
-Act on feed scoring first: value is proven by detections ena
-Act on retro hunt first: past data often contains the first,
-Act on watchlist expiry first: unbounded watchlists dilute a
-Act on tlp sharing discipline first: traffic light markings
-TCP retransmission: retransmissions signal delivery trouble
-RST injection: injected resets carry fingerprints inconsiste
-SYN flood: unanswered handshakes consume state until legitim
-TTL expiry: each router decrements TTL and reports when it r
-MTU black hole: oversized packets die silently when fragment
-IP fragmentation: fragmentation can hide payloads from devic
-ARP spoofing: forged ARP replies redirect local traffic thro
-DHCP starvation: exhausted pools deny addresses to legitimat
-Spanning tree loop: loops amplify broadcasts exponentially w
-Asymmetric routing: stateful devices drop flows whose halves
-DNS tunnelling: queries become a covert channel when labels
-Domain generation algorithm: generated domains let malware r
-Fast flux hosting: rotation frustrates takedown and blocklis
-DNS over HTTPS abuse: encrypted resolution blinds internal D
-NXDOMAIN spike: failure bursts often mark malware searching
-TXT record exfiltration: TXT records carry arbitrary text in
-Cache poisoning: false answers redirect users while the real
-Subdomain entropy: encoded data looks statistically unlike h
-Passive DNS pivoting: resolution history connects infrastruc
-Sinkholing: sinkholes turn attacker infrastructure into a vi
-JA4 fingerprinting: handshake choices identify software even
-SNI mismatch: name and certificate disagreement signals spoo
-Certificate transparency: public logs make rogue certificate
-TLS downgrade: weak versions reopen attacks that modern TLS
-QUIC visibility gap: new transports bypass controls built on
-Encrypted client hello: ECH removes a long-used network visi
-Self-signed certificate: unverifiable identity trains users
-Beacon timing analysis: metadata alone can expose command ch
-Session resumption abuse: resumption speeds connections but
-ALPN negotiation: protocol negotiation reveals what software
-Suricata rule craft: precise rules balance detection against
-Threshold configuration: counting rules convert floods into
-Flow record analysis: flow data scales to backbone volumes p
-Zeek conn log: structured connection logs answer scoping que
-Zeek ssl log: certificate metadata exposes spoofing and rogu
-Zeek dns log: DNS logs are among the highest-value hunting d
-Zeek notice log: notices surface framework-level findings be
-SPAN port saturation: oversubscribed mirrors create blind sp
-Sampling bias: sampling hides exactly the small, regular tra
-IPFIX templates: flexible export only helps when collectors
-SMB admin share: administrative shares turn stolen credentia
-WinRM movement: management protocols are legitimate tools wi
-RDP hopping: chained sessions obscure the true origin of lat
-PsExec service creation: remote service installation is a cl
-WMI remote execution: WMI executes code without dropping obv
-SSH tunnelling: encrypted tunnels punch holes through perime
-Port forwarding abuse: relays let external attackers reach s
-Kerberos ticket reuse: replayed tickets betray theft because
-NTLM relay: relayed credentials authenticate the attacker as
-DCOM activation: legacy component protocols still offer quie
-Act on tcp retransmission first: retransmissions signal deli
-Act on rst injection first: injected resets carry fingerprin
-Act on syn flood first: unanswered handshakes consume state
-Act on ttl expiry first: each router decrements TTL and repo
-Act on mtu black hole first: oversized packets die silently
-Act on ip fragmentation first: fragmentation can hide payloa
-Act on arp spoofing first: forged ARP replies redirect local
-Act on dhcp starvation first: exhausted pools deny addresses
-Act on spanning tree loop first: loops amplify broadcasts ex
-Act on asymmetric routing first: stateful devices drop flows
-Act on dns tunnelling first: queries become a covert channel
-Act on domain generation algorithm first: generated domains
-Act on fast flux hosting first: rotation frustrates takedown
-Act on dns over https abuse first: encrypted resolution blin
-Act on nxdomain spike first: failure bursts often mark malwa
-Act on txt record exfiltration first: TXT records carry arbi
-Act on cache poisoning first: false answers redirect users w
-Act on subdomain entropy first: encoded data looks statistic
-Act on passive dns pivoting first: resolution history connec
-Act on sinkholing first: sinkholes turn attacker infrastruct
-Act on ja4 fingerprinting first: handshake choices identify
-Act on sni mismatch first: name and certificate disagreement
-Act on certificate transparency first: public logs make rogu
-Act on tls downgrade first: weak versions reopen attacks tha
-Act on quic visibility gap first: new transports bypass cont
-Act on encrypted client hello first: ECH removes a long-used
-Act on self-signed certificate first: unverifiable identity
-Act on beacon timing analysis first: metadata alone can expo
-Act on session resumption abuse first: resumption speeds con
-Act on alpn negotiation first: protocol negotiation reveals
-Act on suricata rule craft first: precise rules balance dete
-Act on threshold configuration first: counting rules convert
-Act on flow record analysis first: flow data scales to backb
-Act on zeek conn log first: structured connection logs answe
-Act on zeek ssl log first: certificate metadata exposes spoo
-Act on zeek dns log first: DNS logs are among the highest-va
-Act on zeek notice log first: notices surface framework-leve
-Act on span port saturation first: oversubscribed mirrors cr
-Act on sampling bias first: sampling hides exactly the small
-Act on ipfix templates first: flexible export only helps whe
-Act on smb admin share first: administrative shares turn sto
-Act on winrm movement first: management protocols are legiti
-Act on rdp hopping first: chained sessions obscure the true
-Act on psexec service creation first: remote service install
-Act on wmi remote execution first: WMI executes code without
-Act on ssh tunnelling first: encrypted tunnels punch holes t
-Act on port forwarding abuse first: relays let external atta
-Act on kerberos ticket reuse first: replayed tickets betray
-Act on ntlm relay first: relayed credentials authenticate th
-Act on dcom activation first: legacy component protocols sti
-Sign-in risk detection: risk signals aggregate behaviour no
-Conditional access policy: report-only previews impact befor
-PIM activation: eligible roles shrink standing privilege to
-Token replay: replayed tokens mean the session secret left t
-Device code phishing: the victim authenticates the attacker
-OAuth consent grant: consent creates durable delegated acces
-Service principal abuse: workload identities are privileged
-Managed identity scope: cloud identities need least privileg
-Federation trust abuse: trust in an identity provider extend
-Break-glass account: emergency access should alarm loudly wh
-Inbox rule creation: rules hide fraud evidence from the mail
-External mail forwarding: forwarding exfiltrates continuousl
-Unified audit log: one audit stream ties identity actions to
-eDiscovery hold: holds preserve evidence that routine polici
-Transport rule abuse: tenant-level rules intercept mail far
-Spoof intelligence: exceptions to anti-spoofing become attac
-Safe Links click data: click telemetry identifies exactly wh
-Tenant allow list: allow lists outlive their reasons and reo
-Mailbox delegation: delegated access acts with the owner's i
-Mailbox search purge: post-delivery remediation shrinks expo
-CloudTrail analysis: the control plane audit trail reconstru
-GuardDuty finding: managed detection correlates threat intel
-Role assumption chain: chained assumptions launder privilege
-S3 public policy: one policy line can expose an entire datas
-Security group exposure: network rules decide reachability b
-VPC flow logs: flow records prove network behaviour without
-Access key leak: committed keys are harvested within minutes
-Service control policy: organisation policies bound even adm
-Config rule evaluation: configuration recording catches drif
-Detective investigation: visual correlation speeds scoping a
-Activity log review: control plane logs record who changed t
-Diagnostic setting deletion: attackers blind defenders befor
-Role assignment audit: owner rights include granting further
-Managed disk snapshot: snapshots copy entire disks outside n
-Key Vault access: vault access concentrates the keys to ever
-GCP audit logs: default logging may omit the reads that prov
-Service account key: exported keys authenticate from anywher
-Organisation policy: guardrails stop whole classes of miscon
-VPC service controls: perimeters limit where managed service
-Workload identity federation: federation removes stored keys
-Pods exec abuse: exec access turns orchestration rights into
-Privileged container: privileged containers erase the bounda
-Image signing: signatures prove provenance from build to dep
-SBOM analysis: inventories turn vulnerability response into
-CI token theft: build systems hold production keys by design
-Pull request target risk: dangerous triggers mix attacker co
-Dependency confusion: resolvers may prefer public packages o
-Secret scanning: prevention at commit time beats rotation af
-Admission controller: admission is the last gate before work
-Runtime eBPF sensor: kernel visibility sees behaviour contai
-Act on sign-in risk detection first: risk signals aggregate
-Act on conditional access policy first: report-only previews
-Act on pim activation first: eligible roles shrink standing
-Act on token replay first: replayed tokens mean the session
-Act on device code phishing first: the victim authenticates
-Act on oauth consent grant first: consent creates durable de
-Act on service principal abuse first: workload identities ar
-Act on managed identity scope first: cloud identities need l
-Act on federation trust abuse first: trust in an identity pr
-Act on break-glass account first: emergency access should al
-Act on inbox rule creation first: rules hide fraud evidence
-Act on external mail forwarding first: forwarding exfiltrate
-Act on unified audit log first: one audit stream ties identi
-Act on ediscovery hold first: holds preserve evidence that r
-Act on transport rule abuse first: tenant-level rules interc
-Act on spoof intelligence first: exceptions to anti-spoofing
-Act on safe links click data first: click telemetry identifi
-Act on tenant allow list first: allow lists outlive their re
-Act on mailbox delegation first: delegated access acts with
-Act on mailbox search purge first: post-delivery remediation
-Act on cloudtrail analysis first: the control plane audit tr
-Act on guardduty finding first: managed detection correlates
-Act on role assumption chain first: chained assumptions laun
-Act on s3 public policy first: one policy line can expose an
-Act on security group exposure first: network rules decide r
-Act on vpc flow logs first: flow records prove network behav
-Act on access key leak first: committed keys are harvested w
-Act on service control policy first: organisation policies b
-Act on config rule evaluation first: configuration recording
-Act on detective investigation first: visual correlation spe
-Act on activity log review first: control plane logs record
-Act on diagnostic setting deletion first: attackers blind de
-Act on role assignment audit first: owner rights include gra
-Act on managed disk snapshot first: snapshots copy entire di
-Act on key vault access first: vault access concentrates the
-Act on gcp audit logs first: default logging may omit the re
-Act on service account key first: exported keys authenticate
-Act on organisation policy first: guardrails stop whole clas
-Act on vpc service controls first: perimeters limit where ma
-Act on workload identity federation first: federation remove
-Act on pods exec abuse first: exec access turns orchestratio
-Act on privileged container first: privileged containers era
-Act on image signing first: signatures prove provenance from
-Act on sbom analysis first: inventories turn vulnerability r
-Act on ci token theft first: build systems hold production k
-Act on pull request target risk first: dangerous triggers mi
-Act on dependency confusion first: resolvers may prefer publ
-Act on secret scanning first: prevention at commit time beat
-Act on admission controller first: admission is the last gat
-Act on runtime ebpf sensor first: kernel visibility sees beh
-Use case specification: specified detections can be built, t
-Data onboarding: detections inherit every flaw of the data b
-Parser validation: broken extraction creates invisible gaps
-Rule promotion: graduated promotion prevents alert storms fr
-Peer review: second eyes catch blind spots authors rationali
-Version control: source control makes detection state reprod
-Rollback plan: fast rollback limits damage when changes beha
-Deprecation process: dead rules dilute attention and distort
-Coverage mapping: honest maps direct investment to real gaps
-Backlog prioritisation: prioritisation converts limited time
-Sigma selection logic: structured selections keep portable r
-Filter negation: negation errors silently disable detections
-Field mapping: normalised fields let one rule work across he
-Backend conversion: conversion is code generation and needs
-Correlation rule: sequences reveal attacks that individual e
-Threshold count rule: rate context separates attacks from or
-Temporal proximity: closeness in time and identity implies c
-Value count rule: breadth of access exposes discovery and la
-Error handling: silent query failure looks identical to a qu
-Test fixture design: adversarial fixtures prove precision as
-Sysmon configuration: collection choices decide what detecti
-ETW provider telemetry: tracing providers reveal internals b
-eBPF sensor design: kernel observation catches activity user
-Audit policy tuning: default policies leave decisive events
-Command line logging: arguments turn a program name into an
-Script block logging: recorded script content defeats obfusc
-AMSI integration: runtime inspection sees deobfuscated code
-Sensor tamper detection: disabling telemetry is itself a hig
-Log forwarding gap: missing data must alarm louder than nois
-Time synchronisation: correlation across systems depends on
-Benign corpus: measured false positives beat anecdotes in tu
-Exclusion scope: broad exclusions are reusable hiding places
-Exclusion expiry: risk accepted temporarily must not become
-Owner approval: accountability keeps exceptions deliberate r
-False positive rate: unmeasured noise cannot be prioritised
-Precision tracking: precision quantifies analyst trust in ea
-Alert fatigue: fatigue converts real alerts into ignored bac
-Severity downgrade: severity should reflect confidence and i
-Suppression design: deduplication preserves the first signal
-Exception review: environments change and exceptions must ch
-Atomic test execution: small tests isolate exactly which lin
-Adversary emulation plan: campaign tests reveal gaps between
-Coverage percentage: tested coverage is the only number lead
-Mean time to detect: slow detection quietly extends attacker
-Evasion variant testing: attackers adapt, so detections must
-Blind testing: foreknowledge inflates results beyond operati
-Control validation: controls decay through misconfiguration
-Breach simulation platform: automation keeps validation freq
-Regression testing: regression suites catch silent breakage
-Gap remediation tracking: tracked gaps close; untracked gaps
-Act on use case specification first: specified detections ca
-Act on data onboarding first: detections inherit every flaw
-Act on parser validation first: broken extraction creates in
-Act on rule promotion first: graduated promotion prevents al
-Act on peer review first: second eyes catch blind spots auth
-Act on version control first: source control makes detection
-Act on rollback plan first: fast rollback limits damage when
-Act on deprecation process first: dead rules dilute attentio
-Act on coverage mapping first: honest maps direct investment
-Act on backlog prioritisation first: prioritisation converts
-Act on sigma selection logic first: structured selections ke
-Act on filter negation first: negation errors silently disab
-Act on field mapping first: normalised fields let one rule w
-Act on backend conversion first: conversion is code generati
-Act on correlation rule first: sequences reveal attacks that
-Act on threshold count rule first: rate context separates at
-Act on temporal proximity first: closeness in time and ident
-Act on value count rule first: breadth of access exposes dis
-Act on error handling first: silent query failure looks iden
-Act on test fixture design first: adversarial fixtures prove
-Act on sysmon configuration first: collection choices decide
-Act on etw provider telemetry first: tracing providers revea
-Act on ebpf sensor design first: kernel observation catches
-Act on audit policy tuning first: default policies leave dec
-Act on command line logging first: arguments turn a program
-Act on script block logging first: recorded script content d
-Act on amsi integration first: runtime inspection sees deobf
-Act on sensor tamper detection first: disabling telemetry is
-Act on log forwarding gap first: missing data must alarm lou
-Act on time synchronisation first: correlation across system
-Act on benign corpus first: measured false positives beat an
-Act on exclusion scope first: broad exclusions are reusable
-Act on exclusion expiry first: risk accepted temporarily mus
-Act on owner approval first: accountability keeps exceptions
-Act on false positive rate first: unmeasured noise cannot be
-Act on precision tracking first: precision quantifies analys
-Act on alert fatigue first: fatigue converts real alerts int
-Act on severity downgrade first: severity should reflect con
-Act on suppression design first: deduplication preserves the
-Act on exception review first: environments change and excep
-Act on atomic test execution first: small tests isolate exac
-Act on adversary emulation plan first: campaign tests reveal
-Act on coverage percentage first: tested coverage is the onl
-Act on mean time to detect first: slow detection quietly ext
-Act on evasion variant testing first: attackers adapt, so de
-Act on blind testing first: foreknowledge inflates results b
-Act on control validation first: controls decay through misc
-Act on breach simulation platform first: automation keeps va
-Act on regression testing first: regression suites catch sil
-Act on gap remediation tracking first: tracked gaps close; u
-Priority intelligence requirement: requirements focus collec
-Collection plan: planned collection avoids both blind spots
-Request for information: precise requests produce usable ans
-Estimative language: shared definitions stop readers inflati
-Analysis of competing hypotheses: structured challenge count
-Key assumptions check: hidden assumptions are where assessme
-Red team analysis: adversarial thinking exposes comfortable
-Confidence level: confidence describes evidence quality, not
-Source reliability: track records should shape how much new
-Admiralty code grading: a reliable source can still pass one
-Intrusion set clustering: clusters organise evidence without
-Attribution assessment: attribution is an intelligence judge
-TTP overlap analysis: methods persist while infrastructure a
-Infrastructure reuse: recycled infrastructure betrays operat
-Malware family tracking: family evolution predicts what defe
-Campaign timeline: sequence reveals planning, pauses and esc
-Victimology analysis: who is chosen reveals intent as clearl
-False flag indicators: obvious clues may be designed to misl
-Naming collisions: name confusion creates phantom actors and
-Actor capability assessment: capability shifts change risk f
-Passive DNS pivoting: history connects assets that current l
-Certificate pivoting: reused certificates link servers opera
-ASN clustering: hosting choices reflect cost, tolerance and
-Bulletproof hosting: some hosts sell resilience against enfo
-Sinkhole telemetry: sinkholes census victims who do not know
-Stealer log analysis: stolen session and password data fuels
-Loader ecosystem: loaders are a marketplace layer between ac
-C2 panel fingerprinting: operator tooling leaves recognisabl
-Domain ageing signal: fresh domains correlate strongly with
-Favicon hash search: small artifacts cluster infrastructure
-STIX bundle structure: structured intel preserves context th
-TAXII feed consumption: silent feed failure looks like a qui
-MISP event sharing: community sharing multiplies detection b
-TLP AMBER handling: markings balance usefulness against sour
-Indicator validity window: expired indicators punish innocen
-Sighting feedback: feedback separates useful intel from publ
-Indicator pattern syntax: precise patterns prevent both miss
-Relationship objects: graphs of relationships enable pivotin
-OpenCTI knowledge graph: graphs amplify both good curation a
-ISAC sharing practice: sector trust networks warn members be
-Retro hunt tasking: old data often holds the first chapter o
-Detection requirement: intel earns value when it becomes wor
-Blocklist expiry: unreviewed blocking trades security for si
-Hunt hypothesis from intel: intel-driven hunts look where ad
-Stakeholder product design: format decides whether intellige
-BLUF reporting: busy readers act on the first lines or not a
-Tactical versus strategic intel: mixing horizons serves neit
-Disruption operations: disruption targets the ecosystem, not
-Takedown evidence package: complete packages get faster acti
-Feed grading practice: grading turns intel spending into an
-Act on priority intelligence requirement first: requirements
-Act on collection plan first: planned collection avoids both
-Act on request for information first: precise requests produ
-Act on estimative language first: shared definitions stop re
-Act on analysis of competing hypotheses first: structured ch
-Act on key assumptions check first: hidden assumptions are w
-Act on red team analysis first: adversarial thinking exposes
-Act on confidence level first: confidence describes evidence
-Act on source reliability first: track records should shape
-Act on admiralty code grading first: a reliable source can s
-Act on intrusion set clustering first: clusters organise evi
-Act on attribution assessment first: attribution is an intel
-Act on ttp overlap analysis first: methods persist while inf
-Act on infrastructure reuse first: recycled infrastructure b
-Act on malware family tracking first: family evolution predi
-Act on campaign timeline first: sequence reveals planning, p
-Act on victimology analysis first: who is chosen reveals int
-Act on false flag indicators first: obvious clues may be des
-Act on naming collisions first: name confusion creates phant
-Act on actor capability assessment first: capability shifts
-Act on passive dns pivoting first: history connects assets t
-Act on certificate pivoting first: reused certificates link
-Act on asn clustering first: hosting choices reflect cost, t
-Act on bulletproof hosting first: some hosts sell resilience
-Act on sinkhole telemetry first: sinkholes census victims wh
-Act on stealer log analysis first: stolen session and passwo
-Act on loader ecosystem first: loaders are a marketplace lay
-Act on c2 panel fingerprinting first: operator tooling leave
-Act on domain ageing signal first: fresh domains correlate s
-Act on favicon hash search first: small artifacts cluster in
-Act on stix bundle structure first: structured intel preserv
-Act on taxii feed consumption first: silent feed failure loo
-Act on misp event sharing first: community sharing multiplie
-Act on tlp amber handling first: markings balance usefulness
-Act on indicator validity window first: expired indicators p
-Act on sighting feedback first: feedback separates useful in
-Act on indicator pattern syntax first: precise patterns prev
-Act on relationship objects first: graphs of relationships e
-Act on opencti knowledge graph first: graphs amplify both go
-Act on isac sharing practice first: sector trust networks wa
-Act on retro hunt tasking first: old data often holds the fi
-Act on detection requirement first: intel earns value when i
-Act on blocklist expiry first: unreviewed blocking trades se
-Act on hunt hypothesis from intel first: intel-driven hunts
-Act on stakeholder product design first: format decides whet
-Act on bluf reporting first: busy readers act on the first l
-Act on tactical versus strategic intel first: mixing horizon
-Act on disruption operations first: disruption targets the e
-Act on takedown evidence package first: complete packages ge
-Act on feed grading practice first: grading turns intel spen
-The sequence runs intake and evidence first, then scoping an
-ify-login456.info"],"hash":["9f2c41aa07b3d5e18c6a04f7b2910d5
-The blocking set is 198.51.100.44, verify-login456.info and
-":["none"],"dmarc":["fail"],"domain":["verify-login456.info"
-SPF fails, DKIM is absent and DMARC fails for verify-login45
-1":"a","p2":"b","p3":"a"}}
-Filter to failure results, group by the user identity, and c
-1.100.44"],"port":["8443"],"host":["WS-FIN-114"]}}
-The flow leaves WS-FIN-114 for 198.51.100.44 on port 8443 wi
-Delivery precedes credential submission, which enables the h
-"c2":{"sev":"medium","act":"monitor"},"c3":{"sev":"low","act
-Active encryption is critical and escalates now. The contain
-Revoke and reset, block the infrastructure, hunt for sibling
-Only the sequences with ten or more failures inside the wind
-1":"b","h2":"b","h3":"b"}}
-Each correct setting enforces the control before or during a
-,"impact":[["mailbox","forwarding","scope","account"]],"next
-A complete ticket names the user, host and hostile infrastru
-Failures-then-success and a new external forwarding rule are
-date-mirror.example"],"hash":["41aa07b39f2c5e18d5e18c6a04f7b
-The blocking set is 203.0.113.88, cdn-update-mirror.example
-["none"],"dmarc":["fail"],"domain":["cdn-update-mirror.examp
-SPF fails, DKIM is absent and DMARC fails for cdn-update-mir
-.113.88"],"port":["8443"],"host":["SRV-APP-07"]}}
-The flow leaves SRV-APP-07 for 203.0.113.88 on port 8443 wit
-le"]],"impact":[["mailbox","forwarding","scope","account"]],
-etry-sync.example"],"hash":["07b39f2c41aa5e18c6a04f7b2910d55
-The blocking set is 192.0.2.140, telemetry-sync.example and
-:["none"],"dmarc":["fail"],"domain":["telemetry-sync.example
-SPF fails, DKIM is absent and DMARC fails for telemetry-sync
-.2.140"],"port":["8443"],"host":["DC-CORE-01"]}}
-The flow leaves DC-CORE-01 for 192.0.2.140 on port 8443 with
-e"]],"impact":[["mailbox","forwarding","scope","account"]],"
-relay-fast.example"],"hash":["b39f2c41aa07d5e18c6a04f7b2910d
-The blocking set is 203.0.113.201, dns-relay-fast.example an
-:["none"],"dmarc":["fail"],"domain":["dns-relay-fast.example
-SPF fails, DKIM is absent and DMARC fails for dns-relay-fast
-.113.201"],"port":["8443"],"host":["EDGE-FW-02"]}}
-The flow leaves EDGE-FW-02 for 203.0.113.201 on port 8443 wi
-"]],"impact":[["mailbox","forwarding","scope","account"]],"n
-verify-secure.example"],"hash":["2c41aa07b39fd5e18c6a04f7b29
-The blocking set is 198.51.100.97, login-verify-secure.examp
-["none"],"dmarc":["fail"],"domain":["login-verify-secure.exa
-SPF fails, DKIM is absent and DMARC fails for login-verify-s
-.100.97"],"port":["8443"],"host":["tenant-prod"]}}
-The flow leaves tenant-prod for 198.51.100.97 on port 8443 w
-ple"]],"impact":[["mailbox","forwarding","scope","account"]]
-st-fixture.example"],"hash":["aa07b39f2c41d5e18c6a04f7b2910d
-The blocking set is 192.0.2.77, rule-test-fixture.example an
-["none"],"dmarc":["fail"],"domain":["rule-test-fixture.examp
-SPF fails, DKIM is absent and DMARC fails for rule-test-fixt
-0.2.77"],"port":["8443"],"host":["siem-prod"]}}
-The flow leaves siem-prod for 192.0.2.77 on port 8443 with a
-infra-node.example"],"hash":["39f2c41aa07b5e18c6a04f7b2910d5
+-infra-node.example"],"hash":["39f2c41aa07b5e18c6a04f7b2910d
 The blocking set is 203.0.113.55, actor-infra-node.example a
 :["none"],"dmarc":["fail"],"domain":["actor-infra-node.examp
 SPF fails, DKIM is absent and DMARC fails for actor-infra-no

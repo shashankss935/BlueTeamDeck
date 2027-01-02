@@ -57,7 +57,7 @@ export const CTI_PBQ_SEPARATION: PbqBank = [
         {
           label: "Artifact summary",
           kind: "other",
-          content: "Host intel-platform contacted actor-infra-node.example at 203.0.113.55 and wrote campaign_brief.pdf.\nSHA-256: 39f2c41aa07b5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910d55aa1\nUser context: cti.analyst"
+          content: "Host intel-platform contacted actor-infra-node.example at 203.0.113.55 and wrote campaign_brief.pdf.\nSHA-256: 39f2c41aa07b5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910d55a\nUser context: cti.analyst"
         }
       ]
     },
@@ -82,7 +82,7 @@ export const CTI_PBQ_SEPARATION: PbqBank = [
       fields: {
         ip: ["203.0.113.55"],
         domain: ["actor-infra-node.example"],
-        hash: ["39f2c41aa07b5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910d55aa1"]
+        hash: ["39f2c41aa07b5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910d55a"]
       }
     }
   },

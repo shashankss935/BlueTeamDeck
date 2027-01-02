@@ -57,7 +57,7 @@ export const CLOUD_PBQ_SEPARATION: PbqBank = [
         {
           label: "Artifact summary",
           kind: "other",
-          content: "Host tenant-prod contacted login-verify-secure.example at 198.51.100.97 and wrote export_customers.csv.\nSHA-256: 2c41aa07b39fd5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910d55a\nUser context: ops.cloud"
+          content: "Host tenant-prod contacted login-verify-secure.example at 198.51.100.97 and wrote export_customers.csv.\nSHA-256: 2c41aa07b39fd5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910d55\nUser context: ops.cloud"
         }
       ]
     },
@@ -82,7 +82,7 @@ export const CLOUD_PBQ_SEPARATION: PbqBank = [
       fields: {
         ip: ["198.51.100.97"],
         domain: ["login-verify-secure.example"],
-        hash: ["2c41aa07b39fd5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910d55a"]
+        hash: ["2c41aa07b39fd5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910d55"]
       }
     }
   },

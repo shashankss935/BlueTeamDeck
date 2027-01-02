@@ -13,7 +13,7 @@
 // always falls back to deterministic feedback, labelled honestly.
 // ============================================================
 
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { ACADEMY_CAPSTONES, ACADEMY_LABS, capstoneById, labById } from './catalog'
 import { runLabTool, type RunResult } from './engine'
 import { ENTERPRISE_LAB_GRADING } from './server-enterprise'
@@ -772,21 +772,49 @@ export function gradeCapstone(capstoneId: string, report: string, opts: Capstone
 }
 
 // ------------------------------------------------------------------
-// Timed capstone attempts — server-issued, HMAC-signed window.
-// The token binds actor + capstone + start + deadline; the client
-// cannot extend it, backdate it, or replay it for another learner.
+// Timed capstone attempts — server-issued, HMAC-signed, DB-persisted
+// single-use windows (ExamAttempt with mode='capstone').
+//   • Production REQUIRES SOC_SESSION_SALT (fail-closed; no public
+//     hardcoded fallback secret). Outside production a process-local
+//     CSPRNG secret is generated once at runtime.
+//   • Persisting the row lets serverGuideGate() enforce Guide OFF
+//     during any live capstone regardless of client flags/headers.
+//   • Atomic status='open'→'submitted' transition prevents replay.
+//   • Two consecutive failed attempts inside 24h trigger a cooldown.
 // ------------------------------------------------------------------
+let ephemeralDevCapstoneSecret: string | null = null
+
 function capstoneSecret(): string {
-  return process.env.SOC_SESSION_SALT?.trim() || 'blueteamdeck-dev-capstone-secret-set-SOC_SESSION_SALT'
+  const configured = process.env.SOC_SESSION_SALT?.trim()
+  if (configured && configured.length >= 16) return configured
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('SOC_SESSION_SALT must be set (min 16 chars) in production to sign timed capstone tokens.')
+  }
+  if (!ephemeralDevCapstoneSecret) {
+    ephemeralDevCapstoneSecret = randomBytes(32).toString('hex')
+  }
+  return ephemeralDevCapstoneSecret
+}
+
+function signCapstonePayload(payload: string): string {
+  return createHmac('sha256', capstoneSecret()).update(payload).digest('base64url')
+}
+
+function makeCapstoneToken(actorId: string, capstoneId: string, startedAt: number, deadlineAt: number, jti: string, attemptId?: string): string {
+  const parts = [actorId, capstoneId, startedAt, deadlineAt, jti, ...(attemptId ? [attemptId] : [])]
+  const payload = parts.join('.')
+  return `${Buffer.from(payload).toString('base64url')}.${signCapstonePayload(payload)}`
 }
 
 export interface CapstoneAttemptToken {
   token: string
+  attemptId?: string
   capstoneId: string
   trackCode: string
   startedAt: number
   deadlineAt: number
   timedMinutes: number
+  reused?: boolean
 }
 
 export function issueCapstoneAttempt(actorId: string, capstoneId: string, now = Date.now()): CapstoneAttemptToken | null {
@@ -794,35 +822,166 @@ export function issueCapstoneAttempt(actorId: string, capstoneId: string, now = 
   if (!capstone) return null
   const startedAt = now
   const deadlineAt = now + capstone.timedMinutes * 60_000
-  const payload = [actorId, capstoneId, startedAt, deadlineAt, randomBytes(8).toString('hex')].join('.')
-  const sig = createHmac('sha256', capstoneSecret()).update(payload).digest('base64url')
+  const jti = randomBytes(8).toString('hex')
   return {
-    token: `${Buffer.from(payload).toString('base64url')}.${sig}`,
+    token: makeCapstoneToken(actorId, capstoneId, startedAt, deadlineAt, jti),
     capstoneId, trackCode: capstone.trackCode, startedAt, deadlineAt, timedMinutes: capstone.timedMinutes,
   }
 }
 
 export function verifyCapstoneAttempt(
   actorId: string, capstoneId: string, token: string, now = Date.now(),
-): { ok: boolean; elapsedSec: number | null; withinWindow: boolean; error?: string } {
+): { ok: boolean; elapsedSec: number | null; withinWindow: boolean; jti?: string; attemptId?: string; error?: string } {
   const [body, sig] = token.split('.')
   if (!body || !sig) return { ok: false, elapsedSec: null, withinWindow: false, error: 'Missing timed-attempt token. Start the timed attempt first.' }
   let payload = ''
   try { payload = Buffer.from(body, 'base64url').toString('utf8') } catch { /* fall through */ }
-  const expected = createHmac('sha256', capstoneSecret()).update(payload).digest('base64url')
+  const expected = signCapstonePayload(payload)
   const a = Buffer.from(sig)
   const b = Buffer.from(expected)
   if (a.length !== b.length || !timingSafeEqual(a, b)) {
     return { ok: false, elapsedSec: null, withinWindow: false, error: 'Timed-attempt token failed verification.' }
   }
-  const [tokenActor, tokenCapstone, startedRaw, deadlineRaw] = payload.split('.')
+  const [tokenActor, tokenCapstone, startedRaw, deadlineRaw, jti, attemptId] = payload.split('.')
   if (tokenActor !== actorId || tokenCapstone !== capstoneId) {
     return { ok: false, elapsedSec: null, withinWindow: false, error: 'Timed-attempt token does not match this learner/capstone.' }
   }
   const startedAt = Number(startedRaw)
   const deadlineAt = Number(deadlineRaw)
   const elapsedSec = Math.max(0, Math.round((now - startedAt) / 1000))
-  return { ok: true, elapsedSec, withinWindow: now <= deadlineAt }
+  return { ok: true, elapsedSec, withinWindow: now <= deadlineAt, jti, ...(attemptId ? { attemptId } : {}) }
+}
+
+const CAPSTONE_COOLDOWN_MS = 24 * 60 * 60 * 1000
+const CAPSTONE_FAILS_BEFORE_COOLDOWN = 2
+
+export async function startCapstoneAttemptFor(
+  actor: { id: string },
+  capstoneId: string,
+  now = Date.now(),
+): Promise<{ ok: true; attempt: CapstoneAttemptToken } | { ok: false; status: number; error: string; cooldownUntil?: number }> {
+  const capstone = capstoneById(capstoneId)
+  if (!capstone) return { ok: false, status: 404, error: 'Unknown capstone.' }
+  const { db } = await import('@/lib/db')
+  const { isLiveCapstoneAttempt } = await import('../pbq/exam-shape')
+  const rows = await db.examAttempt.findMany({
+    where: { userId: actor.id, examId: capstoneId, mode: 'capstone' },
+    orderBy: { startedAt: 'desc' },
+  })
+  // Reuse active live window if already running; expire any stale open rows.
+  for (const r of rows) {
+    if (r.status !== 'open') continue
+    const live = isLiveCapstoneAttempt(r, now)
+    if (live.live) {
+      const startedAt = r.startedAt.getTime()
+      const deadlineAt = startedAt + capstone.timedMinutes * 60_000
+      return {
+        ok: true,
+        attempt: {
+          token: makeCapstoneToken(actor.id, capstoneId, startedAt, deadlineAt, r.seed, r.id),
+          attemptId: r.id, capstoneId, trackCode: capstone.trackCode,
+          startedAt, deadlineAt, timedMinutes: capstone.timedMinutes, reused: true,
+        },
+      }
+    }
+    await db.examAttempt.updateMany({
+      where: { id: r.id, userId: actor.id, status: 'open' },
+      data: {
+        status: 'submitted', score: 0, total: 100, passed: false,
+        submittedAt: new Date(now), durationSec: Math.round((now - r.startedAt.getTime()) / 1000),
+      },
+    })
+  }
+  // Enforce cooldown: 2 consecutive failed submitted attempts inside 24h.
+  const recentSubmitted = rows.filter((r) => r.status === 'submitted').slice(0, CAPSTONE_FAILS_BEFORE_COOLDOWN)
+  if (recentSubmitted.length >= CAPSTONE_FAILS_BEFORE_COOLDOWN && recentSubmitted.every((r) => !r.passed)) {
+    const newest = Math.max(...recentSubmitted.map((r) => (r.submittedAt ?? r.startedAt).getTime()))
+    const until = newest + CAPSTONE_COOLDOWN_MS
+    if (until > now) {
+      return {
+        ok: false, status: 429, cooldownUntil: until,
+        error: `Capstone cooldown active until ${new Date(until).toISOString()} after ${CAPSTONE_FAILS_BEFORE_COOLDOWN} consecutive failed attempts.`,
+      }
+    }
+  }
+  const jti = randomBytes(12).toString('hex')
+  const startedAt = now
+  const deadlineAt = now + capstone.timedMinutes * 60_000
+  const row = await db.examAttempt.create({
+    data: {
+      id: randomUUID(),
+      userId: actor.id,
+      examId: capstoneId,
+      mode: 'capstone',
+      seed: jti,
+      served: JSON.stringify({ trackCode: capstone.trackCode, timedMinutes: capstone.timedMinutes }),
+      startedAt: new Date(startedAt),
+    },
+  })
+  return {
+    ok: true,
+    attempt: {
+      token: makeCapstoneToken(actor.id, capstoneId, startedAt, deadlineAt, jti, row.id),
+      attemptId: row.id, capstoneId, trackCode: capstone.trackCode,
+      startedAt, deadlineAt, timedMinutes: capstone.timedMinutes,
+    },
+  }
+}
+
+export async function hasLiveCapstoneFor(actorId: string, capstoneId: string, now = Date.now()): Promise<boolean> {
+  const { db } = await import('@/lib/db')
+  const { isLiveCapstoneAttempt } = await import('../pbq/exam-shape')
+  const rows = await db.examAttempt.findMany({
+    where: { userId: actorId, examId: capstoneId, mode: 'capstone', status: 'open' },
+  })
+  return rows.some((r) => isLiveCapstoneAttempt(r, now).live)
+}
+
+export async function consumeCapstoneAttemptFor(
+  actor: { id: string },
+  capstoneId: string,
+  token: string,
+  now = Date.now(),
+): Promise<{ ok: boolean; elapsedSec: number | null; withinWindow: boolean; attemptId?: string; error?: string }> {
+  const verified = verifyCapstoneAttempt(actor.id, capstoneId, token, now)
+  if (!verified.ok) return verified
+  if (!verified.attemptId) {
+    return { ok: false, elapsedSec: null, withinWindow: false, error: 'Timed-attempt token is not bound to a server attempt. Start a fresh timed attempt.' }
+  }
+  const { db } = await import('@/lib/db')
+  const capstone = capstoneById(capstoneId)
+  if (!capstone) return { ok: false, elapsedSec: null, withinWindow: false, error: 'Unknown capstone.' }
+  const row = await db.examAttempt.findUnique({ where: { id: verified.attemptId } })
+  if (!row || row.userId !== actor.id || row.examId !== capstoneId || row.mode !== 'capstone') {
+    return { ok: false, elapsedSec: null, withinWindow: false, error: 'Timed capstone attempt not found for this learner.' }
+  }
+  if (row.seed !== verified.jti) {
+    return { ok: false, elapsedSec: null, withinWindow: false, error: 'Timed-attempt token mismatch.' }
+  }
+  if (row.status !== 'open') {
+    return { ok: false, elapsedSec: null, withinWindow: false, error: 'This timed-attempt token has already been used. Start a fresh attempt.' }
+  }
+  const startedMs = row.startedAt.getTime()
+  const deadlineMs = startedMs + capstone.timedMinutes * 60_000
+  const elapsedSec = Math.max(0, Math.round((now - startedMs) / 1000))
+  const withinWindow = now <= deadlineMs + 60_000
+  // Atomic single-use transition — concurrent replays fail here.
+  const claimed = await db.examAttempt.updateMany({
+    where: { id: row.id, userId: actor.id, status: 'open' },
+    data: { status: 'submitted', submittedAt: new Date(now), durationSec: elapsedSec, total: 100, passed: false, score: 0 },
+  })
+  if (claimed.count === 0) {
+    return { ok: false, elapsedSec: null, withinWindow: false, error: 'This timed-attempt token has already been used. Start a fresh attempt.' }
+  }
+  return { ok: true, elapsedSec, withinWindow, attemptId: row.id }
+}
+
+export async function finalizeCapstoneAttemptScore(actorId: string, attemptId: string, score: number, passed: boolean): Promise<void> {
+  const { db } = await import('@/lib/db')
+  await db.examAttempt.updateMany({
+    where: { id: attemptId, userId: actorId, mode: 'capstone' },
+    data: { score: Math.round(score), passed },
+  }).catch(() => {})
 }
 
 // ------------------------------------------------------------------

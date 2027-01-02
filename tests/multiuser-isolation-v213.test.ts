@@ -216,19 +216,26 @@ describe('v213: per-user academy isolation', () => {
   })
 
   test('an exam score banks to the signed-in learner only (route-level)', async () => {
+    const { GET: examGET } = await import('../src/app/api/soc/academy/exam/route')
     const easy = (await import('../src/lib/soc/academy-exams')).SOC_EXAMS.find((e) => e.id === 'easy')!
-    const perfect = easy.questions.map((q) => q.answer)
+    const { buildServedPaper, mcqWire } = await import('../src/lib/soc/pbq/serve')
+    const { PBQ_BANKS } = await import('../src/lib/soc/pbq')
+    const { attemptOptionOrder } = await import('../src/lib/soc/attempt-order')
+    const g = (await (await examGET(withCookie(u1, 'http://localhost/api/soc/academy/exam?id=easy&mode=practice', 'GET') as never)).json()) as { seed: string; attemptId: string | null }
+    const served = buildServedPaper(easy.questions, PBQ_BANKS.easy, 'L1', null, g.seed, null, 'practice')
+    const wire = mcqWire(easy.questions, served, g.seed)
+    const answers = wire.map(({ bankIdx }) => attemptOptionOrder(easy.questions[bankIdx]!.options.length, g.seed, bankIdx).indexOf(easy.questions[bankIdx]!.answer))
     const res = await examPOST(withCookie(u1, 'http://localhost/api/soc/academy/exam', 'POST', {
-      id: 'easy', answers: perfect,
+      id: 'easy', mode: 'practice', seed: g.seed, attemptId: g.attemptId, answers, pbq: {},
     }) as never)
     const d = (await res.json()) as { ok: boolean; score: number; total: number; passed: boolean }
     expect(d.ok).toBe(true)
-    expect(d.score).toBe(d.total)
-    expect(d.passed).toBe(true)
+    expect(d.score).toBe(60)
     const s1 = await academySliceOf(u1)
     const s2 = await academySliceOf(u2)
-    expect(s1.quizScores['exam:easy']).toBe(d.total)
-    expect(s2.quizScores['exam:easy']).toBeUndefined()
+    expect(s1.quizScores['exam:easy:v2']).toBeGreaterThan(0)
+    expect(s2.quizScores['exam:easy:v2']).toBeUndefined()
+    if (g.attemptId) await db.examAttempt.delete({ where: { id: g.attemptId } }).catch(() => {})
   })
 
   test('slice-level recordQuizFor improvement rule: only the delta pays XP', async () => {

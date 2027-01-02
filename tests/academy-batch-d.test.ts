@@ -122,10 +122,11 @@ describe('Batch D timed capstone cert gate', () => {
   test('route records the gate score and AI judge cannot rescue stuffing', () => {
     const route = readFileSync('src/app/api/soc/academy/labs/route.ts', 'utf8')
     expect(route).toContain("action === 'start-capstone'")
-    expect(route).toContain('verifyCapstoneAttempt')
+    expect(route).toContain('consumeCapstoneAttemptFor')
     expect(route).toContain('capstoneKey(capstone.trackCode)')
     expect(route).toContain('aiCapstoneJudge')
     const server = readFileSync('src/lib/soc/academy-labs/server.ts', 'utf8')
+    expect(server).toContain('verifyCapstoneAttempt')
     expect(server).toContain('integrity.stuffing || args.deterministicScore < 60')
   })
 })

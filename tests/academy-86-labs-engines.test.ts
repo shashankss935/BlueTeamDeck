@@ -37,6 +37,7 @@ describe('Academy 86 labs & 21 enterprise datasets', () => {
       expect(hints && hints.length >= 2).toBe(true)
       const r = runLabTool(lab.tool, lab.starter, lab.datasetId)
       expect(r.ok).toBe(true)
+      expect(r.rows.length).toBeGreaterThan(0)
       const g = gradeLab(lab.id, lab.starter, 'initial probe')
       expect(g.ok).toBe(true)
       expect(g.checks.length).toBeGreaterThanOrEqual(3)

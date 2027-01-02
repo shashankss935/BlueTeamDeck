@@ -57,7 +57,7 @@ export const MEDIUM_PBQ_SEPARATION: PbqBank = [
         {
           label: "Artifact summary",
           kind: "other",
-          content: "Host SRV-APP-07 contacted cdn-update-mirror.example at 203.0.113.88 and wrote svch0st.exe.\nSHA-256: 41aa07b39f2c5e18d5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910\nUser context: svc_deploy"
+          content: "Host SRV-APP-07 contacted cdn-update-mirror.example at 203.0.113.88 and wrote svch0st.exe.\nSHA-256: 41aa07b39f2c5e18d5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b291\nUser context: svc_deploy"
         }
       ]
     },
@@ -82,7 +82,7 @@ export const MEDIUM_PBQ_SEPARATION: PbqBank = [
       fields: {
         ip: ["203.0.113.88"],
         domain: ["cdn-update-mirror.example"],
-        hash: ["41aa07b39f2c5e18d5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910"]
+        hash: ["41aa07b39f2c5e18d5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b291"]
       }
     }
   },

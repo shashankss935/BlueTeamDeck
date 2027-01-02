@@ -129,17 +129,18 @@ export async function loadAcademyTrack(code: string): Promise<AcademyTrack | nul
         return c ? { ...l, sections: [...l.sections, { h: c.h, md: c.md }] } : l
       })
       const withNew = mergeEnrich({ ...base, lessons: [...upgradedLessons, ...upgrade.newLessons] }, late)
+      const withDepth = [...withNew.lessons, ...depth.lessons]
       const readiness = EXAM_READINESS_SECTIONS[code]
-      const finalLessons = readiness
-        ? withNew.lessons.map((l) =>
-            l.id === readiness.lessonId
+      const lastId = withDepth[withDepth.length - 1]?.id
+      const finalLessons = readiness && lastId
+        ? withDepth.map((l) =>
+            l.id === lastId && !l.sections.some((s) => s.h === readiness.section.h)
               ? { ...l, sections: [...l.sections, readiness.section] }
               : l,
           )
-        : withNew.lessons
-      const withDepth = [...finalLessons, ...depth.lessons]
-      attachLessonGlossary(withDepth)
-      const assembled: AcademyTrack = { ...withNew, lessons: withDepth }
+        : withDepth
+      attachLessonGlossary(finalLessons)
+      const assembled: AcademyTrack = { ...withNew, lessons: finalLessons }
       cache.set(code, assembled)
       inflight.delete(code)
       return assembled

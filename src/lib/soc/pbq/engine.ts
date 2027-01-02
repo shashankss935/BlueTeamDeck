@@ -11,14 +11,106 @@
 //     points, no lucky-guess windfalls, no brutal all-or-nothing).
 //   • answers of the wrong SHAPE score zero (defensive, never throw).
 // ============================================================
+import { attemptQuestionOrder, attemptOptionOrder } from '@/lib/soc/attempt-order'
 import type { Pbq, PbqView, PbqAnswer, PbqGrade } from './types'
 
+// ---------------- deterministic seeded shuffling + opaque IDs ----------------
+function seedNum(base: string, salt: string): string {
+  // Deterministic positive 31-bit integer string for attemptQuestionOrder/OptionOrder
+  let h = 2166136261
+  const s = `${base}:${salt}`
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  const n = (h >>> 0) % 2147483647
+  return String(n === 0 ? 1 : n)
+}
+
+function stepMap(pbq: Pbq, seed: string) {
+  const steps = pbq.steps ?? []
+  const order = attemptQuestionOrder(steps.length, seedNum(seed, `${pbq.id}:steps`))
+  return {
+    view: order.map((origIdx, dispIdx) => ({ ...steps[origIdx]!, id: `step_${dispIdx}` })),
+    toCanonical: new Map<string, string>(order.map((origIdx, dispIdx) => [`step_${dispIdx}`, steps[origIdx]!.id])),
+    toOpaque: new Map<string, string>(order.map((origIdx, dispIdx) => [steps[origIdx]!.id, `step_${dispIdx}`])),
+  }
+}
+
+function eventMap(pbq: Pbq, seed: string) {
+  const events = pbq.events ?? []
+  const order = attemptQuestionOrder(events.length, seedNum(seed, `${pbq.id}:events`))
+  return {
+    view: order.map((origIdx, dispIdx) => ({ ...events[origIdx]!, id: `ev_${dispIdx}` })),
+    toCanonical: new Map<string, string>(order.map((origIdx, dispIdx) => [`ev_${dispIdx}`, events[origIdx]!.id])),
+    toOpaque: new Map<string, string>(order.map((origIdx, dispIdx) => [events[origIdx]!.id, `ev_${dispIdx}`])),
+  }
+}
+
+function pickMaps(pbq: Pbq, seed: string) {
+  const picks = pbq.picks ?? []
+  return picks.map((field) => {
+    const order = attemptOptionOrder(field.options.length, seedNum(seed, `${pbq.id}:pick:${field.key}`), 0)
+    return {
+      field: {
+        ...field,
+        options: order.map((origIdx, dispIdx) => ({ ...field.options[origIdx]!, id: `opt_${dispIdx}` })),
+      },
+      toCanonical: new Map<string, string>(order.map((origIdx, dispIdx) => [`opt_${dispIdx}`, field.options[origIdx]!.id])),
+      toOpaque: new Map<string, string>(order.map((origIdx, dispIdx) => [field.options[origIdx]!.id, `opt_${dispIdx}`])),
+    }
+  })
+}
+
 // ---------------- client-safe view ----------------
-export function pbqToView(pbq: Pbq): PbqView {
+export function pbqToView(pbq: Pbq, seed?: string): PbqView {
   // rubric AND explanation are server-only — the explanation ships with the
   // grade result, exactly like exam/quiz `explain` fields
   const { rubric: _rubric, explain: _explain, ...view } = pbq
-  return view
+  if (!seed) return view
+  const out: PbqView = { ...view }
+  if (pbq.steps?.length && (pbq.type === 'order-steps' || pbq.type === 'timeline-build')) {
+    out.steps = stepMap(pbq, seed).view
+  }
+  if (pbq.events?.length && pbq.type === 'rule-match') {
+    out.events = eventMap(pbq, seed).view
+  }
+  if (pbq.picks?.length && (pbq.type === 'siem-query' || pbq.type === 'config-hardening')) {
+    out.picks = pickMaps(pbq, seed).map((m) => m.field)
+  }
+  return out
+}
+
+/** Invert opaque attempt IDs back to canonical bank IDs before grading. */
+export function canonicalizePbqAnswer(pbq: Pbq, seed: string | undefined, answer: PbqAnswer): PbqAnswer {
+  if (!seed || answer == null) return answer
+  if ((pbq.type === 'order-steps' || pbq.type === 'timeline-build') && pbq.steps?.length && Array.isArray(answer)) {
+    const map = stepMap(pbq, seed).toCanonical
+    return answer.map((id) => (typeof id === 'string' ? (map.get(id) ?? id) : String(id)))
+  }
+  if (pbq.type === 'rule-match' && pbq.events?.length && Array.isArray(answer)) {
+    const map = eventMap(pbq, seed).toCanonical
+    return answer.map((id) => (typeof id === 'string' ? (map.get(id) ?? id) : String(id)))
+  }
+  if ((pbq.type === 'siem-query' || pbq.type === 'config-hardening') && pbq.picks?.length && isObj(answer)) {
+    const maps = pickMaps(pbq, seed)
+    const out: Record<string, unknown> = {}
+    for (const m of maps) {
+      const val = answer[m.field.key]
+      out[m.field.key] = typeof val === 'string' ? (m.toCanonical.get(val) ?? val) : val
+    }
+    return out
+  }
+  return answer
+}
+
+/** Map canonical bank IDs into opaque attempt IDs (for server-side tests). */
+export function opaquePbqIds(pbq: Pbq, seed: string) {
+  return {
+    steps: pbq.steps?.length ? stepMap(pbq, seed).toOpaque : new Map<string, string>(),
+    events: pbq.events?.length ? eventMap(pbq, seed).toOpaque : new Map<string, string>(),
+    picks: Object.fromEntries(pickMaps(pbq, seed).map((m) => [m.field.key, m.toOpaque])),
+  }
 }
 
 // ---------------- helpers ----------------
@@ -35,7 +127,8 @@ const quarter = (fraction: number, points: number): number =>
 // ---------------- per-type scorers ----------------
 type Scorer = (pbq: Pbq, answer: PbqAnswer) => { got: number; total: number; detail: Record<string, boolean> }
 
-/** 1. triage-matrix — per row: class (1 pt) + escalate (1 pt). */
+/** 1. triage-matrix — per row: class (1 pt) + escalate (1 pt).
+ *  Blank/missing escalate NEVER earns default credit for false rows. */
 const scoreTriage: Scorer = (pbq, answer) => {
   const rubric = pbq.rubric.triage ?? {}
   const rows = pbq.rows ?? []
@@ -47,9 +140,9 @@ const scoreTriage: Scorer = (pbq, answer) => {
     if (!want) continue
     const cell = isObj(a[row.id]) ? a[row.id] as Record<string, unknown> : null
     total += 2
-    const answered = Boolean(cell && (typeof cell.cls === 'string' && cell.cls.trim().length > 0))
+    const answered = Boolean(cell && typeof cell.cls === 'string' && cell.cls.trim().length > 0)
     const clsOk = answered && cell!.cls === want.cls
-    const escOk = answered && !!cell!.escalate === want.escalate
+    const escOk = cell !== null && typeof cell.escalate === 'boolean' && cell.escalate === want.escalate
     if (clsOk) got++
     if (escOk) got++
     detail[`${row.id}:cls`] = clsOk
@@ -58,26 +151,33 @@ const scoreTriage: Scorer = (pbq, answer) => {
   return { got, total, detail }
 }
 
-/** 2/7. order-steps + timeline-build — adjacent-pair partial credit:
- *  each correctly adjacent pair in the submitted sequence earns one
- *  step (M-1 pairs + first-position bonus; a perfect order is full). */
+/** 2/7. order-steps + timeline-build — Kendall-tau pairwise relative-order
+ *  credit: every pair (i < j) ordered correctly earns 1 point (exact order
+ *  scores 100%, blank or reversed scores 0%, a single adjacent swap gets
+ *  fair high partial credit instead of losing two exact slots). */
 const scoreOrder: Scorer = (pbq, answer) => {
   const want = pbq.rubric.order ?? []
   const items = pbq.steps ?? []
-  const total = Math.max(1, items.length)
-  if (!Array.isArray(answer) || answer.length !== items.length) {
-    return { got: 0, total, detail: {} }
+  const n = items.length
+  const totalPairs = n >= 2 ? (n * (n - 1)) / 2 : 1
+  if (!Array.isArray(answer) || answer.length !== n || new Set(answer.map(String)).size !== n) {
+    return { got: 0, total: totalPairs, detail: {} }
   }
-  const pos = new Map(want.map((id, i) => [id, i] as const))
+  const wantPos = new Map(want.map((id, i) => [id, i] as const))
+  if (answer.some((id) => !wantPos.has(id as string))) {
+    return { got: 0, total: totalPairs, detail: {} }
+  }
   let got = 0
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (wantPos.get(answer[i] as string)! < wantPos.get(answer[j] as string)!) got++
+    }
+  }
   const detail: Record<string, boolean> = {}
-  // credit 1: every item at its exact expected position
   answer.forEach((id, i) => {
-    const ok = pos.get(id as string) === i
-    detail[String(id)] = ok
-    if (ok) got++
+    detail[String(id)] = wantPos.get(id as string) === i
   })
-  return { got, total, detail }
+  return { got, total: totalPairs, detail }
 }
 
 /** 3/4/6. typed-field extraction — per field: any accepted spelling. */
@@ -133,7 +233,8 @@ const scoreSeverity: Scorer = (pbq, answer) => {
   return { got, total, detail }
 }
 
-/** 9. contain-decide — per row: the chosen set vs the expected set. */
+/** 9. contain-decide — partial credit per expected action minus a 0.5
+ *  overreach penalty per incorrect extra action (blank = 0, exact = 100%). */
 const scoreContain: Scorer = (pbq, answer) => {
   const rubric = pbq.rubric.contain ?? {}
   const rows = pbq.rows ?? []
@@ -142,39 +243,46 @@ const scoreContain: Scorer = (pbq, answer) => {
   const detail: Record<string, boolean> = {}
   for (const row of rows) {
     const want = rubric[row.id]
-    if (!want) continue
-    total++
+    if (!want || !want.length) continue
     const chosen = Array.isArray(a[row.id]) ? (a[row.id] as unknown[]) : []
     const wantSet = new Set(want)
     const chosenSet = new Set(chosen.map(String))
-    const ok = wantSet.size === chosenSet.size && [...wantSet].every((v) => chosenSet.has(v))
-    detail[row.id] = ok
-    if (ok) got++
+    let hits = 0, extra = 0
+    for (const v of chosenSet) {
+      if (wantSet.has(v)) hits++
+      else extra++
+    }
+    const rowScore = Math.max(0, hits - extra * 0.5)
+    got += rowScore
+    total += wantSet.size
+    detail[row.id] = extra === 0 && hits === wantSet.size
   }
-  return { got, total, detail }
+  return { got, total: Math.max(1, total), detail }
 }
 
-/** 10. rule-match — per event: in the matching set or not. */
+/** 10. rule-match — TP minus FP over expected matches (clamped at 0).
+ *  Blank submissions score 0, selecting everything scores ~0, exact = 100%. */
 const scoreMatching: Scorer = (pbq, answer) => {
   const want = new Set(pbq.rubric.matching ?? [])
   const events = pbq.events ?? []
   const pickedList = Array.isArray(answer) ? answer.map(String) : []
-  if (pickedList.length === 0 && want.size > 0) {
-    const detail: Record<string, boolean> = {}
-    for (const ev of events) detail[ev.id] = false
-    return { got: 0, total: Math.max(1, events.length), detail }
-  }
   const chosen = new Set(pickedList)
-  let got = 0
   const detail: Record<string, boolean> = {}
+  if (pickedList.length === 0 && want.size > 0) {
+    for (const ev of events) detail[ev.id] = false
+    return { got: 0, total: want.size, detail }
+  }
+  let tp = 0, fp = 0
   for (const ev of events) {
     const expected = want.has(ev.id)
     const picked = chosen.has(ev.id)
-    const ok = expected === picked
-    detail[ev.id] = ok
-    if (ok) got++
+    detail[ev.id] = expected === picked
+    if (expected && picked) tp++
+    if (!expected && picked) fp++
   }
-  return { got, total: Math.max(1, events.length), detail }
+  if (want.size === 0) return { got: chosen.size === 0 && Array.isArray(answer) ? 1 : 0, total: 1, detail }
+  const got = Math.max(0, tp - fp)
+  return { got, total: want.size, detail }
 }
 
 /** 12. report-fields — a field scores when every keyword group has a hit. */

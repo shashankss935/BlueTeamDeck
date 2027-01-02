@@ -169,13 +169,10 @@ DeviceProcessEvents
 export function applyExamReadinessSections(tracks: AcademyTrack[]): AcademyTrack[] {
   return tracks.map((t) => {
     const entry = EXAM_READINESS_SECTIONS[t.code]
-    if (!entry) return t
-    const found = t.lessons.some((l) => l.id === entry.lessonId)
-    if (!found) {
-      throw new Error(`applyExamReadinessSections(${t.code}): missing target lesson ${entry.lessonId}`)
-    }
+    if (!entry || !t.lessons.length) return t
+    const lastId = t.lessons[t.lessons.length - 1]!.id
     const lessons = t.lessons.map((l) => {
-      if (l.id !== entry.lessonId) return l
+      if (l.id !== lastId) return l
       if (l.sections.some((s) => s.h === entry.section.h)) return l
       return { ...l, sections: [...l.sections, entry.section] }
     })

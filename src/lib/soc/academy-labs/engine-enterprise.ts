@@ -12,6 +12,7 @@ import type { LabDataset, LabRow, VmFile } from './engine'
 
 export interface SigmaParsedLike {
   title: string
+  logsource?: { product?: string; category?: string; service?: string }
   selections: Record<string, Array<[string, string, string[]]>>
   condition: string
 }
@@ -83,19 +84,34 @@ export function transpileSigma(
   const filterFields = filterName ? rule.selections[filterName] : undefined
   const filterExpr = filterFields?.length ? selectionToQuery(filterFields, target) : ''
 
+  const prod = rule.logsource?.product?.toLowerCase() ?? 'windows'
+  const cat = rule.logsource?.category?.toLowerCase() ?? ''
+  const svc = rule.logsource?.service?.toLowerCase() ?? ''
+  const splSource = svc || cat || 'process_creation'
+  const kqlTable =
+    cat === 'network_connection' ? 'DeviceNetworkEvents'
+      : cat === 'file_event' ? 'DeviceFileEvents'
+        : svc === 'security' || svc === 'adcs' || svc === 'system' ? 'SecurityEvent'
+          : svc === 'dns' || cat === 'dns' ? 'DnsEvents'
+            : prod === 'azure' || prod === 'entra' ? 'SigninLogs'
+              : 'DeviceProcessEvents'
+
   if (target === 'spl') {
     const body = filterExpr ? `${mainExpr} NOT (${filterExpr})` : mainExpr
     return {
       ok: true,
       target: 'spl',
-      query: `index=windows sourcetype=process_creation ${body} | table _time host user Image ParentImage CommandLine`,
+      query: `index=${prod} sourcetype=${splSource} ${body} | table _time host user Image ParentImage CommandLine`,
     }
   }
   const where = filterExpr ? `where (${mainExpr}) and not (${filterExpr})` : `where ${mainExpr}`
+  const projectCols = kqlTable === 'SecurityEvent'
+    ? 'TimeGenerated, Computer, Account, EventID, Activity'
+    : 'Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine'
   return {
     ok: true,
     target: 'kql',
-    query: `DeviceProcessEvents\n| ${where}\n| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine`,
+    query: `${kqlTable}\n| ${where}\n| project ${projectCols}`,
   }
 }
 

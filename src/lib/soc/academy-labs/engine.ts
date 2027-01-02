@@ -439,9 +439,14 @@ export function runSpl(query: string, dataset: LabDataset): RunResult {
     if (m) {
       const [, field, op, value] = m
       if (field === 'index') {
-        if (stripQuotes(value) !== dataset.table) {
-          return fail(`index=${stripQuotes(value)} has no events in this lab VM. This dataset is index=${dataset.table}.`)
+        const want = stripQuotes(value)
+        if (op === '=' || op === '==') {
+          if (want !== '*' && want !== dataset.table) {
+            return fail(`index=${want} has no events in this lab VM. This dataset is index=${dataset.table}.`)
+          }
+          continue
         }
+        rows = rows.filter((r) => compare(r.index ?? dataset.table, op, value))
         continue
       }
       rows = rows.filter((r) => compare(r[field], op, value))
@@ -584,6 +589,7 @@ export function runTshark(filter: string, dataset: LabDataset): RunResult {
 
 interface SigmaRule {
   title: string
+  logsource?: { product?: string; category?: string; service?: string }
   selections: Record<string, Array<[string, string, string[]]>>
   condition: string
 }
@@ -594,6 +600,12 @@ export function parseSigma(text: string): SigmaRule | string {
   if (!/^detection:/m.test(text)) return 'Sigma rule needs a detection: block.'
   const condition = /^\s*condition:\s*(.+)$/m.exec(text)?.[1]?.trim() ?? ''
   if (!condition) return 'Sigma detection needs a condition: line.'
+  const logBlock = /^logsource:\s*\n((?:[ \t]+.+\n?)*)/m.exec(text)?.[1] ?? ''
+  const logsource = logBlock ? {
+    product: /^\s*product:\s*(.+)$/m.exec(logBlock)?.[1]?.trim(),
+    category: /^\s*category:\s*(.+)$/m.exec(logBlock)?.[1]?.trim(),
+    service: /^\s*service:\s*(.+)$/m.exec(logBlock)?.[1]?.trim(),
+  } : undefined
   const selections: SigmaRule['selections'] = {}
   let current: string | null = null
   let pendingField: [string, string] | null = null
@@ -625,7 +637,7 @@ export function parseSigma(text: string): SigmaRule | string {
   const names = Object.keys(selections).filter((n) => selections[n].length > 0)
   if (!names.length) return 'No selection fields found. Indent selection fields under detection: with six spaces.'
   for (const n of names) selections[n] = selections[n].filter(([, , v]) => v.length > 0)
-  return { title, selections, condition }
+  return { title, ...(logsource ? { logsource } : {}), selections, condition }
 }
 
 export function runSigma(text: string, dataset: LabDataset): RunResult {

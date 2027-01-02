@@ -116,7 +116,7 @@ function GradeBlock({ grade }: { grade: GradeResponse }) {
 
 function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guideOff: boolean; guideMode: string; onBack: () => void }) {
   const isShell = lab.tool === 'terminal' || lab.tool === 'dfir'
-  const [input, setInput] = useState(lab.starter)
+  const [input, setInput] = useState(() => (guideOff ? '' : lab.starter))
   const [findings, setFindings] = useState('')
   const [run, setRun] = useState<RunResult | null>(null)
   const [transpiled, setTranspiled] = useState<{ label: string; text: string } | null>(null)
@@ -182,7 +182,7 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
           {guideOff ? (
             <p className="flex items-start gap-2 rounded-lg border border-sd-line bg-sd-base/60 px-3 py-2 text-[12px] text-sd-sec">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-              Guide is OFF: no hints and no AI coaching in this lab. You still get your score and check debrief after submitting.
+              Guide is OFF: starter query/command, hints, and AI coaching are hidden in this lab. You still get your score and check debrief after submitting.
             </p>
           ) : (
             <div className="space-y-2">
@@ -332,6 +332,12 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
       )
       setGrade(g)
       if (g.ok) saveBest(capstone.id, g.score)
+      if (certMode && g.ok) {
+        // Token is single-use server-side; clear client handle after submit.
+        setCertMode(false)
+        setAttemptToken(null)
+        setDeadlineAt(null)
+      }
     } finally { setBusy(false) }
   }
   return (
@@ -351,7 +357,7 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
                   <li key={st.id} className="rounded-lg border border-sd-line bg-sd-surface px-3 py-2">
                     <div className="font-mono text-[10.5px] font-bold text-sd-cobalt-text">STAGE {idx + 1}</div>
                     <div className="text-[12.5px] font-semibold text-sd-ink">{st.title.replace(/^Stage\s+\d+:\s*/i, '')}</div>
-                    <p className="mt-0.5 text-[11.5px] leading-snug text-sd-sec">{st.focus}</p>
+                    {!certMode && !guideOff ? <p className="mt-0.5 text-[11.5px] leading-snug text-sd-sec">{st.focus}</p> : null}
                   </li>
                 ))}
               </ol>
@@ -374,7 +380,7 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
                 <li key={r.id} className="flex flex-wrap items-baseline gap-2 text-[12.5px] text-sd-sec">
                   <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10.5px] font-bold text-sd-ink">{r.weight}%</span>
                   <span className="font-semibold text-sd-ink-2">{r.label}</span>
-                  <span className="text-sd-sec-mid">{r.guidance}</span>
+                  {!certMode && !guideOff ? <span className="text-sd-sec-mid">{r.guidance}</span> : null}
                 </li>
               ))}
             </ul>
@@ -441,7 +447,7 @@ export function AcademyLabsPanel() {
   const [labSearch, setLabSearch] = useState('')
 
   const lab = ACADEMY_LABS.find((l) => l.id === labId)
-  if (lab) return <LabRunner lab={lab} guideOff={guideOff} guideMode={guideMode} onBack={() => { setLabId(null); setBest(loadBest()) }} />
+  if (lab) return <LabRunner key={`${lab.id}:${guideOff}`} lab={lab} guideOff={guideOff} guideMode={guideMode} onBack={() => { setLabId(null); setBest(loadBest()) }} />
   const pack = ARTIFACT_PACKS.find((p) => p.id === packId)
   if (pack) return <ArtifactPackRunner pack={pack} guideMode={guideMode} onBack={() => { setPackId(null); setPackBest(loadPackBest()) }} />
   const capstone = ACADEMY_CAPSTONES.find((c) => c.id === capstoneId)

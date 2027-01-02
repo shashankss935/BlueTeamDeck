@@ -48,7 +48,8 @@ export async function GET(req: NextRequest) {
     })
   }
   const examId = p.get('exam')
-  const rows = await examAttemptsFor(actor, examId && examId !== 'all' ? examId : undefined)
+  const rows = (await examAttemptsFor(actor, examId && examId !== 'all' ? examId : undefined))
+    .filter((r) => r.mode !== 'capstone')
   return NextResponse.json({
     ok: true,
     attempts: rows.map((r) => ({

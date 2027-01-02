@@ -29,8 +29,8 @@ import { serverGuideGate, guideOffResponse } from '@/lib/soc/server-guide-gate'
 import { checkAndConsumeAiBudget, aiBudgetExceededPayload } from '@/lib/soc/ai-budget'
 import { nvidiaStatus } from '@/lib/soc/nvidia'
 import {
-  aiCapstoneJudge, aiFeedback, gradeCapstone, gradeLab, issueCapstoneAttempt,
-  labHints, verifyCapstoneAttempt,
+  aiCapstoneJudge, aiFeedback, consumeCapstoneAttemptFor, finalizeCapstoneAttemptScore,
+  gradeCapstone, gradeLab, hasLiveCapstoneFor, labHints, startCapstoneAttemptFor,
 } from '@/lib/soc/academy-labs/server'
 import { gradeArtifactPack } from '@/lib/soc/academy-artifact-packs-server'
 import { capstoneById } from '@/lib/soc/academy-labs/catalog'
@@ -104,18 +104,34 @@ export async function POST(req: Request) {
   if (action === 'start-capstone') {
     const capstoneId = typeof body.capstoneId === 'string' ? body.capstoneId : ''
     if (!g.actor) return NextResponse.json({ ok: false, error: 'Sign in to start a timed capstone attempt.' }, { status: 401 })
-    const attempt = issueCapstoneAttempt(g.actor.id, capstoneId)
-    if (!attempt) return NextResponse.json({ ok: false, error: 'Unknown capstone.' }, { status: 404 })
+    const started = await startCapstoneAttemptFor(g.actor, capstoneId)
+    if (!started.ok) {
+      return NextResponse.json({
+        ok: false,
+        error: started.error,
+        ...(started.cooldownUntil ? { cooldownUntil: started.cooldownUntil } : {}),
+      }, { status: started.status })
+    }
+    const attempt = started.attempt
     return NextResponse.json({
-      ok: true, guideOff: true, certGate: true,
+      ok: true, guideOff: true, certGate: true, reused: !!attempt.reused,
       attemptToken: attempt.token, capstoneId: attempt.capstoneId, trackCode: attempt.trackCode,
       startedAt: attempt.startedAt, deadlineAt: attempt.deadlineAt, timedMinutes: attempt.timedMinutes,
-      message: `Timed certification capstone started: ${attempt.timedMinutes} minutes, Guide OFF, minimum 300 words. Submit inside the window to satisfy the ${attempt.trackCode} capstone gate.`,
+      message: attempt.reused
+        ? `Resumed active timed ${attempt.trackCode} capstone window (Guide OFF).`
+        : `Timed certification capstone started: ${attempt.timedMinutes} minutes, Guide OFF, minimum 300 words. Submit inside the window to satisfy the ${attempt.trackCode} capstone gate.`,
     })
   }
 
   if (action === 'grade-lab' || action === 'grade-capstone') {
-    const certGate = action === 'grade-capstone' && body.certGate === true
+    const capstoneId = action === 'grade-capstone' && typeof body.capstoneId === 'string' ? body.capstoneId : ''
+    const hasToken = typeof body.attemptToken === 'string' && body.attemptToken.trim().length > 0
+    const liveCap = action === 'grade-capstone' && g.actor && capstoneId
+      ? await hasLiveCapstoneFor(g.actor.id, capstoneId).catch(() => false)
+      : false
+    // Server-derived certGate: client cannot bypass by omitting certGate=true
+    // when submitting a timed token or while a live capstone attempt is open.
+    const certGate = action === 'grade-capstone' && (body.certGate === true || hasToken || liveCap)
     // Cert gate is Guide OFF by law: AI coaching feedback never runs;
     // only the post-submission semantic judge may adjust the grade.
     const wantAi = body.aiFeedback === true && !gate.off && !certGate
@@ -131,13 +147,12 @@ export async function POST(req: Request) {
       if (outcome.ok) await recordBest(g.actor ?? null, `academy-lab:${title}`, outcome.score)
     } else {
       const report = typeof body.report === 'string' ? body.report.slice(0, 30000) : ''
-      const capstoneId = typeof body.capstoneId === 'string' ? body.capstoneId : ''
       title = capstoneId || 'capstone'
       excerpt = report
       if (certGate) {
         if (!g.actor) return NextResponse.json({ ok: false, error: 'Sign in for a timed capstone attempt.' }, { status: 401 })
         const token = typeof body.attemptToken === 'string' ? body.attemptToken : ''
-        const verified = verifyCapstoneAttempt(g.actor.id, capstoneId, token)
+        const verified = await consumeCapstoneAttemptFor(g.actor, capstoneId, token)
         if (!verified.ok) return NextResponse.json({ ok: false, error: verified.error }, { status: 403 })
         outcome = gradeCapstone(capstoneId, report, {
           certGate: true, elapsedSec: verified.elapsedSec, withinWindow: verified.withinWindow,
@@ -163,6 +178,9 @@ export async function POST(req: Request) {
               }
             }
           }
+        }
+        if (verified.attemptId && outcome.ok) {
+          await finalizeCapstoneAttemptScore(g.actor.id, verified.attemptId, outcome.score, outcome.passed)
         }
         if (outcome.ok && outcome.passed) {
           const capstone = capstoneById(capstoneId)

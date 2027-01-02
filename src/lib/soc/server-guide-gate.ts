@@ -29,7 +29,7 @@
 import { guideSignal } from '@/lib/soc/shared/guide-modes'
 import type { Actor } from '@/lib/soc/auth'
 import { examAttemptsFor } from '@/lib/soc/academy-user'
-import { CERT_TIME_LIMIT_SEC, isLiveCertAttempt } from '@/lib/soc/pbq/exam-shape'
+import { CERT_TIME_LIMIT_SEC, isLiveCertAttempt, isLiveCapstoneAttempt } from '@/lib/soc/pbq/exam-shape'
 
 export interface ServerGuideGateInput {
   /** raw wire value from x-btd-guide-mode / ?guideMode / payload */
@@ -86,10 +86,17 @@ export async function serverGuideGate(i: ServerGuideGateInput): Promise<ServerGu
   // is dead (cannot be submitted) and must not lock AI/study-plan
   // forever — that was the 'locked while attempt open' dead end.
   if (i.actor) {
-    const open = (await examAttemptsFor(i.actor).catch(() => [])).find((r) => isLiveCertAttempt(r))
+    const attempts = await examAttemptsFor(i.actor).catch(() => [])
+    const open = attempts.find((r) => isLiveCertAttempt(r))
     if (open) {
       const remainingSec = Math.max(0, Math.round(CERT_TIME_LIMIT_SEC - (Date.now() - open.startedAt.getTime()) / 1000))
       return { off: !postVerdict, postVerdict, mode: 'off', reason: 'certification', certAttempt: { id: open.id, examId: open.examId, remainingSec } }
+    }
+    for (const r of attempts) {
+      const cap = isLiveCapstoneAttempt(r)
+      if (cap.live) {
+        return { off: !postVerdict, postVerdict, mode: 'off', reason: 'certification', certAttempt: { id: r.id, examId: r.examId, remainingSec: cap.remainingSec } }
+      }
     }
   }
 

@@ -57,7 +57,7 @@ export const HARD_PBQ_SEPARATION: PbqBank = [
         {
           label: "Artifact summary",
           kind: "other",
-          content: "Host DC-CORE-01 contacted telemetry-sync.example at 192.0.2.140 and wrote update_helper.dll.\nSHA-256: 07b39f2c41aa5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910d55aa\nUser context: tier0.admin"
+          content: "Host DC-CORE-01 contacted telemetry-sync.example at 192.0.2.140 and wrote update_helper.dll.\nSHA-256: 07b39f2c41aa5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910d55a\nUser context: tier0.admin"
         }
       ]
     },
@@ -82,7 +82,7 @@ export const HARD_PBQ_SEPARATION: PbqBank = [
       fields: {
         ip: ["192.0.2.140"],
         domain: ["telemetry-sync.example"],
-        hash: ["07b39f2c41aa5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910d55aa"]
+        hash: ["07b39f2c41aa5e18c6a04f7b2910d55aa13c9e07b41d5f28c6a04f7b2910d55a"]
       }
     }
   },

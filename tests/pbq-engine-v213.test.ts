@@ -13,7 +13,7 @@
 //      and partial-credit grading, the cert-mode auth gate
 // ============================================================
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test'
-import { gradePbq, pbqToView } from '../src/lib/soc/pbq/engine'
+import { gradePbq, pbqToView, opaquePbqIds } from '../src/lib/soc/pbq/engine'
 import type { Pbq } from '../src/lib/soc/pbq/types'
 import { PBQ_BANKS } from '../src/lib/soc/pbq'
 import {
@@ -24,7 +24,7 @@ import { buildServedPaper, mcqWire } from '../src/lib/soc/pbq/serve'
 import { attemptOptionOrder, attemptQuestionOrder } from '../src/lib/soc/attempt-order'
 import { GET as examGET, POST as examPOST } from '../src/app/api/soc/academy/exam/route'
 import { SOC_EXAMS } from '../src/lib/soc/academy-exams'
-import { TEST_COOKIE } from './authed'
+import { ADMIN_COOKIE, TEST_COOKIE } from './authed'
 import { registerUser, mintSession } from '../src/lib/soc/auth'
 
 // ---------------- 1. per-type partial credit ----------------
@@ -46,14 +46,14 @@ describe('v213 PBQ engine: the 12 scorers', () => {
     expect(g.detail['r2:cls']).toBe(false)
   })
 
-  test('order-steps / timeline-build — exact-position credit', () => {
+  test('order-steps / timeline-build — Kendall-tau pairwise partial credit', () => {
     const p = basePbq({
       id: 't', type: 'order-steps', points: 6, stem: 's', explain: 'e',
       steps: [{ id: 'a', text: '1' }, { id: 'b', text: '2' }, { id: 'c', text: '3' }, { id: 'd', text: '4' }],
       rubric: { order: ['a', 'b', 'c', 'd'] },
     })
     expect(gradePbq(p, ['a', 'b', 'c', 'd']).earned).toBe(6)
-    expect(gradePbq(p, ['a', 'b', 'd', 'c']).earned).toBe(3) // 2/4 exact
+    expect(gradePbq(p, ['a', 'b', 'd', 'c']).earned).toBe(5) // 5/6 pairs correct
     expect(gradePbq(p, ['d', 'c', 'b', 'a']).earned).toBe(0)
     expect(gradePbq(p, null).earned).toBe(0)
   })
@@ -88,26 +88,28 @@ describe('v213 PBQ engine: the 12 scorers', () => {
     expect(gradePbq(p, { c1: { sev: 'high', act: 'escalate' } }).earned).toBe(4)
   })
 
-  test('contain-decide — the set must match exactly', () => {
+  test('contain-decide — partial credit with overreach penalty', () => {
     const p = basePbq({
-      id: 't', type: 'contain-decide', points: 8, stem: 's', explain: 'e',
+      id: 't', type: 'contain-decide', points: 6, stem: 's', explain: 'e',
       rows: [{ id: 'actions', label: 'set' }],
       rubric: { contain: { actions: ['A1', 'A2', 'A3'] } },
     })
-    expect(gradePbq(p, { actions: ['A1', 'A2', 'A3'] }).earned).toBe(8)
-    expect(gradePbq(p, { actions: ['A1', 'A2'] }).earned).toBe(0) // subset ≠ set
-    expect(gradePbq(p, { actions: ['A1', 'A2', 'A3', 'A4'] }).earned).toBe(0) // overreach fails
+    expect(gradePbq(p, { actions: ['A1', 'A2', 'A3'] }).earned).toBe(6)
+    expect(gradePbq(p, { actions: ['A1', 'A2'] }).earned).toBe(4) // 2/3 expected
+    expect(gradePbq(p, { actions: ['A1', 'A2', 'A3', 'A4'] }).earned).toBe(5) // (3 - 0.5)/3 * 6
+    expect(gradePbq(p, { actions: [] }).earned).toBe(0)
   })
 
-  test('rule-match — per-event in/out correctness', () => {
+  test('rule-match — blank-proof TP minus FP scoring', () => {
     const p = basePbq({
       id: 't', type: 'rule-match', points: 6, stem: 's', explain: 'e',
       events: [{ id: 'e1', text: '1' }, { id: 'e2', text: '2' }, { id: 'e3', text: '3' }],
       rubric: { matching: ['e1', 'e2'] },
     })
     expect(gradePbq(p, ['e1', 'e2']).earned).toBe(6)
-    // only e1 picked: e1 ok + e3 correctly-not-picked = 2/3 → 4 of 6
-    expect(gradePbq(p, ['e1']).earned).toBe(4)
+    expect(gradePbq(p, ['e1']).earned).toBe(3) // 1/2
+    expect(gradePbq(p, []).earned).toBe(0) // blank earns 0
+    expect(gradePbq(p, ['e1', 'e2', 'e3']).earned).toBe(3) // 1 false positive penalized
   })
 
   test('report-fields — keyword groups, case-insensitive, per field', () => {
@@ -421,10 +423,10 @@ describe('v213 exam route: the learner contract', () => {
       const q = easy.questions[bankIdx]!
       return attemptOptionOrder(q.options.length, g.seed, bankIdx).indexOf(q.answer)
     })
-    // perfect PBQ answers
+    // perfect PBQ answers mapped into the served attempt's opaque IDs
     const servedPbqs = served.pbq.map((pid) => PBQ_BANKS.easy.find((p) => p.id === pid)!)
     const pbq: Record<string, unknown> = {}
-    for (const p of servedPbqs) pbq[p.id] = perfectAnswer(p)
+    for (const p of servedPbqs) pbq[p.id] = toOpaquePerfect(p, g.seed)
 
     const r = await examPOST(post({ id: 'easy', mode: 'practice', seed: g.seed, attemptId: g.attemptId, answers, pbq }))
     expect(r.status).toBe(200)
@@ -443,11 +445,9 @@ describe('v213 exam route: the learner contract', () => {
   })
 
   test('C3 gate: 70%+ overall with a failed PBQ section does NOT pass', async () => {
-    // same as above: the C4 no-repeat sampling must see NO history for the
-    // rebuild (previous=null) to match what GET serves
     const { db } = await import('../src/lib/db')
     await db.examAttempt.deleteMany({ where: { userId: uid } }).catch(() => {})
-    const g = (await (await examGET(req('/api/soc/academy/exam?id=easy&mode=practice'))).json()) as { seed: string }
+    const g = (await (await examGET(req('/api/soc/academy/exam?id=easy&mode=practice'))).json()) as { seed: string; attemptId?: string | null }
     const served = buildServedPaper(easy.questions, PBQ_BANKS.easy, 'L1', null, g.seed, null)
     const wire = mcqWire(easy.questions, served, g.seed)
     const answers = wire.map(({ bankIdx }) => {
@@ -455,25 +455,20 @@ describe('v213 exam route: the learner contract', () => {
       return attemptOptionOrder(q.options.length, g.seed, bankIdx).indexOf(q.answer)
     })
     const servedPbqs = served.pbq.map((pid) => PBQ_BANKS.easy.find((p) => p.id === pid)!)
-    // PBQ section sabotaged: answer the FIRST k PBQs perfectly, null the
-    // rest, choosing the smallest k whose PROJECTED section score — graded
-    // by the same pure gradePbq the route uses, nulls included (they can
-    // earn partial credit via per-cell defaults) — sits strictly below
-    // PBQ_SECTION_PASS_PCT (60%) while the overall score still clears
-    // PASS_PCT. The projection is the route's own arithmetic, so the C3
-    // gate outcome is deterministic on every random serve. (The naive
-    // greedy-perfect-points version raced the nulls' partial credit and
-    // landed >= 0.6 on unlucky seeds.)
     const pbqTotal = servedPbqs.reduce((s, p) => s + (p.points ?? 1), 0)
     const projectedGot = (ans: Record<string, unknown>) =>
       servedPbqs.reduce((s, p) => s + gradePbq(p, (ans[p.id] ?? null) as never).earned, 0)
     let pbq: Record<string, unknown> | null = null
     for (let k = 0; k <= servedPbqs.length; k++) {
       const cand: Record<string, unknown> = {}
-      servedPbqs.forEach((p, i) => { cand[p.id] = i < k ? perfectAnswer(p) : null })
+      const wireCand: Record<string, unknown> = {}
+      servedPbqs.forEach((p, i) => {
+        cand[p.id] = i < k ? perfectAnswer(p) : null
+        wireCand[p.id] = i < k ? toOpaquePerfect(p, g.seed) : null
+      })
       const got = projectedGot(cand)
       if (got / pbqTotal < PBQ_SECTION_PASS_PCT && (60 + got) / (60 + pbqTotal) >= PASS_PCT) {
-        pbq = cand
+        pbq = wireCand
         break
       }
     }
@@ -486,22 +481,43 @@ describe('v213 exam route: the learner contract', () => {
     expect(d.passed).toBe(false) // …but the PBQ gate fails it (C3)
   })
 
-  test('legacy contract intact: full-bank GET/POST unchanged', async () => {
-    const g = (await (await examGET(req('/api/soc/academy/exam?id=easy'))).json()) as {
+  test('legacy contract intact for ADMIN only: full-bank GET/POST unchanged', async () => {
+    const adminGet = (url: string) => new Request(`http://localhost${url}`, { headers: { cookie: ADMIN_COOKIE } }) as never
+    const adminPost = (body: unknown) => new Request('http://localhost/api/soc/academy/exam', {
+      method: 'POST', headers: { 'content-type': 'application/json', cookie: ADMIN_COOKIE }, body: JSON.stringify(body),
+    }) as never
+    const g = (await (await examGET(adminGet('/api/soc/academy/exam?id=easy'))).json()) as {
       total: number; questions: Array<Record<string, unknown>>; seed: string
     }
-    expect(g.total).toBe(easy.questions.length) // 110 — the full bank
+    expect(g.total).toBe(easy.questions.length)
     expect(g.questions.length).toBe(easy.questions.length)
-    // the served paper is U2-permuted: submit the DISPLAYED correct picks
-    // in ATTEMPT order (the same technique as the U2 suite)
     const displayed = attemptQuestionOrder(easy.questions.length, g.seed).map((qi) => {
       const q = easy.questions[qi]!
       return attemptOptionOrder(q.options.length, g.seed, qi).indexOf(q.answer)
     })
-    const r = await examPOST(post({ id: 'easy', answers: displayed, seed: g.seed }))
+    const r = await examPOST(adminPost({ id: 'easy', answers: displayed, seed: g.seed }))
     const d = (await r.json()) as { ok: boolean; score: number; total: number; passed: boolean }
     expect(d.ok).toBe(true)
     expect(d.score).toBe(d.total)
     expect(d.passed).toBe(true)
   })
 })
+
+function toOpaquePerfect(p: Pbq, seed: string): Record<string, unknown> | string[] {
+  const raw = perfectAnswer(p)
+  const map = opaquePbqIds(p, seed)
+  if ((p.type === 'order-steps' || p.type === 'timeline-build') && Array.isArray(raw)) {
+    return raw.map((id) => map.steps.get(id) ?? id)
+  }
+  if (p.type === 'rule-match' && Array.isArray(raw)) {
+    return raw.map((id) => map.events.get(id) ?? id)
+  }
+  if ((p.type === 'siem-query' || p.type === 'config-hardening') && !Array.isArray(raw)) {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(raw)) {
+      out[k] = typeof v === 'string' ? (map.picks[k]?.get(v) ?? v) : v
+    }
+    return out
+  }
+  return raw
+}

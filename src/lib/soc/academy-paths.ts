@@ -70,7 +70,7 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'course', ref: 'SOC-101',
         label: 'SOC-101 — Security Operations Fundamentals',
-        detail: '26 lessons in 14 modules: security foundations (CIA, AAA, risk), SOC operations, networking, identity and Active Directory basics, OS logs, SIEM craft, the triage workflow, phishing, email authentication, web attacks, malware and ransomware, vulnerabilities, social engineering, IR, the Kill Chain and the analyst toolkit. Every module closes with a hands-on lab; the course ends with the Run-the-Queue capstone.',
+        detail: '42 lessons in 18 modules: security foundations (CIA, AAA, risk), SOC operations, networking, identity and Active Directory basics, OS logs, SIEM craft, the triage workflow, phishing, email authentication, web attacks, malware and ransomware, vulnerabilities, social engineering, IR, the Kill Chain and the analyst toolkit. Every module closes with a hands-on lab; the course ends with the Run-the-Queue capstone.',
       },
       {
         kind: 'practice', view: 'interview', viewLabel: 'Interview Room → L1',
@@ -106,7 +106,7 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'course', ref: 'SOC-201',
         label: 'SOC-201 — Incident Investigation and Analysis',
-        detail: '24 lessons in 16 modules: methodology, ATT&CK, advanced Windows forensics (artifacts, anti-forensics, memory), persistence, Linux, identity attacks, query craft, correlation, malware triage, attacker tooling and infrastructure, cloud, BEC and fraud, response at scope, ransomware, insider threat and exfiltration — capped by the L2 Investigation Capstone.',
+        detail: '31 lessons in 19 modules: methodology, ATT&CK, advanced Windows forensics (artifacts, anti-forensics, memory), persistence, Linux, identity attacks, query craft, correlation, malware triage, attacker tooling and infrastructure, cloud, BEC and fraud, response at scope, ransomware, insider threat and exfiltration — capped by the L2 Investigation Capstone.',
       },
       {
         kind: 'practice', view: 'training', viewLabel: 'Training Lab → IR Exercise',
@@ -142,7 +142,7 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'course', ref: 'SOC-301',
         label: 'SOC-301 — Threat Hunting & Detection Engineering',
-        detail: '24 lessons in 14 modules: advanced incident analysis, intel-driven hypotheses, hunting methodology, coverage mapping and hunt math, endpoint hunting, deep malware and forensics craft, identity and network hunting, cloud and container hunting, SPL/KQL, detection engineering, analytics engineering, tuning, purple teaming, SOC architecture and AI in the SOC — capped by the Hunt & Detect Capstone.',
+        detail: '35 lessons in 17 modules: advanced incident analysis, intel-driven hypotheses, hunting methodology, coverage mapping and hunt math, endpoint hunting, deep malware and forensics craft, identity and network hunting, cloud and container hunting, SPL/KQL, detection engineering, analytics engineering, tuning, purple teaming, SOC architecture and AI in the SOC — capped by the Hunt & Detect Capstone.',
       },
       {
         kind: 'practice', view: 'hunt', viewLabel: 'Threat Hunt view',
@@ -178,7 +178,7 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'course', ref: 'NET-401',
         label: 'NET-401 — Network Security Monitoring',
-        detail: '28 lessons in 14 modules: protocol behavior, packet and flow analysis, DNS and C2 traffic, lateral movement, wireless and the remote edge, packet craft and active validation, DNS privacy and deception, IDS rule craft, encrypted traffic analysis (JA3/JA4), flow analytics, NDR operations, detection and visibility engineering.',
+        detail: '32 lessons in 16 modules: protocol behavior, packet and flow analysis, DNS and C2 traffic, lateral movement, wireless and the remote edge, packet craft and active validation, DNS privacy and deception, IDS rule craft, encrypted traffic analysis (JA3/JA4), flow analytics, NDR operations, detection and visibility engineering.',
       },
       {
         kind: 'exam', ref: 'wire',
@@ -209,7 +209,7 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'course', ref: 'CLOUD-401',
         label: 'CLOUD-401 — Cloud & Identity Security Operations',
-        detail: '18 lessons in 9 modules: the cloud SOC model, Entra ID evidence, Identity Protection and the Defender stack, OAuth/consent abuse, AiTM and stolen sessions, M365 audit and BEC, the Azure control plane, AWS beyond CloudTrail (roles, federation), Kubernetes and containers, CI/CD pipeline attacks and secrets sprawl.',
+        detail: '29 lessons in 12 modules: the cloud SOC model, Entra ID evidence, Identity Protection and the Defender stack, OAuth/consent abuse, AiTM and stolen sessions, M365 audit and BEC, the Azure control plane, AWS beyond CloudTrail (roles, federation), Kubernetes and containers, CI/CD pipeline attacks and secrets sprawl.',
       },
       {
         kind: 'exam', ref: 'cloud',
@@ -240,7 +240,7 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'course', ref: 'DET-401',
         label: 'DET-401 — Detection Engineering',
-        detail: '16 lessons in 8 modules: the detection lifecycle, telemetry and coverage, query detections and sensor internals, Sigma authoring, detection-as-code, network and statistical content, data engineering and cost, YARA, purple-team efficacy testing, tuning, intel-driven content and lifecycle governance.',
+        detail: '22 lessons in 11 modules: the detection lifecycle, telemetry and coverage, query detections and sensor internals, Sigma authoring, detection-as-code, network and statistical content, data engineering and cost, YARA, purple-team efficacy testing, tuning, intel-driven content and lifecycle governance.',
       },
       {
         kind: 'practice', view: 'detections', viewLabel: 'IOA Detections view',
@@ -276,7 +276,7 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'course', ref: 'CTI-401',
         label: 'CTI-401 — Cyber Threat Intelligence',
-        detail: '16 lessons in 8 modules: PIRs and the intelligence lifecycle, collection and source evaluation, F3EAD, actor tracking and attribution, malware and infrastructure intelligence, ransomware and fraud ecosystems, geopolitics, OSINT and dark web collection, STIX/TAXII/MISP/OpenCTI, operationalization, stakeholder products and proving CTI value.',
+        detail: '23 lessons in 11 modules: PIRs and the intelligence lifecycle, collection and source evaluation, F3EAD, actor tracking and attribution, malware and infrastructure intelligence, ransomware and fraud ecosystems, geopolitics, OSINT and dark web collection, STIX/TAXII/MISP/OpenCTI, operationalization, stakeholder products and proving CTI value.',
       },
       {
         kind: 'practice', view: 'intel', viewLabel: 'Threat Intel view',
