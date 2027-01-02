@@ -12,7 +12,7 @@
 //     tier (L1/L2/L3) applies them on shift.
 // ============================================================
 
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useSoc } from '@/store/soc-client'
 import { KILL_CHAIN_STAGES } from '@/lib/soc/kill-chain'
@@ -44,10 +44,65 @@ import { levelsForKey } from '@/lib/soc/shared/level-fit'
 import type { AnalystLevel, TrainingSelection } from '@/lib/soc/training/types'
 import {
   Milestone, Network, Search, ChevronDown, Target, Layers, Route, ShieldAlert,
-  Sparkles, BookOpen, Table2, Play, Diamond, Triangle, Wrench,
+  Sparkles, BookOpen, Table2, Play, Diamond, Triangle, Wrench, Award, ArrowRight,
 } from 'lucide-react'
 
 /* ---------------- small building blocks ---------------- */
+
+const FRAMEWORKS_PROGRESS_KEY = 'soc-frameworks-progress-v1'
+type FrameworkProgress = Record<string, number>
+
+const TOOLKIT_DRILL_FOR: Partial<Record<string, string>> = {
+  ukc: 'ukc-sequence',
+  picerl: 'picerl-seq',
+  cvss: 'cvss-priority',
+  d3fend: 'd3fend-match',
+  peak: 'peak-hunt',
+  'intel-cycle': 'intel-cycle',
+  tlp: 'tlp-handling',
+  admiralty: 'admiralty-rate',
+  stride: 'stride-class',
+}
+
+function readFrameworkProgress(): FrameworkProgress {
+  if (typeof window === 'undefined') return {}
+  try {
+    const raw = window.localStorage.getItem(FRAMEWORKS_PROGRESS_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const out: FrameworkProgress = {}
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.max(0, Math.min(100, Math.round(v)))
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+function writeFrameworkProgress(next: FrameworkProgress) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(FRAMEWORKS_PROGRESS_KEY, JSON.stringify(next))
+  } catch {
+    /* ignore storage quota / private mode */
+  }
+}
+
+function MasteryBadge({ score, compact }: { score: number; compact?: boolean }) {
+  const tone = score >= 80
+    ? 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text'
+    : score >= 50
+      ? 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh'
+      : 'border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 text-sd-sevcrit-soft'
+  return (
+    <span className={cn('inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold', tone)}>
+      <Award className="h-2.5 w-2.5" />
+      {compact ? `${score}%` : score >= 80 ? `mastered ${score}%` : `best ${score}%`}
+    </span>
+  )
+}
 
 const TIER_TONE: Record<AnalystLevel, string> = {
   L1: 'text-sd-mint-text border-sd-mint/40 bg-sd-mint/5',
@@ -113,7 +168,7 @@ function trainSelectionFor(key: string): TrainingSelection {
 
 /* ---------------- tab 1 — Cyber Kill Chain ---------------- */
 
-function KillChainTab() {
+function KillChainTab({ bestScore, onComplete }: { bestScore?: number; onComplete: (id: string, scorePct: number) => void }) {
   const [sel, setSel] = useState(0)
   const stage = KILL_CHAIN_STAGES[sel]
   const bridge = KILL_CHAIN_BRIDGE.find((b) => b.stage === stage.stage)
@@ -191,15 +246,18 @@ function KillChainTab() {
       {/* CRIMSON TOLL investigation console (v86: the classification
           quiz grew up — evidence triage → four-state classification →
           ATT&CK tagging → case verdicts, weighted scoring + debrief) */}
-      <TollConsole />
+      {bestScore !== undefined ? (
+        <div className="flex justify-end"><MasteryBadge score={bestScore} /></div>
+      ) : null}
+      <TollConsole onComplete={(pct) => onComplete('crimson-toll', pct)} />
     </div>
   )
 }
 
 /* ---------------- tab 2 — MITRE ATT&CK ---------------- */
 
-function TechniqueCard({ tech, idx, open, onToggle, templateIdx }: {
-  tech: AttackTechnique; idx: number; open: boolean; onToggle: () => void
+function TechniqueCard({ tech, open, onToggle, templateIdx }: {
+  tech: AttackTechnique; open: boolean; onToggle: () => void
   templateIdx: Map<string, TemplateRef[]>
 }) {
   const setTrainingPreset = useSoc((s) => s.setTrainingPreset)
@@ -289,14 +347,13 @@ function TechniqueCard({ tech, idx, open, onToggle, templateIdx }: {
               ) : <p className="text-[10px] text-sd-sec-mid">No template in this simulator exercises {tech.id} yet — read the detection advice as your hunt hypothesis.</p>}
             </div>
           </div>
-          {idx === -1 ? null : null}
         </div>
       ) : null}
     </div>
   )
 }
 
-function AttackTab() {
+function AttackTab({ bestScore, onComplete }: { bestScore?: number; onComplete: (id: string, scorePct: number) => void }) {
   const [q, setQ] = useState('')
   const [tactic, setTactic] = useState<string>('all')
   const [open, setOpen] = useState<string | null>(null)
@@ -365,7 +422,7 @@ function AttackTab() {
             <p className="mt-1 text-[10px] leading-snug text-sd-sec-mid">{tac.blurb}</p>
             <div className="mt-2 space-y-1.5">
               {techs.map((t) => (
-                <TechniqueCard key={t.id} tech={t} idx={techs.indexOf(t)} open={open === t.id}
+                <TechniqueCard key={t.id} tech={t} open={open === t.id}
                   onToggle={() => setOpen(open === t.id ? null : t.id)} templateIdx={templateIdx} />
               ))}
             </div>
@@ -375,7 +432,10 @@ function AttackTab() {
       {!tacticsShown.length ? <p className="py-6 text-center text-xs text-sd-sec-mid">No technique matches “{q}”.</p> : null}
 
       {/* v86: from reading the catalog to naming behavior */}
-      <FrameworkDrill id="attack-map" />
+      {bestScore !== undefined ? (
+        <div className="flex justify-end"><MasteryBadge score={bestScore} /></div>
+      ) : null}
+      <FrameworkDrill id="attack-map" onComplete={(pct) => onComplete('attack-map', pct)} />
     </div>
   )
 }
@@ -501,7 +561,7 @@ function TierGrid({ lens }: { lens: { l1: string; l2: string; l3: string } }) {
   )
 }
 
-function DiamondTab() {
+function DiamondTab({ bestScore, onComplete }: { bestScore?: number; onComplete: (id: string, scorePct: number) => void }) {
   const [sel, setSel] = useState(0)
   const [openEvent, setOpenEvent] = useState<string | null>(DIAMOND_WORKED[0]?.event ?? null)
   const vertex = DIAMOND_VERTICES[sel]
@@ -623,7 +683,10 @@ function DiamondTab() {
       </div>
 
       {/* v86: file the features yourself */}
-      <FrameworkDrill id="diamond-vertex" accent="violet" />
+      {bestScore !== undefined ? (
+        <div className="flex justify-end"><MasteryBadge score={bestScore} /></div>
+      ) : null}
+      <FrameworkDrill id="diamond-vertex" accent="violet" onComplete={(pct) => onComplete('diamond-vertex', pct)} />
     </div>
   )
 }
@@ -632,7 +695,7 @@ function DiamondTab() {
 
 const PYRAMID_WIDTHS = [100, 88, 76, 62, 48, 36] // % width for levels 1..6 (hash widest → TTPs narrowest)
 
-function PyramidTab() {
+function PyramidTab({ bestScore, onComplete }: { bestScore?: number; onComplete: (id: string, scorePct: number) => void }) {
   const [sel, setSel] = useState(5)
   const level = PYRAMID_LEVELS[sel]
 
@@ -737,41 +800,57 @@ function PyramidTab() {
       </div>
 
       {/* v86: rotation survival, judged */}
-      <FrameworkDrill id="pyramid-rotation" />
+      {bestScore !== undefined ? (
+        <div className="flex justify-end"><MasteryBadge score={bestScore} /></div>
+      ) : null}
+      <FrameworkDrill id="pyramid-rotation" onComplete={(pct) => onComplete('pyramid-rotation', pct)} />
     </div>
   )
 }
 
 /* ---------------- tab 6 — Analyst Toolkit ---------------- */
 
-function ToolkitCard({ id, name, origin, tag, why, open, onToggle }: {
+function ToolkitCard({
+  id, name, origin, tag, why, open, onToggle, progress, onComplete, onOpenToolkit, onGoTab,
+}: {
   id: string; name: string; origin: string; tag: string; why: string; open: boolean; onToggle: () => void
+  progress: FrameworkProgress
+  onComplete: (drillId: string, scorePct: number) => void
+  onOpenToolkit: (toolkitId: string) => void
+  onGoTab: (tab: (typeof TABS)[number]['id']) => void
 }) {
+  const scoreKey = id === 'diamond' ? 'diamond-vertex' : id === 'pyramid' ? 'pyramid-rotation' : TOOLKIT_DRILL_FOR[id]
+  const bestScore = scoreKey ? progress[scoreKey] : undefined
   return (
     <div className={cn('rounded-lg border transition-all', open ? 'border-sd-cobalt-deep/40 bg-sd-cobalt-deep/5' : 'card-hover border-sd-line bg-sd-surface/40')}>
       <button onClick={onToggle} className="flex w-full items-center gap-2 p-2.5 text-left">
         <span className="text-[11px] font-bold text-sd-ink">{name}</span>
         <Chip className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">{tag}</Chip>
         <span className="ml-auto flex items-center gap-2">
+          {bestScore !== undefined ? <MasteryBadge score={bestScore} compact /> : null}
           <span className="hidden text-[9px] text-sd-sec-mid sm:inline">{origin}</span>
           <ChevronDown className={cn('h-3.5 w-3.5 text-sd-sec-mid transition-transform', open && 'rotate-180')} />
         </span>
       </button>
-      {open ? <div className="space-y-3 border-t border-sd-line/60 p-3"><ToolkitDetail id={id} why={why} /></div> : null}
+      {open ? (
+        <div className="space-y-3 border-t border-sd-line/60 p-3">
+          <ToolkitDetail id={id} why={why} onComplete={onComplete} onOpenToolkit={onOpenToolkit} onGoTab={onGoTab} />
+        </div>
+      ) : null}
     </div>
   )
 }
 
-function ToolkitDetail({ id, why }: { id: string; why: string }) {
-  // v86: every toolkit framework ends with its own field drill
-  // (undefined = this framework has no drill — diamonds/pyramid live
-  // in their own tabs, NIST-CSF/F3EAD/HMM are covered by neighbors)
-  const DRILL_FOR: Partial<Record<string, string>> = {
-    ukc: 'ukc-sequence', picerl: 'picerl-seq', cvss: 'cvss-priority', d3fend: 'd3fend-match',
-    peak: 'peak-hunt', 'intel-cycle': 'intel-cycle', tlp: 'tlp-handling', admiralty: 'admiralty-rate',
-    stride: 'stride-class',
-  }
-  const drillId = DRILL_FOR[id]
+function ToolkitDetail({
+  id, why, onComplete, onOpenToolkit, onGoTab,
+}: {
+  id: string; why: string
+  onComplete: (drillId: string, scorePct: number) => void
+  onOpenToolkit: (toolkitId: string) => void
+  onGoTab: (tab: (typeof TABS)[number]['id']) => void
+}) {
+  const setView = useSoc((s) => s.setView)
+  const drillId = TOOLKIT_DRILL_FOR[id]
   return (
     <div className="space-y-2.5">
       <p className="text-[11px] leading-snug text-sd-sec-strong"><span className="font-bold text-sd-cobalt-text">Why it matters:</span> {why}</p>
@@ -783,7 +862,13 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
               <p className="mt-0.5 text-[10px] leading-snug text-sd-sec">{v.definition}</p>
             </div>
           ))}
-          <p className="text-[10px] leading-snug text-sd-sec-mid">Full explorer — vertices, pivot questions, worked diamond chain — lives in the <span className="font-bold text-sd-sec-strong">Diamond Model</span> tab.</p>
+          <button
+            type="button"
+            onClick={() => onGoTab('diamond')}
+            className="press inline-flex items-center gap-1 rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2.5 py-1 text-[10px] font-bold text-sd-cobalt-text hover:bg-sd-cobalt/15"
+          >
+            Open Diamond Model explorer &amp; drill <ArrowRight className="h-3 w-3" />
+          </button>
         </div>
       ) : null}
       {id === 'pyramid' ? (
@@ -795,7 +880,13 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
               <span className="ml-auto text-[9px] font-bold text-sd-sevhigh">{l.pain}</span>
             </div>
           ))}
-          <p className="text-[10px] leading-snug text-sd-sec-mid">Full interactive pyramid with per-level strategy lives in the <span className="font-bold text-sd-sec-strong">Pyramid of Pain</span> tab.</p>
+          <button
+            type="button"
+            onClick={() => onGoTab('pyramid')}
+            className="press inline-flex items-center gap-1 rounded border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 px-2.5 py-1 text-[10px] font-bold text-sd-sevhigh hover:bg-sd-sevhigh-btn/15"
+          >
+            Open Pyramid of Pain explorer &amp; drill <ArrowRight className="h-3 w-3" />
+          </button>
         </div>
       ) : null}
       {id === 'ukc' ? (
@@ -836,6 +927,18 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
             </div>
           ))}
           <TierGrid lens={NIST_IR_TIER} />
+          <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-sd-cobalt/25 bg-sd-cobalt/5 p-2">
+            <span className="mr-1 text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Apply it:</span>
+            <button type="button" onClick={() => setView('playbooks')} className="press inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-1 text-[10px] font-bold text-sd-ink-2 hover:border-sd-cobalt/50 hover:text-sd-cobalt-text">
+              Open Playbooks <ArrowRight className="h-2.5 w-2.5" />
+            </button>
+            <button type="button" onClick={() => setView('training')} className="press inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-1 text-[10px] font-bold text-sd-ink-2 hover:border-sd-cobalt/50 hover:text-sd-cobalt-text">
+              Practice in Training Lab <ArrowRight className="h-2.5 w-2.5" />
+            </button>
+            <button type="button" onClick={() => onOpenToolkit('picerl')} className="press inline-flex items-center gap-1 rounded border border-sd-mint/40 bg-sd-mint/10 px-2 py-1 text-[10px] font-bold text-sd-mint-text hover:bg-sd-mint/15">
+              Pair with SANS PICERL drill <ArrowRight className="h-2.5 w-2.5" />
+            </button>
+          </div>
         </div>
       ) : null}
       {id === 'picerl' ? (
@@ -867,6 +970,18 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
             </div>
           ))}
           <TierGrid lens={NIST_CSF_TIER} />
+          <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-sd-cobalt/25 bg-sd-cobalt/5 p-2">
+            <span className="mr-1 text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Explore in platform:</span>
+            <button type="button" onClick={() => setView('academy')} className="press inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-1 text-[10px] font-bold text-sd-ink-2 hover:border-sd-cobalt/50 hover:text-sd-cobalt-text">
+              Open Academy <ArrowRight className="h-2.5 w-2.5" />
+            </button>
+            <button type="button" onClick={() => setView('detections')} className="press inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-1 text-[10px] font-bold text-sd-ink-2 hover:border-sd-cobalt/50 hover:text-sd-cobalt-text">
+              IOA Detections (Detect) <ArrowRight className="h-2.5 w-2.5" />
+            </button>
+            <button type="button" onClick={() => setView('aar')} className="press inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-1 text-[10px] font-bold text-sd-ink-2 hover:border-sd-cobalt/50 hover:text-sd-cobalt-text">
+              After-Action Reports (Recover) <ArrowRight className="h-2.5 w-2.5" />
+            </button>
+          </div>
         </div>
       ) : null}
       {id === 'cvss' ? (
@@ -931,6 +1046,18 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
               </div>
             </div>
           ))}
+          <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-sd-cobalt/25 bg-sd-cobalt/5 p-2">
+            <span className="mr-1 text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Level up:</span>
+            <button type="button" onClick={() => setView('hunt')} className="press inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-1 text-[10px] font-bold text-sd-ink-2 hover:border-sd-cobalt/50 hover:text-sd-cobalt-text">
+              Open Threat Hunt <ArrowRight className="h-2.5 w-2.5" />
+            </button>
+            <button type="button" onClick={() => setView('detections')} className="press inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-1 text-[10px] font-bold text-sd-ink-2 hover:border-sd-cobalt/50 hover:text-sd-cobalt-text">
+              Open IOA Detections <ArrowRight className="h-2.5 w-2.5" />
+            </button>
+            <button type="button" onClick={() => onOpenToolkit('peak')} className="press inline-flex items-center gap-1 rounded border border-sd-mint/40 bg-sd-mint/10 px-2 py-1 text-[10px] font-bold text-sd-mint-text hover:bg-sd-mint/15">
+              Practice PEAK hunt drill <ArrowRight className="h-2.5 w-2.5" />
+            </button>
+          </div>
         </div>
       ) : null}
       {id === 'intel-cycle' ? (
@@ -956,6 +1083,36 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
             </div>
           ))}
           <TierGrid lens={INTEL_TIER} />
+        </div>
+      ) : null}
+      {id === 'f3ead' ? (
+        <div className="space-y-2">
+          <div className="text-[10px] font-black uppercase tracking-wider text-sd-sec-mid">{F3EAD_META.name} · {F3EAD_META.type}</div>
+          <p className="text-[10px] leading-snug text-sd-sec-mid">{F3EAD_META.origin}</p>
+          <div className="space-y-1.5">
+            {F3EAD_STEPS.map((s) => (
+              <div key={s.name} className="flex gap-2 rounded border border-sd-line bg-sd-base/60 p-2">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-sd-cobalt/15 font-mono text-[10px] font-black text-sd-cobalt-text">{s.letter}</span>
+                <div>
+                  <span className="text-[10px] font-bold text-sd-ink-2">{s.name}</span>
+                  <p className="text-[10px] leading-snug text-sd-sec">{s.analyst}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <TierGrid lens={INTEL_TIER} />
+          <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-sd-cobalt/25 bg-sd-cobalt/5 p-2">
+            <span className="mr-1 text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Apply it:</span>
+            <button type="button" onClick={() => setView('intel')} className="press inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-1 text-[10px] font-bold text-sd-ink-2 hover:border-sd-cobalt/50 hover:text-sd-cobalt-text">
+              Open Threat Intel <ArrowRight className="h-2.5 w-2.5" />
+            </button>
+            <button type="button" onClick={() => setView('hunt')} className="press inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-1 text-[10px] font-bold text-sd-ink-2 hover:border-sd-cobalt/50 hover:text-sd-cobalt-text">
+              Open Threat Hunt <ArrowRight className="h-2.5 w-2.5" />
+            </button>
+            <button type="button" onClick={() => onOpenToolkit('intel-cycle')} className="press inline-flex items-center gap-1 rounded border border-sd-mint/40 bg-sd-mint/10 px-2 py-1 text-[10px] font-bold text-sd-mint-text hover:bg-sd-mint/15">
+              Pair with Intelligence Cycle drill <ArrowRight className="h-2.5 w-2.5" />
+            </button>
+          </div>
         </div>
       ) : null}
       {id === 'tlp' ? (
@@ -1017,13 +1174,21 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
           ))}
         </div>
       ) : null}
-      {drillId ? <FrameworkDrill id={drillId} accent="violet" /> : null}
+      {drillId ? <FrameworkDrill id={drillId} accent="violet" onComplete={(pct) => onComplete(drillId, pct)} /> : null}
     </div>
   )
 }
 
-function ToolkitTab() {
+function ToolkitTab({
+  progress, onComplete, onGoTab,
+}: {
+  progress: FrameworkProgress
+  onComplete: (drillId: string, scorePct: number) => void
+  onGoTab: (tab: (typeof TABS)[number]['id']) => void
+}) {
   const [open, setOpen] = useState<string | null>(null)
+  const toolkitDrillIds = Object.values(TOOLKIT_DRILL_FOR).filter((x): x is string => Boolean(x))
+  const completedCount = toolkitDrillIds.filter((d) => progress[d] !== undefined).length
 
   return (
     <div className="space-y-4">
@@ -1032,6 +1197,9 @@ function ToolkitTab() {
           <Wrench className="h-4 w-4 text-sd-cobalt-text" />
           <h3 className="text-sm font-black text-sd-ink">The analyst&apos;s toolkit — every framework beyond the big two</h3>
           <Chip className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">{TOOLKIT_SECTIONS.reduce((n, s) => n + s.items.length, 0)} frameworks</Chip>
+          <Chip className={cn(completedCount > 0 ? 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-line bg-sd-surface/80 text-sd-sec-mid')}>
+            {completedCount}/{toolkitDrillIds.length} drills completed
+          </Chip>
         </div>
         <p className="mt-1.5 text-[11px] leading-snug text-sd-sec">
           Kill Chain and ATT&amp;CK are the headliners, but shift work runs on this wider set: correlation lenses for single events, process structures for response, defensive catalogs, and the rules that let intelligence travel safely. Each card is the model in field form — what it is, how to use it, where it breaks, what your tier does with it.
@@ -1046,8 +1214,20 @@ function ToolkitTab() {
           </div>
           <div className="mt-2 space-y-1.5">
             {sec.items.map((it) => (
-              <ToolkitCard key={it.id} id={it.id} name={it.name} origin={it.origin} tag={it.tag} why={it.why}
-                open={open === it.id} onToggle={() => setOpen(open === it.id ? null : it.id)} />
+              <ToolkitCard
+                key={it.id}
+                id={it.id}
+                name={it.name}
+                origin={it.origin}
+                tag={it.tag}
+                why={it.why}
+                open={open === it.id}
+                onToggle={() => setOpen(open === it.id ? null : it.id)}
+                progress={progress}
+                onComplete={onComplete}
+                onOpenToolkit={(nextId) => setOpen(nextId)}
+                onGoTab={onGoTab}
+              />
             ))}
           </div>
         </div>
@@ -1063,13 +1243,41 @@ const TABS = [
   { id: 'attack', label: 'MITRE ATT&CK', icon: Network, blurb: 'The Enterprise tactics & techniques catalog, cross-linked to the alerts this platform generates — search it, train any technique, then prove it in the technique-naming drill.' },
   { id: 'diamond', label: 'Diamond Model', icon: Diamond, blurb: 'The four-vertex correlation model — adversaries, capabilities, infrastructure, victims — with the pivot questions, and a drill where YOU file the features on the diamond.' },
   { id: 'pyramid', label: 'Pyramid of Pain', icon: Triangle, blurb: 'Six indicator classes ranked by the pain blocking them causes the adversary — plus the rotation drill: which of your detections survive the adversary retooling tonight?' },
-  { id: 'toolkit', label: 'Analyst Toolkit', icon: Wrench, blurb: 'The rest of the canon — Unified Kill Chain, NIST CSF & IR, PICERL, D3FEND, STRIDE, CVSS, intel cycle, TLP, Admiralty, PEAK/HMM — each with its own field drill.' },
+  { id: 'toolkit', label: 'Analyst Toolkit', icon: Wrench, blurb: 'The rest of the canon — Unified Kill Chain, NIST CSF & IR, PICERL, D3FEND, F3EAD, STRIDE, CVSS, intel cycle, TLP, Admiralty, PEAK/HMM — each with its own field drill or workflow link.' },
   { id: 'use', label: 'Compare & Use', icon: Table2, blurb: 'How the models relate, where each one is blind, and how L1/L2/L3 apply them on shift — from alert to framework-mapped report.' },
 ] as const
 
 export function FrameworksView() {
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('chain')
+  const [progress, setProgress] = useState<FrameworkProgress>({})
   const active = TABS.find((t) => t.id === tab)!
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setProgress(readFrameworkProgress()), 0)
+    return () => window.clearTimeout(t)
+  }, [])
+
+  const recordScore = useCallback((id: string, scorePct: number) => {
+    const clean = Math.max(0, Math.min(100, Math.round(scorePct)))
+    setProgress((prev) => {
+      const best = Math.max(prev[id] ?? -1, clean)
+      if (prev[id] === best) return prev
+      const next = { ...prev, [id]: best }
+      writeFrameworkProgress(next)
+      return next
+    })
+  }, [])
+
+  const toolkitDrillIds = Object.values(TOOLKIT_DRILL_FOR).filter((x): x is string => Boolean(x))
+  const toolkitDone = toolkitDrillIds.filter((d) => progress[d] !== undefined).length
+  const tabBadge = (tabId: (typeof TABS)[number]['id']): string | null => {
+    if (tabId === 'chain' && progress['crimson-toll'] !== undefined) return `${progress['crimson-toll']}%`
+    if (tabId === 'attack' && progress['attack-map'] !== undefined) return `${progress['attack-map']}%`
+    if (tabId === 'diamond' && progress['diamond-vertex'] !== undefined) return `${progress['diamond-vertex']}%`
+    if (tabId === 'pyramid' && progress['pyramid-rotation'] !== undefined) return `${progress['pyramid-rotation']}%`
+    if (tabId === 'toolkit' && toolkitDone > 0) return `${toolkitDone}/${toolkitDrillIds.length}`
+    return null
+  }
 
   return (
     <div className="space-y-4">
@@ -1085,13 +1293,22 @@ export function FrameworksView() {
           <p className="mt-0.5 max-w-3xl text-xs text-sd-sec">{active.blurb}</p>
         </div>
         <div className="flex flex-wrap gap-1 rounded-lg border border-sd-line bg-sd-surface/60 p-1">
-          {TABS.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)}
-              className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all',
-                tab === t.id ? 'bg-sd-cobalt text-sd-base shadow-sm' : 'text-sd-sec-mid hover:text-sd-ink-2')}>
-              <t.icon className="h-3.5 w-3.5" /> {t.label}
-            </button>
-          ))}
+          {TABS.map((t) => {
+            const badge = tabBadge(t.id)
+            return (
+              <button key={t.id} onClick={() => setTab(t.id)}
+                className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all',
+                  tab === t.id ? 'bg-sd-cobalt text-sd-base shadow-sm' : 'text-sd-sec-mid hover:text-sd-ink-2')}>
+                <t.icon className="h-3.5 w-3.5" /> {t.label}
+                {badge ? (
+                  <span className={cn('rounded px-1 py-px font-mono text-[9px] font-bold',
+                    tab === t.id ? 'bg-sd-base/20 text-sd-base' : 'bg-sd-mint/15 text-sd-mint-text')}>
+                    {badge}
+                  </span>
+                ) : null}
+              </button>
+            )
+          })}
         </div>
       </div>
 
@@ -1127,7 +1344,19 @@ export function FrameworksView() {
         </div>
       ) : null}
 
-      {tab === 'chain' ? <KillChainTab /> : tab === 'attack' ? <AttackTab /> : tab === 'diamond' ? <DiamondTab /> : tab === 'pyramid' ? <PyramidTab /> : tab === 'toolkit' ? <ToolkitTab /> : <CompareTab />}
+      {tab === 'chain' ? (
+        <KillChainTab bestScore={progress['crimson-toll']} onComplete={recordScore} />
+      ) : tab === 'attack' ? (
+        <AttackTab bestScore={progress['attack-map']} onComplete={recordScore} />
+      ) : tab === 'diamond' ? (
+        <DiamondTab bestScore={progress['diamond-vertex']} onComplete={recordScore} />
+      ) : tab === 'pyramid' ? (
+        <PyramidTab bestScore={progress['pyramid-rotation']} onComplete={recordScore} />
+      ) : tab === 'toolkit' ? (
+        <ToolkitTab progress={progress} onComplete={recordScore} onGoTab={setTab} />
+      ) : (
+        <CompareTab />
+      )}
 
       {/* footer note */}
       <p className="pb-2 text-center text-[9px] leading-snug text-sd-sec-dim">

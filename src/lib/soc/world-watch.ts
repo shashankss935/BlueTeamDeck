@@ -287,6 +287,17 @@ export async function runWorldWatch(mode: 'quick' | 'deep' = 'quick'): Promise<W
         })
       }
     }
+    // Sort hits newest-first by parsed date when available (undated hits last)
+    hits.sort((a, b) => {
+      const ta = a.date ? Date.parse(a.date) : NaN
+      const tb = b.date ? Date.parse(b.date) : NaN
+      const aValid = Number.isFinite(ta)
+      const bValid = Number.isFinite(tb)
+      if (aValid && bValid) return tb - ta
+      if (aValid) return -1
+      if (bValid) return 1
+      return 0
+    })
     report.sourceCount = hits.length
     if (!hits.length) {
       report.status = 'failed'
@@ -332,7 +343,7 @@ Rules:
       const completion = await zai.chat.completions.create({
         ...chatModelBody(),
         messages: [
-          { role: 'assistant', content: system },
+          { role: 'system', content: system },
           { role: 'user', content: `Live search digest (collected ${startedAt.toISOString()}):\n\n${digest}\n\nIdentify the top fresh threats. Return ONLY the JSON array.` },
         ],
         thinking: { type: 'disabled' },
@@ -354,11 +365,15 @@ Rules:
       const idxs = Array.isArray(f.sourceIndexes) ? f.sourceIndexes : []
       const sources: WorldWatchSource[] = []
       for (const ix of idxs) {
-        const h = hits[(typeof ix === 'number' ? ix : parseInt(String(ix), 10)) - 1]
+        const parsedIdx = typeof ix === 'number' ? ix : parseInt(String(ix), 10)
+        if (!Number.isInteger(parsedIdx) || parsedIdx < 1 || parsedIdx > hits.length) continue
+        const h = hits[parsedIdx - 1]
         if (h && !sources.some((s) => s.url === h.url)) {
           sources.push({ title: h.title, url: h.url, host: h.host, date: h.date, snippet: h.snippet })
         }
       }
+      // Do not silently attribute ungrounded findings to hits[0]
+      if (!sources.length) continue
       const mitreId = typeof f.mitreId === 'string' && MITRE_RE.test(f.mitreId.trim()) ? f.mitreId.trim() : ''
       const mitreTactic = typeof f.mitreTactic === 'string'
         ? (MITRE_TACTICS.find((t) => t.toLowerCase() === (f.mitreTactic as string).toLowerCase().trim()) ?? 'Initial Access')
@@ -373,8 +388,8 @@ Rules:
         kind: typeof f.kind === 'string' && f.kind.trim() ? f.kind.trim().slice(0, 40) : 'Threat',
         // if the AI returned something outside Critical|High|Medium, keep it honest
         severity: validSev.includes(sevRaw) ? sevRaw : 'High',
-        mitreId: mitreId || 'T1078',
-        mitreName: typeof f.mitreName === 'string' && f.mitreName.trim() ? f.mitreName.trim().slice(0, 80) : 'Valid Accounts',
+        mitreId,
+        mitreName: mitreId && typeof f.mitreName === 'string' && f.mitreName.trim() ? f.mitreName.trim().slice(0, 80) : '',
         mitreTactic,
         summary: typeof f.summary === 'string' ? f.summary.trim().slice(0, 700) : '',
         indicators,
@@ -382,7 +397,7 @@ Rules:
         detectionIdea: typeof f.detectionIdea === 'string' && f.detectionIdea.trim()
           ? f.detectionIdea.trim().slice(0, 300)
           : 'Correlate proxy, EDR and identity telemetry for the activity described in the sources.',
-        sources: sources.length ? sources : hits.slice(0, 1).map((h) => ({ title: h.title, url: h.url, host: h.host, date: h.date, snippet: h.snippet })),
+        sources,
         alertIds: [],
       })
     }

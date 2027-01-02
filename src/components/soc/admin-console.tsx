@@ -29,9 +29,11 @@ import { AiFleetPanel } from './ai-fleet-panel'
 import { Panel } from './bits'
 import { RangeMark } from './logo'
 import { Button } from '@/components/ui/button'
+import { csvRow } from '@/lib/soc/shared/csv'
+import { downloadText } from '@/lib/soc/report-export'
 import {
   Loader2, Users, ClipboardList, UserPlus, Activity, Server, FileText, Download,
-  Copy, Check, XCircle, ChevronRight, Printer, Link2, MessageSquare,
+  Copy, Check, XCircle, ChevronRight, Printer, Link2, MessageSquare, Braces,
 } from 'lucide-react'
 
 /* ---------------- types (mirror the API) ---------------- */
@@ -114,6 +116,94 @@ const fmtDateTime = (iso: string | null | undefined) => {
   try { return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) } catch { return iso }
 }
 
+interface PeopleReportData {
+  generatedAt?: string
+  identity?: {
+    displayName?: string | null
+    username?: string
+    role?: string
+    memberSince?: string | null
+    lastLoginAt?: string | null
+  }
+  academy?: {
+    xp?: number
+    level?: { title?: string; role?: string; min?: number; next?: { title?: string; min?: number } }
+    lessonsDone?: number
+    lessonsTotal?: number
+    perTrack?: Array<{ code: string; title: string; lessonsDone: number; lessonsTotal: number; complete: boolean; modulesDone?: number; modulesTotal?: number }>
+    bestPerExam?: Array<{ examId: string; title: string; tier?: string; bestScore: number | null; bestScaled?: number | null; passed: boolean; attempts: number }>
+    certificates?: Array<{ name: string; courseCode: string; score: number; issuedAt: string }>
+    achievements?: Array<{ title: string; unlockedAt: string }>
+  }
+  assignments?: Array<{ id?: string; kind?: string; refId?: string; title?: string; dueAt?: string | null; completedAt?: string | null; cancelledAt?: boolean | string | null }>
+  security?: { activeSessions?: number; providers?: string[]; passwordChangedAt?: string | null }
+  note?: string
+}
+
+// Static CSS-variable map matching profile-view.tsx ring colors (avoids Tailwind dynamic class purge)
+const AVATAR_COLOR_MAP: Record<string, { border: string; bg: string; text: string }> = {
+  'sd-cobalt': { border: 'var(--color-sd-cobalt)', bg: 'color-mix(in srgb, var(--color-sd-cobalt) 15%, transparent)', text: 'var(--color-sd-cobalt)' },
+  'sd-mint': { border: 'var(--color-sd-mint)', bg: 'color-mix(in srgb, var(--color-sd-mint) 15%, transparent)', text: 'var(--color-sd-mint)' },
+  'sd-orange': { border: 'var(--color-sd-orange)', bg: 'color-mix(in srgb, var(--color-sd-orange) 15%, transparent)', text: 'var(--color-sd-orange)' },
+  'sd-sevcrit': { border: 'var(--color-sd-sevcrit)', bg: 'color-mix(in srgb, var(--color-sd-sevcrit) 15%, transparent)', text: 'var(--color-sd-sevcrit)' },
+  'sd-amber': { border: 'var(--color-sd-amber)', bg: 'color-mix(in srgb, var(--color-sd-amber) 15%, transparent)', text: 'var(--color-sd-amber)' },
+  'sd-cobalt-deep': { border: 'var(--color-sd-cobalt-deep)', bg: 'color-mix(in srgb, var(--color-sd-cobalt-deep) 15%, transparent)', text: 'var(--color-sd-cobalt-deep)' },
+}
+
+function peopleReportCsv(report: PeopleReportData, fallbackLabel: string): string {
+  const lines: string[] = [csvRow(['section', 'item', 'detail', 'metric', 'status', 'date'])]
+  const ident = report.identity
+  lines.push(csvRow([
+    'identity',
+    ident?.displayName ?? ident?.username ?? fallbackLabel,
+    `username=${ident?.username ?? fallbackLabel}; role=${ident?.role ?? ''}`,
+    `xp=${report.academy?.xp ?? 0}`,
+    report.academy?.level?.role ?? report.academy?.level?.title ?? '',
+    ident?.lastLoginAt ?? ident?.memberSince ?? '',
+  ]))
+  if (report.security) {
+    lines.push(csvRow([
+      'security',
+      'sessions & auth',
+      `providers=${(report.security.providers ?? []).join('|') || 'password'}`,
+      `activeSessions=${report.security.activeSessions ?? 0}`,
+      '',
+      report.security.passwordChangedAt ?? '',
+    ]))
+  }
+  for (const t of report.academy?.perTrack ?? []) {
+    lines.push(csvRow([
+      'course',
+      `${t.code} — ${t.title}`,
+      t.modulesTotal != null ? `modules ${t.modulesDone ?? 0}/${t.modulesTotal}` : '',
+      `${t.lessonsDone}/${t.lessonsTotal} lessons`,
+      t.complete ? 'complete' : 'in progress',
+      '',
+    ]))
+  }
+  for (const e of report.academy?.bestPerExam ?? []) {
+    lines.push(csvRow([
+      'exam',
+      e.title,
+      e.tier ?? e.examId,
+      e.bestScore != null ? `${e.bestScore}${e.bestScaled != null ? ` (scaled ${e.bestScaled})` : ''}` : 'no score',
+      e.passed ? 'passed' : e.attempts > 0 ? 'attempted' : 'none',
+      `${e.attempts} attempt(s)`,
+    ]))
+  }
+  for (const c of report.academy?.certificates ?? []) {
+    lines.push(csvRow(['certificate', c.name, c.courseCode, String(c.score), 'issued', c.issuedAt]))
+  }
+  for (const a of report.assignments ?? []) {
+    const status = a.cancelledAt ? 'cancelled' : a.completedAt ? 'completed' : 'open'
+    lines.push(csvRow(['assignment', a.title ?? a.refId ?? '', a.kind ?? '', '', status, a.completedAt ?? a.dueAt ?? '']))
+  }
+  for (const ach of report.academy?.achievements ?? []) {
+    lines.push(csvRow(['achievement', ach.title, '', '', 'unlocked', ach.unlockedAt]))
+  }
+  return lines.join('\n')
+}
+
 /* ---------------- the console ---------------- */
 
 type Tab = 'learners' | 'assignments' | 'invites' | 'guest-links' | 'feedback' | 'analytics' | 'system'
@@ -137,7 +227,7 @@ export function AdminConsole() {
   const [fixturesHidden, setFixturesHidden] = useState(0)
   const [analytics, setAnalytics] = useState<ConsoleAnalytics | null>(null)
   const [system, setSystem] = useState<ConsoleSystem | null>(null)
-  const [peopleReport, setPeopleReport] = useState<Record<string, unknown> | null>(null)
+  const [peopleReport, setPeopleReport] = useState<PeopleReportData | null>(null)
   const [reportFor, setReportFor] = useState<string | null>(null)
 
   const api = useCallback(async (view: string, extra?: Record<string, string>) => {
@@ -235,7 +325,7 @@ export function AdminConsole() {
   const openReport = useCallback(async (u: ConsoleUser) => {
     setBusy(true); setPeopleReport(null); setReportFor(u.username)
     try {
-      const j = (await api('report', { id: u.id })) as { report?: Record<string, unknown> }
+      const j = (await api('report', { id: u.id })) as { report?: PeopleReportData }
       setPeopleReport(j.report ?? null)
     } catch (e) { setMsg(`people report failed: ${String(e).slice(0, 100)}`) } finally { setBusy(false) }
   }, [api])
@@ -263,17 +353,11 @@ export function AdminConsole() {
 
       {/* ---- people report ---- */}
       {peopleReport ? (
-        <div className="mb-4 rounded-lg border border-sd-cobalt/40 bg-sd-cobalt/5 p-3" data-testid="people-report">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-sd-cobalt-text">people report — {reportFor} (generated {fmtDateTime(String((peopleReport as { generatedAt: string }).generatedAt))})</div>
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={() => window.print()}><Printer className="h-3 w-3" aria-hidden /> Print</Button>
-              <Button size="sm" variant="ghost" onClick={() => setPeopleReport(null)}>Close</Button>
-            </div>
-          </div>
-          <pre className="mt-2 max-h-72 overflow-auto rounded bg-sd-base/60 p-3 font-mono text-[10.5px] leading-relaxed text-sd-sec">{JSON.stringify(peopleReport, null, 2)}</pre>
-          <p className="mt-1 font-mono text-[9px] text-sd-sec-dim">read-only, generated from the same canonical slice as the learner's own Profile — no secrets, no grading ground truth</p>
-        </div>
+        <PeopleReportCard
+          report={peopleReport}
+          label={reportFor ?? peopleReport.identity?.username ?? 'learner'}
+          onClose={() => setPeopleReport(null)}
+        />
       ) : null}
 
       {/* ---- tabs ---- */}
@@ -686,16 +770,240 @@ function AssignmentsTab({ assignments, reload, post, setMsg }: {
   )
 }
 
+/* ---------------- people report card (formatted, printable, CSV + raw JSON) ---------------- */
+
+function PeopleReportCard({ report, label, onClose }: { report: PeopleReportData; label: string; onClose: () => void }) {
+  const [showRaw, setShowRaw] = useState(false)
+  const ident = report.identity
+  const acad = report.academy
+  const sec = report.security
+  const tracks = acad?.perTrack ?? []
+  const exams = acad?.bestPerExam ?? []
+  const certs = acad?.certificates ?? []
+  const assignments = report.assignments ?? []
+  const achievements = acad?.achievements ?? []
+  const safeSlug = label.replace(/[^a-zA-Z0-9_-]+/g, '-').toLowerCase() || 'learner'
+
+  return (
+    <div className="mb-4 rounded-lg border border-sd-cobalt/40 bg-sd-cobalt/5 p-3.5" data-testid="people-report">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sd-line-soft pb-2.5">
+        <div>
+          <div className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-sd-cobalt-text">
+            People report — {ident?.displayName ?? ident?.username ?? label}
+          </div>
+          <div className="mt-0.5 font-mono text-[9.5px] text-sd-sec-mid">
+            generated {fmtDateTime(report.generatedAt)} · @{ident?.username ?? label} · {ident?.role ?? 'LEARNER'}
+          </div>
+        </div>
+        <div className="no-print flex flex-wrap gap-1.5">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => downloadText(`people-report-${safeSlug}.csv`, peopleReportCsv(report, label), 'text/csv;charset=utf-8')}
+            title="Export report rows as formula-safe CSV"
+          >
+            <Download className="h-3 w-3" aria-hidden /> CSV
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => window.print()}>
+            <Printer className="h-3 w-3" aria-hidden /> Print
+          </Button>
+          <Button size="sm" variant="outline" aria-expanded={showRaw} onClick={() => setShowRaw((v) => !v)}>
+            <Braces className="h-3 w-3" aria-hidden /> {showRaw ? 'Hide JSON' : 'Raw JSON'}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>
+        </div>
+      </div>
+
+      {/* Summary KPIs */}
+      <div className="mt-3 grid gap-2 sm:grid-cols-4">
+        <Stat label="XP · level" value={String(acad?.xp ?? 0)} sub={acad?.level?.role ?? acad?.level?.title ?? '—'} />
+        <Stat label="lessons" value={`${acad?.lessonsDone ?? 0}/${acad?.lessonsTotal ?? 0}`} sub="completed across tracks" />
+        <Stat label="certificates" value={String(certs.length)} sub={certs.length ? certs.map((c) => c.courseCode).join(', ') : 'none issued'} />
+        <Stat label="sessions" value={String(sec?.activeSessions ?? 0)} sub={`providers: ${sec?.providers?.length ? sec.providers.join(', ') : 'password'}`} />
+      </div>
+
+      {/* Identity & Security metadata */}
+      <dl className="mt-3 grid gap-x-4 gap-y-1 rounded border border-sd-line-soft bg-sd-surface/60 px-3 py-2 text-[11px] sm:grid-cols-3">
+        <div><dt className="font-mono text-[9px] uppercase text-sd-sec-dim">Member since</dt><dd>{fmtDate(ident?.memberSince)}</dd></div>
+        <div><dt className="font-mono text-[9px] uppercase text-sd-sec-dim">Last sign-in</dt><dd>{fmtDateTime(ident?.lastLoginAt)}</dd></div>
+        <div><dt className="font-mono text-[9px] uppercase text-sd-sec-dim">Password changed</dt><dd>{fmtDateTime(sec?.passwordChangedAt)}</dd></div>
+      </dl>
+
+      {/* Course progress table */}
+      {tracks.length > 0 ? (
+        <div className="mt-3">
+          <h4 className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-sd-sec">Course progress</h4>
+          <div className="overflow-x-auto rounded border border-sd-line-soft bg-sd-surface">
+            <table className="w-full border-collapse text-left text-[11px]">
+              <thead>
+                <tr className="border-b border-sd-line-soft bg-sd-base/60 font-mono text-[9px] uppercase tracking-wider text-sd-sec-mid">
+                  <th className="px-2.5 py-1.5">Code</th>
+                  <th className="px-2.5 py-1.5">Course</th>
+                  <th className="px-2.5 py-1.5">Lessons</th>
+                  <th className="px-2.5 py-1.5">Modules</th>
+                  <th className="px-2.5 py-1.5">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tracks.map((t) => (
+                  <tr key={t.code} className="border-b border-sd-line-soft/60 last:border-0">
+                    <td className="px-2.5 py-1.5 font-mono text-[10px] text-sd-sec-mid">{t.code}</td>
+                    <td className="px-2.5 py-1.5 font-medium text-sd-ink-2">{t.title}</td>
+                    <td className="px-2.5 py-1.5 font-mono tabular-nums">{t.lessonsDone}/{t.lessonsTotal}</td>
+                    <td className="px-2.5 py-1.5 font-mono tabular-nums">{t.modulesTotal != null ? `${t.modulesDone ?? 0}/${t.modulesTotal}` : '—'}</td>
+                    <td className="px-2.5 py-1.5">
+                      <span className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${t.complete ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-cobalt/10 text-sd-cobalt-text'}`}>
+                        {t.complete ? 'complete' : 'in progress'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Exam performance table */}
+      {exams.length > 0 ? (
+        <div className="mt-3">
+          <h4 className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-sd-sec">Exam performance (best)</h4>
+          <div className="overflow-x-auto rounded border border-sd-line-soft bg-sd-surface">
+            <table className="w-full border-collapse text-left text-[11px]">
+              <thead>
+                <tr className="border-b border-sd-line-soft bg-sd-base/60 font-mono text-[9px] uppercase tracking-wider text-sd-sec-mid">
+                  <th className="px-2.5 py-1.5">Exam</th>
+                  <th className="px-2.5 py-1.5">Tier</th>
+                  <th className="px-2.5 py-1.5">Attempts</th>
+                  <th className="px-2.5 py-1.5">Best score</th>
+                  <th className="px-2.5 py-1.5">Scaled</th>
+                  <th className="px-2.5 py-1.5">Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {exams.map((e) => (
+                  <tr key={e.examId} className="border-b border-sd-line-soft/60 last:border-0">
+                    <td className="px-2.5 py-1.5 font-medium text-sd-ink-2">{e.title}</td>
+                    <td className="px-2.5 py-1.5 font-mono text-[10px] text-sd-sec-mid">{e.tier ?? '—'}</td>
+                    <td className="px-2.5 py-1.5 font-mono tabular-nums">{e.attempts}</td>
+                    <td className="px-2.5 py-1.5 font-mono tabular-nums">{e.bestScore != null ? e.bestScore : '—'}</td>
+                    <td className="px-2.5 py-1.5 font-mono tabular-nums">{e.bestScaled != null ? e.bestScaled : '—'}</td>
+                    <td className="px-2.5 py-1.5">
+                      <span className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${e.passed ? 'bg-sd-mint/15 text-sd-mint-text' : e.attempts > 0 ? 'bg-sd-orange-btn/15 text-sd-orange-ink' : 'bg-sd-base text-sd-sec-mid'}`}>
+                        {e.passed ? 'passed' : e.attempts > 0 ? 'attempted' : 'none'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Certificates & Assignments */}
+      {certs.length > 0 ? (
+        <div className="mt-3">
+          <h4 className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-sd-sec">Certificates issued</h4>
+          <div className="overflow-x-auto rounded border border-sd-line-soft bg-sd-surface">
+            <table className="w-full border-collapse text-left text-[11px]">
+              <thead>
+                <tr className="border-b border-sd-line-soft bg-sd-base/60 font-mono text-[9px] uppercase tracking-wider text-sd-sec-mid">
+                  <th className="px-2.5 py-1.5">Course</th>
+                  <th className="px-2.5 py-1.5">Certificate</th>
+                  <th className="px-2.5 py-1.5">Score</th>
+                  <th className="px-2.5 py-1.5">Issued</th>
+                </tr>
+              </thead>
+              <tbody>
+                {certs.map((c, idx) => (
+                  <tr key={`${c.courseCode}-${idx}`} className="border-b border-sd-line-soft/60 last:border-0">
+                    <td className="px-2.5 py-1.5 font-mono text-[10px] text-sd-sec-mid">{c.courseCode}</td>
+                    <td className="px-2.5 py-1.5 font-medium text-sd-ink-2">{c.name}</td>
+                    <td className="px-2.5 py-1.5 font-mono tabular-nums">{c.score}</td>
+                    <td className="px-2.5 py-1.5 text-[10.5px] text-sd-sec-mid">{fmtDate(c.issuedAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
+      {assignments.length > 0 ? (
+        <div className="mt-3">
+          <h4 className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-sd-sec">Assignments</h4>
+          <div className="overflow-x-auto rounded border border-sd-line-soft bg-sd-surface">
+            <table className="w-full border-collapse text-left text-[11px]">
+              <thead>
+                <tr className="border-b border-sd-line-soft bg-sd-base/60 font-mono text-[9px] uppercase tracking-wider text-sd-sec-mid">
+                  <th className="px-2.5 py-1.5">Title</th>
+                  <th className="px-2.5 py-1.5">Kind</th>
+                  <th className="px-2.5 py-1.5">Due</th>
+                  <th className="px-2.5 py-1.5">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {assignments.map((a, idx) => {
+                  const status = a.cancelledAt ? 'cancelled' : a.completedAt ? 'completed' : 'open'
+                  return (
+                    <tr key={a.id ?? idx} className="border-b border-sd-line-soft/60 last:border-0">
+                      <td className="px-2.5 py-1.5 font-medium text-sd-ink-2">{a.title ?? a.refId ?? '—'}</td>
+                      <td className="px-2.5 py-1.5 font-mono text-[10px] text-sd-sec-mid">{a.kind ?? '—'}</td>
+                      <td className="px-2.5 py-1.5 text-[10.5px] text-sd-sec-mid">{fmtDate(a.dueAt)}</td>
+                      <td className="px-2.5 py-1.5 font-mono text-[9.5px] uppercase">{status}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
+      {achievements.length > 0 ? (
+        <div className="mt-3">
+          <h4 className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-sd-sec">Achievements ({achievements.length})</h4>
+          <div className="flex flex-wrap gap-1.5">
+            {achievements.map((ach, idx) => (
+              <span key={`${ach.title}-${idx}`} className="rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[10px] text-sd-ink-2">
+                {ach.title} <span className="font-mono text-[9px] text-sd-sec-dim">· {fmtDate(ach.unlockedAt)}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {showRaw ? (
+        <pre className="mt-3 max-h-72 overflow-auto rounded border border-sd-line-soft bg-sd-base/60 p-3 font-mono text-[10.5px] leading-relaxed text-sd-sec">
+          {JSON.stringify(report, null, 2)}
+        </pre>
+      ) : null}
+
+      <p className="mt-2.5 font-mono text-[9px] text-sd-sec-dim">
+        {report.note ?? "read-only, generated from the same canonical slice as the learner's own Profile — no secrets, no grading ground truth"}
+      </p>
+    </div>
+  )
+}
+
 /* ---------------- drill-down modal ---------------- */
 
 function Drilldown({ record, onClose }: { record: LearnerRecord; onClose: () => void }) {
   const id = record.identity
   const a = record.academy
+  const avatarStyle = AVATAR_COLOR_MAP[id.avatar.color] ?? AVATAR_COLOR_MAP['sd-cobalt']!
   return (
     <div className="mb-4 rounded-lg border border-sd-cobalt/50 bg-sd-cobalt/5 p-3" data-testid="learner-drilldown" role="dialog" aria-label={`Full record for ${id.username}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`flex h-9 w-9 items-center justify-center rounded-full border-2 border-${id.avatar.color} bg-${id.avatar.color}/15 text-[12px] font-extrabold text-${id.avatar.color}`} aria-hidden>{id.avatar.initials}</span>
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-[12px] font-extrabold"
+            style={{ borderColor: avatarStyle.border, backgroundColor: avatarStyle.bg, color: avatarStyle.text }}
+            aria-hidden
+          >
+            {id.avatar.initials}
+          </span>
           <div>
             <div className="flex items-center gap-1.5 text-[13px] font-bold">
               {id.displayName ?? id.username}
@@ -841,7 +1149,6 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
             const expired = new Date(gl.expiresAt).getTime() <= now
             const exhausted = gl.usesLeft <= 0
             const badge = (gl.status ?? (gl.revokedAt ? 'Revoked' : expired ? 'Expired' : exhausted ? 'Used' : 'Active')).toLowerCase()
-            const allowedMods = (gl as ConsoleGuestLink & { allowedModules?: string[] | null }).allowedModules
             return (
               <li key={gl.id} className="rounded border border-sd-line-soft bg-sd-surface p-2 text-[11px]">
                 <div className="flex flex-wrap items-center gap-2">
@@ -850,9 +1157,6 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
                   <span className="font-mono text-[9.5px] text-sd-sec-mid">{gl.usesLeft}/{gl.maxUses} left ({gl.usedCount} used)</span>
                   <span className="font-mono text-[9px] text-sd-sec-dim">created {fmtDateTime(gl.createdAt)} · expires {fmtDateTime(gl.expiresAt)}{gl.lastUsedAt ? ` · last used ${fmtDateTime(gl.lastUsedAt)}` : ''} · {gl.connectedSessions ?? 0} connected browser/session{(gl.connectedSessions ?? 0) === 1 ? '' : 's'}</span>
                 </div>
-                {allowedMods?.length ? (
-                  <p className="mt-1 font-mono text-[10px] text-sd-cobalt-text">Limited modules: {allowedMods.join(', ')}</p>
-                ) : null}
                 {gl.note ? <p className="mt-1 text-[10.5px] text-sd-sec-mid">{gl.note}</p> : null}
                 {gl.allowedModules?.length
                   ? <p className="mt-1 font-mono text-[10px] text-sd-orange-ink" data-testid="guest-link-limits">Limited modules: {gl.allowedModules.join(', ')}</p>

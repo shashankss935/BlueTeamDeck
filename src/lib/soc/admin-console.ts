@@ -138,7 +138,7 @@ export async function assignmentsForAdmin(): Promise<Array<{
     completedAt: a.completedAt?.toISOString() ?? null, cancelledAt: a.cancelledAt?.toISOString() ?? null,
     createdAt: a.createdAt.toISOString(),
     learnerName: a.learnerId ? learners.get(a.learnerId) ?? null : 'All learners',
-    autoDetectable: a.kind === 'academy-lesson' || a.kind === 'academy-course' || a.kind === 'exam',
+    autoDetectable: a.kind === 'academy-lesson' || a.kind === 'academy-course' || a.kind === 'exam' || a.kind === 'training',
   }))
 }
 

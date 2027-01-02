@@ -299,7 +299,7 @@ function Stat({ label, value, accent, accentColor }: { label: string; value: str
   return (
     <div className="rounded border border-sd-line bg-sd-surface/50 px-2 py-1.5">
       <div className="text-[8.5px] font-bold uppercase tracking-wider text-sd-sec-dim">{label}</div>
-      <div className={cn('font-mono text-[11px] font-semibold', accent ? '' : 'text-sd-ink-2')} style={accent ? { color: accentColor ?? '#67E8F9' } : undefined}>
+      <div className={cn('font-mono text-[11px] font-semibold', accent ? '' : 'text-sd-ink-2')} style={accent ? { color: accentColor ?? 'var(--la-expand)' } : undefined}>
         {value}
       </div>
     </div>

@@ -61,7 +61,6 @@ type Action =
   | { type: 'vm-scan-start'; zone: string; scanType: VmScanType }
   | { type: 'vm-scan-cancel'; scanId: string }
   | { type: 'lesson-complete'; lessonId: string }
-  | { type: 'quiz-complete'; moduleId: string; score: number; total: number }
   | { type: 'shift'; action: 'start' | 'end' }
   | { type: 'new-shift-queue' }
   | { type: 'guided-mode'; enabled: boolean }

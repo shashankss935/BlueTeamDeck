@@ -10,8 +10,9 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
-import type { VmFindingWire, VmFindingDetail } from '@/lib/soc/store'
+import type { AlertView, VmFindingWire, VmFindingDetail } from '@/lib/soc/store'
 import type { VmStatus } from '@/lib/soc/vuln-mgmt'
+import { csvRow } from '@/lib/soc/shared/csv'
 import { Panel, KpiCard, EmptyState } from './bits'
 import { DataTable, type DtColumn, type DtFacet } from './data-table'
 import { Badge } from '@/components/ui/badge'
@@ -24,16 +25,17 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, BarChart, Bar,
+  PieChart, Pie, Cell, BarChart, Bar, ScatterChart, Scatter, ZAxis, ReferenceLine, ReferenceArea,
 } from 'recharts'
 import {
   Bug, Flame, Timer, ShieldCheck, Info, Gauge, Radar, ScanLine, Server, Monitor,
   ChevronDown, ChevronRight, Download, ExternalLink, AlertTriangle, CheckCircle2,
-  Clock, Lock, Wrench, FileQuestion, History, Activity, Zap,
+  Clock, Lock, Wrench, FileQuestion, History, Activity, Zap, RefreshCw, Search, X,
+  FileJson, ShieldAlert,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type {  VulnBriefData  } from '@/lib/soc/ai-task-types'
+import type { VulnBriefData } from '@/lib/soc/ai-task-types'
 
 type Tab = 'overview' | 'findings' | 'assets' | 'scans'
 
@@ -95,15 +97,155 @@ function fmtDaysLeft(d: number): string {
   return `${Math.round(d)}d left`
 }
 
+function buildOpenAlertIndex(alerts: AlertView[]): Map<string, AlertView[]> {
+  const index = new Map<string, AlertView[]>()
+  for (const a of alerts) {
+    if (a.status === 'Resolved') continue
+    const keys = new Set<string>()
+    if (a.hostname) keys.add(a.hostname.trim().toLowerCase())
+    if (a.srcIP) keys.add(a.srcIP.trim().toLowerCase())
+    if (a.dstIP) keys.add(a.dstIP.trim().toLowerCase())
+    for (const k of keys) {
+      if (!k) continue
+      const list = index.get(k)
+      if (list) list.push(a)
+      else index.set(k, [a])
+    }
+  }
+  return index
+}
+
+function matchedAlertsFor(f: Pick<VmFindingWire, 'hostname' | 'ip'>, index: Map<string, AlertView[]>): AlertView[] {
+  const seen = new Set<string>()
+  const out: AlertView[] = []
+  for (const key of [f.hostname.trim().toLowerCase(), f.ip.trim().toLowerCase()]) {
+    if (!key) continue
+    for (const a of index.get(key) ?? []) {
+      if (!seen.has(a.id)) {
+        seen.add(a.id)
+        out.push(a)
+      }
+    }
+  }
+  return out
+}
+
+function triggerDownload(content: string, filename: string, mime: string): void {
+  const blob = new Blob([content], { type: mime })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
+function exportFilteredCsv(rows: VmFindingWire[]): void {
+  const header = csvRow([
+    'id', 'cve', 'checkId', 'title', 'severity', 'cvss', 'epss', 'kev', 'vpr',
+    'status', 'hostname', 'ip', 'port', 'proto', 'zone', 'tier', 'ownerTeam',
+    'assignedTo', 'internetFacing', 'slaDays', 'ageDays', 'dueInDays', 'firstSeen', 'lastSeen',
+  ])
+  const lines = rows.map((f) => csvRow([
+    f.id, f.cve ?? '', f.checkId, f.title, f.severity, f.cvss.toFixed(1),
+    f.epss ?? '', f.kev ? 'true' : 'false', f.vpr, f.status, f.hostname, f.ip,
+    f.port, f.proto, f.zone, f.tier, f.ownerTeam, f.assignedTo ?? '',
+    f.internetFacing ? 'internet' : 'internal', f.slaDays, f.ageDays.toFixed(1),
+    Math.round(f.dueInDays), fmtDay(f.firstSeen), fmtDay(f.lastSeen),
+  ]))
+  triggerDownload([header, ...lines].join('\n'), 'blueteamdeck-findings-filtered.csv', 'text/csv;charset=utf-8')
+}
+
+function exportFilteredJson(rows: VmFindingWire[]): void {
+  triggerDownload(
+    JSON.stringify({ exportedAt: new Date().toISOString(), count: rows.length, findings: rows }, null, 2),
+    'blueteamdeck-findings-filtered.json',
+    'application/json;charset=utf-8',
+  )
+}
+
+function exportFilteredSarif(rows: VmFindingWire[]): void {
+  const ruleMap = new Map<string, {
+    id: string
+    name: string
+    shortDescription: { text: string }
+    properties: { tags: string[]; 'security-severity': string }
+  }>()
+  for (const f of rows) {
+    const ruleId = f.cve ?? f.checkId
+    if (ruleMap.has(ruleId)) continue
+    ruleMap.set(ruleId, {
+      id: ruleId,
+      name: ruleId.replace(/[^A-Za-z0-9_.-]/g, '_'),
+      shortDescription: { text: f.title },
+      properties: {
+        tags: ['security', f.family, ...(f.kev ? ['kev'] : []), ...(f.cwe ? [f.cwe] : [])],
+        'security-severity': f.cvss.toFixed(1),
+      },
+    })
+  }
+  const sarif = {
+    version: '2.1.0',
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: 'BlueTeamDeck VM',
+            informationUri: 'https://github.com/shashankss935/BlueTeamDeck',
+            rules: [...ruleMap.values()],
+          },
+        },
+        results: rows.map((f) => ({
+          ruleId: f.cve ?? f.checkId,
+          level: f.severity === 'Critical' || f.severity === 'High' ? 'error' : f.severity === 'Medium' ? 'warning' : 'note',
+          message: { text: `${f.title} (${f.hostname} ${f.ip}:${f.port}/${f.proto}, status=${f.status}, VPR=${f.vpr})` },
+          locations: [
+            {
+              physicalLocation: {
+                artifactLocation: { uri: `host://${f.hostname}/${f.proto}/${f.port}` },
+              },
+              logicalLocations: [{ name: f.hostname, fullyQualifiedName: `${f.zone}/${f.hostname}`, kind: 'host' }],
+            },
+          ],
+          properties: {
+            findingId: f.id,
+            cvss: f.cvss,
+            epss: f.epss ?? null,
+            kev: Boolean(f.kev),
+            vpr: f.vpr,
+            status: f.status,
+            ownerTeam: f.ownerTeam,
+            assignedTo: f.assignedTo ?? null,
+          },
+        })),
+      },
+    ],
+  }
+  triggerDownload(JSON.stringify(sarif, null, 2), 'blueteamdeck-findings.sarif', 'application/sarif+json;charset=utf-8')
+}
+
 /* ============================================================
    Finding detail drawer — evidence + lifecycle workflow
    ============================================================ */
 
 function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onClose: () => void }) {
-  const { act, vm, vmDetail, loadVulnDetail, setView } = useSoc(useShallow((s) => ({ act: s.act, vm: s.vm, vmDetail: s.vmDetail, loadVulnDetail: s.loadVulnDetail, setView: s.setView })))
+  const { act, vm, alerts, vmDetail, loadVulnDetail, setView, setIntelSeed, selectAlert } = useSoc(useShallow((s) => ({
+    act: s.act,
+    vm: s.vm,
+    alerts: s.alerts,
+    vmDetail: s.vmDetail,
+    loadVulnDetail: s.loadVulnDetail,
+    setView: s.setView,
+    setIntelSeed: s.setIntelSeed,
+    selectAlert: s.selectAlert,
+  })))
   const [team, setTeam] = useState<string>('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [riskOpen, setRiskOpen] = useState(false)
   const [fpOpen, setFpOpen] = useState(false)
   const [riskJust, setRiskJust] = useState('')
@@ -112,24 +254,58 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
   const [fpJust, setFpJust] = useState('')
 
   const id = finding?.id ?? ''
+  const findingStatus = finding?.status
   const detail: VmFindingDetail | undefined = vmDetail[id]
   const recommended = detail?.recommendedTeam ?? finding?.ownerTeam ?? ''
 
+  // Reset per-finding draft state whenever the user opens a different finding
   useEffect(() => {
-    if (finding?.id) void loadVulnDetail(finding.id)
-  }, [finding?.id, loadVulnDetail])
+    setTeam('')
+    setNote('')
+    setActionError(null)
+    setRiskOpen(false)
+    setFpOpen(false)
+    setRiskJust('')
+    setRiskDays('90')
+    setRiskBy('')
+    setFpJust('')
+  }, [id])
 
-  // reload the detail whenever the lifecycle status changes (e.g. verification scan lands)
+  // Single clean fetch on open and on lifecycle status transition
   useEffect(() => {
-    if (finding?.status) void loadVulnDetail(finding.id)
-  }, [finding?.status])
+    if (!id) return
+    void loadVulnDetail(id)
+  }, [id, findingStatus, loadVulnDetail])
 
-  async function run(action: Record<string, unknown>) {
-    if (busy || !finding) return
+  const correlatedAlerts = useMemo(() => {
+    if (!finding) return []
+    return matchedAlertsFor(finding, buildOpenAlertIndex(alerts))
+  }, [finding, alerts])
+
+  async function run(action: Record<string, unknown>): Promise<boolean> {
+    if (busy || !finding) return false
     setBusy(true)
-    await act(action)
-    await loadVulnDetail(finding.id)
-    setBusy(false)
+    setActionError(null)
+    try {
+      const res = await act(action) as ({ ok?: boolean; message?: string; error?: string } | null)
+      if (!res || res.ok === false) {
+        setActionError(res?.error ?? res?.message ?? 'Action failed — please retry.')
+        return false
+      }
+      await loadVulnDetail(finding.id)
+      return true
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Action failed — please retry.')
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function pivotToIntel(value: string, from: string) {
+    setIntelSeed({ value, from })
+    onClose()
+    setView('intel')
   }
 
   if (!finding) return null
@@ -187,14 +363,46 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
           {/* description */}
           <p className="text-xs leading-relaxed text-sd-sec">{d?.description ?? 'Loading finding detail…'}</p>
 
-          {/* threat context */}
+          {/* threat context + CVE Intel pivot */}
           {f.campaign ? (
             <div className="rounded-lg border border-sd-sevcrit-btn-soft/25 bg-sd-sevcrit-btn-soft/5 p-3 text-[11px] leading-relaxed text-sd-sec-strong">
               <div className="mb-0.5 flex items-center gap-1.5 font-semibold text-sd-sevcrit"><Flame className="h-3.5 w-3.5" /> Active campaign linkage</div>
               Abused by <span className="font-semibold">{f.campaign}</span> — correlated indicators and TTPs live in Threat Intel.
-              <Button size="sm" variant="link" className="ml-1 h-auto p-0 text-[11px] text-sd-sevhigh" onClick={() => { onClose(); setView('intel') }}>
+              <Button size="sm" variant="link" className="ml-1 h-auto p-0 text-[11px] text-sd-sevhigh" onClick={() => pivotToIntel(f.cve ?? f.campaign ?? f.checkId, f.id)}>
                 Open Threat Intel <ExternalLink className="ml-1 h-3 w-3" />
               </Button>
+            </div>
+          ) : f.cve ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sd-line bg-sd-surface/40 px-3 py-2 text-[11px]">
+              <span className="text-sd-sec">Pivot <span className="font-mono font-semibold text-sd-ink-2">{f.cve}</span> into Threat Intel for KEV/EPSS context and related advisories.</span>
+              <Button size="sm" variant="outline" className="h-7 border-sd-line-soft bg-sd-surface text-[10px] hover:border-sd-cobalt/50 hover:text-sd-cobalt-fixed-text"
+                onClick={() => pivotToIntel(f.cve!, f.id)}>
+                Lookup in Intel <ExternalLink className="ml-1 h-3 w-3" />
+              </Button>
+            </div>
+          ) : null}
+
+          {/* live alert correlation */}
+          {correlatedAlerts.length ? (
+            <div className="rounded-lg border border-sd-orange-btn/30 bg-sd-orange-btn/5 p-3">
+              <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold text-sd-orange-ink">
+                <ShieldAlert className="h-3.5 w-3.5" /> {correlatedAlerts.length} open live alert{correlatedAlerts.length === 1 ? '' : 's'} on {f.hostname} ({f.ip})
+              </div>
+              <div className="space-y-1">
+                {correlatedAlerts.slice(0, 5).map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => { selectAlert(a.id); onClose(); setView('triage') }}
+                    className="flex w-full items-center gap-2 rounded border border-sd-line bg-sd-base/70 px-2 py-1 text-left text-[10px] transition-colors hover:border-sd-cobalt/50"
+                  >
+                    <span className="shrink-0 font-mono font-bold text-sd-sevcrit-soft">{a.id}</span>
+                    <span className="min-w-0 flex-1 truncate text-sd-sec-strong">{a.title}</span>
+                    <Badge variant="outline" className={cn('border px-1 text-[8px] font-bold uppercase', sevClass(a.severity))}>{a.severity}</Badge>
+                    <ExternalLink className="h-2.5 w-2.5 shrink-0 text-sd-sec-dim" />
+                  </button>
+                ))}
+              </div>
             </div>
           ) : null}
 
@@ -350,14 +558,23 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
             <p className="mt-2 text-[9px] leading-relaxed text-sd-sec-dim">
               Fixed can only be reached through a verification re-scan — the scanner decides, not the checkbox. Risk acceptances need a justification and expire automatically.
             </p>
+            {actionError ? (
+              <div role="alert" className="mt-2 flex items-start gap-2 rounded border border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 px-2.5 py-1.5 text-[10.5px] text-sd-sevcrit-soft">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-sevcrit" />
+                <span className="min-w-0 flex-1">{actionError}</span>
+                <button type="button" onClick={() => setActionError(null)} aria-label="Dismiss error" className="text-sd-sevcrit-soft hover:text-sd-ink">
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            ) : null}
           </div>
 
           {/* note */}
           {!isTerminal(f.status) ? (
             <div className="flex gap-2">
               <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add an investigation note to the activity log…"
-                className="h-8 border-sd-line-soft bg-sd-surface text-[11px]" onKeyDown={(e) => { if (e.key === 'Enter' && note.trim()) { void run({ type: 'vm-note', findingId: f.id, text: note }); setNote('') } }} />
-              <Button size="sm" variant="outline" disabled={busy || !note.trim()} onClick={() => { void run({ type: 'vm-note', findingId: f.id, text: note }); setNote('') }}
+                className="h-8 border-sd-line-soft bg-sd-surface text-[11px]" onKeyDown={(e) => { if (e.key === 'Enter' && note.trim()) { void run({ type: 'vm-note', findingId: f.id, text: note }).then((ok) => { if (ok) setNote('') }) } }} />
+              <Button size="sm" variant="outline" disabled={busy || !note.trim()} onClick={() => { void run({ type: 'vm-note', findingId: f.id, text: note }).then((ok) => { if (ok) setNote('') }) }}
                 className="h-8 border-sd-line-soft bg-sd-surface text-[11px]">Add</Button>
             </div>
           ) : null}
@@ -403,11 +620,14 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
               <Input value={riskBy} onChange={(e) => setRiskBy(e.target.value)} placeholder="Approver (who signs)"
                 className="h-8 flex-1 border-sd-line-soft bg-sd-surface text-[11px]" />
             </div>
+            {actionError ? (
+              <div role="alert" className="rounded border border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 px-2.5 py-1.5 text-[10.5px] text-sd-sevcrit-soft">{actionError}</div>
+            ) : null}
           </div>
           <DialogFooter>
             <Button size="sm" variant="outline" onClick={() => setRiskOpen(false)} className="h-8 border-sd-line-soft bg-sd-surface text-[11px]">Cancel</Button>
             <Button size="sm" disabled={busy || riskJust.trim().length < 25}
-              onClick={() => { setRiskOpen(false); void run({ type: 'vm-risk-accept', findingId: f.id, justification: riskJust, days: parseInt(riskDays, 10), approver: riskBy }) }}
+              onClick={() => { void run({ type: 'vm-risk-accept', findingId: f.id, justification: riskJust, days: parseInt(riskDays, 10), approver: riskBy }).then((ok) => { if (ok) setRiskOpen(false) }) }}
               className="h-8 bg-sd-cobalt text-[11px] font-bold text-sd-base hover:bg-sd-cobalt-deep">Accept risk</Button>
           </DialogFooter>
         </DialogContent>
@@ -426,11 +646,14 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
             <Textarea value={fpJust} onChange={(e) => setFpJust(e.target.value)} rows={3}
               placeholder="Evidence this is a false positive… (25+ chars)"
               className="border-sd-line-soft bg-sd-surface text-[11px]" />
+            {actionError ? (
+              <div role="alert" className="rounded border border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 px-2.5 py-1.5 text-[10.5px] text-sd-sevcrit-soft">{actionError}</div>
+            ) : null}
           </div>
           <DialogFooter>
             <Button size="sm" variant="outline" onClick={() => setFpOpen(false)} className="h-8 border-sd-line-soft bg-sd-surface text-[11px]">Cancel</Button>
             <Button size="sm" disabled={busy || fpJust.trim().length < 25}
-              onClick={() => { setFpOpen(false); void run({ type: 'vm-fp', findingId: f.id, justification: fpJust }) }}
+              onClick={() => { void run({ type: 'vm-fp', findingId: f.id, justification: fpJust }).then((ok) => { if (ok) setFpOpen(false) }) }}
               className="h-8 bg-sd-cobalt text-[11px] font-bold text-sd-base hover:bg-sd-cobalt-deep">Mark false positive</Button>
           </DialogFooter>
         </DialogContent>
@@ -443,12 +666,58 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
 // Overview tab
 // ============================================================
 
+interface QuadrantPoint {
+  id: string
+  label: string
+  hostname: string
+  cvss: number
+  epss: number
+  vpr: number
+  severity: string
+  kev: boolean
+}
+
+function QuadrantTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload?: QuadrantPoint }> }) {
+  if (!active || !payload?.length || !payload[0]?.payload) return null
+  const p = payload[0].payload
+  return (
+    <div
+      className="rounded-md border px-2.5 py-1.5 text-[10px] shadow-sm"
+      style={{ background: 'var(--chart-tip-bg)', borderColor: 'var(--chart-tip-border)', color: 'var(--chart-tip-text)' }}
+    >
+      <div className="font-mono font-bold">{p.label}{p.kev ? ' · KEV' : ''}</div>
+      <div className="opacity-80">{p.hostname} · {p.severity}</div>
+      <div className="mt-0.5 font-mono tabular-nums">CVSS {p.cvss.toFixed(1)} · EPSS {p.epss}% · VPR {p.vpr}</div>
+      <div className="mt-0.5 text-[9px] opacity-70">Click point to inspect</div>
+    </div>
+  )
+}
+
 function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
   const { vm, act } = useSoc(useShallow((s) => ({ vm: s.vm, act: s.act })))
   // v41: AI executive brief — the VM lead's read of the queue, for the SOC lead
   const ai = useAiTask<VulnBriefData>('vuln-brief')
+  const quadrantData = useMemo<QuadrantPoint[]>(() => {
+    if (!vm) return []
+    return vm.findings
+      .filter((f) => !isTerminal(f.status) && f.epss != null)
+      .map((f) => ({
+        id: f.id,
+        label: f.cve ?? f.checkId,
+        hostname: f.hostname,
+        cvss: f.cvss,
+        epss: f.epss ?? 0,
+        vpr: f.vpr,
+        severity: f.severity,
+        kev: Boolean(f.kev),
+      }))
+  }, [vm])
+
   if (!vm) return null
   const m = vm.metrics
+  const runningCount = vm.scans.filter((r) => r.status === 'running').length
+  const scanAtCapacity = runningCount >= 2
+  const urgentCount = quadrantData.filter((p) => p.cvss >= 7 && p.epss >= 20).length
   const donut = (['Critical', 'High', 'Medium', 'Low', 'Info'] as const).map((s) => ({ name: s, value: m.bySeverity[s] })).filter((x) => x.value > 0)
   const trend = m.trend
   const topAssets = m.topAssets.map((a) => ({ ...a, hostname: a.hostname.replace(' (2 400 endpoints)', '') }))
@@ -587,6 +856,76 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
         </Panel>
       </div>
 
+      {/* EPSS vs CVSS Priority Quadrant */}
+      <Panel
+        title="EPSS vs CVSS priority quadrant"
+        right={
+          <span className="text-[10px] text-sd-sec-dim">
+            {urgentCount} urgent (CVSS ≥ 7 &amp; EPSS ≥ 20%) · {quadrantData.length} scored open findings
+          </span>
+        }
+      >
+        {quadrantData.length ? (
+          <div className="space-y-1.5">
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <ScatterChart margin={{ top: 10, right: 16, left: -12, bottom: 8 }}>
+                  <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" />
+                  <ReferenceArea x1={7} x2={10} y1={20} y2={100} fill="var(--sev-critical)" fillOpacity={0.07} />
+                  <ReferenceLine x={7} stroke="var(--chart-tick)" strokeDasharray="4 4" />
+                  <ReferenceLine y={20} stroke="var(--chart-tick)" strokeDasharray="4 4" />
+                  <XAxis
+                    type="number"
+                    dataKey="cvss"
+                    name="CVSS"
+                    domain={[0, 10]}
+                    tick={{ fontSize: 9, fill: 'var(--chart-tick)' }}
+                    tickLine={false}
+                    axisLine={{ stroke: 'var(--chart-grid)' }}
+                  />
+                  <YAxis
+                    type="number"
+                    dataKey="epss"
+                    name="EPSS"
+                    domain={[0, 100]}
+                    unit="%"
+                    tick={{ fontSize: 9, fill: 'var(--chart-tick)' }}
+                    tickLine={false}
+                    axisLine={{ stroke: 'var(--chart-grid)' }}
+                  />
+                  <ZAxis type="number" dataKey="vpr" range={[45, 220]} name="VPR" />
+                  <RTooltip cursor={{ strokeDasharray: '3 3', stroke: 'var(--chart-tick)' }} content={<QuadrantTooltip />} />
+                  <Scatter
+                    data={quadrantData}
+                    onClick={(node: unknown) => {
+                      const id = (node as { payload?: QuadrantPoint; id?: string } | null)?.payload?.id ?? (node as { id?: string } | null)?.id
+                      if (typeof id === 'string') onOpenFinding(id)
+                    }}
+                    className="cursor-pointer"
+                  >
+                    {quadrantData.map((p) => (
+                      <Cell
+                        key={p.id}
+                        fill={SEV_COLORS[p.severity] ?? 'var(--chart-tick)'}
+                        fillOpacity={p.kev ? 0.95 : 0.72}
+                        stroke={p.kev ? 'var(--sev-critical)' : 'var(--chart-tip-border)'}
+                        strokeWidth={p.kev ? 2 : 1}
+                      />
+                    ))}
+                  </Scatter>
+                </ScatterChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[9.5px] text-sd-sec-dim">
+              <span>Top-right quadrant (<span className="font-semibold text-sd-sevcrit">CVSS ≥ 7.0 + EPSS ≥ 20%</span>): patch immediately. Bottom-right: high impact, lower near-term exploit probability.</span>
+              <span>Bubble size = VPR · Thick ring = CISA KEV · Click any dot to open finding</span>
+            </div>
+          </div>
+        ) : (
+          <EmptyState icon={<Gauge className="h-6 w-6" />} title="No EPSS-scored open findings" hint="Run a scan or check Findings to inspect policy checks without EPSS scores." />
+        )}
+      </Panel>
+
       {/* KEV hot list + zone coverage + scanners */}
       <div className="grid gap-3 lg:grid-cols-3">
         <Panel title="Exploited in the wild — work these first" className="lg:col-span-1">
@@ -623,8 +962,14 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
                   <span className={cn('rounded px-1.5 py-px font-mono text-[9px] font-bold', stale ? 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit' : 'bg-sd-mint/15 text-sd-mint-text')}>
                     {last.at ? fmtDay(last.at) : 'never scanned'}
                   </span>
-                  <Button size="sm" variant="outline" onClick={() => void act({ type: 'vm-scan-start', zone: z.id, scanType: 'discovery' })}
-                    className="h-6 border-sd-line-soft bg-sd-surface px-2 text-[10px] hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={scanAtCapacity}
+                    title={scanAtCapacity ? 'Both concurrent scanner slots are busy (2/2 running)' : `Launch discovery scan for ${z.name}`}
+                    onClick={() => void act({ type: 'vm-scan-start', zone: z.id, scanType: 'discovery' })}
+                    className="h-6 border-sd-line-soft bg-sd-surface px-2 text-[10px] hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh disabled:opacity-50"
+                  >
                     <Radar className="mr-1 h-3 w-3" /> Scan
                   </Button>
                 </div>
@@ -668,13 +1013,15 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
    ============================================================ */
 
 function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
-  const vm = useSoc((s) => s.vm)
+  const { vm, alerts } = useSoc(useShallow((s) => ({ vm: s.vm, alerts: s.alerts })))
   // v254: the three semantic selects stay (status / exposure / owner).
   // Search, severity + KEV facet chips, column sort and the inline
   // inspection drawer now live inside the DataTable primitive.
   const [status, setStatus] = useState('active')
   const [exposure, setExposure] = useState('all')
   const [team, setTeam] = useState('all')
+
+  const openAlertIndex = useMemo(() => buildOpenAlertIndex(alerts), [alerts])
 
   const rows = useMemo(() => {
     if (!vm) return []
@@ -694,7 +1041,7 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
       sort: (f) => f.cve ?? f.checkId,
       render: (f) => (
         <div className="max-w-[320px]">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-mono text-[10px] font-bold text-sd-sec-strong">{f.cve ?? f.checkId}</span>
             {f.credentialedOnly ? <span title="Local / credentialed check — invisible to uncredentialed scans" className="rounded bg-sd-mint/15 px-1 text-[8px] font-bold text-sd-mint-text">local</span> : null}
           </div>
@@ -705,12 +1052,25 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
     {
       key: 'asset', header: 'Asset',
       sort: (f) => f.hostname,
-      render: (f) => (
-        <div>
-          <div className="text-[10px] font-medium text-sd-sec-strong">{f.hostname}</div>
-          <div className="font-mono text-[9px] text-sd-sec-dim">{f.port}/{f.proto}{f.internetFacing ? ' · ext' : ''}</div>
-        </div>
-      ),
+      render: (f) => {
+        const hits = matchedAlertsFor(f, openAlertIndex).length
+        return (
+          <div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-medium text-sd-sec-strong">{f.hostname}</span>
+              {hits > 0 ? (
+                <span
+                  title={`${hits} open live alert${hits === 1 ? '' : 's'} matched ${f.hostname} or ${f.ip}`}
+                  className="inline-flex items-center gap-0.5 rounded border border-sd-orange-btn/40 bg-sd-orange-btn/15 px-1 py-px font-mono text-[8px] font-bold uppercase text-sd-orange-ink"
+                >
+                  <ShieldAlert className="h-2.5 w-2.5" /> {hits} alert{hits === 1 ? '' : 's'}
+                </span>
+              ) : null}
+            </div>
+            <div className="font-mono text-[9px] text-sd-sec-dim">{f.port}/{f.proto}{f.internetFacing ? ' · ext' : ''}</div>
+          </div>
+        )
+      },
     },
     {
       key: 'severity', header: 'Sev',
@@ -774,39 +1134,44 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
   const facets: DtFacet<VmFindingWire>[] = [
     { key: 'severity', label: 'Severity', values: ['Critical', 'High', 'Medium', 'Low', 'Info'], get: (f) => f.severity },
     { key: 'threat', label: 'Exploited in the wild', values: ['KEV'], get: (f) => (f.kev ? 'KEV' : null) },
+    { key: 'liveAlert', label: 'Live alert correlation', values: ['Alerted'], get: (f) => (matchedAlertsFor(f, openAlertIndex).length > 0 ? 'Alerted' : null) },
   ]
 
   /** v254: the inline inspection drawer — deep detail without leaving the screen */
-  const inspectDrawer = (f: VmFindingWire) => (
-    <div className="rounded-md border border-sd-line bg-sd-surface/60 p-3">
-      <div className="grid gap-x-6 gap-y-2 text-[10px] sm:grid-cols-2 lg:grid-cols-3">
-        <DrawerField label="CVSS vector" value={f.vector ?? '—'} mono />
-        <DrawerField label="CWE" value={f.cwe ?? '—'} mono />
-        <DrawerField label="EPSS" value={f.epss != null ? `${f.epss}%${f.epssTrend ? ` · ${f.epssTrend}` : ''}` : '—'} mono />
-        <DrawerField label="Exploit maturity" value={f.exploitMaturity ?? '—'} />
-        <DrawerField label="KEV since" value={f.kevSince ? fmtDay(f.kevSince) : '—'} />
-        <DrawerField label="Campaign" value={f.campaign ?? '—'} />
-        <DrawerField label="Family" value={`${f.family}${f.isPolicy ? ' · policy' : ''}`} />
-        <DrawerField label="Asset" value={`${f.hostname} · ${f.ip}`} mono />
-        <DrawerField label="OS / kind" value={`${f.os} · ${f.kind}`} />
-        <DrawerField label="Zone / tier" value={`${f.zone} · ${f.tier}`} />
-        <DrawerField label="Owner team" value={f.ownerTeam} />
-        <DrawerField label="First / last seen" value={`${fmtDay(f.firstSeen)} → ${fmtDay(f.lastSeen)}`} mono />
-        <DrawerField label="SLA clock" value={`${f.ageDays.toFixed(0)}/${f.slaDays}d · due in ${Math.round(f.dueInDays)}d`} mono />
-        <DrawerField label="VPR" value={String(f.vpr)} mono />
+  const inspectDrawer = (f: VmFindingWire) => {
+    const alertHits = matchedAlertsFor(f, openAlertIndex)
+    return (
+      <div className="rounded-md border border-sd-line bg-sd-surface/60 p-3">
+        <div className="grid gap-x-6 gap-y-2 text-[10px] sm:grid-cols-2 lg:grid-cols-3">
+          <DrawerField label="CVSS vector" value={f.vector ?? '—'} mono />
+          <DrawerField label="CWE" value={f.cwe ?? '—'} mono />
+          <DrawerField label="EPSS" value={f.epss != null ? `${f.epss}%${f.epssTrend ? ` · ${f.epssTrend}` : ''}` : '—'} mono />
+          <DrawerField label="Exploit maturity" value={f.exploitMaturity ?? '—'} />
+          <DrawerField label="KEV since" value={f.kevSince ? fmtDay(f.kevSince) : '—'} />
+          <DrawerField label="Campaign" value={f.campaign ?? '—'} />
+          <DrawerField label="Family" value={`${f.family}${f.isPolicy ? ' · policy' : ''}`} />
+          <DrawerField label="Asset" value={`${f.hostname} · ${f.ip}`} mono />
+          <DrawerField label="OS / kind" value={`${f.os} · ${f.kind}`} />
+          <DrawerField label="Zone / tier" value={`${f.zone} · ${f.tier}`} />
+          <DrawerField label="Owner team" value={f.ownerTeam} />
+          <DrawerField label="First / last seen" value={`${fmtDay(f.firstSeen)} → ${fmtDay(f.lastSeen)}`} mono />
+          <DrawerField label="SLA clock" value={`${f.ageDays.toFixed(0)}/${f.slaDays}d · due in ${Math.round(f.dueInDays)}d`} mono />
+          <DrawerField label="Live alerts" value={alertHits.length ? `${alertHits.length} open (${alertHits.map((a) => a.id).slice(0, 3).join(', ')})` : 'none'} mono />
+          <DrawerField label="VPR" value={String(f.vpr)} mono />
+        </div>
+        <div className="mt-2 flex items-center gap-2 border-t border-sd-line/60 pt-2 text-[9px] text-sd-sec-dim">
+          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
+          Click the row (or focus it and press Enter) for the full evidence sheet, workflow and verification rescan.
+        </div>
       </div>
-      <div className="mt-2 flex items-center gap-2 border-t border-sd-line/60 pt-2 text-[9px] text-sd-sec-dim">
-        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
-        Click the row (or focus it and press Enter) for the full evidence sheet, workflow and verification rescan.
-      </div>
-    </div>
-  )
+    )
+  }
 
   if (!vm) return null
 
   return (
     <div className="space-y-3">
-      {/* filter bar */}
+      {/* filter bar + multi-format exports */}
       <div className="flex flex-wrap items-center gap-2">
         <Select value={status} onValueChange={setStatus}>
           <SelectTrigger className="h-8 w-[160px] border-sd-line-soft bg-sd-surface text-[11px]"><SelectValue /></SelectTrigger>
@@ -834,11 +1199,28 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
             {vm.teams.map((t) => <SelectItem key={t} value={t} className="text-[11px]">{t}</SelectItem>)}
           </SelectContent>
         </Select>
-        <a href="/api/soc/vuln/export" download className="ml-auto">
-          <Button size="sm" variant="outline" className="h-8 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-mint/50 hover:text-sd-mint-text">
-            <Download className="mr-1 h-3 w-3" /> Export CSV
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <Button size="sm" variant="outline" disabled={!rows.length} onClick={() => exportFilteredCsv(rows)}
+            title={`Export ${rows.length} filtered finding(s) as formula-safe CSV`}
+            className="h-8 border-sd-line-soft bg-sd-surface text-[10.5px] hover:border-sd-mint/50 hover:text-sd-mint-text">
+            <Download className="mr-1 h-3 w-3" /> Filtered CSV
           </Button>
-        </a>
+          <Button size="sm" variant="outline" disabled={!rows.length} onClick={() => exportFilteredJson(rows)}
+            title={`Export ${rows.length} filtered finding(s) as JSON`}
+            className="h-8 border-sd-line-soft bg-sd-surface text-[10.5px] hover:border-sd-cobalt/50 hover:text-sd-cobalt-fixed-text">
+            <FileJson className="mr-1 h-3 w-3" /> JSON
+          </Button>
+          <Button size="sm" variant="outline" disabled={!rows.length} onClick={() => exportFilteredSarif(rows)}
+            title={`Export ${rows.length} filtered finding(s) as SARIF 2.1.0`}
+            className="h-8 border-sd-line-soft bg-sd-surface text-[10.5px] hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh">
+            <Download className="mr-1 h-3 w-3" /> SARIF
+          </Button>
+          <a href="/api/soc/vuln/export" download>
+            <Button size="sm" variant="outline" className="h-8 border-sd-line-soft bg-sd-surface text-[10.5px] text-sd-sec-mid hover:border-sd-mint/50 hover:text-sd-mint-text">
+              Full CSV
+            </Button>
+          </a>
+        </div>
       </div>
 
       {/* v254: the unified DataTable — sticky header, deferred search,
@@ -877,119 +1259,201 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
 function AssetsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
   const { vm, act } = useSoc(useShallow((s) => ({ vm: s.vm, act: s.act })))
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [zoneFilter, setZoneFilter] = useState('all')
+  const [tierFilter, setTierFilter] = useState('all')
+
+  const tiers = useMemo(() => {
+    if (!vm) return []
+    return [...new Set(vm.assets.map((a) => a.tier))].sort((a, b) => a.localeCompare(b))
+  }, [vm])
+
+  const riskByAsset = useMemo(() => {
+    const map = new Map<string, number>()
+    if (!vm) return map
+    for (const f of vm.findings) {
+      if (isTerminal(f.status)) continue
+      map.set(f.assetId, (map.get(f.assetId) ?? 0) + f.vpr)
+    }
+    return map
+  }, [vm])
+
+  const assets = useMemo(() => {
+    if (!vm) return []
+    const q = query.trim().toLowerCase()
+    return vm.assets
+      .filter((a) => {
+        if (zoneFilter !== 'all' && a.zone !== zoneFilter) return false
+        if (tierFilter !== 'all' && a.tier !== tierFilter) return false
+        if (q) {
+          const hay = `${a.hostname} ${a.ip} ${a.os} ${a.kind} ${a.ownerTeam} ${a.zone}`.toLowerCase()
+          if (!hay.includes(q)) return false
+        }
+        return true
+      })
+      .sort((a, b) => (riskByAsset.get(b.id) ?? 0) - (riskByAsset.get(a.id) ?? 0))
+  }, [vm, query, zoneFilter, tierFilter, riskByAsset])
 
   if (!vm) return null
-  const assets = [...vm.assets].sort((a, b) => {
-    const ra = vm.findings.filter((f) => f.assetId === a.id && !isTerminal(f.status)).reduce((s, f) => s + f.vpr, 0)
-    const rb = vm.findings.filter((f) => f.assetId === b.id && !isTerminal(f.status)).reduce((s, f) => s + f.vpr, 0)
-    return rb - ra
-  })
+  const runningCount = vm.scans.filter((r) => r.status === 'running').length
+  const scanAtCapacity = runningCount >= 2
 
   return (
-    <div className="overflow-hidden rounded-lg border border-sd-line">
-      <div className="max-h-[70vh] overflow-auto">
-        <table className="w-full min-w-[900px] border-collapse text-left">
-          <thead className="sticky top-0 z-10 bg-sd-base text-[10px] uppercase tracking-wider text-sd-sec-mid">
-            <tr className="border-b border-sd-line">
-              <th className="w-6 px-2 py-2" />
-              <th className="px-3 py-2 font-semibold">Asset</th>
-              <th className="px-2 py-2 font-semibold">OS / role</th>
-              <th className="px-2 py-2 font-semibold">Tier</th>
-              <th className="px-2 py-2 font-semibold">Owner</th>
-              <th className="px-2 py-2 font-semibold">Findings</th>
-              <th className="px-2 py-2 text-right font-semibold">Σ VPR</th>
-              <th className="px-2 py-2 font-semibold">Scan access</th>
-              <th className="px-2 py-2 font-semibold">Last seen</th>
-              <th className="px-2 py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {assets.map((a) => {
-              const openF = vm.findings.filter((f) => f.assetId === a.id && !isTerminal(f.status))
-              const risk = openF.reduce((s, f) => s + f.vpr, 0)
-              const bySev: Record<string, number> = { Critical: 0, High: 0, Medium: 0, Low: 0, Info: 0 }
-              for (const f of openF) bySev[f.severity]++
-              const isOpen = expanded === a.id
-              return (
-                <Fragment key={a.id}>
-                  <tr className={cn('border-b border-sd-line/60 transition-colors hover:bg-sd-line/40', isOpen && 'bg-sd-line/30')}>
-                    <td className="px-2 py-1.5">
-                      <button onClick={() => setExpanded(isOpen ? null : a.id)} className="text-sd-sec-mid hover:text-sd-sevhigh" aria-label={isOpen ? 'collapse' : 'expand'}>
-                        {isOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                      </button>
-                    </td>
-                    <td className="px-3 py-1.5">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sd-ink-2">
-                        {a.osFamily === 'windows' ? <Monitor className="h-3 w-3 text-sd-sec-mid" /> : a.osFamily === 'appliance' ? <ShieldCheck className="h-3 w-3 text-sd-sec-mid" /> : <Server className="h-3 w-3 text-sd-sec-mid" />}
-                        {a.hostname}
-                      </div>
-                      <div className="font-mono text-[9px] text-sd-sec-dim">{a.ip} · {a.internetFacing ? 'external' : 'internal'}</div>
-                    </td>
-                    <td className="px-2 py-1.5">
-                      <div className="text-[10px] text-sd-sec-strong">{a.kind}</div>
-                      <div className="text-[9px] text-sd-sec-dim">{a.os}</div>
-                    </td>
-                    <td className="px-2 py-1.5">
-                      <span className={cn('rounded px-1.5 py-px text-[9px] font-bold',
-                        a.tier === 'Tier-0' ? 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit' : a.tier === 'Tier-1' ? 'bg-sd-orange-btn/15 text-sd-orange-ink' : 'bg-sd-line text-sd-sec')}>
-                        {a.tier}
-                      </span>
-                    </td>
-                    <td className="px-2 py-1.5 text-[10px] text-sd-sec">{a.ownerTeam}</td>
-                    <td className="px-2 py-1.5">
-                      <div className="flex gap-1">
-                        {(['Critical', 'High', 'Medium', 'Low'] as const).map((s) => bySev[s] ? (
-                          <span key={s} title={`${bySev[s]} ${s} open`} className="rounded px-1.5 py-px font-mono text-[9px] font-bold" style={{ background: `${SEV_COLORS[s]}22`, color: SEV_COLORS[s] }}>
-                            {bySev[s]} {s[0]}
-                          </span>
-                        ) : null)}
-                        {!openF.length ? <span className="text-[10px] text-sd-mint/70">clean</span> : null}
-                      </div>
-                    </td>
-                    <td className={cn('px-2 py-1.5 text-right font-mono text-[12px] font-bold', vprTone(risk))}>{risk}</td>
-                    <td className="px-2 py-1.5">
-                      <span className={cn('rounded px-1.5 py-px text-[9px] font-bold',
-                        a.credential === 'credentialed' || a.credential === 'agent' ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-orange-btn/15 text-sd-orange-ink')}>
-                        {a.credential}
-                      </span>
-                    </td>
-                    <td className="px-2 py-1.5 font-mono text-[9px] text-sd-sec-mid">
-                      {a.lastScanDaysAgo != null ? `${a.lastScanDaysAgo}d ago` : 'never'}
-                    </td>
-                    <td className="px-2 py-1.5 text-right">
-                      <Button size="sm" variant="outline" onClick={() => void act({ type: 'vm-scan-start', zone: a.zone, scanType: 'credentialed' })}
-                        className="h-6 border-sd-line-soft bg-sd-surface px-2 text-[10px] hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh">
-                        <Radar className="mr-1 h-3 w-3" /> Scan zone
-                      </Button>
-                    </td>
-                  </tr>
-                  {isOpen ? (
-                    <tr className="border-b border-sd-line/60 bg-sd-base/40">
-                      <td colSpan={10} className="px-4 py-2">
-                        <div className="space-y-1">
-                          <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">
-                            {openF.length} open finding{openF.length === 1 ? '' : 's'} on {a.hostname} · zone {vm.zones.find((z) => z.id === a.zone)?.name}
-                          </div>
-                          {openF.sort((x, y) => y.vpr - x.vpr).map((f) => (
-                            <button key={f.id} onClick={() => onOpenFinding(f.id)}
-                              className="flex w-full items-center gap-2 rounded border border-sd-line bg-sd-surface/50 px-2 py-1 text-left hover:border-sd-sevhigh-btn/40">
-                              <span className="w-16 shrink-0 font-mono text-[9px] font-bold text-sd-sec">{f.cve ?? f.checkId}</span>
-                              <span className="min-w-0 flex-1 truncate text-[10px] text-sd-sec-strong">{f.title}</span>
-                              <Badge variant="outline" className={cn('border px-1 text-[8px] font-bold uppercase', sevClass(f.severity))}>{f.severity}</Badge>
-                              <span className={cn('rounded px-1.5 py-px text-[9px] font-bold', statusClass(f.status))}>{f.status}</span>
-                              <span className={cn('w-10 shrink-0 text-right font-mono text-[10px] font-bold', vprTone(f.vpr))}>{f.vpr}</span>
-                            </button>
-                          ))}
-                          {!openF.length ? <div className="text-[10px] text-sd-sec-dim">No open findings — but verify with a scan: dormant and credentialed-only checks may be invisible.</div> : null}
+    <div className="space-y-3">
+      {/* asset filter bar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sd-sec-dim" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search hostname, IP, OS, owner…"
+            aria-label="Search assets"
+            className="h-8 border-sd-line-soft bg-sd-surface pl-8 pr-7 text-[11px]"
+          />
+          {query ? (
+            <button type="button" onClick={() => setQuery('')} aria-label="Clear asset search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-sd-sec-dim hover:text-sd-ink">
+              <X className="h-3 w-3" />
+            </button>
+          ) : null}
+        </div>
+        <Select value={zoneFilter} onValueChange={setZoneFilter}>
+          <SelectTrigger className="h-8 w-[160px] border-sd-line-soft bg-sd-surface text-[11px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line-soft bg-sd-surface">
+            <SelectItem value="all" className="text-[11px]">All zones</SelectItem>
+            {vm.zones.map((z) => <SelectItem key={z.id} value={z.id} className="text-[11px]">{z.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={tierFilter} onValueChange={setTierFilter}>
+          <SelectTrigger className="h-8 w-[130px] border-sd-line-soft bg-sd-surface text-[11px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line-soft bg-sd-surface">
+            <SelectItem value="all" className="text-[11px]">All tiers</SelectItem>
+            {tiers.map((t) => <SelectItem key={t} value={t} className="text-[11px]">{t}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <span className="ml-auto text-[10px] text-sd-sec-dim">{assets.length} of {vm.assets.length} assets</span>
+      </div>
+
+      <div className="overflow-hidden rounded-lg border border-sd-line">
+        <div className="max-h-[70vh] overflow-auto">
+          <table className="w-full min-w-[900px] border-collapse text-left">
+            <thead className="sticky top-0 z-10 bg-sd-base text-[10px] uppercase tracking-wider text-sd-sec-mid">
+              <tr className="border-b border-sd-line">
+                <th className="w-6 px-2 py-2" />
+                <th className="px-3 py-2 font-semibold">Asset</th>
+                <th className="px-2 py-2 font-semibold">OS / role</th>
+                <th className="px-2 py-2 font-semibold">Tier</th>
+                <th className="px-2 py-2 font-semibold">Owner</th>
+                <th className="px-2 py-2 font-semibold">Findings</th>
+                <th className="px-2 py-2 text-right font-semibold">Σ VPR</th>
+                <th className="px-2 py-2 font-semibold">Scan access</th>
+                <th className="px-2 py-2 font-semibold">Last seen</th>
+                <th className="px-2 py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {assets.map((a) => {
+                const openF = vm.findings.filter((f) => f.assetId === a.id && !isTerminal(f.status))
+                const risk = riskByAsset.get(a.id) ?? 0
+                const bySev: Record<string, number> = { Critical: 0, High: 0, Medium: 0, Low: 0, Info: 0 }
+                for (const f of openF) bySev[f.severity]++
+                const isOpen = expanded === a.id
+                const zoneName = vm.zones.find((z) => z.id === a.zone)?.name ?? a.zone
+                return (
+                  <Fragment key={a.id}>
+                    <tr className={cn('border-b border-sd-line/60 transition-colors hover:bg-sd-line/40', isOpen && 'bg-sd-line/30')}>
+                      <td className="px-2 py-1.5">
+                        <button type="button" onClick={() => setExpanded(isOpen ? null : a.id)} className="text-sd-sec-mid hover:text-sd-sevhigh" aria-label={isOpen ? 'collapse' : 'expand'}>
+                          {isOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                        </button>
+                      </td>
+                      <td className="px-3 py-1.5">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sd-ink-2">
+                          {a.osFamily === 'windows' ? <Monitor className="h-3 w-3 text-sd-sec-mid" /> : a.osFamily === 'appliance' ? <ShieldCheck className="h-3 w-3 text-sd-sec-mid" /> : <Server className="h-3 w-3 text-sd-sec-mid" />}
+                          {a.hostname}
+                        </div>
+                        <div className="font-mono text-[9px] text-sd-sec-dim">{a.ip} · {a.internetFacing ? 'external' : 'internal'} · {zoneName}</div>
+                      </td>
+                      <td className="px-2 py-1.5">
+                        <div className="text-[10px] text-sd-sec-strong">{a.kind}</div>
+                        <div className="text-[9px] text-sd-sec-dim">{a.os}</div>
+                      </td>
+                      <td className="px-2 py-1.5">
+                        <span className={cn('rounded px-1.5 py-px text-[9px] font-bold',
+                          a.tier === 'Tier-0' ? 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit' : a.tier === 'Tier-1' ? 'bg-sd-orange-btn/15 text-sd-orange-ink' : 'bg-sd-line text-sd-sec')}>
+                          {a.tier}
+                        </span>
+                      </td>
+                      <td className="px-2 py-1.5 text-[10px] text-sd-sec">{a.ownerTeam}</td>
+                      <td className="px-2 py-1.5">
+                        <div className="flex gap-1">
+                          {(['Critical', 'High', 'Medium', 'Low'] as const).map((s) => bySev[s] ? (
+                            <span key={s} title={`${bySev[s]} ${s} open`} className={cn('rounded border px-1.5 py-px font-mono text-[9px] font-bold', sevClass(s))}>
+                              {bySev[s]} {s[0]}
+                            </span>
+                          ) : null)}
+                          {!openF.length ? <span className="text-[10px] text-sd-mint/70">clean</span> : null}
                         </div>
                       </td>
+                      <td className={cn('px-2 py-1.5 text-right font-mono text-[12px] font-bold', vprTone(risk))}>{risk}</td>
+                      <td className="px-2 py-1.5">
+                        <span className={cn('rounded px-1.5 py-px text-[9px] font-bold',
+                          a.credential === 'credentialed' || a.credential === 'agent' ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-orange-btn/15 text-sd-orange-ink')}>
+                          {a.credential}
+                        </span>
+                      </td>
+                      <td className="px-2 py-1.5 font-mono text-[9px] text-sd-sec-mid">
+                        {a.lastScanDaysAgo != null ? `${a.lastScanDaysAgo}d ago` : 'never'}
+                      </td>
+                      <td className="px-2 py-1.5 text-right">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={scanAtCapacity}
+                          title={scanAtCapacity ? 'Both concurrent scanner slots are busy (2/2 running)' : `Credentialed scan for ${a.hostname} (zone: ${zoneName})`}
+                          onClick={() => void act({ type: 'vm-scan-start', zone: a.zone, scanType: 'credentialed' })}
+                          className="h-6 border-sd-line-soft bg-sd-surface px-2 text-[10px] hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh disabled:opacity-50"
+                        >
+                          <Radar className="mr-1 h-3 w-3" /> Scan
+                        </Button>
+                      </td>
                     </tr>
-                  ) : null}
-                </Fragment>
-              )
-            })}
-          </tbody>
-        </table>
+                    {isOpen ? (
+                      <tr className="border-b border-sd-line/60 bg-sd-base/40">
+                        <td colSpan={10} className="px-4 py-2">
+                          <div className="space-y-1">
+                            <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">
+                              {openF.length} open finding{openF.length === 1 ? '' : 's'} on {a.hostname} · zone {zoneName}
+                            </div>
+                            {openF.sort((x, y) => y.vpr - x.vpr).map((f) => (
+                              <button key={f.id} type="button" onClick={() => onOpenFinding(f.id)}
+                                className="flex w-full items-center gap-2 rounded border border-sd-line bg-sd-surface/50 px-2 py-1 text-left hover:border-sd-sevhigh-btn/40">
+                                <span className="w-24 shrink-0 font-mono text-[9px] font-bold text-sd-sec">{f.cve ?? f.checkId}</span>
+                                <span className="min-w-0 flex-1 truncate text-[10px] text-sd-sec-strong">{f.title}</span>
+                                <Badge variant="outline" className={cn('border px-1 text-[8px] font-bold uppercase', sevClass(f.severity))}>{f.severity}</Badge>
+                                <span className={cn('rounded px-1.5 py-px text-[9px] font-bold', statusClass(f.status))}>{f.status}</span>
+                                <span className={cn('w-10 shrink-0 text-right font-mono text-[10px] font-bold', vprTone(f.vpr))}>{f.vpr}</span>
+                              </button>
+                            ))}
+                            {!openF.length ? <div className="text-[10px] text-sd-sec-dim">No open findings — but verify with a scan: dormant and credentialed-only checks may be invisible.</div> : null}
+                          </div>
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                )
+              })}
+              {!assets.length ? (
+                <tr>
+                  <td colSpan={10} className="px-4 py-8 text-center text-[11px] text-sd-sec-mid">
+                    No assets match the active search or zone/tier filters.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   )
@@ -999,11 +1463,12 @@ function AssetsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
    Scans tab
    ============================================================ */
 
-function ScansTab({ nowMs }: { nowMs: number }) {
+function ScansTab({ nowMs, onOpenFinding }: { nowMs: number; onOpenFinding: (id: string) => void }) {
   const { vm, act } = useSoc(useShallow((s) => ({ vm: s.vm, act: s.act })))
   const [zone, setZone] = useState('external')
   const [scanType, setScanType] = useState<'discovery' | 'credentialed'>('discovery')
   const [busy, setBusy] = useState(false)
+  const [expandedScanId, setExpandedScanId] = useState<string | null>(null)
 
   if (!vm) return null
   const running = vm.scans.filter((r) => r.status === 'running')
@@ -1037,11 +1502,11 @@ function ScansTab({ nowMs }: { nowMs: number }) {
             <div>
               <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Scan type</div>
               <div className="flex gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5" role="group" aria-label="Scan type">
-                <button onClick={() => setScanType('discovery')}
+                <button type="button" onClick={() => setScanType('discovery')}
                   className={cn('flex-1 rounded px-2 py-1.5 text-[10px] font-bold uppercase transition-colors', scanType === 'discovery' ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink-2')}>
                   Discovery
                 </button>
-                <button onClick={() => setScanType('credentialed')}
+                <button type="button" onClick={() => setScanType('credentialed')}
                   className={cn('flex-1 rounded px-2 py-1.5 text-[10px] font-bold uppercase transition-colors', scanType === 'credentialed' ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink-2')}>
                   Credentialed
                 </button>
@@ -1098,11 +1563,12 @@ function ScansTab({ nowMs }: { nowMs: number }) {
       </div>
 
       {/* history */}
-      <Panel title="Scan history" right={<span className="text-[10px] text-sd-sec-dim">{history.length} runs</span>}>
-        <div className="max-h-[40vh] overflow-auto">
-          <table className="w-full min-w-[720px] border-collapse text-left">
+      <Panel title="Scan history" right={<span className="text-[10px] text-sd-sec-dim">{history.length} runs · click row for details</span>}>
+        <div className="max-h-[45vh] overflow-auto">
+          <table className="w-full min-w-[740px] border-collapse text-left">
             <thead className="sticky top-0 bg-sd-base text-[10px] uppercase tracking-wider text-sd-sec-mid">
               <tr className="border-b border-sd-line">
+                <th className="w-6 px-2 py-2" />
                 <th className="px-3 py-2 font-semibold">Scan</th>
                 <th className="px-2 py-2 font-semibold">Zone</th>
                 <th className="px-2 py-2 font-semibold">Type</th>
@@ -1114,23 +1580,94 @@ function ScansTab({ nowMs }: { nowMs: number }) {
               </tr>
             </thead>
             <tbody>
-              {history.map((r) => (
-                <tr key={r.id} className="border-b border-sd-line/60 hover:bg-sd-line/40">
-                  <td className="px-3 py-1.5 font-mono text-[10px] font-bold text-sd-sec-strong">{r.id}</td>
-                  <td className="px-2 py-1.5 text-[10px] text-sd-sec-strong">{vm.zones.find((z) => z.id === r.zone)?.name ?? r.zone}</td>
-                  <td className="px-2 py-1.5"><span className="rounded bg-sd-line px-1.5 py-px text-[9px] font-bold uppercase text-sd-sec">{r.type}</span></td>
-                  <td className="px-2 py-1.5 font-mono text-[10px] text-sd-sec-mid">{fmtDay(r.startedAt)} {new Date(r.startedAt).toISOString().slice(11, 16)}</td>
-                  <td className="px-2 py-1.5 text-right font-mono text-[10px] text-sd-sec">{(r.durationMs / 1000).toFixed(0)}s</td>
-                  <td className="px-2 py-1.5 text-right font-mono text-[10px] text-sd-sec">{r.targetAssets.length}</td>
-                  <td className="px-2 py-1.5 text-right font-mono text-[10px] font-bold text-sd-sevhigh">{r.type === 'verification' ? (r.resolvedFindingIds.length ? 'fix verified' : 'fix rejected') : r.newFindingIds.length}</td>
-                  <td className="px-2 py-1.5">
-                    <span className={cn('rounded px-1.5 py-px text-[9px] font-bold',
-                      r.status === 'completed' ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-line text-sd-sec-mid')}>
-                      {r.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
+              {history.map((r) => {
+                const isOpen = expandedScanId === r.id
+                const zoneName = vm.zones.find((z) => z.id === r.zone)?.name ?? r.zone
+                const scanner = vm.scanners.find((sc) => sc.zone === r.zone)
+                const targetHosts = r.targetAssets
+                  .map((aid) => vm.assets.find((a) => a.id === aid)?.hostname ?? aid)
+                return (
+                  <Fragment key={r.id}>
+                    <tr
+                      onClick={() => setExpandedScanId(isOpen ? null : r.id)}
+                      className={cn('cursor-pointer border-b border-sd-line/60 transition-colors hover:bg-sd-line/40', isOpen && 'bg-sd-line/30')}
+                    >
+                      <td className="px-2 py-1.5 text-sd-sec-mid">
+                        {isOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                      </td>
+                      <td className="px-3 py-1.5 font-mono text-[10px] font-bold text-sd-sec-strong">{r.id}</td>
+                      <td className="px-2 py-1.5 text-[10px] text-sd-sec-strong">{zoneName}</td>
+                      <td className="px-2 py-1.5"><span className="rounded bg-sd-line px-1.5 py-px text-[9px] font-bold uppercase text-sd-sec">{r.type}</span></td>
+                      <td className="px-2 py-1.5 font-mono text-[10px] text-sd-sec-mid">{fmtDay(r.startedAt)} {new Date(r.startedAt).toISOString().slice(11, 16)}</td>
+                      <td className="px-2 py-1.5 text-right font-mono text-[10px] text-sd-sec">{(r.durationMs / 1000).toFixed(0)}s</td>
+                      <td className="px-2 py-1.5 text-right font-mono text-[10px] text-sd-sec">{r.targetAssets.length}</td>
+                      <td className="px-2 py-1.5 text-right font-mono text-[10px] font-bold text-sd-sevhigh">{r.type === 'verification' ? (r.resolvedFindingIds.length ? 'fix verified' : 'fix rejected') : r.newFindingIds.length}</td>
+                      <td className="px-2 py-1.5">
+                        <span className={cn('rounded px-1.5 py-px text-[9px] font-bold',
+                          r.status === 'completed' ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-line text-sd-sec-mid')}>
+                          {r.status}
+                        </span>
+                      </td>
+                    </tr>
+                    {isOpen ? (
+                      <tr className="border-b border-sd-line/60 bg-sd-base/40">
+                        <td colSpan={9} className="px-4 py-3">
+                          <div className="grid gap-3 text-[10px] sm:grid-cols-2 lg:grid-cols-4">
+                            <DrawerField label="Zone" value={`${zoneName} (${r.zone})`} />
+                            <DrawerField label="Scanner" value={scanner ? `${scanner.name} · ${scanner.status} (${scanner.version})` : 'scanner-01 / scanner-02 pool'} />
+                            <DrawerField label="Discovered" value={`${r.newFindingIds.length} finding(s)`} mono />
+                            <DrawerField label="Resolved" value={`${r.resolvedFindingIds.length} finding(s)`} mono />
+                          </div>
+                          {r.note ? (
+                            <p className="mt-2 text-[10px] text-sd-sec">{r.note}</p>
+                          ) : null}
+                          {targetHosts.length ? (
+                            <div className="mt-2">
+                              <div className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-sd-sec-dim">Targeted assets ({targetHosts.length})</div>
+                              <div className="flex flex-wrap gap-1">
+                                {targetHosts.slice(0, 12).map((h) => (
+                                  <span key={h} className="rounded border border-sd-line bg-sd-surface/60 px-1.5 py-px font-mono text-[9px] text-sd-sec">{h}</span>
+                                ))}
+                                {targetHosts.length > 12 ? <span className="text-[9px] text-sd-sec-dim">+{targetHosts.length - 12} more</span> : null}
+                              </div>
+                            </div>
+                          ) : null}
+                          {(r.newFindingIds.length > 0 || r.resolvedFindingIds.length > 0) ? (
+                            <div className="mt-2 flex flex-wrap gap-3">
+                              {r.newFindingIds.length ? (
+                                <div>
+                                  <div className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-sd-sec-dim">Discovered IDs</div>
+                                  <div className="flex flex-wrap gap-1">
+                                    {r.newFindingIds.slice(0, 10).map((fid) => (
+                                      <button key={fid} type="button" onClick={(e) => { e.stopPropagation(); onOpenFinding(fid) }}
+                                        className="rounded border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 px-1.5 py-px font-mono text-[9px] font-bold text-sd-sevhigh hover:border-sd-sevhigh-btn">
+                                        {fid}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              ) : null}
+                              {r.resolvedFindingIds.length ? (
+                                <div>
+                                  <div className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-sd-sec-dim">Resolved IDs</div>
+                                  <div className="flex flex-wrap gap-1">
+                                    {r.resolvedFindingIds.slice(0, 10).map((fid) => (
+                                      <button key={fid} type="button" onClick={(e) => { e.stopPropagation(); onOpenFinding(fid) }}
+                                        className="rounded border border-sd-mint/40 bg-sd-mint/10 px-1.5 py-px font-mono text-[9px] font-bold text-sd-mint-text hover:border-sd-mint">
+                                        {fid}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -1144,12 +1681,24 @@ function ScansTab({ nowMs }: { nowMs: number }) {
    ============================================================ */
 
 export function VulnsView() {
-  const { vm, vmTick } = useSoc(useShallow((s) => ({ vm: s.vm, vmTick: s.vmTick })))
+  const { vm, vmTick, refresh } = useSoc(useShallow((s) => ({ vm: s.vm, vmTick: s.vmTick, refresh: s.refresh })))
   const [tab, setTab] = useState<Tab>('overview')
   const [openId, setOpenId] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const [loadTimedOut, setLoadTimedOut] = useState(false)
+  const [retrying, setRetrying] = useState(false)
 
   const running = vm?.scans.some((r) => r.status === 'running') ?? false
+
+  // Avoid spinning indefinitely if initial state fails to populate vm
+  useEffect(() => {
+    if (vm) {
+      setLoadTimedOut(false)
+      return
+    }
+    const timer = setTimeout(() => setLoadTimedOut(true), 8000)
+    return () => clearTimeout(timer)
+  }, [vm, retrying])
 
   // fast poll while scans advance (progress bars + completions).
   // v57: a hidden tab pauses the tick — the scan clock advances
@@ -1173,6 +1722,16 @@ export function VulnsView() {
     return () => clearInterval(t)
   }, [running])
 
+  const retryLoad = async () => {
+    setRetrying(true)
+    setLoadTimedOut(false)
+    try {
+      await Promise.all([refresh(), vmTick()])
+    } finally {
+      setRetrying(false)
+    }
+  }
+
   const finding = vm?.findings.find((f) => f.id === openId) ?? null
   const openFinding = (id: string) => setOpenId(id)
 
@@ -1184,6 +1743,20 @@ export function VulnsView() {
   ]
 
   if (!vm) {
+    if (loadTimedOut && !retrying) {
+      return (
+        <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-lg border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/5 p-6 text-center">
+          <AlertTriangle className="h-6 w-6 text-sd-sevcrit" />
+          <div>
+            <div className="text-sm font-semibold text-sd-ink">Could not load vulnerability management data</div>
+            <p className="mt-1 text-xs text-sd-sec-mid">The backend did not return a VM snapshot in time. Check your session or retry below.</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => void retryLoad()} className="h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt/50">
+            <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Retry
+          </Button>
+        </div>
+      )
+    }
     return (
       <div className="flex h-64 items-center justify-center text-sm text-sd-sec-mid">
         <Radar className="mr-2 h-4 w-4 animate-pulse text-sd-sevhigh" /> Loading vulnerability management…
@@ -1224,7 +1797,7 @@ export function VulnsView() {
       {tab === 'overview' ? <OverviewTab onOpenFinding={openFinding} /> : null}
       {tab === 'findings' ? <FindingsTab onOpenFinding={openFinding} /> : null}
       {tab === 'assets' ? <AssetsTab onOpenFinding={openFinding} /> : null}
-      {tab === 'scans' ? <ScansTab nowMs={nowMs} /> : null}
+      {tab === 'scans' ? <ScansTab nowMs={nowMs} onOpenFinding={openFinding} /> : null}
 
       <FindingSheet finding={finding} onClose={() => setOpenId(null)} />
     </div>

@@ -50,7 +50,7 @@ export interface AarCoachingLine { tone: 'strength' | 'improve'; text: string }
 export interface AarScorePart { label: string; weight: number; earned: number; note: string }
 export interface AarScore {
   total: number                 // 0..100
-  grade: 'A' | 'B' | 'C' | 'D' | 'U'
+  grade: 'A' | 'B' | 'C' | 'D' | 'U' | 'N/A'
   label: string
   parts: AarScorePart[]
 }
@@ -80,6 +80,7 @@ export interface AfterActionReport {
   byVerdict: { tp: number; fp: number; btp: number; undecidedTruePositive: number }
   bySeverity: Record<string, number>
   dispositions: AarDispositionRow[]
+  totalDispositions: number
   incidents: AarIncidentRow[]
   achievements: AarAchievementRow[]
   metrics: Metrics
@@ -108,13 +109,16 @@ function secondsBetween(from: string | undefined, to: string | undefined): numbe
 /** Every alert that EXISTS by the end of the window counts (the queue the
  *  analyst actually faced), not just alerts born during the shift — noise the
  *  engine streamed mid-shift is part of the workload story. */
-function buildDispositions(alerts: PlatformAlert[], winStart: number | null, winEnd: number | null): AarDispositionRow[] {
-  const inWindow = alerts.filter((a) => {
+function selectInWindow(alerts: PlatformAlert[], winStart: number | null, winEnd: number | null): PlatformAlert[] {
+  return alerts.filter((a) => {
     const t = new Date(a.createdAt).getTime()
     if (winEnd != null && t > winEnd + 60_000) return false   // arrived after shift end → next shift's problem
     if (winStart != null && a.status === 'New' && t < winStart - 60_000) return false // stale noise predating the shift that was never touched
     return true
   })
+}
+
+function buildDispositions(inWindow: PlatformAlert[]): AarDispositionRow[] {
   return inWindow
     .map((a) => {
       const decided = !!a.classification
@@ -168,17 +172,22 @@ export function buildAfterActionReport(input: AarInput): AfterActionReport {
   const { alerts, incidents, progress, shift, metrics, rankName } = input
   const winEnd = shift.endedAt ? new Date(shift.endedAt).getTime() : shift.active ? Date.now() : null
   const winStart = shift.startedAt ? new Date(shift.startedAt).getTime() : null
-  const dispositions = buildDispositions(alerts, winStart, winEnd)
+  const inWindowAlerts = selectInWindow(alerts, winStart, winEnd)
+  const dispositions = buildDispositions(inWindowAlerts)
   const decided = dispositions.filter((r) => r.verdict !== 'undecided')
   const correct = decided.filter((r) => r.verdict === 'correct')
   const classifyTimes = dispositions.map((r) => r.secondsToClassify).filter((x): x is number => x != null)
   const meanT = classifyTimes.length ? Math.round(classifyTimes.reduce((a, b) => a + b, 0) / classifyTimes.length) : undefined
 
+  const isClosedShift = !shift.active && !!shift.endedAt
   const byVerdict = {
     tp: decided.filter((r) => r.groundTruth === 'True Positive').length,
     fp: decided.filter((r) => r.groundTruth === 'False Positive').length,
     btp: decided.filter((r) => r.groundTruth === 'Benign True Positive').length,
-    undecidedTruePositive: dispositions.filter((r) => r.verdict === 'undecided' && r.groundTruth === 'True Positive').length,
+    // Post-shift debrief only: never leak ground truth on undecided alerts mid-shift.
+    undecidedTruePositive: isClosedShift
+      ? inWindowAlerts.filter((a) => !a.classification && a.groundTruth === 'True Positive').length
+      : 0,
   }
 
   const bySeverity: Record<string, number> = {}
@@ -189,7 +198,9 @@ export function buildAfterActionReport(input: AarInput): AfterActionReport {
     title: i.title,
     severity: i.severity,
     status: i.status,
-    phasesDone: i.phases.slice(0, i.phaseIdx).filter((p) => p.steps.every((s) => s.done)).length + (i.status === 'Closed' ? i.phases.length - i.phaseIdx : 0),
+    phasesDone: i.status === 'Closed'
+      ? i.phases.length
+      : i.phases.filter((p) => p.steps.length > 0 && p.steps.every((s) => s.done)).length,
     phasesTotal: i.phases.length,
     relatedAlerts: i.relatedAlerts.length,
     createdAt: i.createdAt,
@@ -207,27 +218,41 @@ export function buildAfterActionReport(input: AarInput): AfterActionReport {
     .map((a) => ({ title: ACHIEVEMENTS.find((m) => m.id === a.id)?.title ?? a.id, unlockedAt: a.unlockedAt }))
     .slice(-8)
 
-  const accuracy = decided.length ? Math.round((correct.length / decided.length) * 100) : 0
+  // v153 P1-A: shift-scoped headline — align score with the same triaged/accuracy set.
+  const headlineTriaged = shift.active || shift.endedAt ? (shift.triageDuringShift ?? decided.length) : decided.length
+  const headlineCorrect = shift.active || shift.endedAt ? (shift.correctDuringShift ?? correct.length) : correct.length
+  const accuracy = headlineTriaged > 0 ? Math.round((headlineCorrect / headlineTriaged) * 100) : 0
   const lessonsLearned = incidentRows.filter((i): i is AarIncidentRow & { lessons: string } => !!i.lessons && i.lessons.trim().length > 10).map((i) => `${i.id}: ${i.lessons.trim()}`)
 
-  // v24: composite shift score — every part derives from the disposition rows
+  // v24: composite shift score — aligned with headline counts and guarded when triaged === 0
   const score: AarScore = (() => {
     const decidedN = decided.length
+    if (headlineTriaged === 0) {
+      const parts: AarScorePart[] = [
+        { label: 'Disposition accuracy', weight: 40, earned: 0, note: 'no decisions yet — accuracy scores after first classification' },
+        { label: 'Queue coverage', weight: 25, earned: 0, note: `0/${dispositions.length} alerts the shift faced were dispositioned` },
+        { label: 'Critical handling', weight: 20, earned: 0, note: 'no decisions yet' },
+        { label: 'Documentation', weight: 15, earned: 0, note: 'no decisions to document' },
+      ]
+      return { total: 0, grade: 'N/A', label: 'No scored decisions yet', parts }
+    }
     // accuracy, damped until the analyst has faced a real sample (≥5 decisions)
-    const damp = decidedN >= 5 ? 1 : decidedN / 5
+    const damp = headlineTriaged >= 5 ? 1 : headlineTriaged / 5
     const accEarned = Math.round(accuracy * damp)
-    const coverage = dispositions.length ? Math.round((decidedN / dispositions.length) * 100) : 0
+    const coverageDenom = Math.max(dispositions.length, headlineTriaged)
+    const coverage = coverageDenom ? Math.round((headlineTriaged / coverageDenom) * 100) : 0
     const crit = dispositions.filter((r) => r.severity === 'Critical')
     const critMissed = crit.filter((r) => r.verdict === 'undecided').length
     const critWrong = crit.filter((r) => r.verdict === 'incorrect').length
     const critEarned = crit.length ? Math.round(Math.max(0, 1 - (critMissed + 1.5 * critWrong) / crit.length) * 100) : 100
     const documented = decided.filter((r) => r.notes > 0).length
     const docEarned = decidedN ? Math.round((documented / decidedN) * 100) : 0
+    const windowNote = decidedN !== headlineTriaged ? ` (${decidedN} resident in window)` : ''
     const parts: AarScorePart[] = [
-      { label: 'Disposition accuracy', weight: 40, earned: accEarned, note: `${accuracy}% over ${decidedN} decided${decidedN < 5 ? ` (damped ×${decidedN}/5 — small sample)` : ''}` },
-      { label: 'Queue coverage', weight: 25, earned: coverage, note: `${decidedN}/${dispositions.length} alerts the shift faced were dispositioned` },
+      { label: 'Disposition accuracy', weight: 40, earned: accEarned, note: `${accuracy}% over ${headlineTriaged} decided${headlineTriaged < 5 ? ` (damped ×${headlineTriaged}/5 — small sample)` : ''}` },
+      { label: 'Queue coverage', weight: 25, earned: coverage, note: `${headlineTriaged}/${coverageDenom} alerts the shift faced were dispositioned${windowNote}` },
       { label: 'Critical handling', weight: 20, earned: critEarned, note: crit.length ? `${critMissed} undecided · ${critWrong} wrong of ${crit.length} Critical` : 'no Critical alerts faced — full credit' },
-      { label: 'Documentation', weight: 15, earned: docEarned, note: decidedN ? `${documented}/${decidedN} decided alerts carry notes` : 'no decisions to document' },
+      { label: 'Documentation', weight: 15, earned: docEarned, note: decidedN ? `${documented}/${decidedN} decided alerts carry notes` : 'no decisions in window to document' },
     ]
     const total = Math.round(parts.reduce((s, p) => s + (p.earned * p.weight) / 100, 0))
     const grade: AarScore['grade'] = total >= 85 ? 'A' : total >= 70 ? 'B' : total >= 55 ? 'C' : total >= 40 ? 'D' : 'U'
@@ -249,15 +274,9 @@ export function buildAfterActionReport(input: AarInput): AfterActionReport {
     },
     headline: {
       alertsInWindow: dispositions.length,
-      // v153 P1-A: shift-scoped headline — the runtime's own shift counters
-      // (maintained on every classify, survive wire-diet re-ingest windows)
-      // are the single source of truth for the active/ended shift, not the
-      // alerts currently resident in the wire window.
-      triaged: shift.active || shift.endedAt ? (shift.triageDuringShift ?? decided.length) : decided.length,
-      correct: shift.active || shift.endedAt ? (shift.correctDuringShift ?? correct.length) : correct.length,
-      accuracy: shift.active || shift.endedAt
-        ? Math.round(((shift.correctDuringShift ?? correct.length) / Math.max(1, shift.triageDuringShift ?? decided.length)) * 100)
-        : accuracy,
+      triaged: headlineTriaged,
+      correct: headlineCorrect,
+      accuracy,
       escalations: dispositions.filter((r) => r.escalated).length,
       incidentsOpened: incidentRows.length,
       incidentsClosed: incidentRows.filter((i) => i.status === 'Closed').length,
@@ -266,6 +285,7 @@ export function buildAfterActionReport(input: AarInput): AfterActionReport {
     byVerdict,
     bySeverity,
     dispositions: dispositions.slice(0, 60),
+    totalDispositions: dispositions.length,
     incidents: incidentRows.slice(0, 12),
     achievements,
     metrics,

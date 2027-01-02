@@ -13,16 +13,23 @@ export function isPrivate(ip: string): boolean {
 }
 
 // IOC index for O(1) lookups against parsed flow values
-const IOC_BY_VALUE = new Map(IOCS.map((i) => [i.value, i]))
+const IOC_BY_VALUE = new Map(IOCS.map((i) => [i.value.toLowerCase(), i]))
 export function iocFor(ipOrDomain: string): (typeof IOCS)[number] | undefined {
-  const exact = IOC_BY_VALUE.get(ipOrDomain)
+  const norm = ipOrDomain.trim().toLowerCase()
+  if (!norm) return undefined
+  const exact = IOC_BY_VALUE.get(norm)
   if (exact) return exact
-  // suffix match for domains / URLs in IOC values
+  // exact or label-boundary suffix match for domains / URLs in IOC values
   for (const i of IOCS) {
-    if ((i.type === 'Domain' || i.type === 'URL') && ipOrDomain.includes(i.value.replace(/^https?:\/\//, '').split('/')[0])) return i
+    if (i.type !== 'Domain' && i.type !== 'URL') continue
+    const d = i.value.replace(/^https?:\/\//i, '').split('/')[0]!.toLowerCase()
+    if (!d) continue
+    if (norm === d || norm.endsWith(`.${d}`)) return i
   }
   return undefined
 }
+
+const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/
 
 export interface Flow {
   t: number
@@ -39,21 +46,58 @@ export interface Flow {
 }
 
 export function parseFlow(line: { t: number; source: string; text: string }): Flow | null {
-  const m = line.text.match(/(?:src|client)=([\d.]+)(?::(\d+))?[\s\S]*?dst=([\d.]+)(?::(\d+))?/)
-  if (!m) return null
-  const deny = /DENY|BLOCK/.test(line.text)
-  const rule = /rule=([\w-]+)/.exec(line.text)?.[1]
-  const count = Number(/count=(\d+)/.exec(line.text)?.[1] ?? 1)
-  return {
-    t: line.t,
-    src: m[1], sport: m[2] ?? '—',
-    dst: m[3] ?? '', dport: m[4] ?? (/:(\d+)\s/.exec(line.text)?.[1] ?? '—'),
-    action: deny ? 'DENY' : /ALLOW/.test(line.text) ? 'ALLOW' : 'INFO',
-    source: line.source,
-    external: !isPrivate(m[1]),
-    rule,
-    count,
+  const text = line.text
+  const deny = /\b(?:DENY|BLOCK)\b/.test(text)
+  const action: Flow['action'] = deny ? 'DENY' : /\bALLOW\b/.test(text) ? 'ALLOW' : 'INFO'
+  const rule = /\brule=([\w-]+)/.exec(text)?.[1]
+  const count = Number(/\bcount=(\d+)/.exec(text)?.[1] ?? 1)
+  const explicitDport = /\b(?:dport|dst_port|port)=(\d+)/.exec(text)?.[1]
+
+  const m = text.match(/\b(?:src|client)=([\w.-]+)(?::(\d+))?[\s\S]*?\bdst=([\w.-]+)(?::(\d+))?/)
+  if (m) {
+    const src = m[1]!
+    const sport = m[2] ?? '—'
+    const dst = m[3]!
+    const dport = m[4] ?? explicitDport ?? '—'
+    return {
+      t: line.t,
+      src,
+      sport,
+      dst,
+      dport,
+      action,
+      source: line.source,
+      external: IPV4_RE.test(src) ? !isPrivate(src) : false,
+      ioc: iocFor(src) ?? iocFor(dst),
+      rule,
+      count,
+    }
   }
+
+  // Hostname-only proxy lines: e.g. `host=FIN-WS-01 url=https://bad.tld/path`
+  const proxyHost = /\bhost=([\w.-]+)/.exec(text)?.[1]
+  const urlMatch = /\burl=(https?):\/\/([\w.-]+)(?::(\d+))?/i.exec(text)
+  if (proxyHost && urlMatch) {
+    const src = proxyHost
+    const scheme = urlMatch[1]!.toLowerCase()
+    const dst = urlMatch[2]!
+    const dport = urlMatch[3] ?? explicitDport ?? (scheme === 'https' ? '443' : '80')
+    return {
+      t: line.t,
+      src,
+      sport: '—',
+      dst,
+      dport,
+      action,
+      source: line.source,
+      external: IPV4_RE.test(src) ? !isPrivate(src) : false,
+      ioc: iocFor(src) ?? iocFor(dst),
+      rule,
+      count,
+    }
+  }
+
+  return null
 }
 
 export interface DnsQuery {
@@ -86,11 +130,27 @@ export interface IdsHit {
   msg: string
   extIp: string
   intIp: string
+  severity?: string
+  classification?: string
 }
 
 export function parseIds(line: { t: number; source: string; text: string }): IdsHit | null {
   if (line.source !== 'ids') return null
-  const m = line.text.match(/\[1:(\d+):(\d+)\]\s+(.*?)\s+([\d.]+)\s+->\s+([\d.]+)/)
+  const m = line.text.match(/\[1:(\d+):(\d+)\]\s+(.*?)\s+([\d.]+)(?::\d+)?\s+->\s+([\d.]+)(?::\d+)?/)
   if (!m) return null
-  return { t: line.t, sigId: `1:${m[1]}:${m[2]}`, msg: m[3], extIp: m[4], intIp: m[5] }
+  const classification = /\[Classification:\s*([^\]]+)\]/i.exec(line.text)?.[1]?.trim()
+    ?? /\bclass(?:ification)?=([\w-]+)/i.exec(line.text)?.[1]?.trim()
+  const prio = /\[Priority:\s*(\d+)\]/i.exec(line.text)?.[1]
+  const sevField = /\bsev(?:erity)?=([\w-]+)/i.exec(line.text)?.[1]
+  const severity = sevField ?? (prio === '1' ? 'Critical' : prio === '2' ? 'High' : prio === '3' ? 'Medium' : prio === '4' ? 'Low' : undefined)
+  const msg = m[3]!.replace(/\s*\[(?:Classification|Priority):[^\]]*\]/gi, '').trim()
+  return {
+    t: line.t,
+    sigId: `1:${m[1]}:${m[2]}`,
+    msg,
+    extIp: m[4]!,
+    intIp: m[5]!,
+    ...(severity ? { severity } : {}),
+    ...(classification ? { classification } : {}),
+  }
 }

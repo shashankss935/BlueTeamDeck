@@ -29,11 +29,11 @@ import {
   BadgeCheck, Trash2, Download, Eye, EyeOff, RefreshCw, Copy, Check, AlertTriangle, CalendarClock,
 } from 'lucide-react'
 
-import type { ProfileSlice, PublicSection } from '@/lib/soc/profile-shared'
+import type { ProfileActivityDay, ProfileSlice, PublicSection } from '@/lib/soc/profile-shared'
 import { PUBLIC_SECTIONS } from '@/lib/soc/profile-shared'
 import { clearAccountBrowserCache, profileBelongsToAccount, PERSONAL_SCOPE_LABEL, SHARED_FLOOR_LABEL } from '@/lib/soc/account-scope'
 
-/* ---------------- types ---------------- */
+/* ---------------- types & helpers ---------------- */
 
 type Msg = { kind: 'error' | 'ok'; text: string } | null
 
@@ -44,6 +44,45 @@ const fmtDate = (iso: string | null | undefined) => {
 const fmtDateTime = (iso: string | null | undefined) => {
   if (!iso) return '—'
   try { return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) } catch { return iso }
+}
+
+const HTTPS_URL_RE = /^https:\/\/[\w.-]+\.[a-z]{2,}(\/[\w\-./?%&=]*)?$/i
+const SOCIAL_HOSTS: Record<'github' | 'linkedin', Set<string>> = {
+  github: new Set(['github.com', 'www.github.com']),
+  linkedin: new Set(['linkedin.com', 'www.linkedin.com']),
+}
+
+function validateSocialUrl(provider: 'github' | 'linkedin', raw: string): string | null {
+  const v = raw.trim()
+  if (!v) return null
+  if (v.length > 200 || !HTTPS_URL_RE.test(v)) {
+    return `Enter a valid https://${provider}.com/… URL`
+  }
+  try {
+    const parsed = new URL(v)
+    const host = parsed.hostname.toLowerCase()
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !SOCIAL_HOSTS[provider].has(host)) {
+      return `URL must use https:// on ${provider}.com`
+    }
+  } catch {
+    return `Enter a valid https://${provider}.com/… URL`
+  }
+  return null
+}
+
+function activityTone(count: number): string {
+  if (count <= 0) return 'border-sd-line-soft bg-sd-surface2'
+  if (count === 1) return 'border-sd-cobalt/35 bg-sd-cobalt/25'
+  if (count <= 3) return 'border-sd-cobalt/55 bg-sd-cobalt/55'
+  return 'border-sd-cobalt-deep bg-sd-cobalt'
+}
+
+function groupActivityWeeks(days: ProfileActivityDay[]): ProfileActivityDay[][] {
+  const weeks: ProfileActivityDay[][] = []
+  for (let i = 0; i < days.length; i += 7) {
+    weeks.push(days.slice(i, i + 7))
+  }
+  return weeks
 }
 
 /* ---------------- the view ---------------- */
@@ -130,18 +169,19 @@ export function ProfileView() {
           Live queue counts, SLA pressure and generated-alert totals are the {SHARED_FLOOR_LABEL.toLowerCase()} and are not shown as your progress here.
         </p>
       </div>
-      <IdentityHeader profile={profile} msg={msg} post={post} isGuest={!!user?.isGuest} />
+      <IdentityHeader profile={profile} post={post} setMsg={setMsg} isGuest={!!user?.isGuest} />
       <WorkspaceProgress profile={profile} />
       <AcademyProgress profile={profile} />
+      <SkillsAndActivityPanel profile={profile} />
       <AssignmentsPanel profile={profile} />
       <SecurityPanel profile={profile} post={post} setMsg={setMsg} reload={load} />
-      <ConnectedAccounts profile={profile} post={post} />
+      <ConnectedAccounts profile={profile} post={post} setMsg={setMsg} />
       <BenchmarkPanel profile={profile} post={post} />
       <DangerZone profile={profile} post={post} />
       {msg ? (
         <p
           role={msg.kind === 'error' ? 'alert' : 'status'}
-          className={`sticky bottom-3 z-10 mt-4 rounded border px-3 py-2 text-[12px] shadow-sm ${msg.kind === 'error' ? 'border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 text-sd-sevcrit' : 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text'}`}
+          className={`sticky bottom-3 z-10 mt-4 rounded border bg-sd-surface px-3 py-2 text-[12px] shadow-md ${msg.kind === 'error' ? 'border-sd-sevcrit-btn/50 text-sd-sevcrit' : 'border-sd-mint/50 text-sd-mint-text'}`}
         >
           {msg.text}
         </p>
@@ -152,17 +192,30 @@ export function ProfileView() {
 
 /* ---------------- identity header ---------------- */
 
-function IdentityHeader({ profile, msg, post, isGuest = false }: { profile: ProfileSlice; msg: Msg; isGuest?: boolean; post: (b: Record<string, unknown>, onOk?: (j: Record<string, unknown>) => void) => Promise<boolean> }) {
+function IdentityHeader({ profile, post, setMsg, isGuest = false }: {
+  profile: ProfileSlice
+  isGuest?: boolean
+  post: (b: Record<string, unknown>, onOk?: (j: Record<string, unknown>) => void) => Promise<boolean>
+  setMsg: (m: Msg) => void
+}) {
   const u = profile.identity
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(u.displayName ?? '')
   const [initials, setInitials] = useState(u.avatar.initials)
   const [color, setColor] = useState(u.avatar.color)
+  const [saving, setSaving] = useState(false)
 
   const save = async () => {
-    const okName = await post({ action: 'rename', displayName: name })
-    const okAvatar = await post({ action: 'avatar', initials, color })
-    if (okName && okAvatar) setEditing(false)
+    setSaving(true)
+    try {
+      const ok = await post(
+        { action: 'identity', displayName: name, avatar: { initials, color } },
+        () => setMsg({ kind: 'ok', text: 'Identity updated.' }),
+      )
+      if (ok) setEditing(false)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const logout = () => {
@@ -251,7 +304,7 @@ function IdentityHeader({ profile, msg, post, isGuest = false }: { profile: Prof
             <span className="mt-1 block font-mono text-[9.5px] text-sd-sec-dim">Readable in light and dark themes</span>
           </label>
           <div className="sm:col-span-3">
-            <Button onClick={() => void save()}>Save identity</Button>
+            <Button disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save identity'}</Button>
           </div>
         </div>
       ) : null}
@@ -259,7 +312,6 @@ function IdentityHeader({ profile, msg, post, isGuest = false }: { profile: Prof
       {/* the emails verified-state: this auth system has no verification email flow;
           the honest state is a plain "verified at signup" for password accounts and
           "provider-verified" for OAuth links — shown in Connected accounts below */}
-      {msg ? <p className="mt-3 text-[12px]" role={msg.kind === 'error' ? 'alert' : 'status'}>{msg.text}</p> : null}
     </Panel>
   )
 }
@@ -429,6 +481,113 @@ function WorkspaceProgress({ profile }: { profile: ProfileSlice }) {
   )
 }
 
+/* ---------------- skills, activity & streak ---------------- */
+
+function SkillsAndActivityPanel({ profile }: { profile: ProfileSlice }) {
+  const skills = profile.skills ?? []
+  const activity = profile.activity ?? []
+  const weeks = activity.length ? groupActivityWeeks(activity) : []
+  const activeDays = activity.filter((d) => d.count > 0).length
+  const totalActions = activity.reduce((sum, d) => sum + d.count, 0)
+  const w = profile.workspace
+
+  return (
+    <Panel title="Skills, activity & streak" right={<span className="font-mono text-[10px] text-sd-sec-mid">verified server-derived data</span>}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded border border-sd-line-soft bg-sd-surface p-3">
+          <div className="font-mono text-[10px] uppercase tracking-wider text-sd-sec-mid">Streak</div>
+          <div className="mt-1 text-xl font-extrabold">{w.streak}<span className="ml-1.5 text-sm font-semibold text-sd-sec-mid">current</span></div>
+          <div className="text-[12px] text-sd-sec">best {w.bestStreak}</div>
+        </div>
+        <div className="rounded border border-sd-line-soft bg-sd-surface p-3">
+          <div className="font-mono text-[10px] uppercase tracking-wider text-sd-sec-mid">Active days (12 wk)</div>
+          <div className="mt-1 text-xl font-extrabold">{activeDays}<span className="text-sm font-bold text-sd-sec-mid"> / {activity.length || 84}</span></div>
+          <div className="text-[12px] text-sd-sec">{totalActions ? `${totalActions} recorded ${totalActions === 1 ? 'action' : 'actions'}` : 'no activity recorded yet'}</div>
+        </div>
+        <div className="rounded border border-sd-line-soft bg-sd-surface p-3">
+          <div className="font-mono text-[10px] uppercase tracking-wider text-sd-sec-mid">Domains measured</div>
+          <div className="mt-1 text-xl font-extrabold">{skills.length}</div>
+          <div className="text-[12px] text-sd-sec">{skills.length ? 'from labs, lessons & exams' : 'no graded domains yet'}</div>
+        </div>
+      </div>
+
+      <h3 className="mt-5 text-[12px] font-bold uppercase tracking-[0.14em] text-sd-sec">Domain mastery</h3>
+      {skills.length === 0 ? (
+        <p className="mt-2 text-[12px] text-sd-sec-mid">no graded skills yet — complete lessons, training labs, or exams to build mastery</p>
+      ) : (
+        <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+          {skills.map((skill) => {
+            const clamped = Math.max(0, Math.min(100, Math.round(skill.score)))
+            return (
+              <li key={skill.domain} className="rounded border border-sd-line-soft bg-sd-surface p-3 text-[12px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-sd-ink">{skill.label}</span>
+                  <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-sd-cobalt-text">{clamped}%</span>
+                </div>
+                <div
+                  className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-sd-line"
+                  role="progressbar"
+                  aria-label={`${skill.label} mastery`}
+                  aria-valuenow={clamped}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div className="h-full rounded-full bg-sd-cobalt" style={{ width: `${clamped}%` }} />
+                </div>
+                <div className="mt-1 font-mono text-[10px] text-sd-sec-dim">
+                  {skill.evidence} graded {skill.evidence === 1 ? 'item' : 'items'}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      <h3 className="mt-5 text-[12px] font-bold uppercase tracking-[0.14em] text-sd-sec">Activity heatmap (last 12 weeks, UTC)</h3>
+      {weeks.length === 0 ? (
+        <p className="mt-2 text-[12px] text-sd-sec-mid">no activity timeline available yet</p>
+      ) : (
+        <div className="mt-2 rounded border border-sd-line-soft bg-sd-surface p-3">
+          {totalActions === 0 ? (
+            <p className="mb-2 text-[12px] text-sd-sec-mid">no recorded lessons, labs, or submitted exams in the last 12 weeks yet</p>
+          ) : null}
+          <div className="overflow-x-auto pb-1">
+            <div className="inline-flex gap-1" role="img" aria-label={`12-week activity heatmap: ${activeDays} active days and ${totalActions} recorded actions`}>
+              {weeks.map((week, wIdx) => (
+                <div key={week[0]?.date ?? wIdx} className="grid grid-rows-7 gap-1">
+                  {week.map((day) => (
+                    <div
+                      key={day.date}
+                      title={`${day.date}: ${day.count} ${day.count === 1 ? 'action' : 'actions'}`}
+                      className={`h-3.5 w-3.5 rounded-[3px] border ${activityTone(day.count)}`}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-sd-sec-dim">
+            <span>{activity[0]?.date ?? '12 weeks ago'}</span>
+            <span className="flex items-center gap-1">
+              Less
+              <span className="inline-block h-2.5 w-2.5 rounded-[2px] border border-sd-line-soft bg-sd-surface2" aria-hidden />
+              <span className="inline-block h-2.5 w-2.5 rounded-[2px] border border-sd-cobalt/35 bg-sd-cobalt/25" aria-hidden />
+              <span className="inline-block h-2.5 w-2.5 rounded-[2px] border border-sd-cobalt/55 bg-sd-cobalt/55" aria-hidden />
+              <span className="inline-block h-2.5 w-2.5 rounded-[2px] border border-sd-cobalt-deep bg-sd-cobalt" aria-hidden />
+              More
+            </span>
+            <span>{activity[activity.length - 1]?.date ?? 'Today'}</span>
+          </div>
+        </div>
+      )}
+
+      <p className="mt-3 font-mono text-[9.5px] text-sd-sec-dim">
+        Enabling Skills matrix, Activity, or Streak in Public profile &amp; privacy exports this real verified data to your /p/[slug] page.
+      </p>
+    </Panel>
+  )
+}
+
 /* ---------------- assignments ---------------- */
 
 function AssignmentsPanel({ profile }: { profile: ProfileSlice }) {
@@ -485,6 +644,8 @@ function SecurityPanel({ profile, post, setMsg, reload }: {
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [show, setShow] = useState(false)
+  const [revokingId, setRevokingId] = useState<string | null>(null)
+  const [revokeError, setRevokeError] = useState<string | null>(null)
 
   const changePw = async () => {
     const ok = await post({ action: 'change-password', current, next })
@@ -492,6 +653,30 @@ function SecurityPanel({ profile, post, setMsg, reload }: {
       setCurrent(''); setNext('')
       setMsg({ kind: 'ok', text: 'Password changed — other sessions were signed out.' })
       await reload()
+    }
+  }
+
+  const revokeSession = async (sessionId: string) => {
+    setRevokeError(null)
+    setRevokingId(sessionId)
+    try {
+      const r = await fetch('/api/soc/auth', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'revoke-session', sessionId }),
+        signal: AbortSignal.timeout(15000),
+      })
+      const j = (await r.json().catch(() => null)) as { message?: string } | null
+      if (!r.ok) {
+        setRevokeError(j?.message ?? `Could not revoke session (${r.status}).`)
+        return
+      }
+      setMsg({ kind: 'ok', text: 'Session revoked.' })
+      await reload()
+    } catch {
+      setRevokeError('Could not reach the auth service to revoke that session — retry.')
+    } finally {
+      setRevokingId(null)
     }
   }
 
@@ -548,20 +733,23 @@ function SecurityPanel({ profile, post, setMsg, reload }: {
                     <Button
                       variant="outline"
                       className="h-7 px-2 text-[11px]"
-                      onClick={() => void fetch('/api/soc/auth', {
-                        method: 'POST', headers: { 'content-type': 'application/json' },
-                        body: JSON.stringify({ action: 'revoke-session', sessionId: sess.id }),
-                      }).then(() => reload())}
+                      disabled={revokingId === sess.id}
+                      onClick={() => void revokeSession(sess.id)}
                     >
-                      revoke
+                      {revokingId === sess.id ? 'revoking…' : 'revoke'}
                     </Button>
                   ) : null}
                 </div>
               </li>
             ))}
           </ul>
+          {revokeError ? (
+            <p role="alert" className="mt-2 rounded border border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 px-2.5 py-1.5 text-[12px] text-sd-sevcrit">
+              {revokeError}
+            </p>
+          ) : null}
           {s.sessions.length > 1 ? (
-            <Button variant="outline" className="mt-2" onClick={() => void post({ action: 'revoke-other-sessions' })}>
+            <Button variant="outline" className="mt-2" onClick={() => { setRevokeError(null); void post({ action: 'revoke-other-sessions' }) }}>
               Revoke all other sessions
             </Button>
           ) : null}
@@ -590,7 +778,133 @@ function SecurityPanel({ profile, post, setMsg, reload }: {
 
 /* ---------------- connected accounts ---------------- */
 
-function ConnectedAccounts({ profile, post }: { profile: ProfileSlice; post: (b: Record<string, unknown>, onOk?: (j: Record<string, unknown>) => void) => Promise<boolean> }) {
+function SocialLinkRow({
+  provider,
+  savedUrl,
+  post,
+  setMsg,
+}: {
+  provider: 'github' | 'linkedin'
+  savedUrl: string
+  post: (b: Record<string, unknown>, onOk?: (j: Record<string, unknown>) => void) => Promise<boolean>
+  setMsg: (m: Msg) => void
+}) {
+  const [value, setValue] = useState(savedUrl)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setValue(savedUrl)
+    setError(null)
+  }, [savedUrl])
+
+  const trimmed = value.trim()
+  const changed = trimmed !== savedUrl
+  const label = provider === 'github' ? 'GitHub' : 'LinkedIn'
+
+  const save = async () => {
+    if (!trimmed) {
+      if (!savedUrl) return
+      setError(null)
+      setSaving(true)
+      try {
+        await post(
+          { action: 'social-remove', provider },
+          () => setMsg({ kind: 'ok', text: `${label} URL removed.` }),
+        )
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
+    const validationError = validateSocialUrl(provider, trimmed)
+    if (validationError) {
+      setError(validationError)
+      return
+    }
+    setError(null)
+    setSaving(true)
+    try {
+      await post(
+        { action: 'social-upsert', provider, url: trimmed },
+        () => setMsg({ kind: 'ok', text: `${label} URL saved.` }),
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="rounded border border-sd-line-soft bg-sd-surface p-3">
+      <label className="block">
+        <span className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-sd-sec-mid">
+          {provider === 'github' ? <Github className="h-3.5 w-3.5" aria-hidden /> : <Linkedin className="h-3.5 w-3.5" aria-hidden />}
+          {provider} URL {savedUrl ? '(public if Social links is enabled)' : ''}
+        </span>
+        <div className="flex gap-2">
+          <input
+            type="url"
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value)
+              if (error) setError(null)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                void save()
+              }
+            }}
+            maxLength={200}
+            placeholder={provider === 'github' ? 'https://github.com/you' : 'https://linkedin.com/in/you'}
+            className="h-9 w-full min-w-0 rounded-md border border-sd-line-soft bg-sd-base px-3 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9 shrink-0 px-3 text-[12px]"
+            disabled={saving || !changed}
+            onClick={() => void save()}
+          >
+            {saving ? 'Saving…' : 'Save'}
+          </Button>
+          {savedUrl ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 shrink-0 px-2.5 text-[11px] text-sd-sec-mid"
+              disabled={saving}
+              onClick={() => {
+                setError(null)
+                setSaving(true)
+                void post(
+                  { action: 'social-remove', provider },
+                  () => setMsg({ kind: 'ok', text: `${label} URL removed.` }),
+                ).finally(() => setSaving(false))
+              }}
+            >
+              Remove
+            </Button>
+          ) : null}
+        </div>
+      </label>
+      <p className="mt-1 font-mono text-[9.5px] text-sd-sec-dim">
+        Requires an HTTPS URL on {provider}.com (e.g. {provider === 'github' ? 'https://github.com/you' : 'https://linkedin.com/in/you'}).
+      </p>
+      {error ? (
+        <p role="alert" className="mt-1 text-[11px] text-sd-sevcrit">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function ConnectedAccounts({ profile, post, setMsg }: {
+  profile: ProfileSlice
+  post: (b: Record<string, unknown>, onOk?: (j: Record<string, unknown>) => void) => Promise<boolean>
+  setMsg: (m: Msg) => void
+}) {
   const s = profile.security
   const hasGoogle = s.providers.some((p) => p.provider === 'google')
   const hasApple = s.providers.some((p) => p.provider === 'apple')
@@ -637,26 +951,7 @@ function ConnectedAccounts({ profile, post }: { profile: ProfileSlice; post: (b:
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
         {(['github', 'linkedin'] as const).map((p) => {
           const link = profile.social.find((x) => x.provider === p)
-          return (
-            <label key={p} className="block rounded border border-sd-line-soft bg-sd-surface p-3">
-              <span className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-sd-sec-mid">
-                {p === 'github' ? <Github className="h-3.5 w-3.5" aria-hidden /> : <Linkedin className="h-3.5 w-3.5" aria-hidden />} {p} URL {link ? '(public if the social section is public)' : ''}
-              </span>
-              <div className="flex gap-2">
-                <input
-                  defaultValue={link?.url ?? ''}
-                  placeholder={`https://${p}.com/you`}
-                  onBlur={async (e) => {
-                    const v = e.target.value.trim()
-                    if (v === (link?.url ?? '')) return
-                    if (!v) await post({ action: 'social-remove', provider: p })
-                    else await post({ action: 'social-upsert', provider: p, url: v })
-                  }}
-                  className="h-9 w-full min-w-0 rounded-md border border-sd-line-soft bg-sd-base px-3 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70"
-                />
-              </div>
-            </label>
-          )
+          return <SocialLinkRow key={p} provider={p} savedUrl={link?.url ?? ''} post={post} setMsg={setMsg} />
         })}
       </div>
     </Panel>
@@ -669,15 +964,17 @@ const SECTION_LABELS: Record<PublicSection, string> = {
   identity: 'Identity header (name, member-since)',
   rank: 'Rank + XP',
   badges: 'Badges earned',
-  skills: 'Skills matrix',
-  activity: 'Activity',
+  skills: 'Skills matrix (verified mastery bars)',
+  activity: 'Activity (12-week verified heatmap)',
   completions: 'Completed courses + exams',
   certificates: 'Platform certificates',
   extCerts: 'External certifications (self-reported)',
   social: 'Social links',
-  streak: 'Streak',
+  streak: 'Streak (verified current & best)',
   recruiter: 'Recruiter summary',
 }
+
+const VERIFIED_SHOWCASE_SECTIONS = new Set<PublicSection>(['skills', 'activity', 'streak'])
 
 function BenchmarkPanel({ profile, post }: { profile: ProfileSlice; post: (b: Record<string, unknown>, onOk?: (j: Record<string, unknown>) => void) => Promise<boolean> }) {
   const desk = useDeskDialog()
@@ -751,11 +1048,19 @@ function BenchmarkPanel({ profile, post }: { profile: ProfileSlice; post: (b: Re
       ) : null}
       <p className="mt-2 text-[12px] text-sd-sec-mid">This is a read-only showcase, not a login or guest invite. It never signs a visitor in or gives access to your account. Guest access is separate and admin-generated.</p>
       <h3 className="mt-4 text-[12px] font-bold uppercase tracking-[0.14em] text-sd-sec">Sections a visitor could see</h3>
+      <p className="mt-1 text-[11.5px] text-sd-sec-mid">
+        Skills matrix, Activity, and Streak now export real verified server-derived data (domain mastery bars, 12-week UTC heatmap, and personal streak) to <code className="font-mono text-[11px]">/p/[slug]</code>.
+      </p>
       <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
         {PUBLIC_SECTIONS.map((key) => (
           <li key={key} className="flex items-center justify-between gap-2 rounded border border-sd-line-soft bg-sd-surface px-3 py-2 text-[12px]">
-            <span>{SECTION_LABELS[key]}</span>
-            <label className="flex cursor-pointer items-center gap-1.5 font-mono text-[10px] uppercase">
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span>{SECTION_LABELS[key]}</span>
+              {VERIFIED_SHOWCASE_SECTIONS.has(key) ? (
+                <span className="rounded bg-sd-mint-wash px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-mint-text">live data</span>
+              ) : null}
+            </span>
+            <label className="flex shrink-0 cursor-pointer items-center gap-1.5 font-mono text-[10px] uppercase">
               <input
                 type="checkbox"
                 checked={p.sections[key] === 1}
@@ -783,6 +1088,47 @@ function BenchmarkPanel({ profile, post }: { profile: ProfileSlice; post: (b: Re
 function ExternalCerts({ profile, post }: { profile: ProfileSlice; post: (b: Record<string, unknown>, onOk?: (j: Record<string, unknown>) => void) => Promise<boolean> }) {
   const [name, setName] = useState('')
   const [issuer, setIssuer] = useState('')
+  const [obtainedAt, setObtainedAt] = useState('')
+  const [verifyUrl, setVerifyUrl] = useState('')
+  const [formError, setFormError] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const todayIso = new Date().toISOString().slice(0, 10)
+
+  const handleAdd = async () => {
+    const trimmedName = name.trim()
+    const trimmedIssuer = issuer.trim()
+    const trimmedUrl = verifyUrl.trim()
+    if (!trimmedName || !trimmedIssuer) return
+    if (trimmedUrl && (trimmedUrl.length > 200 || !HTTPS_URL_RE.test(trimmedUrl))) {
+      setFormError('Verification URL must be a valid https:// URL (max 200 characters).')
+      return
+    }
+    if (obtainedAt && Date.parse(obtainedAt) > Date.now() + 86_400_000) {
+      setFormError('The obtained date cannot be in the future.')
+      return
+    }
+    setFormError(null)
+    setAdding(true)
+    try {
+      const payload: Record<string, unknown> = {
+        action: 'extcert-add',
+        name: trimmedName,
+        issuer: trimmedIssuer,
+      }
+      if (obtainedAt) payload.obtainedAt = obtainedAt
+      if (trimmedUrl) payload.verifyUrl = trimmedUrl
+      const ok = await post(payload)
+      if (ok) {
+        setName('')
+        setIssuer('')
+        setObtainedAt('')
+        setVerifyUrl('')
+      }
+    } finally {
+      setAdding(false)
+    }
+  }
+
   return (
     <>
       <h3 className="mt-5 text-[12px] font-bold uppercase tracking-[0.14em] text-sd-sec">External certifications <span className="font-mono text-[9.5px] font-normal text-sd-sec-dim">(self-reported — never counted toward rank or skills)</span></h3>
@@ -802,18 +1148,34 @@ function ExternalCerts({ profile, post }: { profile: ProfileSlice; post: (b: Rec
       ) : (
         <p className="mt-2 text-[12px] text-sd-sec-mid">none added — Security+, CySA+, SC-200 and similar outside credentials belong here, clearly separate from platform certificates</p>
       )}
-      <div className="mt-2 flex flex-wrap gap-2">
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="certification name" maxLength={80} className="h-9 min-w-[140px] flex-1 rounded-md border border-sd-line-soft bg-sd-base px-3 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70" />
-        <input value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="issuer" maxLength={80} className="h-9 min-w-[120px] flex-1 rounded-md border border-sd-line-soft bg-sd-base px-3 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70" />
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Certification name</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. CompTIA Security+" maxLength={80} className="h-9 w-full rounded-md border border-sd-line-soft bg-sd-base px-3 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Issuer</span>
+          <input value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="e.g. CompTIA" maxLength={80} className="h-9 w-full rounded-md border border-sd-line-soft bg-sd-base px-3 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Obtained date <span className="font-normal text-sd-sec-dim">(optional)</span></span>
+          <input type="date" value={obtainedAt} max={todayIso} onChange={(e) => { setObtainedAt(e.target.value); if (formError) setFormError(null) }} className="h-9 w-full rounded-md border border-sd-line-soft bg-sd-base px-3 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Verification URL <span className="font-normal text-sd-sec-dim">(optional, https://)</span></span>
+          <input type="url" value={verifyUrl} onChange={(e) => { setVerifyUrl(e.target.value); if (formError) setFormError(null) }} placeholder="https://www.credly.com/badges/…" maxLength={200} className="h-9 w-full rounded-md border border-sd-line-soft bg-sd-base px-3 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70" />
+        </label>
+      </div>
+      {formError ? (
+        <p role="alert" className="mt-2 text-[11.5px] text-sd-sevcrit">{formError}</p>
+      ) : null}
+      <div className="mt-2">
         <Button
           variant="outline"
-          disabled={!name.trim() || !issuer.trim()}
-          onClick={async () => {
-            const ok = await post({ action: 'extcert-add', name, issuer })
-            if (ok) { setName(''); setIssuer('') }
-          }}
+          disabled={adding || !name.trim() || !issuer.trim()}
+          onClick={() => void handleAdd()}
         >
-          add
+          {adding ? 'Adding…' : 'add'}
         </Button>
       </div>
     </>
@@ -826,41 +1188,65 @@ function DangerZone({ profile, post }: { profile: ProfileSlice; post: (b: Record
   const [pw, setPw] = useState('')
   const [confirm, setConfirm] = useState('')
   const [armed, setArmed] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
   const isSoleAdmin = profile.identity.role === 'ADMIN'
+
+  const handleExport = async () => {
+    setExportError(null)
+    setExporting(true)
+    try {
+      const r = await fetch('/api/soc/profile', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'export' }),
+        signal: AbortSignal.timeout(20000),
+      })
+      if (!r.ok) {
+        const j = (await r.json().catch(() => null)) as { message?: string } | null
+        setExportError(j?.message ?? `Data export failed (${r.status}).`)
+        return
+      }
+      const blob = await r.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      const disp = r.headers.get('content-disposition') ?? ''
+      const match = /filename="?([^";]+)"?/i.exec(disp)
+      a.download = match?.[1] || 'blueteamdeck-profile.json'
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch {
+      setExportError('Data export request failed — check your connection and retry.')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <Panel title="Data export & account deletion" right={<span className="font-mono text-[10px] text-sd-sec-mid">your data, your call</span>}>
       <div className="flex flex-wrap items-center gap-3">
-        <a
-          href="#"
-          onClick={(e) => {
-            e.preventDefault()
-            void fetch('/api/soc/profile', {
-              method: 'POST', headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ action: 'export' }),
-            }).then(async (r) => {
-              if (!r.ok) return
-              const blob = await r.blob()
-              const url = URL.createObjectURL(blob)
-              const a = document.createElement('a')
-              a.href = url
-              a.download = 'blueteamdeck-profile.json'
-              a.click()
-              URL.revokeObjectURL(url)
-            })
-          }}
-          className="press flex min-h-9 items-center gap-1.5 rounded-md border border-sd-cobalt-deep/40 bg-sd-cobalt-deep/10 px-3 text-[12px] font-bold text-sd-cobalt-text hover:bg-sd-cobalt-deep/20"
+        <button
+          type="button"
+          disabled={exporting}
+          onClick={() => void handleExport()}
+          className="press flex min-h-9 items-center gap-1.5 rounded-md border border-sd-cobalt-deep/40 bg-sd-cobalt-deep/10 px-3 text-[12px] font-bold text-sd-cobalt-text hover:bg-sd-cobalt-deep/20 disabled:opacity-50"
         >
-          <Download className="h-3.5 w-3.5" aria-hidden /> Download my data (JSON)
-        </a>
+          <Download className="h-3.5 w-3.5" aria-hidden /> {exporting ? 'Preparing export…' : 'Download my data (JSON)'}
+        </button>
         <span className="font-mono text-[9.5px] text-sd-sec-dim">profile, progress, attempts, certificates — generated server-side from your session, rate-limited, audit-logged. no secrets, no grading truth, no other user's data.</span>
       </div>
+      {exportError ? (
+        <p role="alert" className="mt-2 rounded border border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 px-3 py-1.5 text-[12px] text-sd-sevcrit">
+          {exportError}
+        </p>
+      ) : null}
 
       <div className="mt-5 rounded border border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/5 p-4">
         <h3 className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-[0.14em] text-sd-sevcrit"><Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete account</h3>
         {isSoleAdmin ? (
           <p className="mt-2 text-[12px] text-sd-sevcrit">
-            This is the sole admin account — it cannot be deleted. Promote another admin in Administration first; a platform with zero admins is impossible by design.
+            This is the sole admin account — it cannot be deleted. Transfer admin ownership in Administration first; a platform with zero admins is impossible by design.
           </p>
         ) : (
           <>

@@ -17,40 +17,180 @@ import { EXAM_CATALOG, examKeyById, isExamPassedById, passMarkById } from '@/lib
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import { PLAYBOOKS } from '@/lib/soc/playbooks'
 import { evaluateIoa, loadRuleConfigs } from '@/lib/soc/ioa'
-import { Terminal, TerminalSquare, CircleDot, Download, Sparkles } from 'lucide-react'
+import {
+  TerminalSquare, CircleDot, Download, Sparkles, ArrowUpDown, ArrowUp, ArrowDown,
+  BarChart3, Bookmark, BookmarkPlus, Check, Code2, Copy, Search, Table2, Trash2, X,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { runSiemQuery, QUERY_LIMITS } from '@/lib/soc/shared/siem-query'
-import { runKqlQuery, TELEMETRY_DRILLS, gradeTelemetryDrill, KQL_HELP } from '@/lib/soc/shared/kql-engine'
+import { runSiemQuery, exportQuerySyntax, QUERY_LIMITS } from '@/lib/soc/shared/siem-query'
+import { runKqlQuery, KQL_TABLE_MAP, TELEMETRY_DRILLS, gradeTelemetryDrill, KQL_HELP } from '@/lib/soc/shared/kql-engine'
 import { terminalTranscriptTxt, downloadText } from '@/lib/soc/report-export'
 import type { AlertView } from '@/lib/soc/store'
 import { useAiTask } from './ai/ai-kit'
-import type {  NlQueryData  } from '@/lib/soc/ai-task-types'
+import type { NlQueryData } from '@/lib/soc/ai-task-types'
 
-interface Line { kind: 'in' | 'out' | 'err' | 'sys' | 'good'; text: string }
+interface Line { kind: 'in' | 'out' | 'err' | 'sys' | 'good'; text: string; at: number }
+
+interface SavedQuery {
+  id: string
+  query: string
+  savedAt: number
+}
+
+interface WorkbenchState {
+  source: 'spl' | 'kql' | 'events'
+  rawQuery: string
+  splQuery: string
+  columns: string[]
+  rows: Array<Record<string, string | number>>
+  meta: {
+    scanned: number
+    matched: number
+    returned: number
+    truncated: boolean
+    elapsedMs: number
+    stages?: string[]
+  }
+  isStatsLike: boolean
+}
+
+type DialectTab = 'spl' | 'kql' | 'esql'
 
 /** v33: the terminal is a workstation, not a view — scrollback and command
  *  history survive view switches and page reloads (capped, localStorage). */
 const SESSION_KEY = 'soc-terminal-session'
+const SAVED_QUERIES_KEY = 'soc-terminal-saved-v1'
+const DRILLS_DONE_KEY = 'soc-kql-drills-done-v1'
 const MAX_PERSISTED_LINES = 400
+const MAX_SAVED_QUERIES = 20
+
+function defaultLines(): Line[] {
+  const now = Date.now()
+  return [
+    { kind: 'sys', text: 'BlueTeamDeck SOC — query console v2.0', at: now },
+    { kind: 'sys', text: 'Live alert store + VM findings + internet intel. Type "help" for the command surface.', at: now },
+  ]
+}
 
 function loadSession(): { lines: Line[]; history: string[] } {
+  if (typeof window === 'undefined') return { lines: defaultLines(), history: [] }
   try {
     const raw = window.localStorage.getItem(SESSION_KEY)
-    if (!raw) throw new Error('no session')
-    const j = JSON.parse(raw) as { lines?: Line[]; history?: string[] }
-    const lines = Array.isArray(j.lines) ? j.lines.slice(-MAX_PERSISTED_LINES) : []
-    const history = Array.isArray(j.history) ? j.history.slice(0, 100) : []
-    return { lines, history }
+    if (!raw) return { lines: defaultLines(), history: [] }
+    const j = JSON.parse(raw) as { lines?: Array<Partial<Line>>; history?: string[] }
+    const fallbackNow = Date.now()
+    const lines: Line[] = Array.isArray(j.lines)
+      ? j.lines
+          .filter((item): item is Partial<Line> & { text: string } => typeof item?.text === 'string')
+          .slice(-MAX_PERSISTED_LINES)
+          .map((item) => ({
+            kind: item.kind === 'in' || item.kind === 'out' || item.kind === 'err' || item.kind === 'sys' || item.kind === 'good'
+              ? item.kind
+              : 'out',
+            text: item.text,
+            at: typeof item.at === 'number' && Number.isFinite(item.at) ? item.at : fallbackNow,
+          }))
+      : defaultLines()
+    const history = Array.isArray(j.history) ? j.history.filter((x): x is string => typeof x === 'string').slice(0, 100) : []
+    return { lines: lines.length ? lines : defaultLines(), history }
   } catch {
-    return {
-      lines: [
-        { kind: 'sys', text: 'BlueTeamDeck SOC — query console v2.0' },
-        { kind: 'sys', text: 'Live alert store + VM findings + internet intel. Type "help" for the command surface.' },
-      ],
-      history: [],
-    }
+    return { lines: defaultLines(), history: [] }
   }
 }
+
+function loadSavedQueries(): SavedQuery[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(SAVED_QUERIES_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as SavedQuery[]
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((x): x is SavedQuery => !!x && typeof x.query === 'string' && typeof x.id === 'string')
+      .slice(0, MAX_SAVED_QUERIES)
+  } catch {
+    return []
+  }
+}
+
+function persistSavedQueries(items: SavedQuery[]) {
+  if (typeof window === 'undefined') return
+  try { window.localStorage.setItem(SAVED_QUERIES_KEY, JSON.stringify(items.slice(0, MAX_SAVED_QUERIES))) } catch { /* quota / private */ }
+}
+
+function loadCompletedDrills(): string[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(DRILLS_DONE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    return [...new Set(parsed.filter((x): x is string => typeof x === 'string'))]
+  } catch {
+    return []
+  }
+}
+
+function persistCompletedDrills(ids: string[]) {
+  if (typeof window === 'undefined') return
+  try { window.localStorage.setItem(DRILLS_DONE_KEY, JSON.stringify([...new Set(ids)])) } catch { /* quota / private */ }
+}
+
+/** Pure deterministic integer hash (FNV-1a 32-bit) for realistic simulated telemetry values. */
+function deterministicRange(seed: string, min: number, max: number): number {
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  const span = Math.max(1, max - min + 1)
+  return min + ((h >>> 0) % span)
+}
+
+function pivotKindForColumn(col: string, val: string): 'ip' | 'host' | 'user' | 'domain' | 'hash' | null {
+  const c = col.toLowerCase()
+  const v = val.trim()
+  if (!v || v === '-' || v === '—') return null
+  if (c === 'src_ip' || c === 'dst_ip' || c === 'src' || c === 'dst' || c === 'ip' || c === 'remoteip' || c === 'destinationip') {
+    return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(v) || v.includes(':') ? 'ip' : null
+  }
+  if (c === 'host' || c === 'hostname' || c === 'devicename' || c === 'computer') return 'host'
+  if (c === 'user' || c === 'username' || c === 'account' || c === 'accountname' || c === 'userprincipalname') return 'user'
+  if (c === 'domain') return 'domain'
+  if (c === 'file_hash' || c === 'hash' || c === 'sha256') return 'hash'
+  return null
+}
+
+function isStatsQuery(raw: string): boolean {
+  return /\|\s*(stats|summarize|top|rare)\b/i.test(raw)
+}
+
+const KQL_TABLES_DISPLAY = [
+  'SecurityAlert', 'SecurityEvent', 'CommonSecurityLog',
+  'DeviceProcessEvents', 'DeviceFileEvents', 'DeviceRegistryEvents', 'DeviceNetworkEvents',
+  'SigninLogs', 'AuditLogs', 'IdentityLogonEvents',
+  'EmailEvents', 'EmailUrlInfo', 'EmailAttachmentInfo',
+  'CloudAppEvents', 'AzureActivity', 'AWSCloudTrail', 'ContainerLog',
+].filter((t) => t.toLowerCase() in KQL_TABLE_MAP)
+
+const SPL_INDEX_HINTS = [
+  'index=*', 'index=edr', 'index=ndr', 'index=dns', 'index=email', 'index=iam',
+  'index=proxy', 'index=siem', 'index=cloud', 'index=dlp', 'index=waf', 'index=k8s',
+  'index=ueba', 'index=cspm', 'index=sca', 'index=firewall', 'index=vpn', 'index=saas',
+  'severity=', 'host=', 'user=', 'src_ip=', 'dst_ip=', 'mitre_id=',
+  'stats', 'top', 'rare', 'where', 'sort', 'head', 'tail', 'dedup', 'table',
+]
+
+const KQL_OP_HINTS = [
+  ...KQL_TABLES_DISPLAY,
+  'where', 'project', 'summarize', 'order by', 'sort by', 'top', 'take', 'limit', 'distinct',
+]
+
+const EVENTS_FIELD_HINTS = [
+  'index=endpoint', 'index=identity', 'index=network', 'index=saas', 'index=cloud', 'index=dns', 'index=admin',
+  'host=', 'user=', 'src_ip=', 'dst_ip=', 'action=', 'outcome=', 'process=', 'cmd_line=',
+  'stats', 'fields', 'sort', 'head', 'dedup',
+]
 
 const HELP = `SOC query terminal v2 — available commands:
 
@@ -71,7 +211,7 @@ const HELP = `SOC query terminal v2 — available commands:
   stats                       queue + performance statistics
   geoip <ip>                  geolocate an IP (enrichment)
   whois <domain>              domain age/reputation summary
-  vt <hash>                   multi-engine consensus view
+  vt <hash>                   multi-engine consensus view (simulated telemetry)
   ioc <value>                 search the curated IOC database
   ioa                         behavioral IOA detections correlated from the live stream
   mitre <technique>           ATT&CK technique reference (e.g. mitre T1110)
@@ -83,15 +223,16 @@ const HELP = `SOC query terminal v2 — available commands:
   kql <KQL>                   bounded Sentinel / Defender XDR KQL search over live events
   sentinel <KQL>              alias for kql (Microsoft Sentinel tables)
   defender <KQL>              alias for kql (Defender XDR tables)
+  events <AST query>          server AST search over the normalized event pool
   drills                      list interactive KQL & SPL telemetry console drills
-  drill <id> | check <id> <q> view or grade a live drill (drill hint <id> requires Guide ON)
+  drill <list|id|check|hint>  view or grade a live drill (drill hint <id> requires Guide ON)
   exams                       certification exam status and best scores
   whoami                      your analyst profile summary
   history                     last 15 commands
   level                       your analyst standing
   clear                       clear the screen
 
-Try:  kql SecurityAlert | summarize count() by Severity  |  drills  |  query index=* | stats count by severity  |  vulns --kev`
+Try:  kql SecurityAlert | summarize count() by Severity  |  events index=endpoint | head 15  |  drills`
 
 const QUERY_HELP = `query — bounded SPL-style pipeline over the generated alert events
 
@@ -107,13 +248,13 @@ const QUERY_HELP = `query — bounded SPL-style pipeline over the generated aler
             risk template id title _time
   index=    edr ndr dns email iam proxy siem cloud dlp waf k8s ueba cspm sca  (* = all)
   commands  | stats count|dc|sum|avg|min|max(field) [as alias] by f1,f2
-            | where <terms>   | sort [+|-]field   | head N   | tail N
-            | dedup field     | table f1,f2       | fields f1,f2
+            | top|rare [limit] field   | where <terms>   | sort [+|-]field
+            | head N   | tail N   | dedup field   | table f1,f2   | fields f1,f2
   bounds    max ${QUERY_LIMITS.maxQueryLength} chars, ${QUERY_LIMITS.maxStages} pipeline stages, ${QUERY_LIMITS.maxRows} rows, ${QUERY_LIMITS.maxGroups} groups
   note      terms are ANDed; grading meta is not queryable — you see what an analyst sees`
 
 const COMMANDS = [
-  'help', 'alerts', 'search', 'query', 'spl', 'splunk', 'kql', 'sentinel', 'defender', 'drills', 'drill',
+  'help', 'alerts', 'search', 'query', 'spl', 'splunk', 'kql', 'sentinel', 'defender', 'events', 'drills', 'drill',
   'intel', 'vulns', 'net', 'incidents', 'playbooks',
   'shift', 'export', 'stats', 'geoip', 'whois', 'vt', 'ioc', 'ioa', 'mitre', 'academy',
   'glossary', 'history', 'level', 'whoami', 'clear', 'exams',
@@ -121,6 +262,7 @@ const COMMANDS = [
 
 const QUICK_CHIPS = [
   'kql SecurityAlert | summarize count() by Severity',
+  'events index=endpoint | head 15',
   'drills',
   'query index=* | stats count by severity',
   'intel 185.220.101.34',
@@ -133,13 +275,34 @@ const QUICK_CHIPS = [
 ]
 
 export function TerminalView() {
-  const { alerts, incidents, metrics, progress, shift, vm, logLines, guideMode } = useSoc(
-    useShallow((s) => ({ alerts: s.alerts, incidents: s.incidents, metrics: s.metrics, progress: s.progress, shift: s.shift, vm: s.vm, logLines: s.logLines, guideMode: s.guideMode })),
+  const { alerts, incidents, metrics, progress, shift, vm, logLines, guideMode, openEntityPivot, setIntelSeed, setView } = useSoc(
+    useShallow((s) => ({
+      alerts: s.alerts,
+      incidents: s.incidents,
+      metrics: s.metrics,
+      progress: s.progress,
+      shift: s.shift,
+      vm: s.vm,
+      logLines: s.logLines,
+      guideMode: s.guideMode,
+      openEntityPivot: s.openEntityPivot,
+      setIntelSeed: s.setIntelSeed,
+      setView: s.setView,
+    })),
   )
   const guideOff = guideMode === 'solo' || guideMode === 'review' || guideMode === 'off' || guideMode === 'certification'
-  const [lines, setLines] = useState<Line[]>(() => loadSession().lines)
+  const [hydrated, setHydrated] = useState(false)
+  const [lines, setLines] = useState<Line[]>(() => defaultLines())
   const [input, setInput] = useState('')
-  const [history, setHistory] = useState<string[]>(() => loadSession().history)
+  const [history, setHistory] = useState<string[]>([])
+  const [savedQueries, setSavedQueries] = useState<SavedQuery[]>([])
+  const [completedDrills, setCompletedDrills] = useState<string[]>([])
+  const [workbench, setWorkbench] = useState<WorkbenchState | null>(null)
+  const [sortCol, setSortCol] = useState<string | null>(null)
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  const [dialect, setDialect] = useState<DialectTab>('spl')
+  const [copiedDialect, setCopiedDialect] = useState<DialectTab | null>(null)
+  const [wbTab, setWbTab] = useState<'grid' | 'chart' | 'dialects'>('grid')
   const [hIdx, setHIdx] = useState(-1)
   const [busy, setBusy] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
@@ -149,6 +312,16 @@ export function TerminalView() {
   const [aiOpen, setAiOpen] = useState(false)
   const [aiInput, setAiInput] = useState('')
   const [aiResult, setAiResult] = useState<NlQueryData | null>(null)
+
+  // Hydrate persisted client-only state after mount to keep SSR clean
+  useEffect(() => {
+    const session = loadSession()
+    setLines(session.lines)
+    setHistory(session.history)
+    setSavedQueries(loadSavedQueries())
+    setCompletedDrills(loadCompletedDrills())
+    setHydrated(true)
+  }, [])
 
   async function askAi() {
     if (guideOff) { out('Guide Mode is OFF — AI query coaching is disabled in Solo/Review/Certification mode.', 'err'); return }
@@ -172,21 +345,63 @@ export function TerminalView() {
     }
   }
 
+  function saveCurrentQuery(raw?: string) {
+    const q = (raw ?? input.trim()) || workbench?.rawQuery || history[0] || ''
+    const trimmed = q.trim()
+    if (!trimmed) { out('Nothing to save yet — enter or run a query first.', 'sys'); return }
+    setSavedQueries((prev) => {
+      const deduped = prev.filter((item) => item.query.toLowerCase() !== trimmed.toLowerCase())
+      const next: SavedQuery[] = [{ id: `sq-${Date.now().toString(36)}`, query: trimmed, savedAt: Date.now() }, ...deduped].slice(0, MAX_SAVED_QUERIES)
+      persistSavedQueries(next)
+      return next
+    })
+    out(`Saved query (${Math.min(savedQueries.length + 1, MAX_SAVED_QUERIES)}/${MAX_SAVED_QUERIES}): ${trimmed}`, 'good')
+  }
+
+  function removeSavedQuery(id: string) {
+    setSavedQueries((prev) => {
+      const next = prev.filter((item) => item.id !== id)
+      persistSavedQueries(next)
+      return next
+    })
+  }
+
+  function markDrillDone(drillId: string) {
+    setCompletedDrills((prev) => {
+      if (prev.includes(drillId)) return prev
+      const next = [...prev, drillId]
+      persistCompletedDrills(next)
+      return next
+    })
+  }
+
+  function exportWorkbenchCsv() {
+    if (!workbench || !workbench.rows.length) return
+    const cols = workbench.columns
+    const csvRows = [
+      cols,
+      ...workbench.rows.map((r) => cols.map((c) => String(r[c] ?? ''))),
+    ]
+    const csv = csvRows.map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(',')).join('\n')
+    downloadText(`siem-${workbench.source}-results-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`, csv, 'text/csv;charset=utf-8')
+  }
+
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [lines.length, busy])
   useEffect(() => { inputRef.current?.focus() }, [])
 
   // v33: persist scrollback + history (debounced writes, capped payload)
   useEffect(() => {
+    if (!hydrated) return
     const t = setTimeout(() => {
       try {
         window.localStorage.setItem(SESSION_KEY, JSON.stringify({ lines: lines.slice(-MAX_PERSISTED_LINES), history: history.slice(0, 100) }))
       } catch { /* quota / private mode — session just won't persist */ }
     }, 400)
     return () => clearTimeout(t)
-  }, [lines, history])
+  }, [lines, history, hydrated])
 
   function out(text: string, kind: Line['kind'] = 'out') {
-    setLines((l) => [...l, { kind, text }])
+    setLines((l) => [...l, { kind, text, at: Date.now() }])
   }
 
   function printAlert(a: AlertView): string {
@@ -231,7 +446,7 @@ export function TerminalView() {
   async function exec(cmdline: string) {
     const cmd = cmdline.trim()
     if (!cmd) return
-    setLines((l) => [...l, { kind: 'in', text: cmd }])
+    setLines((l) => [...l, { kind: 'in', text: cmd, at: Date.now() }])
     setHistory((h) => [cmd, ...h].slice(0, 100))
     setHIdx(-1)
 
@@ -286,7 +501,11 @@ export function TerminalView() {
         if (!rest) { out(QUERY_HELP, 'sys'); break }
         const res = runSiemQuery(alerts, rest)
         if (!res.ok) { out(`query error: ${res.error}`, 'err'); break }
-        if (!res.rows.length) { out(`0 events matched (${res.meta.scanned} scanned) — widen the search expression.`, 'err'); break }
+        if (!res.rows.length) {
+          setWorkbench(null)
+          out(`0 events matched (${res.meta.scanned} scanned) — widen the search expression.`, 'err')
+          break
+        }
         const cols = res.columns.slice(0, 8)
         const cell = (v: string | number | undefined) => String(v ?? '').replace(/\s+/g, ' ').slice(0, 42)
         const widths = cols.map((c) => Math.min(Math.max(c.length, ...res.rows.slice(0, 50).map((r) => cell(r[c]).length)), 42))
@@ -294,6 +513,26 @@ export function TerminalView() {
         out(line())
         res.rows.forEach((r) => out(line(r)))
         out(`\n${res.meta.matched} matched · showing ${res.meta.returned}${res.meta.truncated ? ` (truncated at ${QUERY_LIMITS.maxRows})` : ''} · ${res.meta.scanned} scanned · ${res.meta.elapsedMs}ms · ${res.meta.stages.join(' → ')}`, 'sys')
+        const statsLike = isStatsQuery(rest)
+        setWorkbench({
+          source: 'spl',
+          rawQuery: `query ${rest}`,
+          splQuery: rest,
+          columns: res.columns,
+          rows: res.rows,
+          meta: {
+            scanned: res.meta.scanned,
+            matched: res.meta.matched,
+            returned: res.meta.returned,
+            truncated: res.meta.truncated,
+            elapsedMs: res.meta.elapsedMs,
+            stages: res.meta.stages,
+          },
+          isStatsLike: statsLike,
+        })
+        setSortCol(null)
+        setWbTab(statsLike ? 'chart' : 'grid')
+        setDialect('spl')
         break
       }
 
@@ -304,7 +543,11 @@ export function TerminalView() {
         if (!rest) { out(KQL_HELP, 'sys'); break }
         const res = runKqlQuery(alerts, rest)
         if (!res.ok) { out(`kql error: ${res.error}`, 'err'); break }
-        if (!res.rows.length) { out(`0 events matched in ${res.table ?? 'table'} (${res.meta.scanned} scanned) — widen the query.`, 'err'); break }
+        if (!res.rows.length) {
+          setWorkbench(null)
+          out(`0 events matched in ${res.table ?? 'table'} (${res.meta.scanned} scanned) — widen the query.`, 'err')
+          break
+        }
         const cols = res.columns.slice(0, 8)
         const cell = (v: string | number | undefined) => String(v ?? '').replace(/\s+/g, ' ').slice(0, 42)
         const widths = cols.map((c) => Math.min(Math.max(c.length, ...res.rows.slice(0, 50).map((r) => cell(r[c]).length)), 42))
@@ -312,28 +555,134 @@ export function TerminalView() {
         out(line())
         res.rows.forEach((r) => out(line(r)))
         out(`\n[KQL → SPL: ${res.compiledSpl}]\n${res.meta.matched} matched · showing ${res.meta.returned}${res.meta.truncated ? ` (truncated at ${QUERY_LIMITS.maxRows})` : ''} · ${res.meta.scanned} scanned · ${res.meta.elapsedMs}ms`, 'sys')
+        const statsLike = isStatsQuery(rest) || (res.compiledSpl ? isStatsQuery(res.compiledSpl) : false)
+        setWorkbench({
+          source: 'kql',
+          rawQuery: `kql ${rest}`,
+          splQuery: res.compiledSpl ?? rest,
+          columns: res.columns,
+          rows: res.rows,
+          meta: {
+            scanned: res.meta.scanned,
+            matched: res.meta.matched,
+            returned: res.meta.returned,
+            truncated: res.meta.truncated,
+            elapsedMs: res.meta.elapsedMs,
+            stages: res.meta.stages,
+          },
+          isStatsLike: statsLike,
+        })
+        setSortCol(null)
+        setWbTab(statsLike ? 'chart' : 'grid')
+        setDialect('kql')
+        break
+      }
+
+      // Server AST engine over the normalized shift event pool
+      case 'events': {
+        setBusy(true)
+        out(`ↆ running server AST search: "${rest || '*'}" …`, 'sys')
+        try {
+          const r = await fetch(`/api/soc/events?view=search&q=${encodeURIComponent(rest)}`, { cache: 'no-store' })
+          if (!r.ok) {
+            out(`events error: server returned HTTP ${r.status}`, 'err')
+            setBusy(false)
+            break
+          }
+          const data = (await r.json()) as {
+            ok: boolean
+            error?: string
+            columns?: string[]
+            rows?: Array<Record<string, string | number>>
+            meta?: {
+              scanned: number
+              matched: number
+              returned: number
+              truncated: boolean
+              stages?: string[]
+              elapsedMs: number
+            }
+          }
+          if (!data.ok) {
+            out(`events error: ${data.error ?? 'query failed'}`, 'err')
+            setBusy(false)
+            break
+          }
+          const rows = data.rows ?? []
+          const columns = data.columns ?? []
+          const meta = data.meta ?? { scanned: 0, matched: 0, returned: rows.length, truncated: false, elapsedMs: 0 }
+          if (!rows.length) {
+            setWorkbench(null)
+            out(`0 normalized events matched (${meta.scanned} scanned).`, 'err')
+            setBusy(false)
+            break
+          }
+          const cols = columns.slice(0, 8)
+          const cell = (v: string | number | undefined) => String(v ?? '').replace(/\s+/g, ' ').slice(0, 42)
+          const widths = cols.map((c) => Math.min(Math.max(c.length, ...rows.slice(0, 50).map((row) => cell(row[c]).length)), 42))
+          const line = (row?: Record<string, string | number>) => cols.map((c, i) => (row ? cell(row[c]) : c).padEnd(widths[i])).join('  ')
+          out(line())
+          rows.slice(0, 25).forEach((row) => out(line(row)))
+          if (rows.length > 25) out(`… ${rows.length - 25} more row(s) shown in the Results Workbench below.`, 'sys')
+          out(`\n[AST pool] ${meta.matched} matched · showing ${meta.returned}${meta.truncated ? ' (truncated)' : ''} · ${meta.scanned} scanned · ${meta.elapsedMs}ms${meta.stages?.length ? ` · ${meta.stages.join(' → ')}` : ''}`, 'sys')
+          const statsLike = isStatsQuery(rest)
+          setWorkbench({
+            source: 'events',
+            rawQuery: `events ${rest}`.trim(),
+            splQuery: rest || 'index=*',
+            columns,
+            rows,
+            meta,
+            isStatsLike: statsLike,
+          })
+          setSortCol(null)
+          setWbTab(statsLike ? 'chart' : 'grid')
+          setDialect('spl')
+        } catch {
+          out('events error: could not reach /api/soc/events.', 'err')
+        }
+        setBusy(false)
         break
       }
 
       case 'drills': {
-        out(`Interactive telemetry console drills (${TELEMETRY_DRILLS.length} — live execution graded):\n`)
+        const doneSet = new Set(completedDrills)
+        const doneCount = TELEMETRY_DRILLS.filter((d) => doneSet.has(d.id)).length
+        out(`Interactive telemetry console drills (${doneCount}/${TELEMETRY_DRILLS.length} completed — live execution graded):\n`)
         TELEMETRY_DRILLS.forEach((d) => {
-          out(`  ${d.id.padEnd(18)} [${d.seat}] ${d.platform.padEnd(18)} (${d.dialect.toUpperCase()})  ${d.title}`)
+          const mark = doneSet.has(d.id) ? '[✓]' : '[ ]'
+          out(`  ${mark} ${d.id.padEnd(18)} [${d.seat}] ${d.platform.padEnd(18)} (${d.dialect.toUpperCase()})  ${d.title}`)
         })
-        out('\nUsage:\n  drill <id>               show the prompt\n  drill check <id> <query> execute & grade your query\n  drill hint <id>          show a hint (Guide Mode ON only)', 'sys')
+        out('\nUsage:\n  drill list               list all drills with completion status\n  drill <id>               show the prompt\n  drill check <id> <query> execute & grade your query\n  drill hint <id>          show a hint (Guide Mode ON only)', 'sys')
         break
       }
 
       case 'drill': {
         const sub = (args[0] ?? '').toLowerCase()
-        if (!sub) { out('Usage: drill <id> | drill check <id> <query> | drill hint <id> (type "drills" to list)', 'err'); break }
+        if (!sub) { out('Usage: drill list | drill <id> | drill check <id> <query> | drill hint <id>', 'err'); break }
+        if (sub === 'list') {
+          const doneSet = new Set(completedDrills)
+          const doneCount = TELEMETRY_DRILLS.filter((d) => doneSet.has(d.id)).length
+          out(`Interactive telemetry console drills (${doneCount}/${TELEMETRY_DRILLS.length} completed):\n`)
+          TELEMETRY_DRILLS.forEach((d) => {
+            const mark = doneSet.has(d.id) ? '[✓]' : '[ ]'
+            out(`  ${mark} ${d.id.padEnd(18)} [${d.seat}] ${d.platform.padEnd(18)} (${d.dialect.toUpperCase()})  ${d.title}`)
+          })
+          break
+        }
         if (sub === 'check') {
           const id = args[1] ?? ''
           const q = args.slice(2).join(' ')
           if (!id || !q) { out('Usage: drill check <id> <query>', 'err'); break }
           const g = gradeTelemetryDrill(id, alerts, q)
           if (!g.ok) { out(g.feedback, 'err'); break }
-          out(`${g.passed ? '✓ ' : '✗ '}${g.feedback}${g.compiledSpl ? `\n  compiled SPL: ${g.compiledSpl}` : ''}`, g.passed ? 'good' : 'err')
+          if (g.passed) {
+            markDrillDone(g.drillId)
+            const totalDone = new Set([...completedDrills, g.drillId]).size
+            out(`✓ ${g.feedback}  [progress: ${totalDone}/${TELEMETRY_DRILLS.length}]${g.compiledSpl ? `\n  compiled SPL: ${g.compiledSpl}` : ''}`, 'good')
+          } else {
+            out(`✗ ${g.feedback}${g.compiledSpl ? `\n  compiled SPL: ${g.compiledSpl}` : ''}`, 'err')
+          }
           break
         }
         if (sub === 'hint') {
@@ -348,7 +697,8 @@ export function TerminalView() {
         }
         const d = TELEMETRY_DRILLS.find((x) => x.id === sub)
         if (!d) { out(`Unknown drill "${sub}". Type "drills" to list.`, 'err'); break }
-        out(`${d.id} — ${d.title}\n  platform: ${d.platform} (${d.dialect.toUpperCase()}) · seat: ${d.seat} · table/index: ${d.tableOrIndex}\n  prompt  : ${d.prompt}\n  submit  : drill check ${d.id} <your ${d.dialect.toUpperCase()} query>`)
+        const isDone = completedDrills.includes(d.id)
+        out(`${d.id} — ${d.title}${isDone ? '  [COMPLETED]' : ''}\n  platform: ${d.platform} (${d.dialect.toUpperCase()}) · seat: ${d.seat} · table/index: ${d.tableOrIndex}\n  prompt  : ${d.prompt}\n  submit  : drill check ${d.id} <your ${d.dialect.toUpperCase()} query>`)
         break
       }
 
@@ -516,18 +866,33 @@ export function TerminalView() {
 
       case 'vt': {
         if (!rest) { out('Usage: vt <hash-substring>', 'err'); break }
-        const a = alerts.find((x) => x.rawLog.toLowerCase().includes(rest.toLowerCase()))
+        const qLower = rest.toLowerCase()
+        const a = alerts.find((x) => x.rawLog.toLowerCase().includes(qLower))
         if (a) {
           // v13: verdict-neutral pre-classification — multi-engine consensus is
           // only revealed once the analyst has committed a disposition.
-          const detections = a.classification
-            ? (a.groundTruth === 'True Positive'
-              ? '42/72 — MALICIOUS'
-              : a.groundTruth === 'Benign True Positive'
-                ? '0/72 — benign / dual-use tool (authorized context)'
-                : '0/72 — no consensus on this sample')
-            : 'analysis queued across 72 engines — consensus pending (re-run after disposition)'
-          out(`${rest} (from ${a.id})\n  detections: ${detections}\n  family: ${a.type}\n  first seen: today (this session)\n  related alert: ${a.id} — ${a.title}`)
+          const intelHits = a.enrichment?.intelHits ?? []
+          const malHits = intelHits.filter((h) => /mal|bad|susp|high|phish|c2|tor|drop/i.test(h.verdict)).length
+          const seed = `${qLower}:${a.id}:${a.type}`
+          let detections: string
+          if (!a.classification) {
+            detections = 'analysis queued across 72 engines — consensus pending (re-run after disposition) [simulated telemetry]'
+          } else if (a.groundTruth === 'True Positive') {
+            const base = deterministicRange(seed, 19, 54)
+            const score = Math.min(68, base + malHits * 4)
+            const label = score >= 35 ? 'MALICIOUS' : 'SUSPICIOUS'
+            detections = `${score}/72 — ${label} [simulated telemetry · derived from alert enrichment]`
+          } else if (a.groundTruth === 'Benign True Positive') {
+            const score = deterministicRange(seed, 0, 3)
+            detections = `${score}/72 — benign / dual-use tool (authorized context) [simulated telemetry]`
+          } else {
+            const score = deterministicRange(seed, 0, 2)
+            detections = `${score}/72 — no malicious consensus on this sample [simulated telemetry]`
+          }
+          const enrichmentLine = intelHits.length
+            ? `\n  enrichment: ${intelHits.map((h) => `${h.source}=${h.verdict}`).join('; ')}`
+            : ''
+          out(`${rest} (from ${a.id})\n  detections: ${detections}\n  family: ${a.type}${enrichmentLine}\n  first seen: today (this session)\n  related alert: ${a.id} — ${a.title}\n  tip: run "intel ${rest}" for live CIRCL/keyed-VT sources`)
         } else {
           out(`${rest} — hash not observed in this session's telemetry. Run "intel ${rest}" to check it against live sources (CIRCL hashlookup + keyed VT).`, 'err')
         }
@@ -637,33 +1002,125 @@ export function TerminalView() {
     }
   }
 
-  // v14: tab completion — complete the first token against the command list
+  // v14: tab completion — first token commands + honest command-aware hints
   function complete() {
-    const parts = input.split(/\s+/)
+    const trailingSpace = /\s$/.test(input)
+    const rawParts = input.trim().length ? input.trim().split(/\s+/) : ['']
+    const parts = trailingSpace ? [...rawParts, ''] : rawParts
+    const cmd = parts[0].toLowerCase()
+
     if (parts.length <= 1) {
-      const matches = COMMANDS.filter((c) => c.startsWith(parts[0].toLowerCase()))
+      const matches = COMMANDS.filter((c) => c.startsWith(cmd))
       if (matches.length === 1) { setInput(matches[0] + ' '); return }
-      if (matches.length > 1) { out(`$ ${input}\n  ${matches.join('   ')}`, 'sys'); setInput(matches[0].startsWith(parts[0]) ? matches[0] : input); return }
-    } else {
-      // second-token hints per command
-      const hints: Record<string, string[]> = {
-        alerts: ['--sev', '--status', '-n'],
-        vulns: ['--sev', '--kev', '--sla', '-n'],
-        shift: ['start', 'end'],
-        mitre: ['T1110', 'T1566', 'T1078', 'T1059', 'T1486'],
-        intel: IOCS.slice(0, 5).map((i) => i.value),
-        search: IOCS.slice(0, 3).map((i) => i.value),
+      if (matches.length > 1) {
+        out(`$ ${input}\n  ${matches.join('   ')}`, 'sys')
+        setInput(matches[0].startsWith(parts[0]) ? matches[0] : input)
       }
-      const pool = hints[parts[0].toLowerCase()]
-      if (pool) {
-        const tok = parts[parts.length - 1].toLowerCase()
-        const m = pool.find((p) => p.toLowerCase().startsWith(tok) && p.toLowerCase() !== tok)
-        if (m) setInput([...parts.slice(0, -1), m].join(' '))
-      }
+      return
     }
+
+    const tok = parts[parts.length - 1].toLowerCase()
+    const applyPool = (pool: string[]) => {
+      const matches = pool.filter((p) => p.toLowerCase().startsWith(tok) && p.toLowerCase() !== tok)
+      if (!matches.length) return
+      if (matches.length > 1 && tok.length === 0) {
+        out(`$ ${input}\n  ${matches.slice(0, 14).join('   ')}`, 'sys')
+      }
+      const next = matches[0]
+      setInput([...parts.slice(0, -1), next].join(' '))
+    }
+
+    if (cmd === 'drill') {
+      if (parts.length === 2) {
+        applyPool(['list', 'check', 'hint', ...TELEMETRY_DRILLS.map((d) => d.id)])
+      } else if (parts.length === 3 && (parts[1].toLowerCase() === 'check' || parts[1].toLowerCase() === 'hint')) {
+        applyPool(TELEMETRY_DRILLS.map((d) => d.id))
+      }
+      return
+    }
+
+    const hints: Record<string, string[]> = {
+      alerts: ['--sev', '--status', '-n'],
+      vulns: ['--sev', '--kev', '--sla', '-n'],
+      query: SPL_INDEX_HINTS,
+      spl: SPL_INDEX_HINTS,
+      splunk: SPL_INDEX_HINTS,
+      kql: KQL_OP_HINTS,
+      sentinel: KQL_OP_HINTS,
+      defender: KQL_OP_HINTS,
+      events: EVENTS_FIELD_HINTS,
+      mitre: ['T1110', 'T1566', 'T1078', 'T1059', 'T1486'],
+      intel: IOCS.slice(0, 5).map((i) => i.value),
+      search: IOCS.slice(0, 3).map((i) => i.value),
+    }
+    const pool = hints[cmd]
+    if (pool) applyPool(pool)
   }
 
   const sysLines = useMemo(() => lines.length, [lines])
+  const drillsDoneCount = useMemo(
+    () => TELEMETRY_DRILLS.filter((d) => completedDrills.includes(d.id)).length,
+    [completedDrills],
+  )
+
+  const sortedRows = useMemo(() => {
+    if (!workbench) return []
+    const rows = workbench.rows
+    if (!sortCol) return rows
+    return [...rows].sort((a, b) => {
+      const av = a[sortCol]
+      const bv = b[sortCol]
+      const an = Number(av)
+      const bn = Number(bv)
+      const cmp = av !== '' && bv !== '' && !Number.isNaN(an) && !Number.isNaN(bn)
+        ? an - bn
+        : String(av ?? '').localeCompare(String(bv ?? ''))
+      return sortDir === 'asc' ? cmp : -cmp
+    })
+  }, [workbench, sortCol, sortDir])
+
+  const chartData = useMemo(() => {
+    if (!workbench || !workbench.isStatsLike || !workbench.rows.length) return null
+    const cols = workbench.columns
+    const numCol = cols.find((c) => /^(count|count_|value|total|sum_|avg_)/i.test(c))
+      ?? cols.find((c) => workbench.rows.some((r) => typeof r[c] === 'number' || (String(r[c] ?? '') !== '' && !Number.isNaN(Number(r[c])))))
+    const labelCol = cols.find((c) => c !== numCol)
+    if (!numCol || !labelCol) return null
+    const items = workbench.rows
+      .map((r) => ({ label: String(r[labelCol] ?? '(empty)') || '(empty)', value: Number(r[numCol]) || 0 }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 10)
+    const maxVal = Math.max(1, ...items.map((it) => it.value))
+    return { numCol, labelCol, items, maxVal }
+  }, [workbench])
+
+  const dialectExport = useMemo(() => {
+    if (!workbench) return null
+    const res = exportQuerySyntax(workbench.splQuery)
+    if (!res.ok) return null
+    return {
+      spl: res.variants[0],
+      kql: res.variants[1],
+      esql: res.variants[2],
+    }
+  }, [workbench])
+
+  function handleSort(col: string) {
+    if (sortCol === col) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSortCol(col)
+      setSortDir('desc')
+    }
+  }
+
+  function copyDialectCode(tab: DialectTab, code: string) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(code).catch(() => { /* clipboard denied */ })
+    }
+    setCopiedDialect(tab)
+    setTimeout(() => setCopiedDialect((prev) => (prev === tab ? null : prev)), 1500)
+  }
 
   return (
     <div className="space-y-3">
@@ -675,12 +1132,15 @@ export function TerminalView() {
           <p className="text-xs text-sd-sec-mid">Query the live store the way you would query Splunk (SPL) or Sentinel (KQL) — filter, pivot, enrich, export. Tab completes commands.</p>
         </div>
         <div className="flex items-center gap-3 text-[10px] text-sd-sec-dim">
+          <span className="rounded border border-sd-line bg-sd-surface/60 px-2 py-0.5 font-mono text-[10px] text-sd-sec-strong">
+            Drills <span className={cn('font-bold', drillsDoneCount === TELEMETRY_DRILLS.length ? 'text-sd-mint-text' : 'text-sd-cobalt-text')}>{drillsDoneCount}/{TELEMETRY_DRILLS.length}</span>
+          </span>
           <span className="flex items-center gap-1"><CircleDot className="h-3 w-3 text-sd-mint" /> {sysLines} lines</span>
           {busy ? <span className="text-sd-sevhigh">● working…</span> : null}
-          {/* v33: take the session with you */}
+          {/* v33: take the session with you (real per-line timestamps) */}
           <button
             onClick={() => downloadText('siem-terminal-transcript.txt', terminalTranscriptTxt(
-              lines.map((l) => ({ at: Date.now(), cmd: l.kind === 'in' ? l.text : undefined, out: l.text })),
+              lines.map((l) => ({ at: l.at, cmd: l.kind === 'in' ? l.text : undefined, out: l.text })),
             ))}
             className="flex min-h-[24px] items-center gap-1 rounded border border-sd-line px-1.5 font-semibold uppercase tracking-wide text-sd-sec-mid transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
             title="Download the full session transcript (.txt) — survives `clear`"
@@ -701,6 +1161,48 @@ export function TerminalView() {
             {c}
           </button>
         ))}
+      </div>
+
+      {/* Saved Queries bar (persisted in localStorage, max 20) */}
+      <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-sd-line bg-sd-surface/50 px-2.5 py-2">
+        <span className="flex shrink-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">
+          <Bookmark className="h-3 w-3 text-sd-cobalt-text" /> Saved ({savedQueries.length}/{MAX_SAVED_QUERIES})
+        </span>
+        <button
+          onClick={() => saveCurrentQuery()}
+          className="flex shrink-0 items-center gap-1 rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-0.5 text-[10px] font-semibold text-sd-cobalt-text transition-colors hover:bg-sd-cobalt/20"
+          title="Save the current input (or last query) to Saved Queries"
+        >
+          <BookmarkPlus className="h-3 w-3" /> Save current
+        </button>
+        {savedQueries.length ? (
+          <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+            {savedQueries.map((sq) => (
+              <span
+                key={sq.id}
+                className="inline-flex max-w-[260px] items-center gap-1 rounded border border-sd-line-soft bg-sd-base/60 px-2 py-0.5 font-mono text-[10px] text-sd-sec-strong"
+              >
+                <button
+                  onClick={() => { setInput(''); void exec(sq.query) }}
+                  className="truncate text-left transition-colors hover:text-sd-cobalt-text"
+                  title={`Run: ${sq.query}`}
+                >
+                  {sq.query}
+                </button>
+                <button
+                  onClick={() => removeSavedQuery(sq.id)}
+                  className="shrink-0 text-sd-sec-dim transition-colors hover:text-sd-sevcrit"
+                  aria-label={`Delete saved query ${sq.query}`}
+                  title="Remove saved query"
+                >
+                  <Trash2 className="h-2.5 w-2.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <span className="text-[10px] text-sd-sec-dim">No saved queries yet — run or type a query, then click Save current.</span>
+        )}
       </div>
 
       <div
@@ -821,6 +1323,233 @@ export function TerminalView() {
           ) : null}
         </div>
       </div>
+
+      {/* Interactive Results Workbench (pure semantic sd-* tokens, zero hex literals) */}
+      {workbench ? (
+        <section className="rounded-lg border border-sd-line bg-sd-surface/60 p-3 space-y-3" aria-label="Query results workbench">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sd-line/80 pb-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={cn(
+                  'rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider',
+                  workbench.source === 'events'
+                    ? 'bg-sd-mint/15 text-sd-mint-text'
+                    : workbench.source === 'kql'
+                      ? 'bg-sd-cobalt/15 text-sd-cobalt-text'
+                      : 'bg-sd-sevhigh-btn/15 text-sd-sevhigh-text',
+                )}>
+                  {workbench.source === 'events' ? 'AST Events' : workbench.source.toUpperCase()}
+                </span>
+                <span className="truncate font-mono text-[11px] font-semibold text-sd-ink">{workbench.rawQuery}</span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10px] text-sd-sec-mid tabular-nums">
+                <span>{workbench.meta.matched} matched</span>
+                <span>·</span>
+                <span>{workbench.meta.returned} shown{workbench.meta.truncated ? ' (capped)' : ''}</span>
+                <span>·</span>
+                <span>{workbench.meta.scanned} scanned</span>
+                <span>·</span>
+                <span>{workbench.meta.elapsedMs}ms</span>
+                {workbench.meta.stages?.length ? (
+                  <>
+                    <span>·</span>
+                    <span className="text-sd-sec-dim">{workbench.meta.stages.join(' → ')}</span>
+                  </>
+                ) : null}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex rounded border border-sd-line bg-sd-base/50 p-0.5">
+                <button
+                  onClick={() => setWbTab('grid')}
+                  className={cn(
+                    'flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold transition-colors',
+                    wbTab === 'grid' ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink',
+                  )}
+                >
+                  <Table2 className="h-3 w-3" /> Grid
+                </button>
+                {chartData ? (
+                  <button
+                    onClick={() => setWbTab('chart')}
+                    className={cn(
+                      'flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold transition-colors',
+                      wbTab === 'chart' ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink',
+                    )}
+                  >
+                    <BarChart3 className="h-3 w-3" /> Chart
+                  </button>
+                ) : null}
+                {dialectExport ? (
+                  <button
+                    onClick={() => setWbTab('dialects')}
+                    className={cn(
+                      'flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold transition-colors',
+                      wbTab === 'dialects' ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink',
+                    )}
+                  >
+                    <Code2 className="h-3 w-3" /> Dialects
+                  </button>
+                ) : null}
+              </div>
+              <button
+                onClick={() => saveCurrentQuery(workbench.rawQuery)}
+                className="flex h-6 items-center gap-1 rounded border border-sd-line px-2 text-[10px] font-semibold text-sd-sec-mid transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
+                title="Save this query"
+              >
+                <BookmarkPlus className="h-3 w-3" /> Save
+              </button>
+              <button
+                onClick={exportWorkbenchCsv}
+                className="flex h-6 items-center gap-1 rounded border border-sd-line px-2 text-[10px] font-semibold text-sd-sec-mid transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
+                title="Download workbench rows as CSV"
+              >
+                <Download className="h-3 w-3" /> CSV
+              </button>
+              <button
+                onClick={() => setWorkbench(null)}
+                className="flex h-6 w-6 items-center justify-center rounded border border-sd-line text-sd-sec-dim transition-colors hover:text-sd-ink"
+                aria-label="Close results workbench"
+                title="Close results workbench"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+
+          {wbTab === 'chart' && chartData ? (
+            <div className="space-y-2 rounded-md border border-sd-line bg-sd-base/40 p-3">
+              <div className="flex items-center justify-between text-[10px] text-sd-sec-mid">
+                <span className="font-bold uppercase tracking-wider">Top {chartData.items.length} — {chartData.labelCol} by {chartData.numCol}</span>
+                <span className="font-mono tabular-nums">max {chartData.maxVal}</span>
+              </div>
+              <div className="space-y-1.5">
+                {chartData.items.map((item, idx) => {
+                  const pct = Math.max(2, Math.round((item.value / chartData.maxVal) * 100))
+                  const barTone = idx === 0 ? 'bg-sd-sevhigh' : idx === 1 ? 'bg-sd-cobalt' : 'bg-sd-mint'
+                  return (
+                    <div key={`${item.label}-${idx}`} className="grid grid-cols-[minmax(100px,180px)_1fr_48px] items-center gap-2 text-[11px]">
+                      <span className="truncate font-mono text-sd-sec-strong" title={item.label}>{item.label}</span>
+                      <div className="h-3 overflow-hidden rounded bg-sd-line">
+                        <div className={cn('h-full rounded transition-all', barTone)} style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className="text-right font-mono tabular-nums text-sd-ink">{item.value}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {wbTab === 'dialects' && dialectExport ? (
+            <div className="space-y-2 rounded-md border border-sd-line bg-sd-base/40 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex rounded border border-sd-line bg-sd-surface p-0.5">
+                  {([
+                    { id: 'spl', label: 'SPL' },
+                    { id: 'kql', label: 'KQL' },
+                    { id: 'esql', label: 'ES|QL' },
+                  ] as const).map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setDialect(tab.id)}
+                      className={cn(
+                        'rounded px-2.5 py-0.5 font-mono text-[10px] font-bold transition-colors',
+                        dialect === tab.id ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink',
+                      )}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  onClick={() => copyDialectCode(dialect, dialectExport[dialect].code)}
+                  className="flex h-6 items-center gap-1 rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 text-[10px] font-semibold text-sd-cobalt-text transition-colors hover:bg-sd-cobalt/20"
+                >
+                  {copiedDialect === dialect ? <><Check className="h-3 w-3" /> Copied</> : <><Copy className="h-3 w-3" /> Copy</>}
+                </button>
+              </div>
+              <div className="text-[10px] text-sd-sec-mid">
+                {dialectExport[dialect].engine}
+                {dialectExport[dialect].note ? ` — ${dialectExport[dialect].note}` : ''}
+                {workbench.source === 'events' ? ' (best-effort syntax export from normalized AST query)' : ''}
+              </div>
+              <pre className="overflow-x-auto rounded border border-sd-line bg-sd-surface p-2.5 font-mono text-[11px] leading-relaxed text-sd-ink-2">
+                {dialectExport[dialect].code}
+              </pre>
+            </div>
+          ) : null}
+
+          {wbTab === 'grid' || (wbTab === 'chart' && !chartData) || (wbTab === 'dialects' && !dialectExport) ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[10px] text-sd-sec-dim">
+                <span>Click any column header to sort · click IP / host / user cells to pivot (search icon opens Threat Intel)</span>
+                <span className="font-mono tabular-nums">{sortedRows.length} row{sortedRows.length === 1 ? '' : 's'}</span>
+              </div>
+              <div className="max-h-80 overflow-auto rounded-md border border-sd-line">
+                <table className="w-full border-collapse text-left font-mono text-[11px]">
+                  <thead className="sticky top-0 bg-sd-surface text-[10px] uppercase tracking-wider text-sd-sec-mid">
+                    <tr>
+                      {workbench.columns.map((col) => {
+                        const active = sortCol === col
+                        return (
+                          <th key={col} className="whitespace-nowrap border-b border-sd-line px-2.5 py-2 font-bold">
+                            <button
+                              onClick={() => handleSort(col)}
+                              className="inline-flex items-center gap-1 transition-colors hover:text-sd-ink"
+                            >
+                              {col}
+                              {active
+                                ? (sortDir === 'asc' ? <ArrowUp className="h-3 w-3 text-sd-cobalt-text" /> : <ArrowDown className="h-3 w-3 text-sd-cobalt-text" />)
+                                : <ArrowUpDown className="h-3 w-3 opacity-40" />}
+                            </button>
+                          </th>
+                        )
+                      })}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-sd-line/60 bg-sd-base/30">
+                    {sortedRows.map((row, rIdx) => (
+                      <tr key={rIdx} className="transition-colors hover:bg-sd-line/30">
+                        {workbench.columns.map((col) => {
+                          const rawVal = String(row[col] ?? '')
+                          const pivotKind = pivotKindForColumn(col, rawVal)
+                          const intelCapable = pivotKind === 'ip' || pivotKind === 'domain' || pivotKind === 'hash'
+                          return (
+                            <td key={col} className="max-w-[260px] truncate whitespace-nowrap px-2.5 py-1.5 text-sd-sec-strong tabular-nums" title={rawVal}>
+                              {pivotKind ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <button
+                                    onClick={() => openEntityPivot({ kind: pivotKind, value: rawVal })}
+                                    className="text-sd-cobalt-text underline-offset-2 hover:underline"
+                                    title={`Pivot on ${pivotKind}: ${rawVal}`}
+                                  >
+                                    {rawVal}
+                                  </button>
+                                  {intelCapable ? (
+                                    <button
+                                      onClick={() => { setIntelSeed({ value: rawVal, from: 'SIEM Terminal' }); setView('intel') }}
+                                      className="text-sd-sec-dim transition-colors hover:text-sd-mint-text"
+                                      title={`Open Threat Intel lookup for ${rawVal}`}
+                                      aria-label={`Threat Intel lookup for ${rawVal}`}
+                                    >
+                                      <Search className="h-2.5 w-2.5" />
+                                    </button>
+                                  ) : null}
+                                </span>
+                              ) : (rawVal || '—')}
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
     </div>
   )
 }

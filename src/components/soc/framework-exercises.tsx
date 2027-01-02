@@ -27,7 +27,6 @@ import {
   TOLL_VERDICTS, TOLL_TIMELINE, TOLL_SENIOR_NOTES,
   drillById, type TollEvidence, type TollTriageTarget,
 } from '@/lib/soc/framework-drills'
-import type { KillChainStage } from '@/lib/soc/academy-types'
 
 /* ---------------- shared bits ---------------- */
 
@@ -37,6 +36,13 @@ const STATUS_TONE: Record<string, string> = {
   'not-observed': 'bg-sd-sec-mid/15 text-sd-sec-strong border-sd-sec-mid/40',
   'not-applicable': 'bg-sd-cobalt-deep/15 text-sd-cobalt-fixed-text border-sd-cobalt-deep/40',
   noise: 'bg-sd-line/60 text-sd-sec border-sd-line-soft',
+  Reconnaissance: 'bg-sd-cobalt-wash text-sd-cobalt-fixed-text border-sd-cobalt/40',
+  Weaponization: 'bg-sd-cobalt-wash-2 text-sd-cobalt-text border-sd-cobalt-mid/40',
+  Delivery: 'bg-sd-sevhigh-btn/15 text-sd-sevhigh border-sd-sevhigh-btn/40',
+  Exploitation: 'bg-sd-sevcrit-btn/15 text-sd-sevcrit-soft border-sd-sevcrit-btn/40',
+  Installation: 'bg-sd-cobalt-deep/15 text-sd-cobalt-text border-sd-cobalt-deep/40',
+  'Command and Control': 'bg-sd-mint/15 text-sd-mint-text border-sd-mint/40',
+  'Actions on Objectives': 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit border-sd-sevcrit-btn-soft/40',
 }
 
 function Chip({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -73,13 +79,14 @@ function tollRating(score: number): { grade: string; line: string; tone: string 
   return { grade: 'Trainee — re-run the case', line: 'Work the Frameworks tab top to bottom first (stage models, four states, Diamond pivots), then come back. The case rewards exactly what those teach.', tone: 'text-sd-sevcrit-soft' }
 }
 
-export function TollConsole() {
+export function TollConsole({ onComplete }: { onComplete?: (scorePct: number) => void } = {}) {
   const [phase, setPhase] = useState<TollPhase>('Evidence triage')
   const [triage, setTriage] = useState<Record<string, TollTriageTarget>>({})
   const [classification, setClassification] = useState<Record<string, string>>({})
   const [techniques, setTechniques] = useState<Record<string, string>>({})
   const [verdicts, setVerdicts] = useState<Record<number, number>>({})
   const [revealed, setRevealed] = useState(false)
+  const [fileWarning, setFileWarning] = useState(false)
 
   // ---- phase 1 score: triage (35 pts, 21 items) ----
   const triageCorrect = useMemo(
@@ -106,11 +113,30 @@ export function TollConsole() {
     + techCorrect / TOLL_TECHNIQUE_EVIDENCE.length * PHASE_WEIGHTS['ATT&CK tagging']
     + verdictCorrect / TOLL_VERDICTS.length * PHASE_WEIGHTS['Case verdicts'],
   )
+  const totalAnswered =
+    Object.keys(triage).length
+    + Object.keys(classification).length
+    + Object.keys(techniques).length
+    + Object.keys(verdicts).length
   const rating = tollRating(score)
 
   const reset = () => {
     setTriage({}); setClassification({}); setTechniques({}); setVerdicts({})
-    setRevealed(false); setPhase('Evidence triage')
+    setRevealed(false); setFileWarning(false); setPhase('Evidence triage')
+  }
+
+  const toggleDebrief = () => {
+    if (revealed) {
+      setRevealed(false)
+      return
+    }
+    if (totalAnswered === 0) {
+      setFileWarning(true)
+      return
+    }
+    setFileWarning(false)
+    setRevealed(true)
+    onComplete?.(score)
   }
 
   const phaseDone: Record<TollPhase, boolean> = {
@@ -155,12 +181,17 @@ export function TollConsole() {
         <div className="ml-auto flex items-center gap-1.5">
           <Lock className={cn('h-3 w-3', revealed ? 'text-sd-sec-dim' : 'text-sd-sevhigh')} />
           <button
-            onClick={() => setRevealed((r) => !r)}
+            onClick={toggleDebrief}
             className={cn('press rounded-md border px-2.5 py-1 text-[10px] font-black', revealed ? 'border-sd-line-soft bg-sd-surface/60 text-sd-sec' : 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh')}>
             {revealed ? 'debrief — click to hide' : 'file the case → debrief'}
           </button>
         </div>
       </div>
+      {fileWarning && !revealed ? (
+        <p className="mt-2 rounded-md border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 px-2.5 py-1.5 text-[10px] font-semibold text-sd-sevhigh" role="alert">
+          File at least one artifact, stage classification, ATT&amp;CK tag, or case verdict before opening the debrief.
+        </p>
+      ) : null}
 
       {/* ---------------- phase 1: evidence triage ---------------- */}
       {phase === 'Evidence triage' ? (
@@ -170,7 +201,7 @@ export function TollConsole() {
           </p>
           {TOLL_EVIDENCE.map((ev) => (
             <TollEvidenceRow key={ev.id} ev={ev} triaged={triage[ev.id]} revealed={revealed}
-              onPick={(t) => setTriage((cur) => ({ ...cur, [ev.id]: t }))} />
+              onPick={(t) => { setFileWarning(false); setTriage((cur) => ({ ...cur, [ev.id]: t })) }} />
           ))}
           <p className="pt-1 font-mono text-[10px] text-sd-sec-mid">{Object.values(triage).length}/{TOLL_EVIDENCE.length} filed{revealed ? ` · ${triageCorrect} correct` : ''}</p>
         </div>
@@ -189,27 +220,31 @@ export function TollConsole() {
               <div key={c.stage} data-testid={`toll-stage-${c.stage.replace(/\s+/g, '-')}`} className="rounded-md border border-sd-line bg-sd-surface/60 p-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-[10px] font-black text-sd-sec">{c.stage}</span>
-                  {revealed && given ? (
+                  {revealed ? (
                     <>
-                      <span className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold', given ? STATUS_TONE[given] : '', ok ? '' : 'opacity-70')}>
-                        you: {given}{ok ? ' ✓' : ''}
-                      </span>
+                      {given ? (
+                        <span className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold', STATUS_TONE[given] ?? '', ok ? '' : 'opacity-70')}>
+                          you: {given}{ok ? ' ✓' : ''}
+                        </span>
+                      ) : (
+                        <span className="rounded border border-sd-line-soft bg-sd-base/60 px-1.5 py-0.5 text-[9px] font-bold text-sd-sec-dim">unanswered</span>
+                      )}
                       {!ok ? <span className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold', STATUS_TONE[c.status])}>answer: {c.status}</span> : null}
                     </>
                   ) : null}
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {(['supported', 'suspected', 'not-observed', 'not-applicable'] as const).map((o) => (
-                    <button key={o} onClick={() => setClassification((cur) => ({ ...cur, [c.stage]: o }))}
+                    <button key={o} onClick={() => { setFileWarning(false); setClassification((cur) => ({ ...cur, [c.stage]: o })) }}
                       className={cn('press rounded border px-2 py-0.5 text-[9px] font-semibold transition-all',
                         given === o ? STATUS_TONE[o] : 'border-sd-line bg-sd-surface/80 text-sd-sec-mid hover:text-sd-ink-2')}>
                       {o.replace('-', ' ')}
                     </button>
                   ))}
                 </div>
-                {revealed && given ? (
+                {revealed ? (
                   <p className="mt-1.5 text-[10px] leading-snug text-sd-sec-strong">
-                    {ok ? <span className="font-bold text-sd-mint-text">Correct. </span> : <span className="font-bold text-sd-sevcrit-soft">The discipline: </span>}
+                    {ok ? <span className="font-bold text-sd-mint-text">Correct. </span> : <span className="font-bold text-sd-sevcrit-soft">{given ? 'The discipline: ' : `Canonical: ${c.status}. `}</span>}
                     {c.why}
                   </p>
                 ) : null}
@@ -239,16 +274,16 @@ export function TollConsole() {
                 <p className="mt-1 font-mono text-[10px] leading-snug text-sd-sec-strong">{ev.text}</p>
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {TOLL_TECHNIQUE_OPTIONS.map((o) => (
-                    <button key={o} onClick={() => setTechniques((cur) => ({ ...cur, [id]: o }))}
+                    <button key={o} onClick={() => { setFileWarning(false); setTechniques((cur) => ({ ...cur, [id]: o })) }}
                       className={cn('press rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold transition-all',
                         given === o ? 'border-sd-cobalt-deep/50 bg-sd-cobalt-deep/10 text-sd-cobalt-pale' : 'border-sd-line bg-sd-surface/80 text-sd-sec-mid hover:text-sd-ink-2')}>
                       {o.split(' — ')[0]}
                     </button>
                   ))}
                 </div>
-                {revealed && given ? (
+                {revealed ? (
                   <p className="mt-1.5 text-[10px] leading-snug text-sd-sec-strong">
-                    {ok ? <span className="font-bold text-sd-mint-text">Correct — {ev.technique}. </span> : <span className="font-bold text-sd-sevcrit-soft">Canonical tag: {ev.technique}. </span>}
+                    {ok ? <span className="font-bold text-sd-mint-text">Correct — {ev.technique}. </span> : <span className="font-bold text-sd-sevcrit-soft">{given ? 'Canonical tag: ' : 'Unanswered — canonical tag: '}{ev.technique}. </span>}
                     {ev.note}
                   </p>
                 ) : null}
@@ -274,7 +309,7 @@ export function TollConsole() {
                   {v.options.map((o, oi) => {
                     const chosen = given === oi
                     return (
-                      <button key={oi} onClick={() => setVerdicts((cur) => ({ ...cur, [i]: oi }))}
+                      <button key={oi} onClick={() => { setFileWarning(false); setVerdicts((cur) => ({ ...cur, [i]: oi })) }}
                         className={cn('press flex w-full items-start gap-1.5 rounded border px-2 py-1 text-left text-[10px] leading-snug transition-all',
                           chosen ? 'border-sd-cobalt-mid/50 bg-sd-cobalt-mid/10 text-sd-ink' : 'border-sd-line bg-sd-base/60 text-sd-sec hover:text-sd-ink-2')}>
                         <span className="font-mono text-sd-sec-mid">{String.fromCharCode(65 + oi)}.</span> {o}
@@ -282,9 +317,9 @@ export function TollConsole() {
                     )
                   })}
                 </div>
-                {revealed && given !== undefined ? (
+                {revealed ? (
                   <p className="mt-1.5 text-[10px] leading-snug text-sd-sec-strong">
-                    {ok ? <span className="font-bold text-sd-mint-text">Correct. </span> : <span className="font-bold text-sd-sevcrit-soft">The defensible answer is {String.fromCharCode(65 + v.answer)}. </span>}
+                    {ok ? <span className="font-bold text-sd-mint-text">Correct. </span> : <span className="font-bold text-sd-sevcrit-soft">{given !== undefined ? 'The defensible answer is ' : 'Unanswered — defensible answer is '}{String.fromCharCode(65 + v.answer)}. </span>}
                     {v.why}
                   </p>
                 ) : null}
@@ -379,9 +414,9 @@ function TollEvidenceRow({ ev, triaged, revealed, onPick }: {
               </button>
             ))}
           </div>
-          {revealed && triaged ? (
+          {revealed ? (
             <p className="mt-1.5 text-[10px] leading-snug text-sd-sec-strong">
-              {ok ? <span className="font-bold text-sd-mint-text">Correct. </span> : <span className="font-bold text-sd-sevcrit-soft">Canonical filing: {ev.stage === 'noise' ? 'benign / noise' : ev.stage}. </span>}
+              {ok ? <span className="font-bold text-sd-mint-text">Correct. </span> : <span className="font-bold text-sd-sevcrit-soft">{triaged ? 'Canonical filing: ' : 'Unfiled — canonical filing: '}{ev.stage === 'noise' ? 'benign / noise' : ev.stage}. </span>}
               {ev.note}
             </p>
           ) : null}
@@ -395,7 +430,7 @@ function TollEvidenceRow({ ev, triaged, revealed, onPick }: {
    FRAMEWORK DRILLS — shared engine
    ============================================================ */
 
-export function FrameworkDrill({ id, accent = 'cyan' }: { id: string; accent?: 'cyan' | 'violet' }) {
+export function FrameworkDrill({ id, accent = 'cyan', onComplete }: { id: string; accent?: 'cyan' | 'violet'; onComplete?: (scorePct: number) => void }) {
   const drill = drillById(id)
   const [answers, setAnswers] = useState<Record<number, number>>({})
   const [revealed, setRevealed] = useState(false)
@@ -407,8 +442,17 @@ export function FrameworkDrill({ id, accent = 'cyan' }: { id: string; accent?: '
   const answered = Object.keys(answers).length
   const done = answered === total
   const accentCls = accent === 'violet'
-    ? { border: 'border-sd-cobalt/25', bg: 'bg-sd-cobalt/[0.04]', head: 'text-sd-cobalt-fixed-text', active: 'border-sd-cobalt-mid/50 bg-sd-cobalt-mid/10' }
-    : { border: 'border-sd-cobalt/25', bg: 'bg-sd-cobalt/[0.04]', head: 'text-sd-cobalt-text', active: 'border-sd-cobalt-deep/50 bg-sd-cobalt-deep/10' }
+    ? { border: 'border-sd-cobalt-mid/40 border-l-2 border-l-sd-cobalt-mid', bg: 'bg-sd-cobalt-wash/50 dark:bg-sd-cobalt-mid/[0.06]', head: 'text-sd-cobalt-fixed-text', active: 'border-sd-cobalt-mid/50 bg-sd-cobalt-mid/10' }
+    : { border: 'border-sd-mint/35 border-l-2 border-l-sd-mint', bg: 'bg-sd-mint-wash/50 dark:bg-sd-mint/[0.05]', head: 'text-sd-mint-text', active: 'border-sd-mint/50 bg-sd-mint/10' }
+
+  const toggleReveal = () => {
+    if (revealed) {
+      setRevealed(false)
+      return
+    }
+    setRevealed(true)
+    if (total > 0) onComplete?.(Math.round((correct / total) * 100))
+  }
 
   return (
     <div className={cn('rounded-lg border p-4', accentCls.border, accentCls.bg)} data-testid={`drill-${drill.id}`}>
@@ -479,7 +523,7 @@ export function FrameworkDrill({ id, accent = 'cyan' }: { id: string; accent?: '
       </div>
 
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
-        <button onClick={() => setRevealed((r) => !r)} disabled={!done && !revealed}
+        <button onClick={toggleReveal} disabled={!done && !revealed}
           className={cn('press flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[10px] font-black transition-all',
             done || revealed ? 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh' : 'cursor-not-allowed border-sd-line bg-sd-surface/60 text-sd-sec-dim')}>
           <Unlock className="h-3 w-3" /> {revealed ? 'hide answers' : 'check answers'}

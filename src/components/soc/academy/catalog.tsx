@@ -35,7 +35,7 @@ import { ReportLabPanel } from './report-lab-panel'
 import { CERT_BENCHMARKS, benchmarkForExam, benchmarkForTrack, parseDomainWeight } from '@/lib/soc/academy-cert-benchmarks'
 import {
   ArrowRight, Award, BookOpen, CheckCircle2, ChevronRight,
-  FileSignature, FlaskConical, Medal, Milestone, Package, Search, Trophy,
+  ExternalLink, FileSignature, FlaskConical, Medal, Milestone, Package, Search, Trophy,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -521,7 +521,13 @@ function ExamCard({ exam, scores, readiness, onOpen }: {
       <div className="mt-3 flex items-center justify-between border-t border-sd-line-soft pt-2.5 text-[11px]">
         <span className="text-sd-sec-dim">{exam.count} pool · pass {passMarkById(exam.id)} · 0% overlap</span>
         <span className={cn('font-mono font-semibold', certified ? 'text-sd-mint-text' : best != null ? 'text-sd-sevhigh' : 'text-sd-sec-dim')}>
-          {certified ? `${best}/${exam.count}` : best != null ? `best ${best}/${exam.count}` : 'Not attempted'}
+          {v2 != null
+            ? `${v2}%`
+            : certified
+              ? `${best}/${exam.count}`
+              : best != null
+                ? `best ${best}/${exam.count}`
+                : 'Not attempted'}
         </span>
       </div>
     </button>
@@ -539,7 +545,25 @@ interface CertWalletRow {
   issuedAt: string
 }
 
-function MyCertificates() {
+function CredentialFooter({ cert }: { cert: CertWalletRow }) {
+  return (
+    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-sd-line-soft pt-2">
+      <span className="inline-flex min-w-0 items-center gap-1 truncate rounded border border-sd-mint/30 bg-sd-mint/10 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tracking-wider text-sd-mint-text">
+        {cert.id}
+      </span>
+      <a
+        href={`/verify/${cert.id}`}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex shrink-0 items-center gap-1 text-[10.5px] font-medium text-sd-cobalt-text hover:underline"
+      >
+        Verify <ExternalLink className="h-3 w-3" />
+      </a>
+    </div>
+  )
+}
+
+export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; scores: Record<string, number>; onOpenExam: (id: ExamId) => void }) {
   const user = useSoc((s) => s.user)
   const [wallet, setWallet] = useState<{ userId: string; rows: CertWalletRow[] } | null>(null)
   useEffect(() => {
@@ -551,31 +575,14 @@ function MyCertificates() {
       .catch(() => { if (alive) setWallet({ userId: user.id, rows: [] }) })
     return () => { alive = false }
   }, [user])
-  const rows = user && wallet?.userId === user.id ? wallet.rows : null
-  if (!user || !rows?.length) return null
-  return (
-    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {rows.map((c) => (
-        <div key={c.id} className="rounded-lg border border-sd-line bg-sd-surface2/50 p-4">
-          <div className="flex items-center justify-between">
-            <Medal className="h-4 w-4 text-sd-mint-text" />
-            <span className="font-mono text-[9.5px] font-medium uppercase text-sd-mint-text">issued</span>
-          </div>
-          <div className="mt-2 text-[13px] font-semibold leading-snug text-sd-ink">{c.name}</div>
-          <div className="mt-1 font-mono text-[10px] text-sd-sec-dim">{c.courseCode} · {c.scorePct}% · {c.scaledScore ?? '—'}/900 · {c.issuedAt.slice(0, 10)}</div>
-          <div className="mt-2 flex items-center justify-between gap-2 border-t border-sd-line-soft pt-2">
-            <code className="font-mono text-[10.5px] font-semibold tracking-wider text-sd-ink">{c.id}</code>
-            <a href={`/verify/${c.id}`} target="_blank" rel="noreferrer"
-              className="shrink-0 text-[10.5px] font-medium text-sd-cobalt-text hover:underline">Verify →</a>
-          </div>
-        </div>
-      ))}
-    </div>
-  )
-}
 
-export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; scores: Record<string, number>; onOpenExam: (id: ExamId) => void }) {
+  const walletRows = user && wallet?.userId === user.id ? wallet.rows : []
+  const walletByCourse = new Map(walletRows.map((c) => [c.courseCode, c]))
   const earned = EXAM_CATALOG.filter((e) => examPassedFromProgress(e.id, scores))
+  const earnedCourseCodes = new Set(earned.map((e) => e.certifies))
+  const walletOnly = walletRows.filter((c) => !earnedCourseCodes.has(c.courseCode))
+  const totalEarned = earned.length + walletOnly.length
+
   const readinessFor = (code: string): number | null => {
     const t = trackByCode(code)
     return t ? courseStatus(t, { lessonsDone: done, quizScores: scores }).pct : null
@@ -586,19 +593,41 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
       <Panel>
         <h2 className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-sd-ink">
           <Award className="h-4 w-4 text-sd-cobalt-text" /> Certificate wallet
-          <span className="font-mono text-[11px] font-normal text-sd-sec-dim">{earned.length}/{EXAM_CATALOG.length} earned · server-graded</span>
+          <span className="font-mono text-[11px] font-normal text-sd-sec-dim">{totalEarned}/{EXAM_CATALOG.length} earned · server-graded</span>
         </h2>
-        {earned.length ? (
+        {totalEarned > 0 ? (
           <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {earned.map((e) => (
-              <div key={e.id} className="rounded-lg border border-sd-line bg-sd-surface2/50 p-4">
+            {earned.map((e) => {
+              const issued = walletByCourse.get(e.certifies)
+              return (
+                <div key={e.id} className="flex flex-col rounded-lg border border-sd-line bg-sd-surface2/50 p-4">
+                  <div className="flex items-center justify-between">
+                    <Medal className="h-4 w-4 text-sd-mint-text" />
+                    <span className="font-mono text-[9.5px] font-medium uppercase text-sd-mint-text">
+                      {issued ? 'issued' : 'certified'}
+                    </span>
+                  </div>
+                  <div className="mt-2 text-[13px] font-semibold leading-snug text-sd-ink">{issued?.name ?? e.certificate}</div>
+                  <div className="mt-1 font-mono text-[10px] text-sd-sec-dim">
+                    {e.certifies} · {issued
+                      ? `${issued.scorePct}% · ${issued.scaledScore ?? '—'}/900 · ${issued.issuedAt.slice(0, 10)}`
+                      : `best ${scores[examKeyV2ById(e.id)] != null ? `${scores[examKeyV2ById(e.id)]}%` : `${scores[examKeyById(e.id)] ?? 0}/${e.count}`}`}
+                  </div>
+                  <div className="flex-1 text-[10.5px] text-sd-sec-mid">{e.name}</div>
+                  {issued ? <CredentialFooter cert={issued} /> : null}
+                </div>
+              )
+            })}
+            {walletOnly.map((c) => (
+              <div key={c.id} className="flex flex-col rounded-lg border border-sd-line bg-sd-surface2/50 p-4">
                 <div className="flex items-center justify-between">
                   <Medal className="h-4 w-4 text-sd-mint-text" />
-                  <span className="font-mono text-[9.5px] font-medium uppercase text-sd-mint-text">certified</span>
+                  <span className="font-mono text-[9.5px] font-medium uppercase text-sd-mint-text">issued</span>
                 </div>
-                <div className="mt-2 text-[13px] font-semibold leading-snug text-sd-ink">{e.certificate}</div>
-                <div className="mt-1 font-mono text-[10px] text-sd-sec-dim">{e.certifies} · best {scores[examKeyV2ById(e.id)] != null ? `${scores[examKeyV2ById(e.id)]}%` : `${scores[examKeyById(e.id)] ?? 0}/${e.count}`}</div>
-                <div className="text-[10.5px] text-sd-sec-mid">{e.name}</div>
+                <div className="mt-2 text-[13px] font-semibold leading-snug text-sd-ink">{c.name}</div>
+                <div className="mt-1 font-mono text-[10px] text-sd-sec-dim">{c.courseCode} · {c.scorePct}% · {c.scaledScore ?? '—'}/900 · {c.issuedAt.slice(0, 10)}</div>
+                <div className="flex-1 text-[10.5px] text-sd-sec-mid">{c.examName}</div>
+                <CredentialFooter cert={c} />
               </div>
             ))}
           </div>
@@ -607,7 +636,6 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
             No certificates yet. Pass any exam below (L1 70% / L2 60% / L3 50% plus ≥60% on hands-on PBQs) and the credential lands here permanently.
           </p>
         )}
-        <MyCertificates />
       </Panel>
 
       <div>

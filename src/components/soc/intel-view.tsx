@@ -7,11 +7,12 @@
 // ============================================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSoc } from '@/store/soc-client'
+import { useSoc, type HuntSeed } from '@/store/soc-client'
 import { IOCS, CAMPAIGNS, MITRE_MATRIX, MITRE_LOOKUP, type Ioc } from '@/lib/soc/intel'
 import {
   detectIocKind, LOOKUP_SAMPLES,
 } from '@/lib/soc/intel-enrich'
+import { defang, refang, extractIocs } from '@/lib/soc/analyst-workbench'
 import type { LookupResult, LiveProviderResult } from '@/lib/soc/intel-live'
 import type { WorldWatchFinding, WorldWatchReport } from '@/lib/soc/world-watch'
 import { Panel, KpiCard, SeverityBadge, timeAgo } from './bits'
@@ -19,12 +20,206 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Search, Crosshair, Globe, Skull, CheckCircle2, Info, ShieldAlert, AlertTriangle,
-  Radar, ChevronRight, Eye, Ban, Activity, Link2, Server, Wifi, WifiOff, Clock, KeyRound, ExternalLink, ShieldCheck,
-  Sparkles, RefreshCw, Loader2, RadioTower, Send, Pin, PinOff, Download, X,
+  Radar, ChevronRight, ChevronDown, ChevronUp, Eye, Ban, Activity, Link2, Server, Wifi, WifiOff, Clock, KeyRound, ExternalLink, ShieldCheck,
+  Sparkles, RefreshCw, Loader2, RadioTower, Send, Pin, PinOff, Download, X, RotateCw, Copy, Check, FileJson, Shield, TerminalSquare,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { loadWatchlist, pinToWatchlist, removeFromWatchlist, annotateWatchlist, watchlistHas, type WatchlistRow } from '@/lib/soc/ioc-watchlist'
 import { watchlistCsv, downloadText } from '@/lib/soc/report-export'
+
+// ---------------- export & cross-module helpers (pure) ----------------
+
+function makeStixId(type: string, seed: string): string {
+  // Deterministic pseudo-UUIDv4-shaped id (hex only, no network/crypto dep)
+  let h1 = 0x811c9dc5
+  let h2 = 0x9e3779b9
+  const s = `${type}:${seed}`
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i)
+    h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0
+    h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b) >>> 0
+  }
+  const hex = (n: number) => (n >>> 0).toString(16).padStart(8, '0')
+  const h3 = Math.imul(h1 ^ 0xc2b2ae35, 0x27d4eb2f) >>> 0
+  const h4 = Math.imul(h2 ^ 0x165667b1, 0x01000193) >>> 0
+  const raw = `${hex(h1)}${hex(h2)}${hex(h3)}${hex(h4)}`
+  return `${type}--${raw.slice(0, 8)}-${raw.slice(8, 12)}-4${raw.slice(13, 16)}-a${raw.slice(17, 20)}-${raw.slice(20, 32)}`
+}
+
+function escapeStixVal(v: string): string {
+  return v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+}
+
+function stixPatternFor(value: string, kind: string): string | null {
+  const v = escapeStixVal(value.trim())
+  const k = kind.toLowerCase()
+  if (k === 'ip') return `[ipv4-addr:value = '${v}']`
+  if (k === 'ipv6') return `[ipv6-addr:value = '${v}']`
+  if (k === 'domain') return `[domain-name:value = '${v}']`
+  if (k === 'url') return `[url:value = '${v}']`
+  if (k === 'email') return `[email-addr:value = '${v}']`
+  if (k === 'hash') {
+    const len = value.trim().length
+    const alg = len === 64 ? 'SHA-256' : len === 40 ? 'SHA-1' : 'MD5'
+    return `[file:hashes.'${alg}' = '${v}']`
+  }
+  return null
+}
+
+function buildStixBundle(rows: WatchlistRow[], lookupValue?: string, lookupResult?: LookupResult | null): string {
+  const now = new Date().toISOString()
+  const items: Array<{ value: string; kind: string; note: string; created: string; verdict?: string; score?: number }> = rows.map((r) => ({
+    value: r.value,
+    kind: r.kind,
+    note: r.note,
+    created: new Date(r.addedAt).toISOString(),
+  }))
+  const lv = (lookupValue ?? '').trim()
+  if (lv && lookupResult && !lookupResult.internal && !items.some((x) => x.value === lv)) {
+    items.unshift({
+      value: lv,
+      kind: lookupResult.kind,
+      note: `${lookupResult.verdict} · score ${lookupResult.score}`,
+      created: now,
+      verdict: lookupResult.verdict,
+      score: lookupResult.score,
+    })
+  }
+  const objects = items.map((it) => {
+    const isCve = it.kind.toLowerCase() === 'cve' || /^CVE-\d{4}-\d{4,7}$/i.test(it.value)
+    if (isCve) {
+      return {
+        type: 'vulnerability',
+        spec_version: '2.1',
+        id: makeStixId('vulnerability', it.value.toUpperCase()),
+        created: it.created,
+        modified: now,
+        name: it.value.toUpperCase(),
+        description: it.note || `Exported vulnerability indicator ${it.value.toUpperCase()}`,
+        external_references: [{ source_name: 'cve', external_id: it.value.toUpperCase() }],
+      }
+    }
+    const pattern = stixPatternFor(it.value, it.kind) ?? `[artifact:payload_bin = '${escapeStixVal(it.value)}']`
+    return {
+      type: 'indicator',
+      spec_version: '2.1',
+      id: makeStixId('indicator', it.value),
+      created: it.created,
+      modified: now,
+      name: `${it.kind}: ${it.value}`,
+      description: it.note || `Threat Intel indicator (${it.kind}) exported from BlueTeamDeck`,
+      indicator_types: it.verdict === 'Malicious' ? ['malicious-activity'] : ['anomalous-activity'],
+      pattern,
+      pattern_type: 'stix',
+      valid_from: it.created,
+      ...(typeof it.score === 'number' ? { confidence: Math.max(0, Math.min(100, Math.round(it.score))) } : {}),
+    }
+  })
+  return JSON.stringify({
+    type: 'bundle',
+    id: makeStixId('bundle', `${now}:${items.length}`),
+    objects,
+  }, null, 2)
+}
+
+function buildAttackNavigatorLayer(
+  techniqueIds: Array<{ id: string; score: number; tactic?: string; comment?: string }>,
+  layerName = 'BlueTeamDeck ATT&CK Coverage',
+): string {
+  return JSON.stringify({
+    name: layerName,
+    versions: { attack: '15', navigator: '5.0', layer: '4.5' },
+    domain: 'enterprise-attack',
+    description: 'Exported from BlueTeamDeck Threat Intelligence workbench',
+    sorting: 0,
+    layout: { layout: 'side', showID: true, showName: true, showAggregateScores: false },
+    hideDisabled: false,
+    techniques: techniqueIds.map((t) => ({
+      techniqueID: t.id.toUpperCase(),
+      ...(t.tactic ? { tactic: t.tactic.toLowerCase().replace(/\s*&\s*/g, '-').replace(/\s+/g, '-') } : {}),
+      score: Math.max(0, Math.min(100, Math.round(t.score))),
+      enabled: true,
+      ...(t.comment ? { comment: t.comment } : {}),
+    })),
+    metadata: [],
+    showTacticRowBackground: false,
+  }, null, 2)
+}
+
+function buildSigmaIocRule(value: string, kind: string, context?: string): string {
+  const clean = value.trim()
+  const k = kind.toLowerCase()
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, '/')
+  const isTech = /^T\d{4}(\.\d{3})?$/i.test(clean)
+  const slug = clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
+  const logsource =
+    k === 'hash'
+      ? '  category: process_creation\n  product: windows'
+      : k === 'domain'
+        ? '  category: dns_query'
+        : k === 'url'
+          ? '  category: proxy'
+          : isTech
+            ? '  category: process_creation\n  product: windows'
+            : '  category: network_connection'
+  const selection =
+    k === 'hash'
+      ? `    Hashes|contains:\n      - '${clean}'`
+      : k === 'domain'
+        ? `    QueryName|contains:\n      - '${clean}'`
+        : k === 'url'
+          ? `    c-uri|contains:\n      - '${clean}'`
+          : k === 'email'
+            ? `    Sender|contains:\n      - '${clean}'`
+            : isTech
+              ? `    CommandLine|contains:\n      - '${clean}'`
+              : `    DestinationIp:\n      - '${clean}'`
+  return [
+    `title: Threat Intel Match - ${clean}`,
+    `id: btd-intel-${slug || 'ioc'}`,
+    'status: experimental',
+    `description: Starter Sigma detection generated from Threat Intel${context ? ` (${context})` : ''}.`,
+    'author: BlueTeamDeck Analyst',
+    `date: ${today}`,
+    'tags:',
+    isTech ? `  - attack.${clean.toLowerCase()}` : '  - attack.command_and_control',
+    '  - threat_intel',
+    'logsource:',
+    logsource,
+    'detection:',
+    '  selection:',
+    selection,
+    '  condition: selection',
+    'falsepositives:',
+    '  - Legitimate administrative or CDN traffic matching shared infrastructure',
+    'level: high',
+  ].join('\n')
+}
+
+function mapIocToHuntSeed(value: string, kind: string): HuntSeed {
+  const k = kind.toLowerCase()
+  const up = value.trim().toUpperCase()
+  if (up.startsWith('T1059')) return { hypothesisId: 'tech-t1059', fromRule: `Intel technique ${up}` }
+  if (up.startsWith('T1071.004')) return { hypothesisId: 'ds-dns', fromRule: `Intel technique ${up}` }
+  if (up.startsWith('T1071')) return { hypothesisId: 'tech-t1071', fromRule: `Intel technique ${up}` }
+  if (up.startsWith('T1110')) return { hypothesisId: 'tech-t1110', fromRule: `Intel technique ${up}` }
+  if (up.startsWith('T1048')) return { hypothesisId: 'tech-t1048', fromRule: `Intel technique ${up}` }
+  if (up.startsWith('T1053')) return { hypothesisId: 'tech-t1053', fromRule: `Intel technique ${up}` }
+  if (up.startsWith('T1078')) return { hypothesisId: 'anom-offhours', fromRule: `Intel technique ${up}` }
+  if (up.startsWith('T1552')) return { hypothesisId: 'tech-t1552', fromRule: `Intel technique ${up}` }
+  if (up.startsWith('T1021')) return { hypothesisId: 'anom-lateral', fromRule: `Intel technique ${up}` }
+  if (k === 'hash') return { hypothesisId: 'tech-t1059', fromRule: `Intel hash ${value}` }
+  if (k === 'domain') return { hypothesisId: 'ds-dns', fromRule: `Intel domain ${value}` }
+  return { hypothesisId: 'intel-callbacks', fromRule: `Intel ${kind} ${value}` }
+}
+
+function entityKindForPivot(raw: string): 'ip' | 'domain' | 'hash' | null {
+  const kind = detectIocKind(raw)
+  if (kind === 'IP' || kind === 'IPv6') return 'ip'
+  if (kind === 'Domain') return 'domain'
+  if (kind === 'Hash') return 'hash'
+  return null
+}
 
 // ---------------- shared styling helpers ----------------
 
@@ -240,6 +435,11 @@ interface IntelKeyStatus {
   source: 'runtime' | 'env' | null
 }
 
+interface RotationEntry {
+  rotatedAt: string
+  hint: string
+}
+
 const KEY_CHIPS = [
   { id: 'virustotal', label: 'VirusTotal' },
   { id: 'abuseipdb', label: 'AbuseIPDB' },
@@ -249,16 +449,31 @@ const KEY_CHIPS = [
 
 function KeySettingsPanel({ onSaved, onClose }: { onSaved: () => void; onClose: () => void }) {
   const [keys, setKeys] = useState<IntelKeyStatus[]>([])
+  const [rotations, setRotations] = useState<Record<string, RotationEntry[]>>({})
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
-  const [msg, setMsg] = useState<string | null>(null)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [readOnly, setReadOnly] = useState(false)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let dead = false
     fetch('/api/soc/intel/keys')
-      .then((r) => r.json())
-      .then((d) => { if (!dead && d?.keys) setKeys(d.keys as IntelKeyStatus[]) })
-      .catch(() => { /* panel stays empty */ })
+      .then(async (r) => {
+        if (r.status === 401 || r.status === 403) {
+          if (!dead) setReadOnly(true)
+          return
+        }
+        const d = (await r.json()) as { keys?: IntelKeyStatus[]; rotations?: Record<string, RotationEntry[]> }
+        if (!dead && d?.keys) setKeys(d.keys)
+        if (!dead && d?.rotations) setRotations(d.rotations)
+      })
+      .catch(() => {
+        if (!dead) setMsg({ ok: false, text: 'Could not reach the API key endpoint.' })
+      })
+      .finally(() => {
+        if (!dead) setLoading(false)
+      })
     return () => { dead = true }
   }, [])
 
@@ -271,66 +486,167 @@ function KeySettingsPanel({ onSaved, onClose }: { onSaved: () => void; onClose: 
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ id, value: clear ? '' : (drafts[id] ?? '') }),
       })
-      const d = await r.json()
+      if (r.status === 401 || r.status === 403) {
+        setReadOnly(true)
+        return
+      }
+      const d = (await r.json()) as { keys?: IntelKeyStatus[]; error?: string }
       if (!r.ok) throw new Error(d?.error ?? 'Save failed')
-      setKeys(d.keys as IntelKeyStatus[])
+      if (d.keys) setKeys(d.keys)
       setDrafts((x) => ({ ...x, [id]: '' }))
-      setMsg(clear ? 'Key removed — takes effect on the next search.' : 'Key saved and already active — re-run your search to query this source.')
+      setMsg({ ok: true, text: clear ? 'Key removed — takes effect on the next search.' : 'Key saved and already active — re-run your search to query this source.' })
       onSaved()
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Save failed')
+      setMsg({ ok: false, text: e instanceof Error ? e.message : 'Save failed' })
     } finally {
       setBusy(null)
     }
   }
+
+  const rotate = async (id: string) => {
+    const val = (drafts[id] ?? '').trim()
+    if (!val) return
+    setBusy(id)
+    setMsg(null)
+    try {
+      const r = await fetch('/api/soc/intel/keys', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id, value: val }),
+      })
+      if (r.status === 401 || r.status === 403) {
+        setReadOnly(true)
+        return
+      }
+      const d = (await r.json()) as { keys?: IntelKeyStatus[]; rotations?: Record<string, RotationEntry[]>; error?: string }
+      if (!r.ok) throw new Error(d?.error ?? 'Rotation failed')
+      if (d.keys) setKeys(d.keys)
+      if (d.rotations) setRotations((prev) => ({ ...prev, ...d.rotations }))
+      setDrafts((x) => ({ ...x, [id]: '' }))
+      setMsg({ ok: true, text: 'Key rotated — previous masked hint recorded in the rotation ledger.' })
+      onSaved()
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : 'Rotation failed' })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const rotationRows = useMemo(() => {
+    const rows: Array<{ id: string; label: string; hint: string; rotatedAt: string }> = []
+    for (const [id, entries] of Object.entries(rotations)) {
+      const label = keys.find((k) => k.id === id)?.label ?? id
+      for (const entry of entries ?? []) {
+        rows.push({ id, label, hint: entry.hint, rotatedAt: entry.rotatedAt })
+      }
+    }
+    return rows.sort((a, b) => b.rotatedAt.localeCompare(a.rotatedAt))
+  }, [rotations, keys])
 
   return (
     <div className="mt-2 rounded-md border border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/[0.04] p-3">
       <div className="flex items-center gap-1.5">
         <KeyRound className="h-3.5 w-3.5 text-sd-sevhigh" />
         <span data-soc-guide="intel.reputation" className="text-xs font-bold text-sd-ink">Reputation API keys</span>
+        {readOnly ? <span className="rounded border border-sd-line-soft bg-sd-surface px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">read-only</span> : null}
         <button onClick={onClose} className="ml-auto text-[10px] text-sd-sec-mid hover:text-sd-sec-strong">close</button>
       </div>
-      <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-mid">
-        Paste a free key per source — each key is stored only on this server (<span className="font-mono">data/intel-keys.json</span>, gitignored, never sent to the browser) and becomes active from the next search. No restart needed.
-      </p>
-      {msg ? <p className="mt-1.5 rounded bg-sd-surface px-2 py-1 text-[10px] text-sd-mint-text">{msg}</p> : null}
-      <div className="mt-2 space-y-2">
-        {keys.map((k) => (
-          <div key={k.id} className="rounded border border-sd-line bg-sd-surface/70 p-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-bold text-sd-ink-2">{k.label}</span>
-              <span className="text-[9px] uppercase tracking-wider text-sd-sec-dim">{k.kinds}</span>
-              {k.active ? (
-                <span className="rounded border border-sd-mint/40 bg-sd-mint/10 px-1.5 py-px text-[9px] font-bold text-sd-mint-text">active {k.hint} · {k.source === 'env' ? '.env' : 'runtime'}</span>
-              ) : (
-                <span className="rounded border border-sd-line-soft px-1.5 py-px text-[9px] font-bold text-sd-sec-mid">not configured</span>
-              )}
-              <a href={k.signupUrl} target="_blank" rel="noreferrer" className="ml-auto text-[10px] text-sd-cobalt-deep/80 underline decoration-sd-cobalt/30 hover:text-sd-cobalt-text">get free key ↗</a>
-            </div>
-            <p className="mt-0.5 text-[10px] text-sd-sec-mid">{k.blurb}</p>
-            <div className="mt-1.5 flex gap-1.5">
-              <Input
-                type="password"
-                aria-label={`${k.label} API key`}
-                value={drafts[k.id] ?? ''}
-                onChange={(e) => setDrafts((x) => ({ ...x, [k.id]: e.target.value }))}
-                placeholder={k.active ? `replace ${k.hint ?? 'current key'}` : 'paste API key…'}
-                className="h-7 flex-1 border-sd-line bg-sd-surface font-mono text-[11px] placeholder:text-sd-sec-dim"
-              />
-              <Button size="sm" disabled={busy === k.id || !(drafts[k.id] ?? '').trim()} className="h-7 gap-1 bg-sd-cobalt px-2.5 text-[10px] font-bold text-sd-base hover:bg-sd-cobalt-deep disabled:opacity-40" onClick={() => save(k.id)}>
-                {busy === k.id ? '…' : 'Save'}
-              </Button>
-              {k.active && k.source === 'runtime' ? (
-                <Button size="sm" variant="outline" disabled={busy === k.id} className="h-7 border-sd-line-soft bg-sd-surface px-2.5 text-[10px] text-sd-sec hover:border-sd-sevcrit-btn-soft/50 hover:text-sd-sevcrit" onClick={() => save(k.id, true)}>
-                  Remove
-                </Button>
-              ) : null}
-            </div>
+      {readOnly ? (
+        <div className="mt-2 flex items-start gap-2 rounded-md border border-sd-line bg-sd-surface/70 px-3 py-2 text-[11px] leading-relaxed text-sd-sec">
+          <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-cobalt-text" />
+          <span>
+            API key management is restricted to <span className="font-semibold text-sd-ink-2">Admin</span> sessions. Keyless live internet sources (ip-api, Shodan, Tor, FeodoTracker, FireHOL, ipsum, dShield, Google DNS, RDAP, crt.sh, NVD, EPSS) remain active for every analyst. Contact your SOC admin to configure or rotate VirusTotal, AbuseIPDB, OTX, or GreyNoise keys.
+          </span>
+        </div>
+      ) : (
+        <>
+          <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-mid">
+            Paste a free key per source — each key is stored only on this server (<span className="font-mono">data/intel-keys.json</span>, gitignored, never sent to the browser) and becomes active from the next search. Use <span className="font-semibold text-sd-sec-strong">Rotate</span> to replace an active runtime key while recording its masked tail in the ledger.
+          </p>
+          {msg ? (
+            <p className={cn('mt-1.5 rounded bg-sd-surface px-2 py-1 text-[10px]', msg.ok ? 'text-sd-mint-text' : 'text-sd-sevcrit')}>{msg.text}</p>
+          ) : null}
+          <div className="mt-2 space-y-2">
+            {keys.map((k) => (
+              <div key={k.id} className="rounded border border-sd-line bg-sd-surface/70 p-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold text-sd-ink-2">{k.label}</span>
+                  <span className="text-[9px] uppercase tracking-wider text-sd-sec-dim">{k.kinds}</span>
+                  {k.active ? (
+                    <span className="rounded border border-sd-mint/40 bg-sd-mint/10 px-1.5 py-px text-[9px] font-bold text-sd-mint-text">active {k.hint} · {k.source === 'env' ? '.env' : 'runtime'}</span>
+                  ) : (
+                    <span className="rounded border border-sd-line-soft px-1.5 py-px text-[9px] font-bold text-sd-sec-mid">not configured</span>
+                  )}
+                  <a href={k.signupUrl} target="_blank" rel="noreferrer" className="ml-auto text-[10px] text-sd-cobalt-deep/80 underline decoration-sd-cobalt/30 hover:text-sd-cobalt-text">get free key ↗</a>
+                </div>
+                <p className="mt-0.5 text-[10px] text-sd-sec-mid">{k.blurb}</p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <Input
+                    type="password"
+                    aria-label={`${k.label} API key`}
+                    value={drafts[k.id] ?? ''}
+                    onChange={(e) => setDrafts((x) => ({ ...x, [k.id]: e.target.value }))}
+                    placeholder={k.active ? `new key to rotate/replace ${k.hint ?? 'current key'}` : 'paste API key…'}
+                    className="h-7 min-w-48 flex-1 border-sd-line bg-sd-surface font-mono text-[11px] placeholder:text-sd-sec-dim"
+                  />
+                  <Button size="sm" disabled={busy === k.id || !(drafts[k.id] ?? '').trim()} className="h-7 gap-1 bg-sd-cobalt px-2.5 text-[10px] font-bold text-sd-base hover:bg-sd-cobalt-deep disabled:opacity-40" onClick={() => void save(k.id)}>
+                    {busy === k.id ? '…' : 'Save'}
+                  </Button>
+                  {k.active ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy === k.id || !(drafts[k.id] ?? '').trim()}
+                      title="Replace active key and log previous masked hint in rotation history"
+                      className="h-7 gap-1 border-sd-cobalt/40 bg-sd-surface px-2.5 text-[10px] font-bold text-sd-cobalt-fixed-text hover:bg-sd-cobalt/10 disabled:opacity-40"
+                      onClick={() => void rotate(k.id)}
+                    >
+                      <RotateCw className="h-3 w-3" /> Rotate
+                    </Button>
+                  ) : null}
+                  {k.active && k.source === 'runtime' ? (
+                    <Button size="sm" variant="outline" disabled={busy === k.id} className="h-7 border-sd-line-soft bg-sd-surface px-2.5 text-[10px] text-sd-sec hover:border-sd-sevcrit-btn-soft/50 hover:text-sd-sevcrit" onClick={() => void save(k.id, true)}>
+                      Remove
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+            {loading && keys.length === 0 ? <p className="text-[10px] text-sd-sec-dim">Loading key slots…</p> : null}
           </div>
-        ))}
-        {keys.length === 0 ? <p className="text-[10px] text-sd-sec-dim">Loading key slots…</p> : null}
-      </div>
+
+          {/* Rotation ledger history table */}
+          <div className="mt-3 rounded border border-sd-line bg-sd-surface/60 p-2">
+            <div className="mb-1.5 flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">
+              <RotateCw className="h-2.5 w-2.5" /> Key rotation history ({rotationRows.length})
+            </div>
+            {rotationRows.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[10px]">
+                  <thead>
+                    <tr className="border-b border-sd-line text-[9px] uppercase tracking-wider text-sd-sec-dim">
+                      <th className="pb-1 pr-3 font-semibold">Provider</th>
+                      <th className="pb-1 pr-3 font-semibold">Replaced Key Hint</th>
+                      <th className="pb-1 font-semibold">Rotated At</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rotationRows.map((row, idx) => (
+                      <tr key={`${row.id}-${row.rotatedAt}-${idx}`} className="border-b border-sd-line/40 last:border-b-0">
+                        <td className="py-1 pr-3 font-semibold text-sd-ink-2">{row.label}</td>
+                        <td className="py-1 pr-3 font-mono text-sd-sec-strong">{row.hint}</td>
+                        <td className="py-1 font-mono text-sd-sec-dim">{new Date(row.rotatedAt).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-[10px] text-sd-sec-dim">No rotations recorded yet — enter a new key above and click Rotate to log the replaced key&apos;s masked hint.</p>
+            )}
+          </div>
+        </>
+      )}
     </div>
   )
 }
@@ -363,39 +679,75 @@ function CveDetailCard({ cve }: { cve: NonNullable<LookupResult['cve']> }) {
   )
 }
 
-function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpenAlert }: {
+interface BatchHit {
+  value: string
+  kind: string
+  verdict: string
+  score: number
+  live: boolean
+  error?: string
+}
+
+function extractBulkIndicators(raw: string): Array<{ value: string; kind: string }> {
+  const parsed = extractIocs(raw)
+  const cves = [...new Set((refang(raw).match(/\bCVE-\d{4}-\d{4,7}\b/gi) ?? []).map((c) => c.toUpperCase()))]
+  const seen = new Set<string>()
+  const out: Array<{ value: string; kind: string }> = []
+  const add = (value: string, kind: string) => {
+    const clean = value.trim()
+    if (!clean || seen.has(clean.toLowerCase())) return
+    seen.add(clean.toLowerCase())
+    out.push({ value: clean, kind })
+  }
+  for (const v of parsed.ips) add(v, 'IP')
+  for (const v of parsed.urls) add(v, 'URL')
+  for (const v of parsed.domains) add(v, 'Domain')
+  for (const v of parsed.hashes) add(v, 'Hash')
+  for (const v of parsed.emails) add(v, 'Email')
+  for (const v of cves) add(v, 'CVE')
+  return out
+}
+
+function IntelLookup({
+  q, onQChange, phase, result, visible, error, recent, onRun, onOpenAlert, onPivotHunt, onPivotVulns, onPivotSigma,
+}: {
   q: string
   onQChange: (v: string) => void
   phase: 'idle' | 'running' | 'done'
   result: LookupResult | null
   visible: number
   error: string | null
+  recent: string[]
   onRun: (value: string) => void
   onOpenAlert: (id: string) => void
+  onPivotHunt: (value: string, kind: string) => void
+  onPivotVulns: () => void
+  onPivotSigma: (value: string, kind: string, context?: string) => void
 }) {
   const detected = q.trim() ? detectIocKind(q) : null
   const vs = result ? VERDICT_STYLE[result.verdict] : null
   const busy = phase === 'running'
+  const isCve = detected === 'CVE' || result?.kind === 'CVE' || !!result?.cve
 
   // runtime API-key coverage — fetched so the strip works before the first search
   const [keyStatuses, setKeyStatuses] = useState<IntelKeyStatus[]>([])
+  const [keysAccessDenied, setKeysAccessDenied] = useState(false)
   const [showKeys, setShowKeys] = useState(false)
   const refreshKeys = useCallback(() => {
     fetch('/api/soc/intel/keys')
-      .then((r) => r.json())
-      .then((d) => { if (d?.keys) setKeyStatuses(d.keys as IntelKeyStatus[]) })
+      .then(async (r) => {
+        if (r.status === 401 || r.status === 403) {
+          setKeysAccessDenied(true)
+          setKeyStatuses([])
+          return
+        }
+        const d = (await r.json()) as { keys?: IntelKeyStatus[] }
+        setKeysAccessDenied(false)
+        if (d?.keys) setKeyStatuses(d.keys)
+      })
       .catch(() => { /* strip simply shows defaults */ })
   }, [])
   useEffect(() => { refreshKeys() }, [refreshKeys])
-
-  // recent lookups — persisted locally so the analyst can re-run pivots fast
-  const [recent, setRecent] = useState<string[]>([])
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      try { setRecent(JSON.parse(localStorage.getItem('soc-intel-recent') ?? '[]') as string[]) } catch { /* private mode */ }
-    }, 0)
-    return () => window.clearTimeout(id)
-  }, [])
 
   // v33: pinned IOC watchlist — the CTI "keep an eye on this" list
   const [watchlist, setWatchlist] = useState<WatchlistRow[]>([])
@@ -412,6 +764,91 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
     setWatchlist(pinToWatchlist(v, detected ?? 'Unknown', result ? `${result.verdict} · score ${result.score}` : ''))
   }
   const pinned = q.trim() ? watchlistHas(watchlist, q.trim()) : false
+
+  // Bulk IOC Extractor / Defang-Refang / Batch Enrich collapsible tool
+  const [showBulk, setShowBulk] = useState(false)
+  const [bulkText, setBulkText] = useState('')
+  const [showDefanged, setShowDefanged] = useState(false)
+  const [bulkCopied, setBulkCopied] = useState(false)
+  const [batchBusy, setBatchBusy] = useState(false)
+  const [batchResults, setBatchResults] = useState<BatchHit[]>([])
+  const batchAbortRef = useRef<AbortController | null>(null)
+  useEffect(() => () => { batchAbortRef.current?.abort() }, [])
+
+  const extracted = useMemo(() => extractBulkIndicators(bulkText), [bulkText])
+  const formatIoc = (v: string) => (showDefanged ? defang(v) : refang(v))
+
+  const copyExtracted = () => {
+    if (!extracted.length) return
+    const text = extracted.map((i) => formatIoc(i.value)).join('\n')
+    void navigator.clipboard?.writeText(text).then(() => {
+      setBulkCopied(true)
+      window.setTimeout(() => setBulkCopied(false), 1500)
+    }).catch(() => { /* clipboard unavailable */ })
+  }
+
+  const pinAllExtracted = () => {
+    let next = watchlist
+    for (const item of extracted) {
+      next = pinToWatchlist(item.value, item.kind, 'bulk extractor')
+    }
+    setWatchlist(next)
+  }
+
+  const runBatchEnrich = async () => {
+    const targets = extracted.slice(0, 6)
+    if (!targets.length || batchBusy) return
+    batchAbortRef.current?.abort()
+    const ac = new AbortController()
+    batchAbortRef.current = ac
+    setBatchBusy(true)
+    setBatchResults([])
+    const acc: BatchHit[] = []
+    try {
+      for (const item of targets) {
+        if (ac.signal.aborted) break
+        try {
+          const r = await fetch(`/api/soc/intel/lookup?q=${encodeURIComponent(item.value)}`, { signal: ac.signal })
+          const d = (await r.json()) as { result?: LookupResult; error?: string }
+          if (!r.ok || !d?.result) {
+            acc.push({ value: item.value, kind: item.kind, verdict: 'Error', score: 0, live: false, error: d?.error ?? `HTTP ${r.status}` })
+          } else {
+            acc.push({
+              value: item.value,
+              kind: d.result.kind,
+              verdict: d.result.internal ? 'Internal' : d.result.verdict,
+              score: d.result.score,
+              live: d.result.live,
+            })
+          }
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') break
+          acc.push({ value: item.value, kind: item.kind, verdict: 'Error', score: 0, live: false, error: err instanceof Error ? err.message : 'lookup failed' })
+        }
+        setBatchResults([...acc])
+      }
+    } finally {
+      if (batchAbortRef.current === ac) batchAbortRef.current = null
+      setBatchBusy(false)
+    }
+  }
+
+  const exportStix = () => {
+    const bundle = buildStixBundle(watchlist, q, result)
+    downloadText('blueteamdeck-iocs-stix21.json', bundle, 'application/json;charset=utf-8')
+  }
+
+  const exportAttackJson = () => {
+    const techItems = MITRE_MATRIX.flatMap((col) =>
+      col.techniques.map((t) => ({
+        id: t.id,
+        tactic: col.tactic,
+        score: t.detectionCoverage,
+        comment: `${t.name} — ${t.detectionCoverage}% detection coverage`,
+      })),
+    )
+    downloadText('blueteamdeck-attack-navigator.json', buildAttackNavigatorLayer(techItems, 'BlueTeamDeck Threat Intel Layer'), 'application/json;charset=utf-8')
+  }
 
   // rotating status lines while real internet providers answer
   const [step, setStep] = useState(0)
@@ -450,7 +887,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
         </Button>
       </div>
 
-      {/* sample + recent chips */}
+      {/* sample + recent chips + watchlist / bulk extractor toggles */}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <span className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">try:</span>
         {LOOKUP_SAMPLES.map((s) => (
@@ -462,28 +899,194 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
             {s.label}: <span className="text-sd-sec-strong">{s.value}</span>
           </button>
         ))}
-        {/* v33: watchlist toggle */}
-        <button
-          onClick={() => setShowWatchlist((v) => !v)}
-          className={cn('ml-auto flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider transition-colors',
-            watchlist.length ? 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh' : 'border-sd-line text-sd-sec-mid hover:text-sd-sec-strong')}
-        >
-          <Pin className="h-2.5 w-2.5" /> watchlist ({watchlist.length})
-        </button>
+        <div className="ml-auto flex items-center gap-1.5">
+          <button
+            onClick={() => setShowBulk((v) => !v)}
+            className={cn('flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider transition-colors',
+              showBulk || extracted.length ? 'border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-fixed-text' : 'border-sd-line text-sd-sec-mid hover:text-sd-sec-strong')}
+          >
+            <FileJson className="h-2.5 w-2.5" /> bulk extractor {extracted.length ? `(${extracted.length})` : ''}
+            {showBulk ? <ChevronUp className="h-2.5 w-2.5" /> : <ChevronDown className="h-2.5 w-2.5" />}
+          </button>
+          {/* v33: watchlist toggle */}
+          <button
+            onClick={() => setShowWatchlist((v) => !v)}
+            className={cn('flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider transition-colors',
+              watchlist.length ? 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh' : 'border-sd-line text-sd-sec-mid hover:text-sd-sec-strong')}
+          >
+            <Pin className="h-2.5 w-2.5" /> watchlist ({watchlist.length})
+          </button>
+        </div>
       </div>
+
+      {/* Bulk IOC Extractor / Defang-Refang / Batch Enrich */}
+      {showBulk ? (
+        <div className="mt-1.5 rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/[0.04] p-2.5">
+          <div className="mb-1.5 flex flex-wrap items-center gap-2">
+            <span className="text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-fixed-text">Bulk IOC extractor · defang/refang · batch enrich</span>
+            <div className="ml-auto flex flex-wrap items-center gap-1">
+              <button
+                onClick={() => setShowDefanged((v) => !v)}
+                className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider transition-colors',
+                  showDefanged ? 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh' : 'border-sd-line bg-sd-surface text-sd-sec hover:text-sd-ink-2')}
+                title="Toggle safe-sharing defanged notation ([.] / hxxp) vs live refanged values"
+              >
+                {showDefanged ? 'defanged ([.] / hxxp)' : 'refanged (live)'}
+              </button>
+              <button
+                onClick={() => setBulkText((t) => defang(t))}
+                disabled={!bulkText.trim()}
+                className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec hover:text-sd-ink-2 disabled:opacity-40"
+              >
+                defang text
+              </button>
+              <button
+                onClick={() => setBulkText((t) => refang(t))}
+                disabled={!bulkText.trim()}
+                className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec hover:text-sd-ink-2 disabled:opacity-40"
+              >
+                refang text
+              </button>
+            </div>
+          </div>
+          <textarea
+            value={bulkText}
+            onChange={(e) => setBulkText(e.target.value)}
+            rows={4}
+            aria-label="Paste raw logs, email headers, or threat report text to extract IOCs"
+            placeholder="Paste raw log lines, phishing email headers, or threat notes (supports defanged hxxps://evil[.]example and 185[.]220[.]101[.]34, hashes, emails, CVEs)…"
+            className="w-full rounded border border-sd-line-soft bg-sd-surface px-2.5 py-1.5 font-mono text-[10.5px] text-sd-ink-2 placeholder:text-sd-sec-dim focus:border-sd-cobalt/60 focus:outline-none"
+          />
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] text-sd-sec-mid">
+              {extracted.length ? `${extracted.length} unique indicator${extracted.length === 1 ? '' : 's'} extracted` : 'No indicators detected yet.'}
+            </span>
+            {extracted.length ? (
+              <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                <button
+                  onClick={copyExtracted}
+                  className="flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
+                >
+                  {bulkCopied ? <Check className="h-2.5 w-2.5 text-sd-mint" /> : <Copy className="h-2.5 w-2.5" />}
+                  {bulkCopied ? 'copied' : 'copy list'}
+                </button>
+                <button
+                  onClick={pinAllExtracted}
+                  className="flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec hover:border-sd-sevhigh-btn/40 hover:text-sd-sevhigh"
+                >
+                  <Pin className="h-2.5 w-2.5" /> pin all
+                </button>
+                {batchBusy ? (
+                  <button
+                    onClick={() => batchAbortRef.current?.abort()}
+                    className="flex items-center gap-1 rounded border border-sd-sevcrit-btn-soft/40 bg-sd-sevcrit-btn-soft/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sevcrit"
+                  >
+                    <X className="h-2.5 w-2.5" /> stop ({batchResults.length}/{Math.min(6, extracted.length)})
+                  </button>
+                ) : (
+                  <Button
+                    size="sm"
+                    onClick={() => void runBatchEnrich()}
+                    className="h-6 gap-1 bg-sd-cobalt-btn px-2 text-[9px] font-bold uppercase tracking-wider text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep"
+                  >
+                    <Radar className="h-2.5 w-2.5" /> batch enrich ({Math.min(6, extracted.length)})
+                  </Button>
+                )}
+              </div>
+            ) : null}
+          </div>
+          {extracted.length ? (
+            <div className="mt-2 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto pr-1">
+              {extracted.map((item) => {
+                const isPinned = watchlistHas(watchlist, item.value)
+                const disp = formatIoc(item.value)
+                return (
+                  <div key={item.value} className="inline-flex items-center gap-1 rounded border border-sd-line bg-sd-surface px-1.5 py-0.5">
+                    <span className={cn('rounded border px-1 text-[8px] font-bold uppercase', KIND_CHIP[item.kind] ?? 'border-sd-line-soft text-sd-sec-dim')}>{item.kind}</span>
+                    <button
+                      onClick={() => onRun(item.value)}
+                      className="break-all font-mono text-[10px] text-sd-ink-2 transition-colors hover:text-sd-sevhigh"
+                      title="Click to enrich live"
+                    >
+                      {disp}
+                    </button>
+                    {item.kind === 'CVE' ? (
+                      <button
+                        onClick={onPivotVulns}
+                        className="rounded px-1 text-[8px] font-bold uppercase text-sd-cobalt-text hover:bg-sd-cobalt/15"
+                        title="Open Vulnerability Management"
+                      >
+                        vulns
+                      </button>
+                    ) : null}
+                    <button
+                      onClick={() => setWatchlist(isPinned ? removeFromWatchlist(item.value) : pinToWatchlist(item.value, item.kind, 'bulk extractor'))}
+                      title={isPinned ? 'Unpin from watchlist' : 'Add to watchlist'}
+                      className={cn('text-sd-sec-dim transition-colors hover:text-sd-sevhigh', isPinned && 'text-sd-sevhigh')}
+                    >
+                      {isPinned ? <PinOff className="h-2.5 w-2.5" /> : <Pin className="h-2.5 w-2.5" />}
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          ) : null}
+          {batchResults.length ? (
+            <div className="mt-2 rounded border border-sd-line bg-sd-surface/70 p-2">
+              <div className="mb-1 text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Batch enrichment summary ({batchResults.length})</div>
+              <div className="space-y-1">
+                {batchResults.map((b) => (
+                  <button
+                    key={b.value}
+                    onClick={() => onRun(b.value)}
+                    className="flex w-full items-center gap-2 rounded border border-sd-line/60 bg-sd-base/40 px-2 py-1 text-left text-[10px] transition-colors hover:border-sd-cobalt/40"
+                  >
+                    <span className="rounded border border-sd-line-soft px-1 text-[8px] font-bold uppercase text-sd-sec-mid">{b.kind}</span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-sd-ink-2">{formatIoc(b.value)}</span>
+                    <span className={cn('rounded px-1.5 py-px text-[9px] font-bold uppercase',
+                      b.verdict === 'Malicious' ? 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit'
+                        : b.verdict === 'Suspicious' ? 'bg-sd-sevhigh-btn/15 text-sd-sevhigh'
+                          : b.verdict === 'Error' ? 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit'
+                            : 'bg-sd-mint/10 text-sd-mint-text')}
+                    >
+                      {b.error ? `err: ${b.error}` : `${b.verdict} (${b.score})`}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* v33: the pinned IOC watchlist */}
       {showWatchlist ? (
         <div className="mt-1.5 rounded-lg border border-sd-line bg-sd-surface/40 p-2.5">
-          <div className="mb-1.5 flex items-center gap-2">
+          <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
             <span className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Pinned IOCs — keep an eye on these</span>
             {watchlist.length ? (
-              <button
-                onClick={() => downloadText('ioc-watchlist.csv', watchlistCsv(watchlist), 'text/csv;charset=utf-8')}
-                className="ml-auto flex items-center gap-1 rounded border border-sd-line px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
-              >
-                <Download className="h-2.5 w-2.5" /> CSV
-              </button>
+              <div className="ml-auto flex flex-wrap items-center gap-1">
+                <button
+                  onClick={() => downloadText('ioc-watchlist.csv', watchlistCsv(watchlist), 'text/csv;charset=utf-8')}
+                  className="flex items-center gap-1 rounded border border-sd-line px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
+                >
+                  <Download className="h-2.5 w-2.5" /> CSV
+                </button>
+                <button
+                  onClick={exportStix}
+                  title="Export pinned IOCs (and active lookup) as a STIX 2.1 JSON bundle"
+                  className="flex items-center gap-1 rounded border border-sd-line px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
+                >
+                  <FileJson className="h-2.5 w-2.5" /> STIX 2.1
+                </button>
+                <button
+                  onClick={exportAttackJson}
+                  title="Export ATT&CK coverage as a MITRE Navigator v4.5 JSON layer"
+                  className="flex items-center gap-1 rounded border border-sd-line px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
+                >
+                  <Download className="h-2.5 w-2.5" /> ATT&amp;CK JSON
+                </button>
+              </div>
             ) : null}
           </div>
           {watchlist.length ? (
@@ -530,7 +1133,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
               ))}
             </div>
           ) : (
-            <p className="text-[10px] leading-relaxed text-sd-sec-dim">Nothing pinned yet — run a lookup and pin the indicator from the verdict banner. The watchlist persists locally and exports as CSV.</p>
+            <p className="text-[10px] leading-relaxed text-sd-sec-dim">Nothing pinned yet — run a lookup and pin the indicator from the verdict banner. The watchlist persists locally and exports as CSV, STIX 2.1, or ATT&amp;CK Navigator JSON.</p>
           )}
         </div>
       ) : null}
@@ -548,20 +1151,30 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
       {/* live source status + reputation-key coverage strip */}
       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[9px] text-sd-sec-dim">
         <span className="flex items-center gap-1 text-sd-mint/80"><LiveDot /> connected to the live internet</span>
-        {KEY_CHIPS.map((c) => {
-          const on = keyStatuses.find((k) => k.id === c.id)?.active
-          return (
-            <button
-              key={c.id}
-              onClick={() => setShowKeys(true)}
-              title={on ? `${c.label}: key active` : `${c.label}: no key yet — click to configure`}
-              className={cn('flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider transition-colors',
-                on ? 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/[0.06] text-sd-sevhigh hover:border-sd-sevhigh-btn/60')}
-            >
-              <KeyRound className="h-2.5 w-2.5" /> {c.label}: {on ? 'live' : 'add key'}
-            </button>
-          )
-        })}
+        {keysAccessDenied ? (
+          <button
+            onClick={() => setShowKeys((v) => !v)}
+            className="flex items-center gap-1 rounded border border-sd-line bg-sd-surface/70 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid transition-colors hover:text-sd-sec-strong"
+            title="Reputation API keys are managed by Admin sessions"
+          >
+            <Shield className="h-2.5 w-2.5" /> API keys: admin-managed (read-only)
+          </button>
+        ) : (
+          KEY_CHIPS.map((c) => {
+            const on = keyStatuses.find((k) => k.id === c.id)?.active
+            return (
+              <button
+                key={c.id}
+                onClick={() => setShowKeys(true)}
+                title={on ? `${c.label}: key active` : `${c.label}: no key yet — click to configure`}
+                className={cn('flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider transition-colors',
+                  on ? 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/[0.06] text-sd-sevhigh hover:border-sd-sevhigh-btn/60')}
+              >
+                <KeyRound className="h-2.5 w-2.5" /> {c.label}: {on ? 'live' : 'add key'}
+              </button>
+            )
+          })
+        )}
         <button
           onClick={() => setShowKeys((v) => !v)}
           className="ml-auto flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec-strong transition-colors hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh"
@@ -634,7 +1247,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
             {!result.internal && q.trim() ? (
               <button
                 onClick={pinned ? () => setWatchlist(removeFromWatchlist(q.trim())) : pinCurrent}
-                title={pinned ? 'Unpin this indicator from the watchlist' : 'Pin this indicator to the IOC watchlist — persists locally, exports as CSV'}
+                title={pinned ? 'Unpin this indicator from the watchlist' : 'Pin this indicator to the IOC watchlist — persists locally, exports as CSV/STIX'}
                 className={cn('ml-auto flex items-center gap-1 rounded border px-2 py-1 text-[9px] font-bold uppercase tracking-wider transition-colors',
                   pinned ? 'border-sd-sevhigh-btn/50 bg-sd-sevhigh-btn/15 text-sd-sevhigh' : 'border-sd-line-soft text-sd-sec hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh')}
               >
@@ -649,11 +1262,50 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
             <ScoreBar score={result.score} verdict={result.verdict} />
           </div>
 
+          {/* one-click cross-module pivots & exports */}
+          {q.trim() ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">pivot / export:</span>
+              <button
+                onClick={() => onPivotHunt(q.trim(), result.kind)}
+                className="flex items-center gap-1 rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-fixed-text transition-colors hover:bg-sd-cobalt/20"
+              >
+                <Crosshair className="h-2.5 w-2.5" /> Hunt this IOC →
+              </button>
+              {isCve ? (
+                <button
+                  onClick={onPivotVulns}
+                  className="flex items-center gap-1 rounded border border-sd-orange-btn/40 bg-sd-orange-btn/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-orange-ink transition-colors hover:bg-sd-orange-btn/20"
+                >
+                  <ShieldAlert className="h-2.5 w-2.5" /> View in Vulns →
+                </button>
+              ) : null}
+              <button
+                onClick={() => onPivotSigma(q.trim(), result.kind, `${result.verdict} · score ${result.score}`)}
+                title="Copy a starter Sigma IOC match rule to clipboard and open Sigma Console"
+                className="flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec-strong transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
+              >
+                <TerminalSquare className="h-2.5 w-2.5" /> Copy Sigma rule &amp; open →
+              </button>
+              {!result.internal ? (
+                <button
+                  onClick={exportStix}
+                  title="Download this indicator and watchlist as a STIX 2.1 JSON bundle"
+                  className="ml-auto flex items-center gap-1 rounded border border-sd-line bg-sd-surface/70 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
+                >
+                  <FileJson className="h-2.5 w-2.5" /> Export STIX 2.1
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
           {/* honest coverage statement — what was NOT queried */}
           {result.coverageNote && result.coverage !== 'full' ? (
             <div className="flex items-start gap-2 rounded-md border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/[0.06] px-3 py-2 text-[10px] leading-relaxed text-sd-sevhigh-text/90">
               <KeyRound className="mt-0.5 h-3 w-3 shrink-0 text-sd-sevhigh" /> {result.coverageNote}
-              <button onClick={() => setShowKeys(true)} className="ml-auto shrink-0 rounded border border-sd-sevhigh-btn/40 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sevhigh hover:bg-sd-sevhigh-btn/15">add keys</button>
+              {!keysAccessDenied ? (
+                <button onClick={() => setShowKeys(true)} className="ml-auto shrink-0 rounded border border-sd-sevhigh-btn/40 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sevhigh hover:bg-sd-sevhigh-btn/15">add keys</button>
+              ) : null}
             </div>
           ) : null}
 
@@ -776,7 +1428,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
         </div>
       ) : phase === 'idle' ? (
         <p className="mt-3 text-[11px] leading-relaxed text-sd-sec-dim">
-          Tip: paste any indicator — an external IP, C2 domain, file hash, suspicious URL or CVE id — and the platform queries real internet threat sources in real time, merges your curated campaign intel, and pivots the result into your live alert pool. Reputation keys (VirusTotal, AbuseIPDB, GreyNoise, OTX) can be pasted at runtime via the <span className="font-semibold text-sd-sec-mid">API keys</span> button — they activate instantly, no restart. Keyless sources stay keyless; unqueried sources are always shown as “key needed”, never silently skipped.
+          Tip: paste any indicator — an external IP, C2 domain, file hash, suspicious URL or CVE id — and the platform queries real internet threat sources in real time, merges your curated campaign intel, and pivots the result into your live alert pool. Reputation keys (VirusTotal, AbuseIPDB, GreyNoise, OTX) are admin-managed runtime keys — keyless sources stay keyless, and unqueried sources are always shown clearly rather than silently skipped.
         </p>
       ) : null}
     </Panel>
@@ -865,7 +1517,8 @@ function IocFeed({ onPick }: { onPick: (value: string) => void }) {
 
 // ---------------- campaign tracking ----------------
 
-function CampaignCards({ onTechnique }: { onTechnique: (id: string) => void }) {
+function CampaignCards({ onTechnique, onPick }: { onTechnique: (id: string) => void; onPick: (value: string) => void }) {
+  const openEntityPivot = useSoc((s) => s.openEntityPivot)
   return (
     <Panel title={<span className="flex items-center gap-2"><Skull className="h-4 w-4 text-sd-cobalt-mid" /> Campaign tracking <span className="rounded border border-sd-line-soft px-1 py-px text-[8px] font-bold uppercase tracking-wider text-sd-sec-dim">simulated estate</span></span>}>
       <div className="space-y-2">
@@ -899,11 +1552,30 @@ function CampaignCards({ onTechnique }: { onTechnique: (id: string) => void }) {
               </div>
               {iocs.length ? (
                 <div className="mt-1.5 flex flex-wrap gap-1">
-                  {iocs.map((i) => (
-                    <span key={i.id} className="rounded border border-sd-line bg-sd-surface px-1.5 py-px font-mono text-[9px] text-sd-sec-mid" title={`${i.type} · ${i.tags.join(', ')}`}>
-                      {i.value}
-                    </span>
-                  ))}
+                  {iocs.map((i) => {
+                    const pivotKind = entityKindForPivot(i.value)
+                    return (
+                      <span key={i.id} className="inline-flex items-center gap-0.5 rounded border border-sd-line bg-sd-surface px-1.5 py-px font-mono text-[9px] text-sd-sec-mid transition-colors hover:border-sd-sevhigh-btn/40">
+                        <button
+                          onClick={() => onPick(i.value)}
+                          title={`Enrich ${i.type}: ${i.value} (${i.tags.join(', ')})`}
+                          className="text-left transition-colors hover:text-sd-sevhigh"
+                        >
+                          {i.value}
+                        </button>
+                        {pivotKind ? (
+                          <button
+                            onClick={() => openEntityPivot({ kind: pivotKind, value: i.value })}
+                            title={`Open entity pivot for ${i.value}`}
+                            className="ml-0.5 text-sd-sec-dim transition-colors hover:text-sd-cobalt-text"
+                            aria-label={`Pivot on ${i.value}`}
+                          >
+                            <Link2 className="h-2.5 w-2.5" />
+                          </button>
+                        ) : null}
+                      </span>
+                    )
+                  })}
                 </div>
               ) : null}
             </div>
@@ -916,10 +1588,14 @@ function CampaignCards({ onTechnique }: { onTechnique: (id: string) => void }) {
 
 // ---------------- ATT&CK coverage matrix ----------------
 
-function AttackPanel({ selected, onSelect, onOpenAlert }: {
+function AttackPanel({
+  selected, onSelect, onOpenAlert, onPivotHunt, onPivotSigma,
+}: {
   selected: string | null
   onSelect: (id: string | null) => void
   onOpenAlert: (id: string) => void
+  onPivotHunt: (value: string, kind: string) => void
+  onPivotSigma: (value: string, kind: string, context?: string) => void
 }) {
   const alerts = useSoc((s) => s.alerts)
   const [query, setQuery] = useState('')
@@ -970,12 +1646,38 @@ function AttackPanel({ selected, onSelect, onOpenAlert }: {
     if (MITRE_LOOKUP[up] || MITRE_MATRIX.some((c) => c.techniques.some((t) => t.id === up))) onSelect(up)
   }
 
+  function exportNavigator() {
+    const items = MITRE_MATRIX.flatMap((col) =>
+      col.techniques.map((t) => {
+        const seen = sightings.get(t.id) ?? 0
+        return {
+          id: t.id,
+          tactic: col.tactic,
+          score: t.detectionCoverage,
+          comment: `${t.name} · ${t.detectionCoverage}% coverage${seen ? ` · ${seen} live alert(s)` : ''}`,
+        }
+      }),
+    )
+    downloadText('blueteamdeck-attack-navigator.json', buildAttackNavigatorLayer(items, 'BlueTeamDeck ATT&CK Detection Coverage'), 'application/json;charset=utf-8')
+  }
+
   const detailSightings = detail ? sightingsFor(detail.id) : []
 
   return (
     <Panel
       title={<span className="flex items-center gap-2"><Crosshair className="h-4 w-4 text-sd-sevhigh" /> MITRE ATT&CK — detection coverage <span className="rounded border border-sd-line-soft px-1 py-px text-[8px] font-bold uppercase tracking-wider text-sd-sec-dim">simulated estate</span></span>}
-      right={<span className="text-[10px] text-sd-sec-dim">coverage of the simulated estate · amber ring = seen in your live session · click any technique</span>}
+      right={
+        <div className="flex items-center gap-2">
+          <span className="hidden text-[10px] text-sd-sec-dim lg:inline">coverage of the simulated estate · amber ring = seen live</span>
+          <button
+            onClick={exportNavigator}
+            className="flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec-strong transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
+            title="Export detection coverage and live sightings as a MITRE ATT&CK Navigator v4.5 JSON layer"
+          >
+            <Download className="h-2.5 w-2.5" /> Navigator JSON
+          </button>
+        </div>
+      }
     >
       {/* summary */}
       <div className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-[10px] text-sd-sec-mid">
@@ -1051,6 +1753,18 @@ function AttackPanel({ selected, onSelect, onOpenAlert }: {
             <span className="font-mono text-xs font-bold text-sd-sevhigh">{detail.id}</span>
             <span className="text-xs font-bold text-sd-ink">{detail.name}</span>
             <span className="rounded border border-sd-line-soft bg-sd-line/70 px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-sd-sec">{detail.tactic}</span>
+            <button
+              onClick={() => onPivotHunt(detail.id, 'Technique')}
+              className="flex items-center gap-1 rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-fixed-text hover:bg-sd-cobalt/20"
+            >
+              <Crosshair className="h-2.5 w-2.5" /> Hunt →
+            </button>
+            <button
+              onClick={() => onPivotSigma(detail.id, 'Technique', `${detail.name} (${detail.tactic})`)}
+              className="flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec-strong hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
+            >
+              <TerminalSquare className="h-2.5 w-2.5" /> Sigma →
+            </button>
             <button onClick={() => onSelect(null)} className="ml-auto text-[10px] text-sd-sec-mid hover:text-sd-sec-strong">close</button>
           </div>
           <p className="mt-1.5 text-[11px] leading-relaxed text-sd-sec-strong">{detail.description || 'No local description — consult MITRE ATT&CK documentation.'}</p>
@@ -1100,7 +1814,8 @@ const STATUS_CHIP: Record<WorldWatchReport['status'], { cls: string; label: stri
   failed: { cls: 'border-sd-sevcrit-btn-soft/40 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit', label: 'failed' },
 }
 
-function FindingCard({ f, onOpenAlert }: { f: WorldWatchFinding; onOpenAlert: (id: string) => void }) {
+function FindingCard({ f, onOpenAlert, onPick }: { f: WorldWatchFinding; onOpenAlert: (id: string) => void; onPick: (value: string) => void }) {
+  const openEntityPivot = useSoc((s) => s.openEntityPivot)
   return (
     <div className="rounded-md border border-sd-line bg-sd-surface/60 p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -1115,9 +1830,30 @@ function FindingCard({ f, onOpenAlert }: { f: WorldWatchFinding; onOpenAlert: (i
       {f.summary ? <p className="mt-1 text-[11px] leading-relaxed text-sd-sec">{f.summary}</p> : null}
       {f.indicators.length ? (
         <div className="mt-2 flex flex-wrap gap-1">
-          {f.indicators.map((i) => (
-            <span key={i} className="rounded bg-sd-line px-1.5 py-px font-mono text-[10px] text-sd-sevhigh-text">{i}</span>
-          ))}
+          {f.indicators.map((i) => {
+            const pivotKind = entityKindForPivot(i)
+            return (
+              <span key={i} className="inline-flex items-center gap-0.5 rounded border border-sd-line bg-sd-line px-1.5 py-px font-mono text-[10px] text-sd-sevhigh-text transition-colors hover:border-sd-sevhigh-btn/40">
+                <button
+                  onClick={() => onPick(i)}
+                  title={`Enrich indicator ${i}`}
+                  className="text-left transition-colors hover:text-sd-sevhigh"
+                >
+                  {i}
+                </button>
+                {pivotKind ? (
+                  <button
+                    onClick={() => openEntityPivot({ kind: pivotKind, value: i })}
+                    title={`Open entity pivot for ${i}`}
+                    className="ml-0.5 text-sd-sec-dim transition-colors hover:text-sd-cobalt-text"
+                    aria-label={`Pivot on ${i}`}
+                  >
+                    <Link2 className="h-2.5 w-2.5" />
+                  </button>
+                ) : null}
+              </span>
+            )
+          })}
         </div>
       ) : null}
       <div className="mt-2 flex gap-1.5 text-[10px] leading-relaxed text-sd-sec-mid">
@@ -1152,8 +1888,13 @@ function FindingCard({ f, onOpenAlert }: { f: WorldWatchFinding; onOpenAlert: (i
   )
 }
 
-export function WorldWatchPanel({ onOpenAlert }: { onOpenAlert: (id: string) => void }) {
+export function WorldWatchPanel({ onOpenAlert, onPick }: { onOpenAlert: (id: string) => void; onPick?: (value: string) => void }) {
   const pushNotif = useSoc((s) => s.pushNotif)
+  const setIntelSeed = useSoc((s) => s.setIntelSeed)
+  const handlePick = useCallback((value: string) => {
+    if (onPick) onPick(value)
+    else setIntelSeed({ value, from: 'AI Threat Radar' })
+  }, [onPick, setIntelSeed])
   const [reports, setReports] = useState<WorldWatchReport[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [scanning, setScanning] = useState(false)
@@ -1342,7 +2083,7 @@ export function WorldWatchPanel({ onOpenAlert }: { onOpenAlert: (id: string) => 
             ) : null}
 
             <div className="grid gap-2 lg:grid-cols-2">
-              {selected.findings.map((f) => <FindingCard key={f.id} f={f} onOpenAlert={onOpenAlert} />)}
+              {selected.findings.map((f) => <FindingCard key={f.id} f={f} onOpenAlert={onOpenAlert} onPick={handlePick} />)}
             </div>
 
             {selected.incidentsTouched.length ? (
@@ -1441,6 +2182,8 @@ export function IntelView() {
   const alerts = useSoc((s) => s.alerts)
   const selectAlert = useSoc((s) => s.selectAlert)
   const setView = useSoc((s) => s.setView)
+  const setHuntSeed = useSoc((s) => s.setHuntSeed)
+  const pushNotif = useSoc((s) => s.pushNotif)
   const intelSeed = useSoc((s) => s.intelSeed)
   const setIntelSeed = useSoc((s) => s.setIntelSeed)
 
@@ -1452,6 +2195,21 @@ export function IntelView() {
   const [visible, setVisible] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const timers = useRef<number[]>([])
+  const lookupAbortRef = useRef<AbortController | null>(null)
+  const lookupSeqRef = useRef(0)
+  const lookupPanelRef = useRef<HTMLDivElement>(null)
+
+  // recent lookups — lifted here so state updates immediately after localStorage write
+  const [recent, setRecent] = useState<string[]>([])
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      try {
+        const parsed = JSON.parse(localStorage.getItem('soc-intel-recent') ?? '[]') as unknown
+        if (Array.isArray(parsed)) setRecent(parsed.filter((x): x is string => typeof x === 'string').slice(0, 6))
+      } catch { /* private mode */ }
+    }, 0)
+    return () => window.clearTimeout(id)
+  }, [])
 
   const [selectedTech, setSelectedTech] = useState<string | null>(null)
   const attackRef = useRef<HTMLDivElement>(null)
@@ -1461,39 +2219,60 @@ export function IntelView() {
     timers.current = []
   }, [])
 
-  useEffect(() => () => clearTimers(), [clearTimers])
+  useEffect(() => () => {
+    clearTimers()
+    lookupAbortRef.current?.abort()
+  }, [clearTimers])
 
   // REAL-TIME lookup — the server fans out to live internet sources and
-  // merges the curated scenario intel; providers are revealed as they arrive
+  // merges the curated scenario intel; AbortController + sequence guard ensure
+  // overlapping queries never overwrite newer results.
   const runLookup = useCallback(async (value: string) => {
     const query = value.trim()
     if (!query) return
     clearTimers()
+    lookupAbortRef.current?.abort()
+    const controller = new AbortController()
+    lookupAbortRef.current = controller
+    const seq = ++lookupSeqRef.current
     setLookupQ(query)
     setPhase('running')
     setResult(null)
     setVisible(0)
     setError(null)
+    lookupPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     try {
-      const r = await fetch(`/api/soc/intel/lookup?q=${encodeURIComponent(query)}`)
-      const data = await r.json()
+      const r = await fetch(`/api/soc/intel/lookup?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+      const data = (await r.json()) as { result?: LookupResult; error?: string }
+      if (seq !== lookupSeqRef.current || controller.signal.aborted) return
       if (!r.ok || !data?.result) throw new Error(data?.error ?? 'Live lookup failed — try again')
-      setResult(data.result as LookupResult)
+      setResult(data.result)
       setPhase('done')
       // staged reveal — cards pop in as the fan-out would return them
       const n = (data.result.providers ?? []).length
       for (let i = 0; i < n; i++) {
-        timers.current.push(window.setTimeout(() => setVisible(i + 1), 140 + i * 160))
+        timers.current.push(window.setTimeout(() => {
+          if (seq === lookupSeqRef.current) setVisible(i + 1)
+        }, 140 + i * 160))
       }
-      timers.current.push(window.setTimeout(() => setVisible(n + 1), 260 + n * 160))
-      // remember the query for quick re-runs
-      try {
-        const cur = JSON.parse(localStorage.getItem('soc-intel-recent') ?? '[]') as string[]
-        localStorage.setItem('soc-intel-recent', JSON.stringify([query, ...cur.filter((x) => x !== query)].slice(0, 6)))
-      } catch { /* private mode */ }
+      timers.current.push(window.setTimeout(() => {
+        if (seq === lookupSeqRef.current) setVisible(n + 1)
+      }, 260 + n * 160))
+      // remember the query for quick re-runs AND immediately update React state
+      setRecent((prev) => {
+        const next = [query, ...prev.filter((x) => x !== query)].slice(0, 6)
+        try {
+          localStorage.setItem('soc-intel-recent', JSON.stringify(next))
+        } catch { /* private mode */ }
+        return next
+      })
     } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      if (seq !== lookupSeqRef.current) return
       setError(e instanceof Error ? e.message : 'Live lookup failed — try again')
       setPhase('done')
+    } finally {
+      if (lookupAbortRef.current === controller) lookupAbortRef.current = null
     }
   }, [clearTimers])
 
@@ -1509,6 +2288,25 @@ export function IntelView() {
     selectAlert(id)
     setView('triage')
   }, [selectAlert, setView])
+
+  const pivotToHunt = useCallback((value: string, kind: string) => {
+    setHuntSeed(mapIocToHuntSeed(value, kind))
+    setView('hunt')
+  }, [setHuntSeed, setView])
+
+  const pivotToVulns = useCallback(() => {
+    setView('vulns')
+  }, [setView])
+
+  const pivotToSigma = useCallback((value: string, kind: string, context?: string) => {
+    const yaml = buildSigmaIocRule(value, kind, context)
+    void navigator.clipboard?.writeText(yaml).then(() => {
+      pushNotif('info', 'Starter Sigma rule copied', `Paste the ${value} IOC match rule into Sigma Console.`)
+    }).catch(() => {
+      pushNotif('warn', 'Clipboard unavailable', `Opened Sigma Console for ${value} — copy the rule manually if blocked.`)
+    })
+    setView('sigma')
+  }, [pushNotif, setView])
 
   const onTechnique = useCallback((id: string) => {
     setSelectedTech(id)
@@ -1544,22 +2342,28 @@ export function IntelView() {
       </div>
 
       {/* Real-time IOC search — the primary workbench: live multi-provider lookup */}
-      <IntelLookup
-        q={lookupQ} onQChange={setLookupQ}
-        phase={phase} result={result} visible={visible} error={error}
-        onRun={runLookup} onOpenAlert={openAlert}
-      />
+      <div ref={lookupPanelRef}>
+        <IntelLookup
+          q={lookupQ} onQChange={setLookupQ}
+          phase={phase} result={result} visible={visible} error={error} recent={recent}
+          onRun={runLookup} onOpenAlert={openAlert}
+          onPivotHunt={pivotToHunt} onPivotVulns={pivotToVulns} onPivotSigma={pivotToSigma}
+        />
+      </div>
 
       {/* AI Threat Radar — internet-connected world watch */}
-      <WorldWatchPanel onOpenAlert={openAlert} />
+      <WorldWatchPanel onOpenAlert={openAlert} onPick={runLookup} />
 
       <div className="grid gap-3 lg:grid-cols-3">
         <IocFeed onPick={runLookup} />
-        <CampaignCards onTechnique={onTechnique} />
+        <CampaignCards onTechnique={onTechnique} onPick={runLookup} />
       </div>
 
       <div ref={attackRef}>
-        <AttackPanel selected={selectedTech} onSelect={setSelectedTech} onOpenAlert={openAlert} />
+        <AttackPanel
+          selected={selectedTech} onSelect={setSelectedTech} onOpenAlert={openAlert}
+          onPivotHunt={pivotToHunt} onPivotSigma={pivotToSigma}
+        />
       </div>
     </div>
   )

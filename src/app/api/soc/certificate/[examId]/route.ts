@@ -86,7 +86,11 @@ export async function GET(req: NextRequest) {
     const pct = count ? Math.round((best / count) * 100) : 0
     const now = new Date()
     const date = credential.issuedAt.toISOString().slice(0, 10)
-    const vid = verifyId(rawId, best, date)
+    // Never echo an unverified URL level claim onto the printed credential:
+    // the Certificate row stores examId (not level variant), so anchor the
+    // verification ID and printed tier strictly to server-verified records.
+    const vid = verifyId(examId, best, date)
+    const verifyUrl = `/verify/${encodeURIComponent(credential.id)}`
 
     const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"/>
@@ -120,7 +124,7 @@ export async function GET(req: NextRequest) {
     <div class="v">${esc(meta.name)}</div>${actor ? `
     <div class="k" style="margin-top:8px">awarded to</div>
     <div class="v" style="font-size:18px">${esc(actor.displayName || actor.username)}</div>` : ''}
-    <div class="k">course ${esc(meta.certifies)} · tier ${esc(meta.tier)}${level ? ` · certified at ${level} pitch` : ''}</div>
+    <div class="k">course ${esc(meta.certifies)} · tier ${esc(meta.tier)}</div>
     <div style="height:22px"></div>
     <div class="k">awarded</div>
     <div class="v" style="font-size:18px">${esc(meta.certificate)}</div>
@@ -129,7 +133,7 @@ export async function GET(req: NextRequest) {
   </div>
 
   <footer>
-    Verification ID <b>${vid}</b> · re-request this URL to re-verify · scores are graded server-side by the platform's exam engine.<br/>
+    Verification ID <b>${vid}</b> · Credential <b>${esc(credential.id)}</b> · <a href="${verifyUrl}" style="color:#0e7490">verify online</a> · scores are graded server-side by the platform's exam engine.<br/>
     This certificate records completion of a training simulator's certification exam, not an industry accreditation.
   </footer>
 </div>

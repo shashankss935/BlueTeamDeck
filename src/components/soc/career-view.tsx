@@ -14,7 +14,7 @@ import { useLabXp } from './use-lab-xp'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
 import { KC_PASS } from '@/lib/soc/academy-progress'
 import { lessonKcKey } from '@/lib/soc/academy-quiz-types'
-import { EXAM_CATALOG, examKeyById, isExamPassedById, passMarkById } from '@/lib/soc/academy-exam-registry'
+import { EXAM_CATALOG, examKeyById, examKeyV2ById, examPassedFromProgress, passMarkById } from '@/lib/soc/academy-exam-registry'
 import { Panel } from './bits'
 import { Tilt } from './interaction'
 import { Button } from '@/components/ui/button'
@@ -28,18 +28,22 @@ import {
   GraduationCap, Dumbbell, Star, Route, Download, Medal, FlaskConical,
   Compass, Map, CircleCheck, Circle, ArrowRight, Crosshair as CrosshairIcon, Scale,
   Network, Radio, Search, CheckCircle2, WifiOff, RefreshCw,
+  Calendar, ChevronDown, ExternalLink, AlertTriangle, Users,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useWire, wireFailed } from './wire-gate'
 import { AiButton, useAiTask } from './ai/ai-kit'
 import type {  CareerRoadmapData  } from '@/lib/soc/ai-task-types'
-import type { AttemptSummary, LevelReadiness, SkillId } from '@/lib/soc/training/types'
+import type { AttemptSummary, LevelReadiness, SkillId, AnalystLevel, LearningMode, ScenarioLength } from '@/lib/soc/training/types'
 import { SKILLS as TRAINING_SKILLS, TRAINING_PATHS, skillName } from '@/lib/soc/training/types'
 import { CAREER_TRACKS, CISO_NOTE, nextActions, reqStage, STAGE_META, trackCourses, trackCerts, trackSkillTargets, type CareerMetricBag, type CareerReq, type CareerCourseRef } from '@/lib/soc/career-paths'
 import { trackExtras } from '@/lib/soc/academy-modules'
 import { ACADEMY_TRACK_META, TOTAL_LESSONS_META as TOTAL_LESSONS } from '@/lib/soc/academy-track-meta'
 import type { HuntSession } from '@/lib/soc/hunt'
 import type { TrainingSelection } from '@/lib/soc/training/types'
+import { buildCompetencyMatrix, matrixSummary, LEVEL_LABELS } from '@/lib/soc/competency'
+import type { DailyRunLite } from '@/lib/soc/daily'
+import type { LeaderboardData } from '@/lib/soc/leaderboard'
 
 /* ---------------- v30: insight panels (calibration + ATT&CK) ---------------- */
 
@@ -196,6 +200,43 @@ interface TrainingProfile {
   avgPct: number
 }
 
+interface CertWalletRow {
+  id: string
+  name: string
+  courseCode: string
+  examName: string
+  examTier: string
+  scorePct: number
+  scaledScore: number | null
+  issuedAt: string
+}
+
+interface DailyResp {
+  spec: {
+    date: string
+    dayNumber: number
+    key: string
+    kind: 'single' | 'chain'
+    title: string
+    blurb: string
+    level: AnalystLevel
+    mode: LearningMode
+    length: ScenarioLength
+  }
+  today: DailyRunLite | null
+  streak: number
+  best: number
+  history: DailyRunLite[]
+  share: string | null
+}
+
+const COMP_LEVEL_STYLE: Record<number, string> = {
+  0: 'border-sd-line bg-sd-surface/40 text-sd-sec-dim',
+  1: 'border-sd-cobalt/30 bg-sd-cobalt/10 text-sd-cobalt-text',
+  2: 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh',
+  3: 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text',
+}
+
 const ACH_ICONS: Record<string, typeof Trophy> = {
   droplet: Target, brain: Brain, flame: Flame, 'arrow-up': TrendingUp, phone: Siren,
   medal: Award, pen: BookOpen, book: BookOpen, wrench: Wrench, graduation: Trophy,
@@ -213,7 +254,7 @@ const SKILLS = [
 ]
 
 export function CareerView() {
-  const { progress, metrics, alerts, catalogue, resetProgress, setView, setTrainingPreset, setAcademySeed } = useSoc(useShallow((s) => ({ progress: s.progress, metrics: s.metrics, alerts: s.alerts, catalogue: s.catalogue, resetProgress: s.resetProgress, setView: s.setView, setTrainingPreset: s.setTrainingPreset, setAcademySeed: s.setAcademySeed })))
+  const { user, progress, metrics, alerts, catalogue, resetProgress, setView, setTrainingPreset, setAcademySeed } = useSoc(useShallow((s) => ({ user: s.user, progress: s.progress, metrics: s.metrics, alerts: s.alerts, catalogue: s.catalogue, resetProgress: s.resetProgress, setView: s.setView, setTrainingPreset: s.setTrainingPreset, setAcademySeed: s.setAcademySeed })))
   const labXp = useLabXp()
   const [confirmReset, setConfirmReset] = useState(false)
   // v41: AI development coach — a candid roadmap from the analyst's real record
@@ -223,6 +264,13 @@ export function CareerView() {
   const [tReadiness, setTReadiness] = useState<LevelReadiness[]>([])
   const [tHistory, setTHistory] = useState<AttemptSummary[]>([])
   const [huntSessions, setHuntSessions] = useState<HuntSession[]>([])
+  const [certWallet, setCertWallet] = useState<{ userId: string; rows: CertWalletRow[] } | null>(null)
+  const [daily, setDaily] = useState<DailyResp | null>(null)
+  const [dailyError, setDailyError] = useState<string | null>(null)
+  const [boardOpen, setBoardOpen] = useState(false)
+  const [boardLoading, setBoardLoading] = useState(false)
+  const [boardError, setBoardError] = useState<string | null>(null)
+  const [board, setBoard] = useState<LeaderboardData | null>(null)
   const [trackOpen, setTrackOpen] = useState<string | null>(null)
   // v26: goal role — optimistic local mirror of progress.targetTrack
   const [goalTrack, setGoalTrack] = useState<string | null>(null)
@@ -236,6 +284,7 @@ export function CareerView() {
   const [insights, setInsights] = useState<InsightsResp | null>(null)
   useEffect(() => { if (insightsWire.data) setInsights(insightsWire.data) }, [insightsWire.data])
   const [drilling, setDrilling] = useState<string | null>(null)
+  const [drillError, setDrillError] = useState<string | null>(null)
 
   const setGoal = async (trackId: string | null) => {
     setGoalTrack(trackId)
@@ -256,14 +305,60 @@ export function CareerView() {
     fetch('/api/soc/training?view=history', { cache: 'no-store' }).then((r) => r.json() as Promise<{ history: AttemptSummary[] }>).then((r) => setTHistory(r.history ?? [])).catch(() => setTHistory([]))
     fetch('/api/soc/training?view=profile', { cache: 'no-store' }).then((r) => r.json() as Promise<TrainingProfile>).then((p) => setTProfile(p)).catch(() => setTProfile(null))
     fetch('/api/soc/hunt', { cache: 'no-store' }).then((r) => r.json() as Promise<{ sessions: HuntSession[] }>).then((r) => setHuntSessions(r.sessions ?? [])).catch(() => setHuntSessions([]))
+    fetch('/api/soc/daily', { cache: 'no-store' })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(r.status === 401 ? 'Sign in to track daily challenge streaks.' : `Daily challenge unavailable (${r.status}).`)
+        return (await r.json()) as DailyResp
+      })
+      .then((d) => { setDaily(d); setDailyError(null) })
+      .catch((err: unknown) => {
+        setDaily(null)
+        setDailyError(err instanceof Error ? err.message : 'Daily challenge unavailable.')
+      })
     // (the insights fetch lives in the wire hook above — one source, not two)
   }, [])
+
+  useEffect(() => {
+    if (!user) return
+    let alive = true
+    fetch('/api/soc/certificates', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('certificates failed'))))
+      .then((d: { certificates?: CertWalletRow[] }) => {
+        if (alive) setCertWallet({ userId: user.id, rows: d.certificates ?? [] })
+      })
+      .catch(() => {
+        if (alive) setCertWallet({ userId: user.id, rows: [] })
+      })
+    return () => { alive = false }
+  }, [user])
+
+  async function toggleLeaderboard() {
+    const next = !boardOpen
+    setBoardOpen(next)
+    if (!next || board || boardLoading) return
+    setBoardLoading(true)
+    setBoardError(null)
+    try {
+      const r = await fetch('/api/soc/leaderboard', { cache: 'no-store' })
+      const j = (await r.json().catch(() => ({}))) as { ok?: boolean; board?: LeaderboardData; message?: string }
+      if (!r.ok || !j.board) {
+        setBoardError(j.message ?? `Could not load cohort leaderboard (${r.status}).`)
+      } else {
+        setBoard(j.board)
+      }
+    } catch {
+      setBoardError('Leaderboard API did not respond.')
+    } finally {
+      setBoardLoading(false)
+    }
+  }
 
   // v30 #12 — one-click ATT&CK gap drill: launch a pinned scenario for the
   // technique and land in the workspace
   async function drillTemplate(templateKey: string) {
     if (!templateKey || drilling) return
     setDrilling(templateKey)
+    setDrillError(null)
     try {
       const selection: TrainingSelection = {
         level: 'L2', mode: 'guided', categories: [],
@@ -273,7 +368,14 @@ export function CareerView() {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ type: 'start', selection }),
       })
-      if (r.ok) setView('training')
+      if (r.ok) {
+        setView('training')
+      } else {
+        const j = (await r.json().catch(() => ({}))) as { message?: string; error?: string }
+        setDrillError(j.message ?? j.error ?? `Could not launch drill scenario (${r.status}).`)
+      }
+    } catch {
+      setDrillError('Could not launch drill scenario — Training Lab API did not respond.')
     } finally {
       setDrilling(null)
     }
@@ -288,13 +390,16 @@ export function CareerView() {
   }
 
   if (!progress) return null
+  const scores = progress.quizScores ?? {}
+  const certRows = user && certWallet?.userId === user.id ? certWallet.rows : []
+  const certByCourse = new globalThis.Map(certRows.map((c) => [c.courseCode, c]))
   const level = levelFor(progress.xp + labXp)
   const unlocked = new Set(progress.achievements.map((a) => a.id))
 
   // v54: verified lessons = read AND knowledge check passed — the honest
   // Academy signal. A click-through without the checkpoint does not count.
   const verifiedLessons = progress.lessonsDone.filter(
-    (id) => (progress.quizScores[lessonKcKey(id)] ?? 0) >= KC_PASS,
+    (id) => (scores[lessonKcKey(id)] ?? 0) >= KC_PASS,
   )
 
   // practical skills observed from the session (denominator derived from the
@@ -311,30 +416,61 @@ export function CareerView() {
     return v === null || (!v.includes('no hits') && !v.includes('clean'))
   })).length
   const practical = [
-    { label: 'Alert scenarios observed', value: `${seenTypes.size}/${TOTAL_ALERT_TYPES}`, pct: Math.min(1, seenTypes.size / TOTAL_ALERT_TYPES), hint: 'Different detection types you have actually worked' },
+    { label: 'Alert scenarios observed', value: `${seenTypes.size}/${TOTAL_ALERT_TYPES}`, pct: TOTAL_ALERT_TYPES > 0 ? Math.min(1, seenTypes.size / TOTAL_ALERT_TYPES) : 0, hint: 'Different detection types you have actually worked' },
     { label: 'Attack chains handled', value: `${new Set(alerts.filter((a) => a.chainId).map((a) => a.chainId)).size}`, pct: Math.min(1, new Set(alerts.filter((a) => a.chainId).map((a) => a.chainId)).size / 5), hint: 'Correlated multi-stage campaigns seen through' },
     { label: 'Intel pivots available', value: `${intelPivotCount} enriched`, pct: 1, hint: 'Alerts with real intel context to practice pivoting' },
   ]
 
+  // v14: certifications (metadata only — the answer-key banks never ship to the browser)
+  // Merged with real issued credentials from /api/soc/certificates and v213 exam:<id>:v2 keys.
+  const certs = EXAM_CATALOG.map((e) => {
+    const issued = certByCourse.get(e.certifies) ?? null
+    const v2 = scores[examKeyV2ById(e.id)]
+    const legacyBest = scores[examKeyById(e.id)]
+    const best = v2 ?? legacyBest
+    const bestLabel = v2 != null
+      ? `${v2}%`
+      : legacyBest != null
+        ? `${legacyBest}/${e.count}`
+        : issued
+          ? `${issued.scorePct}%`
+          : null
+    const passed = examPassedFromProgress(e.id, scores) || issued !== null
+    return { exam: e, best, v2, bestLabel, passed, issued }
+  })
+  const certsEarned = certs.filter((c) => c.passed).length
+
   // v14: radar chart data — session skills + academy + training lab
-  // (plain computation — progress is guaranteed non-null here, and the cost
-  // is trivial; a useMemo after the early return would break hook order)
   const radarData = (() => {
     const base = SKILLS.map((s) => ({ axis: s.label, pct: Math.round(s.test(progress) * 100) }))
     base.push({ axis: 'Knowledge (verified)', pct: Math.min(100, Math.round((verifiedLessons.length / TOTAL_LESSONS) * 100)) })
-    base.push({ axis: 'Certification', pct: Math.round((EXAM_CATALOG.filter((e) => isExamPassedById(e.id, progress.quizScores[examKeyById(e.id)])).length / EXAM_CATALOG.length) * 100) })
+    base.push({ axis: 'Certification', pct: Math.round((certsEarned / EXAM_CATALOG.length) * 100) })
     base.push({ axis: 'Training Lab', pct: tProfile && tProfile.attempts > 0 ? Math.round(tProfile.avgPct) : 0 })
     const triageAxis = base.find((b) => b.axis === 'Alert Triage')
     if (triageAxis) triageAxis.pct = Math.max(triageAxis.pct, metrics?.accuracy ?? 0)
     return base
   })()
 
-  // v14: certifications (metadata only — the answer-key banks never ship to the browser)
-  const certs = EXAM_CATALOG.map((e) => {
-    const best = progress.quizScores[examKeyById(e.id)]
-    return { exam: e, best, passed: isExamPassedById(e.id, best) }
+  // v172: Competency Matrix derived solely from real evidence
+  const labScores: Record<string, number> = {}
+  for (const [k, v] of Object.entries(scores)) {
+    if (k.startsWith('lab:')) labScores[k] = v
+  }
+  const closedHuntsForMatrix: Array<{ outcome: 'tp' | 'bp' | 'gap' }> = huntSessions
+    .filter((s) => s.status === 'closed' && (s.outcome === 'tp' || s.outcome === 'bp' || s.outcome === 'gap'))
+    .map((s) => ({ outcome: s.outcome as 'tp' | 'bp' | 'gap' }))
+  const competencyDomains = buildCompetencyMatrix({
+    progress,
+    labScores,
+    attempts: tHistory.map((h) => ({ mode: h.mode, score: h.score, maxScore: h.maxScore })),
+    hunts: closedHuntsForMatrix,
+    activity: {
+      incidentsClosed: progress.incidentsClosed,
+      totalTriages: progress.totalTriages,
+      correctTriages: progress.correctTriages,
+    },
   })
-  const certsEarned = certs.filter((c) => c.passed).length
+  const compSummary = matrixSummary(competencyDomains)
 
   // v22 — career roadmaps: the metric bag is 100% real platform data
   const bag: CareerMetricBag = {
@@ -369,6 +505,46 @@ export function CareerView() {
   }
   const actions = nextActions(bag, 3, goalTrack ?? progress.targetTrack ?? null)
 
+  function openNextAction(action: { title: string; why: string; track: string }) {
+    const track = CAREER_TRACKS.find((t) => t.name === action.track)
+    const label = action.title.split(':')[0]?.trim() ?? ''
+    const req = track?.reqs.find((r) => r.label === label)
+    const metric = req?.metric
+    if (metric === 'triages' || metric === 'correctTriages' || metric === 'accuracy' || metric === 'escalations' || metric === 'chainsSeen') {
+      setView('triage'); return
+    }
+    if (metric === 'incidentsClosed') { setView('incidents'); return }
+    if (metric === 'playbooksUsed') { setView('playbooks'); return }
+    if (metric === 'lessons') { setView('academy'); return }
+    if (metric === 'ctiCert') { setAcademySeed({ examId: 'cti' }); setView('academy'); return }
+    if (metric === 'cloudCert') { setAcademySeed({ examId: 'cloud' }); setView('academy'); return }
+    if (metric === 'certs') { setView('academy'); return }
+    if (metric === 'huntsClosed' || metric === 'huntTp' || metric === 'huntGap') { setView('hunt'); return }
+    if (metric && ['scenarios', 'scenariosL1', 'scenariosL2', 'scenariosL3', 'irAttempts', 'huntAttempts', 'detectionAttempts', 'avgPct', 'l2Ready', 'l3Ready', 'shifts'].includes(metric)) {
+      const firstPathId = track?.trainWith[0]
+      const path = firstPathId ? TRAINING_PATHS.find((p) => p.id === firstPathId) : undefined
+      if (path) {
+        const levelPick: AnalystLevel = metric === 'scenariosL3' || metric === 'l3Ready' ? 'L3' : metric === 'scenariosL2' || metric === 'l2Ready' ? 'L2' : path.levels[0]
+        const modePick: LearningMode = metric === 'irAttempts' ? 'ir' : metric === 'huntAttempts' ? 'hunt' : metric === 'detectionAttempts' ? 'detection' : metric === 'shifts' ? 'shift' : path.modes[0]
+        setTrainingPreset({
+          level: levelPick,
+          mode: modePick,
+          categories: path.categories.slice(0, 2),
+          difficulty: levelPick === 'L3' ? 'advanced' : levelPick === 'L2' ? 'intermediate' : 'standard',
+          length: 'standard',
+          skills: [],
+          pathId: path.id,
+        })
+      }
+      setView('training')
+      return
+    }
+    if (track) {
+      setTrackOpen(track.id)
+      document.getElementById(`track-${track.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }
+
   // per-training-path progress from attempts that carry the path context
   const pathProgress = TRAINING_PATHS.map((p) => ({
     path: p,
@@ -402,7 +578,7 @@ export function CareerView() {
       `  Training Lab          ${tProfile && tProfile.attempts > 0 ? Math.round(tProfile.avgPct) + '%' : 'no attempts yet'}`,
       '',
       'CERTIFICATIONS',
-      ...certs.map((c) => `  ${c.exam.name.padEnd(28)} ${c.passed ? 'PASS ✔' : c.best != null ? `best ${c.best}/${c.exam.count} (pass ${passMarkById(c.exam.id)})` : 'not attempted'}`),
+      ...certs.map((c) => `  ${c.exam.name.padEnd(28)} ${c.passed ? `PASS ✔${c.issued ? ` · ${c.issued.id} (${c.issued.scorePct}%)` : c.bestLabel ? ` · best ${c.bestLabel}` : ''}` : c.bestLabel ? `best ${c.bestLabel} (pass ${passMarkById(c.exam.id)})` : 'not attempted'}`),
       '',
       'ACHIEVEMENTS',
       ...p.achievements.map((a) => `  ✔ ${ACHIEVEMENTS.find((x) => x.id === a.id)?.title ?? a.id}`),
@@ -736,10 +912,18 @@ export function CareerView() {
             {actions.length ? (
               <div className="space-y-2">
                 {actions.map((a, i) => (
-                  <div key={i} className="rounded-md border border-sd-cobalt/25 bg-sd-cobalt/5 p-2.5">
-                    <div className="text-[11px] font-bold text-sd-cobalt-pale">{a.title}</div>
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => openNextAction(a)}
+                    className="group block w-full rounded-md border border-sd-cobalt/25 bg-sd-cobalt/5 p-2.5 text-left transition-colors hover:border-sd-cobalt/60 hover:bg-sd-cobalt/10"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-[11px] font-bold text-sd-cobalt-pale group-hover:text-sd-cobalt-text">{a.title}</div>
+                      <ArrowRight className="mt-0.5 h-3 w-3 shrink-0 text-sd-cobalt-text/70 transition-transform group-hover:translate-x-0.5" />
+                    </div>
                     <div className="mt-0.5 text-[10px] leading-snug text-sd-sec-mid">{a.why}</div>
-                  </div>
+                  </button>
                 ))}
               </div>
             ) : (
@@ -877,7 +1061,7 @@ export function CareerView() {
           {/* v14: certification showcase */}
           <Panel title="Certifications" right={<span className="text-[10px] text-sd-sec-dim">{certsEarned}/{EXAM_CATALOG.length} earned</span>}>
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-              {certs.map(({ exam, best, passed }) => (
+              {certs.map(({ exam, bestLabel, passed, issued }) => (
                 <div
                   key={exam.id}
                   className={cn(
@@ -889,11 +1073,26 @@ export function CareerView() {
                   <div className={cn('text-[11px] font-bold', passed ? 'text-sd-sevhigh-text' : 'text-sd-sec')}>{exam.name}</div>
                   <div className="text-[9px] text-sd-sec-mid">
                     {passed
-                      ? `CERTIFIED · best ${best}/${exam.count}`
-                      : best != null
-                        ? `best ${best}/${exam.count} · pass ${passMarkById(exam.id)}`
-                        : `${exam.count} questions · pass ${passMarkById(exam.id)}`}
+                      ? `CERTIFIED${bestLabel ? ` · best ${bestLabel}` : ''}`
+                      : bestLabel != null
+                        ? `best ${bestLabel} · pass ${passMarkById(exam.id)}`
+                        : `60 MCQs + PBQs · ${exam.tier}`}
                   </div>
+                  {issued ? (
+                    <div className="mt-1 flex w-full flex-col items-center gap-1 border-t border-sd-line-soft pt-1.5">
+                      <span className="rounded border border-sd-mint/30 bg-sd-mint/10 px-1.5 py-0.5 font-mono text-[8.5px] font-semibold tracking-wider text-sd-mint-text">
+                        {issued.id}
+                      </span>
+                      <a
+                        href={`/verify/${issued.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[9.5px] font-medium text-sd-cobalt-text hover:underline"
+                      >
+                        Verify <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -903,6 +1102,230 @@ export function CareerView() {
           </Panel>
         </div>
       </div>
+
+      {/* v172: Competency Matrix — skill × proficiency evidence */}
+      <Panel
+        title={<span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-sd-cobalt-deep" /> Competency matrix</span>}
+        right={
+          <span className="font-mono text-[10px] text-sd-sec-dim">
+            L1 {compSummary.l1Avg.toFixed(1)} · L2 {compSummary.l2Avg.toFixed(1)} · L3 {compSummary.l3Avg.toFixed(1)} / 3.0
+          </span>
+        }
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] border-collapse text-left text-[11px]">
+            <thead>
+              <tr className="border-b border-sd-line font-mono text-[9.5px] uppercase tracking-wider text-sd-sec-dim">
+                <th className="py-2 pr-3 font-medium">Domain</th>
+                <th className="px-2 py-2 font-medium">L1</th>
+                <th className="px-2 py-2 font-medium">L2</th>
+                <th className="px-2 py-2 font-medium">L3</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-sd-line-soft">
+              {competencyDomains.map((d) => (
+                <tr key={d.skill}>
+                  <td className="py-2.5 pr-3 font-semibold text-sd-ink-2">{d.skill}</td>
+                  {(['l1', 'l2', 'l3'] as const).map((tier) => {
+                    const cell = d[tier]
+                    const label = LEVEL_LABELS[cell.level] ?? 'not assessed'
+                    return (
+                      <td key={tier} className="px-2 py-2 align-top">
+                        <div
+                          className={cn('rounded border px-2 py-1 text-[10px]', COMP_LEVEL_STYLE[cell.level] ?? COMP_LEVEL_STYLE[0])}
+                          title={cell.evidence.join(' · ')}
+                        >
+                          <div className="font-mono text-[9.5px] font-bold uppercase tracking-wide">{label}</div>
+                          <div className="mt-0.5 line-clamp-1 text-[9px] opacity-80">{cell.evidence[0] ?? 'No evidence yet'}</div>
+                        </div>
+                      </td>
+                    )
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {compSummary.weakest ? (
+          <p className="mt-2.5 text-[10px] text-sd-sec-mid">
+            Lowest assessed domain: <span className="font-semibold text-sd-sevhigh">{compSummary.weakest.skill}</span> ({LEVEL_LABELS[compSummary.weakest.level] ?? compSummary.weakest.level}).
+          </p>
+        ) : (
+          <p className="mt-2.5 text-[10px] text-sd-sec-dim">
+            Evidence is drawn strictly from completed lessons, passed labs (≥70), live triage verdicts, closed incidents, hunts, and graded Training Lab attempts.
+          </p>
+        )}
+      </Panel>
+
+      {/* v30: Daily Challenge Streak + collapsible Cohort Leaderboard */}
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Panel
+          title={<span className="flex items-center gap-2"><Calendar className="h-4 w-4 text-sd-sevhigh" /> Daily challenge streak</span>}
+          right={daily ? <span className="font-mono text-[10px] text-sd-sec-dim">Day #{daily.spec.dayNumber} · {daily.spec.date}</span> : null}
+        >
+          {dailyError ? (
+            <p className="text-[11px] text-sd-sec-mid">{dailyError}</p>
+          ) : !daily ? (
+            <p className="text-[11px] text-sd-sec-dim">Loading today&apos;s challenge…</p>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-lg border border-sd-line bg-sd-surface/50 p-2">
+                  <div className="font-mono text-xl font-bold text-sd-ink">{daily.streak}</div>
+                  <div className="text-[9px] uppercase tracking-wider text-sd-sec-dim">current streak</div>
+                </div>
+                <div className="rounded-lg border border-sd-line bg-sd-surface/50 p-2">
+                  <div className="font-mono text-xl font-bold text-sd-ink">{daily.best}</div>
+                  <div className="text-[9px] uppercase tracking-wider text-sd-sec-dim">best streak</div>
+                </div>
+                <div className="rounded-lg border border-sd-line bg-sd-surface/50 p-2">
+                  <div className={cn('font-mono text-xl font-bold', daily.today ? 'text-sd-mint-text' : 'text-sd-sevhigh')}>
+                    {daily.today ? `${daily.today.pct}%` : 'Open'}
+                  </div>
+                  <div className="text-[9px] uppercase tracking-wider text-sd-sec-dim">today</div>
+                </div>
+              </div>
+              <div className="rounded-lg border border-sd-line bg-sd-base/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5 font-mono text-[9.5px] uppercase text-sd-sec-dim">
+                      <span>{daily.spec.level}</span>
+                      <span>·</span>
+                      <span>{daily.spec.mode}</span>
+                      <span>·</span>
+                      <span>{daily.spec.kind}</span>
+                    </div>
+                    <div className="mt-0.5 text-[12px] font-bold text-sd-ink">{daily.spec.title}</div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 border-sd-cobalt/40 bg-sd-surface text-[10.5px] text-sd-cobalt-text hover:border-sd-cobalt/70"
+                    onClick={() => {
+                      setTrainingPreset({
+                        level: daily.spec.level,
+                        mode: daily.spec.mode,
+                        categories: [],
+                        difficulty: daily.spec.level === 'L3' ? 'advanced' : daily.spec.level === 'L2' ? 'intermediate' : 'standard',
+                        length: daily.spec.length,
+                        skills: [],
+                        templateKey: daily.spec.key,
+                        daily: daily.spec.date,
+                      })
+                      setView('training')
+                    }}
+                  >
+                    {daily.today ? 'Review in Lab' : 'Launch daily'} <ArrowRight className="ml-1 h-3 w-3" />
+                  </Button>
+                </div>
+                <p className="mt-1 text-[10.5px] leading-snug text-sd-sec-mid">{daily.spec.blurb}</p>
+              </div>
+              {daily.history.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {daily.history.map((r) => (
+                    <span
+                      key={r.date}
+                      title={`${r.date}: ${r.pct}% (${r.score}/${r.maxScore})`}
+                      className={cn(
+                        'rounded border px-2 py-0.5 font-mono text-[9.5px]',
+                        r.pct >= 75
+                          ? 'border-sd-mint/30 bg-sd-mint/10 text-sd-mint-text'
+                          : r.pct >= 50
+                            ? 'border-sd-sevhigh-btn/35 bg-sd-sevhigh-btn/10 text-sd-sevhigh'
+                            : 'border-sd-sevcrit-btn-soft/35 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit',
+                      )}
+                    >
+                      {r.date.slice(5)} · {r.pct}%
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[10px] text-sd-sec-dim">No daily runs completed yet — launch today&apos;s scenario to start your streak.</p>
+              )}
+            </div>
+          )}
+        </Panel>
+
+        <Panel
+          title={<span className="flex items-center gap-2"><Users className="h-4 w-4 text-sd-cobalt-deep" /> Cohort leaderboard</span>}
+          right={
+            <button
+              type="button"
+              onClick={() => void toggleLeaderboard()}
+              className="inline-flex items-center gap-1 rounded border border-sd-line bg-sd-surface px-2 py-1 text-[10px] font-medium text-sd-sec transition-colors hover:border-sd-cobalt/50 hover:text-sd-cobalt-text"
+            >
+              {boardOpen ? 'Hide' : 'Compare'}
+              <ChevronDown className={cn('h-3 w-3 transition-transform', boardOpen && 'rotate-180')} />
+            </button>
+          }
+        >
+          {!boardOpen ? (
+            <p className="text-[11px] leading-relaxed text-sd-sec-mid">
+              Opt-in calibration benchmark comparing your real graded metrics (skills, triage accuracy, passed exams, streak) against fixed SOC cohort personas.
+            </p>
+          ) : boardLoading ? (
+            <p className="text-[11px] text-sd-sec-dim">Loading cohort leaderboard…</p>
+          ) : boardError ? (
+            <p className="text-[11px] text-sd-sevcrit">{boardError}</p>
+          ) : board ? (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-sd-sec-mid">
+                <span>Rank <span className="font-mono font-bold text-sd-ink">#{board.rank}</span> of {board.rows.length}</span>
+                <span>{board.nextUp ? `Next rung: ${board.nextUp.name} (${board.nextUp.score})` : 'Top of calibration cohort'}</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[420px] border-collapse text-left text-[10.5px]">
+                  <thead>
+                    <tr className="border-b border-sd-line font-mono text-[9px] uppercase tracking-wider text-sd-sec-dim">
+                      <th className="py-1.5 pr-2 font-medium">Analyst</th>
+                      <th className="px-2 py-1.5 font-medium">Score</th>
+                      <th className="px-2 py-1.5 font-medium">Skill</th>
+                      <th className="px-2 py-1.5 font-medium">Triage</th>
+                      <th className="px-2 py-1.5 font-medium">Exams</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-sd-line-soft">
+                    {board.rows.map((row) => (
+                      <tr key={row.name} className={row.kind === 'you' ? 'bg-sd-cobalt/10 font-semibold text-sd-ink' : 'text-sd-sec'}>
+                        <td className="py-1.5 pr-2">
+                          <div>{row.name}</div>
+                          <div className="font-mono text-[9px] font-normal text-sd-sec-dim">{row.level} · {row.xp} XP</div>
+                        </td>
+                        <td className="px-2 py-1.5 font-mono">{row.score}</td>
+                        <td className="px-2 py-1.5 font-mono">{row.skillAvg != null ? `${row.skillAvg}%` : '—'}</td>
+                        <td className="px-2 py-1.5 font-mono">{row.triageAccuracy != null ? `${row.triageAccuracy}%` : '—'}</td>
+                        <td className="px-2 py-1.5 font-mono">{row.examsPassed}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-[9.5px] leading-relaxed text-sd-sec-dim">
+                Benchmark personas are static calibration tiers (not other live accounts). Your row uses only your graded platform record.
+              </p>
+            </div>
+          ) : null}
+        </Panel>
+      </div>
+
+      {/* drill error banner when ATT&CK gap launch fails */}
+      {drillError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2.5 rounded-lg border border-sd-sevcrit-btn-soft/40 bg-sd-sevcrit-btn-soft/10 px-3.5 py-2.5 text-[11.5px] text-sd-sevcrit"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span className="flex-1">{drillError}</span>
+          <button
+            type="button"
+            onClick={() => setDrillError(null)}
+            className="rounded px-1.5 py-0.5 font-mono text-[10px] hover:bg-sd-sevcrit-btn-soft/20"
+            aria-label="Dismiss drill error"
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
 
       {/* v30 + BATCH 7: calibration + ATT&CK coverage — wire-gated (honest failure + retry) */}
       {insights ? (
@@ -935,7 +1358,7 @@ export function CareerView() {
             { ok: progress.incidentsClosed >= 1, text: 'Drove an incident through the full NIST lifecycle' },
             { ok: progress.playbooksUsed >= 1, text: 'Executed and amended operational playbooks' },
             { ok: verifiedLessons.length >= 5, text: 'Completed Academy coursework (5+ verified lessons)' },
-            { ok: EXAM_CATALOG.some((e) => isExamPassedById(e.id, (progress.quizScores ?? {})[examKeyById(e.id)])), text: 'Earned a certification' },
+            { ok: certsEarned > 0, text: 'Earned a certification' },
             { ok: bag.huntsClosed >= 1, text: 'Filed a threat hunt report with a documented outcome' },
             { ok: progress.achievements.length >= 3, text: 'Unlocked 3+ achievements' },
           ].map((c) => (
@@ -972,7 +1395,7 @@ export function CareerView() {
                     <div key={s.id}>
                       <div className="mb-0.5 flex justify-between text-[10px]">
                         <span className="text-sd-sec">{skillName(s.id)}</span>
-                        <span className={cn('font-mono', pct >= 75 ? 'text-sd-mint' : pct >= 50 ? 'text-sd-mint' : pct > 0 ? 'text-sd-sevhigh' : 'text-sd-sec-dim')}>
+                        <span className={cn('font-mono', pct >= 75 ? 'text-sd-mint' : pct >= 50 ? 'text-sd-sevhigh' : pct > 0 ? 'text-sd-sevcrit' : 'text-sd-sec-dim')}>
                           {v ? `${pct}% (${v.got}/${v.max})` : 'not graded yet'}
                         </span>
                       </div>
@@ -1004,7 +1427,7 @@ export function CareerView() {
                     <div key={h.id} className="flex items-center gap-2 rounded border border-sd-line/70 bg-sd-surface/60 px-2 py-1">
                       <span className="rounded bg-sd-line px-1 font-mono text-[9px] font-bold text-sd-sec-strong">{h.level}</span>
                       <span className="min-w-0 flex-1 truncate text-[10px] text-sd-sec">{h.title}</span>
-                      <span className={cn('font-mono text-[10px] font-bold', h.pct >= 80 ? 'text-sd-mint' : h.pct >= 50 ? 'text-sd-mint' : 'text-sd-sevcrit')}>{h.pct}%</span>
+                      <span className={cn('font-mono text-[10px] font-bold', h.pct >= 80 ? 'text-sd-mint' : h.pct >= 50 ? 'text-sd-sevhigh' : 'text-sd-sevcrit')}>{h.pct}%</span>
                     </div>
                   ))}
                 </div>
@@ -1046,7 +1469,7 @@ export function CareerView() {
       <Panel title="About this platform">
         <div className="space-y-2 text-[11px] leading-relaxed text-sd-sec-mid">
           <p>
-            <span className="font-semibold text-sd-sec-strong">Architecture:</span> a full-stack simulation — Next.js 16 (App Router) + TypeScript UI, Tailwind CSS 4 + shadcn/ui components, Zustand state management, a Node/socket.io detection-engine microservice streaming real-time telemetry, Prisma + SQLite persistence for your career record, Recharts analytics, and REST API routes acting as the SOC platform backend.
+            <span className="font-semibold text-sd-sec-strong">Architecture:</span> a full-stack simulation — Next.js 16 (App Router) + TypeScript UI, Tailwind CSS 4 + shadcn/ui components, Zustand state management, a Node/socket.io detection-engine microservice streaming real-time telemetry, Prisma (PostgreSQL / SQLite) persistence for your career record, Recharts analytics, and REST API routes acting as the SOC platform backend.
           </p>
           <p>
             <span className="font-semibold text-sd-sec-strong">The learning model:</span> alerts arrive continuously (like a real SOC queue), you triage with the real taxonomy (TP / FP / Benign-TP), escalate with judgment, command incidents through the NIST 800-61 lifecycle, prioritize vulnerabilities with CVSS+EPSS+KEV, execute and amend playbooks, and query everything through the SIEM terminal. Scoring rewards accuracy, documentation, and correct escalation judgment — the exact behaviors Tier 1/2 interviews test.

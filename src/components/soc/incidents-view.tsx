@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import {
   Flame, CheckCircle2, Circle, ChevronRight, ShieldCheck, NotebookPen, Lock,
   Link2, BookOpenText, MessageSquarePlus, Plus, Download, Network, X, Sparkles, Loader2,
+  Search, FileJson,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Incident, AlertView } from '@/lib/soc/store'
@@ -32,6 +33,40 @@ import { incidentReportMd, downloadText } from '@/lib/soc/report-export'
 import { incidentSlaState, incidentMttaMin, incidentMttrMin, fmtSlaMin, slaTone } from '@/lib/soc/sla'
 import { useAiTask } from './ai/ai-kit'
 import type {  IncidentNarrativeData  } from '@/lib/soc/ai-task-types'
+
+const OWNERS_STORAGE_KEY = 'soc-incident-owners'
+const OWNER_PRESETS = ['you (Tier 1)', 'Tier 2 Lead', 'Tier 3 / IR', 'CSIRT Commander', 'Detection Eng'] as const
+const ALERTS_PAGE_SIZE = 25
+const SEV_ORDER: Record<string, number> = { Critical: 0, High: 1, Medium: 2, Low: 3, Info: 4 }
+
+function loadOwnerMap(): Record<string, string> {
+  if (typeof window === 'undefined') return {}
+  try {
+    const raw = window.localStorage.getItem(OWNERS_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveOwnerMap(map: Record<string, string>): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(OWNERS_STORAGE_KEY, JSON.stringify(map))
+  } catch {
+    /* ignore storage quota / privacy mode errors */
+  }
+}
+
+function defaultOwnerLabel(inc: Incident): string {
+  return inc.createdBy === 'you' ? 'you (Tier 1)' : inc.createdBy
+}
+
+function safeFileSlug(id: string): string {
+  return id.replace(/[^A-Za-z0-9-]/g, '') || 'incident'
+}
 
 function PhaseStepper({ inc }: { inc: Incident }) {
   return (
@@ -122,7 +157,7 @@ const ACTOR_TEXT: Record<string, string> = {
 
 /* ---------------- incident detail ---------------- */
 
-function IncidentDetail({ inc }: { inc: Incident }) {
+function IncidentDetail({ inc, owner, onReassignOwner }: { inc: Incident; owner: string; onReassignOwner: (incidentId: string, nextOwner: string) => void }) {
   const { act, alerts, selectAlert, setView, setQueueSearch, setTriageFilter, loadAlertDetail } = useSoc(
     useShallow((s) => ({
       act: s.act,
@@ -137,26 +172,18 @@ function IncidentDetail({ inc }: { inc: Incident }) {
   const [lessons, setLessons] = useState(inc.lessons)
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showAllAlerts, setShowAllAlerts] = useState(false)
   // v41: AI case narrative — the IR writer's draft of what happened and what remains
   const ai = useAiTask<IncidentNarrativeData>('incident-narrative')
   const related = useMemo(
     () => inc.relatedAlerts.map((id) => alerts.find((a) => a.id === id)).filter(Boolean) as AlertView[],
     [inc.relatedAlerts, alerts],
   )
-  // pull the full evidence blob for every member alert so the attack story
-  // and entity map show real telemetry, not just detection markers
-  // v211: cap the INITIAL hydration burst at 6 alerts — big incidents used
-  // to fan out one detail request per member alert on mount, stampeding
-  // cold serverless functions (each ~1 s + isolate boot) and making the
-  // Incidents view the laggiest module on the deployed site. The first 6
-  // carry the story; deeper members lazy-hydrate when opened elsewhere
-  // (triage deep links / notification pivots already load on demand).
+  // pull the full evidence blob for every member alert present in the pool
+  // so the attack story and entity map show real telemetry for all members
   useEffect(() => {
-    let queued = 0
     for (const a of related) {
       if (a.evidence) continue
-      if (queued >= 6) break
-      queued++
       void loadAlertDetail(a.id)
     }
   }, [related, loadAlertDetail])
@@ -177,11 +204,12 @@ function IncidentDetail({ inc }: { inc: Incident }) {
   const firstSeen = related.length ? related.reduce((m, a) => (a.createdAt < m ? a.createdAt : m), related[0].createdAt) : inc.createdAt
   const lastSeen = related.length ? related.reduce((m, a) => (a.createdAt > m ? a.createdAt : m), related[0].createdAt) : inc.createdAt
 
-  async function run(action: Record<string, unknown>) {
-    if (busy) return
+  async function run(action: Record<string, unknown>): Promise<boolean> {
+    if (busy) return false
     setBusy(true)
-    await act(action)
+    const r = await act(action)
     setBusy(false)
+    return Boolean(r?.ok)
   }
 
   function openInTriage(id: string) {
@@ -195,7 +223,17 @@ function IncidentDetail({ inc }: { inc: Incident }) {
   }
   function exportReport() {
     const byId = Object.fromEntries(alerts.map((a) => [a.id, a]))
-    downloadText(`incident-${inc.id.replace(/[^A-Za-z0-9-]/g, '')}.md`, incidentReportMd(inc, byId), 'text/markdown;charset=utf-8')
+    downloadText(`incident-${safeFileSlug(inc.id)}.md`, incidentReportMd(inc, byId), 'text/markdown;charset=utf-8')
+  }
+  function exportJson() {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      incident: { ...inc, owner },
+      memberAlerts: related,
+      entities,
+      attackStory: story,
+    }
+    downloadText(`incident-${safeFileSlug(inc.id)}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8')
   }
 
   const tabs = [
@@ -206,6 +244,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
     { id: 'story', label: 'Attack story' },
     { id: 'activity', label: 'Activity' },
   ]
+  const visibleAlerts = showAllAlerts ? related : related.slice(0, ALERTS_PAGE_SIZE)
 
   return (
     <div className="space-y-4">
@@ -217,9 +256,19 @@ function IncidentDetail({ inc }: { inc: Incident }) {
           <span className={cn('rounded border px-1.5 py-0.5 text-[10px] font-semibold', closed ? 'border-sd-mint/30 bg-sd-mint/10 text-sd-mint' : 'border-sd-orange-btn/30 bg-sd-orange-btn/10 text-sd-orange-btn')}>
             {inc.status}
           </span>
-          <span className="rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 text-[10px] font-semibold text-sd-sec">
-            owner: {inc.createdBy === 'you' ? 'you (Tier 1)' : inc.createdBy}
-          </span>
+          <label className="inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 text-[10px] font-semibold text-sd-sec">
+            <span>owner:</span>
+            <select
+              aria-label="Reassign incident owner"
+              value={owner}
+              onChange={(e) => onReassignOwner(inc.id, e.target.value)}
+              className="bg-transparent text-[10px] font-semibold text-sd-ink-2 outline-none"
+            >
+              {[...new Set([owner, ...OWNER_PRESETS])].map((opt) => (
+                <option key={opt} value={opt} className="bg-sd-surface text-sd-ink">{opt}</option>
+              ))}
+            </select>
+          </label>
           <span className="rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1.5 py-0.5 text-[10px] font-semibold text-sd-cobalt-fixed-text">
             {related.length} correlated alert{related.length === 1 ? '' : 's'}
           </span>
@@ -274,7 +323,15 @@ function IncidentDetail({ inc }: { inc: Incident }) {
               className="h-7 gap-1.5 px-2 text-[10px] text-sd-sec-mid hover:text-sd-cobalt-text"
               title="Download the incident report (Markdown) — open cases export as interim reports"
             >
-              <Download className="h-3 w-3" /> Export report
+              <Download className="h-3 w-3" /> Export .md
+            </Button>
+            <Button
+              size="sm" variant="ghost"
+              onClick={exportJson}
+              className="h-7 gap-1.5 px-2 text-[10px] text-sd-sec-mid hover:text-sd-cobalt-text"
+              title="Download the full incident record, correlated alerts, entities, and attack story as JSON"
+            >
+              <FileJson className="h-3 w-3" /> Export .json
             </Button>
           </div>
         </div>
@@ -305,7 +362,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
               <span>Lifecycle progress</span>
               <span className="font-mono">{doneSteps}/{totalSteps} steps</span>
             </div>
-            <Progress value={(doneSteps / totalSteps) * 100} className="h-1.5 bg-sd-line" />
+            <Progress value={totalSteps > 0 ? (doneSteps / totalSteps) * 100 : 0} className="h-1.5 bg-sd-line" />
           </div>
 
           <PhaseStepper inc={inc} />
@@ -431,27 +488,46 @@ function IncidentDetail({ inc }: { inc: Incident }) {
 
         {/* ---------- Alerts: member alerts ---------- */}
         <TabsContent value="alerts" className="mt-3 space-y-1.5">
-          <p className="text-[10px] leading-relaxed text-sd-sec-dim">
-            Correlated alerts grouped into this incident — in Sentinel these are the incident&apos;s member alerts. Click one to investigate its full evidence in Triage.
-          </p>
-          {related.slice(0, 25).map((a) => (
-            <button
-              key={a.id}
-              onClick={() => openInTriage(a.id)}
-              className="flex w-full flex-wrap items-center gap-2 rounded border border-sd-line bg-sd-surface/50 px-2.5 py-2 text-left text-[11px] transition-colors hover:border-sd-cobalt/40 hover:bg-sd-cobalt/5"
-            >
-              <span className="font-mono text-[10px] text-sd-sec-mid">{a.id}</span>
-              <SeverityBadge s={a.severity} />
-              <span className="truncate text-sd-sec-strong">{a.title}</span>
-              <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                <span className={cn('font-mono text-[9px]', 'text-sd-sec-dim')}>{a.source}</span>
-                {a.status === 'Resolved'
-                  ? <span className="rounded border border-sd-mint/30 bg-sd-mint/10 px-1 text-[9px] font-bold uppercase text-sd-mint-text">resolved</span>
-                  : <span className="rounded border border-sd-line-soft bg-sd-line px-1 text-[9px] font-bold uppercase text-sd-sec">{a.status}</span>}
-                <ChevronRight className="h-3 w-3 text-sd-sec-dim" />
-              </span>
-            </button>
-          ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[10px] leading-relaxed text-sd-sec-dim">
+              Correlated alerts grouped into this incident — in Sentinel these are the incident&apos;s member alerts. Click one to investigate its full evidence in Triage.
+            </p>
+            {related.length > ALERTS_PAGE_SIZE ? (
+              <div className="flex items-center gap-2 text-[10px]">
+                <span className="font-mono text-sd-sec-dim">
+                  Showing {visibleAlerts.length} of {related.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAllAlerts((v) => !v)}
+                  className="rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 font-semibold text-sd-cobalt-text transition-colors hover:border-sd-cobalt/50"
+                >
+                  {showAllAlerts ? `Show first ${ALERTS_PAGE_SIZE}` : `Show all ${related.length}`}
+                </button>
+              </div>
+            ) : null}
+          </div>
+          {(() => {
+            const renderAlertRow = (a: AlertView) => (
+              <button
+                key={a.id}
+                onClick={() => openInTriage(a.id)}
+                className="flex w-full flex-wrap items-center gap-2 rounded border border-sd-line bg-sd-surface/50 px-2.5 py-2 text-left text-[11px] transition-colors hover:border-sd-cobalt/40 hover:bg-sd-cobalt/5"
+              >
+                <span className="font-mono text-[10px] text-sd-sec-mid">{a.id}</span>
+                <SeverityBadge s={a.severity} />
+                <span className="truncate text-sd-sec-strong">{a.title}</span>
+                <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                  <span className="font-mono text-[9px] text-sd-sec-dim">{a.source}</span>
+                  {a.status === 'Resolved'
+                    ? <span className="rounded border border-sd-mint/30 bg-sd-mint/10 px-1 text-[9px] font-bold uppercase text-sd-mint-text">resolved</span>
+                    : <span className="rounded border border-sd-line-soft bg-sd-line px-1 text-[9px] font-bold uppercase text-sd-sec">{a.status}</span>}
+                  <ChevronRight className="h-3 w-3 text-sd-sec-dim" />
+                </span>
+              </button>
+            )
+            return showAllAlerts ? related.map(renderAlertRow) : related.slice(0, 25).map(renderAlertRow)
+          })()}
         </TabsContent>
 
         {/* ---------- Entities: aggregate + pivot ---------- */}
@@ -533,7 +609,12 @@ function IncidentDetail({ inc }: { inc: Incident }) {
               />
               <Button
                 size="sm" variant="outline" disabled={busy || comment.trim().length < 3}
-                onClick={() => { void run({ type: 'incident-comment', incidentId: inc.id, text: comment }); setComment('') }}
+                onClick={() => {
+                  const text = comment
+                  void run({ type: 'incident-comment', incidentId: inc.id, text }).then((ok) => {
+                    if (ok) setComment('')
+                  })
+                }}
                 className="mt-1.5 h-7 border-sd-line-soft bg-sd-surface text-xs hover:text-sd-ink"
               >
                 Post comment
@@ -560,7 +641,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
 
 /* ---------------- incident list item ---------------- */
 
-function IncidentListItem({ inc, selected, onClick, related }: { inc: Incident; selected: boolean; onClick: () => void; related: number }) {
+function IncidentListItem({ inc, owner, selected, onClick, related }: { inc: Incident; owner: string; selected: boolean; onClick: () => void; related: number }) {
   const doneSteps = inc.phases.reduce((s, p) => s + p.steps.filter((x) => x.done).length, 0)
   const totalSteps = inc.phases.reduce((s, p) => s + p.steps.length, 0)
   // v203: the incident's own SLA clock — same tone buckets as the queue chips
@@ -590,11 +671,13 @@ function IncidentListItem({ inc, selected, onClick, related }: { inc: Incident; 
         <span className="ml-auto text-[9px] text-sd-sec-dim">{timeAgo(inc.createdAt)}</span>
       </div>
       <div className="mt-1 line-clamp-2 text-xs font-medium text-sd-ink-2">{inc.title}</div>
-      <div className="mt-1 flex items-center gap-1.5 text-[10px] text-sd-sec-mid">
+      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-sd-sec-mid">
         <Link2 className="h-2.5 w-2.5 text-sd-cobalt-mid/70" />
         <span>{related} alert{related === 1 ? '' : 's'}</span>
         <span>·</span>
-        <span>{inc.status === 'Closed' ? '✓ Closed' : `${doneSteps}/${totalSteps} lifecycle steps`}</span>
+        <span>{inc.status === 'Closed' ? '✓ Closed' : `${doneSteps}/${totalSteps} steps`}</span>
+        <span>·</span>
+        <span className="truncate text-[9px] text-sd-sec-dim">{owner}</span>
         {inc.status === 'Closed' && incidentMttrMin(inc) != null ? (
           <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">MTTR {fmtSlaMin(incidentMttrMin(inc)!)}</span>
         ) : null}
@@ -605,12 +688,13 @@ function IncidentListItem({ inc, selected, onClick, related }: { inc: Incident; 
 
 /* ---------------- v33: manual incident creation ---------------- */
 
-function NewIncidentForm({ onDone }: { onDone: () => void }) {
+function NewIncidentForm({ onDone, onCreated }: { onDone: () => void; onCreated: (incidentId: string, owner: string) => void }) {
   const { act, alerts, selectIncident } = useSoc(
     useShallow((s) => ({ act: s.act, alerts: s.alerts, selectIncident: s.selectIncident })),
   )
   const [title, setTitle] = useState('')
   const [severity, setSeverity] = useState<string>('High')
+  const [owner, setOwner] = useState<string>(OWNER_PRESETS[0])
   const [linkSearch, setLinkSearch] = useState('')
   const [linked, setLinked] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -640,6 +724,8 @@ function NewIncidentForm({ onDone }: { onDone: () => void }) {
       // shifted (a second incident, a snapshot merge, a sort change
       // silently selected the wrong case). List order is not a
       // selection contract.
+      const resolvedOwner = owner.trim() || OWNER_PRESETS[0]
+      if (r.incidentId) onCreated(r.incidentId, resolvedOwner)
       if (r.incidentId) selectIncident(r.incidentId)
       onDone()
     }
@@ -660,15 +746,28 @@ function NewIncidentForm({ onDone }: { onDone: () => void }) {
         placeholder="Incident title — e.g. 'Suspected credential compromise: finance department'"
         className="h-8 border-sd-line-soft bg-sd-surface text-xs placeholder:text-sd-sec-dim"
       />
-      <div className="flex items-center gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <Select value={severity} onValueChange={setSeverity}>
-          <SelectTrigger className="h-8 w-36 border-sd-line-soft bg-sd-surface text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-8 border-sd-line-soft bg-sd-surface text-xs"><SelectValue /></SelectTrigger>
           <SelectContent className="border-sd-line-soft bg-sd-surface">
             {(['Critical', 'High', 'Medium', 'Low', 'Info'] as Severity[]).map((s) => (
               <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>
             ))}
           </SelectContent>
         </Select>
+        <Input
+          value={owner}
+          onChange={(e) => setOwner(e.target.value)}
+          list="incident-owner-presets"
+          aria-label="Incident owner"
+          placeholder="Assign owner…"
+          className="h-8 border-sd-line-soft bg-sd-surface text-xs placeholder:text-sd-sec-dim"
+        />
+        <datalist id="incident-owner-presets">
+          {OWNER_PRESETS.map((p) => <option key={p} value={p} />)}
+        </datalist>
+      </div>
+      <div className="flex items-center gap-2">
         <div className="flex-1" />
         <Button size="sm" variant="ghost" onClick={onDone} className="h-8 gap-1 px-2 text-[11px] text-sd-sec-mid hover:text-sd-ink-2">
           <X className="h-3.5 w-3.5" /> Cancel
@@ -731,6 +830,8 @@ function NewIncidentForm({ onDone }: { onDone: () => void }) {
 
 /* ---------------- main view ---------------- */
 
+type IncidentSort = 'newest' | 'severity' | 'sla'
+
 export function IncidentsView() {
   const { incidents, selectedIncidentId, selectIncident, alerts, selectAlert, setView, setQueueSearch, setTriageFilter } = useSoc(
     useShallow((s) => ({
@@ -745,6 +846,50 @@ export function IncidentsView() {
     })),
   )
   const [creating, setCreating] = useState(false)
+  const [ownerMap, setOwnerMap] = useState<Record<string, string>>(() => loadOwnerMap())
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'Open' | 'Closed'>('all')
+  const [sevFilter, setSevFilter] = useState<'all' | Severity>('all')
+  const [sortBy, setSortBy] = useState<IncidentSort>('newest')
+
+  const ownerFor = (inc: Incident) => ownerMap[inc.id] ?? defaultOwnerLabel(inc)
+
+  function assignOwner(incidentId: string, nextOwner: string) {
+    setOwnerMap((prev) => {
+      const next = { ...prev, [incidentId]: nextOwner }
+      saveOwnerMap(next)
+      return next
+    })
+  }
+
+  const visibleIncidents = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const filtered = incidents.filter((inc) => {
+      if (statusFilter === 'Open' && inc.status === 'Closed') return false
+      if (statusFilter === 'Closed' && inc.status !== 'Closed') return false
+      if (sevFilter !== 'all' && inc.severity !== sevFilter) return false
+      if (q) {
+        const owner = (ownerMap[inc.id] ?? defaultOwnerLabel(inc)).toLowerCase()
+        const hay = `${inc.id} ${inc.title} ${inc.severity} ${inc.status} ${owner}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'severity') {
+        return (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[b.severity] ?? 9) || b.createdAt.localeCompare(a.createdAt)
+      }
+      if (sortBy === 'sla') {
+        const sa = incidentSlaState(a)
+        const sb = incidentSlaState(b)
+        const ra = sa ? sa.slaMin - sa.ageMin : Number.POSITIVE_INFINITY
+        const rb = sb ? sb.slaMin - sb.ageMin : Number.POSITIVE_INFINITY
+        return ra - rb || b.createdAt.localeCompare(a.createdAt)
+      }
+      return b.createdAt.localeCompare(a.createdAt)
+    })
+  }, [incidents, search, statusFilter, sevFilter, sortBy, ownerMap])
+
   const selected = incidents.find((i) => i.id === selectedIncidentId) ?? null
 
   // v44: pool-wide link analysis marks alerts already attached to an incident
@@ -779,6 +924,66 @@ export function IncidentsView() {
     </button>
   )
 
+  const filterBar = (
+    <div className="space-y-1.5 border-b border-sd-line bg-sd-surface/50 px-2.5 py-2">
+      <div className="relative">
+        <Search className="absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-sd-sec-dim" />
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search incidents"
+          placeholder="Search id, title, owner…"
+          className="h-7 border-sd-line-soft bg-sd-surface pl-6 text-[11px] placeholder:text-sd-sec-dim"
+        />
+      </div>
+      <div className="grid grid-cols-3 gap-1">
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'all' | 'Open' | 'Closed')}
+          aria-label="Filter incidents by status"
+          className="h-6 rounded border border-sd-line-soft bg-sd-surface px-1 text-[10px] text-sd-sec-strong"
+        >
+          <option value="all">All status</option>
+          <option value="Open">Open</option>
+          <option value="Closed">Closed</option>
+        </select>
+        <select
+          value={sevFilter}
+          onChange={(e) => setSevFilter(e.target.value as 'all' | Severity)}
+          aria-label="Filter incidents by severity"
+          className="h-6 rounded border border-sd-line-soft bg-sd-surface px-1 text-[10px] text-sd-sec-strong"
+        >
+          <option value="all">All sev</option>
+          {(['Critical', 'High', 'Medium', 'Low', 'Info'] as Severity[]).map((s) => (
+            <option key={s} value={s}>{s}</option>
+          ))}
+        </select>
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as IncidentSort)}
+          aria-label="Sort incidents"
+          className="h-6 rounded border border-sd-line-soft bg-sd-surface px-1 text-[10px] text-sd-sec-strong"
+        >
+          <option value="newest">Newest</option>
+          <option value="severity">Severity</option>
+          <option value="sla">SLA</option>
+        </select>
+      </div>
+      <div className="flex items-center justify-between font-mono text-[9px] text-sd-sec-dim">
+        <span>{visibleIncidents.length}/{incidents.length} incidents</span>
+        {(search || statusFilter !== 'all' || sevFilter !== 'all') ? (
+          <button
+            type="button"
+            onClick={() => { setSearch(''); setStatusFilter('all'); setSevFilter('all') }}
+            className="text-sd-cobalt-text hover:underline"
+          >
+            clear
+          </button>
+        ) : null}
+      </div>
+    </div>
+  )
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -799,23 +1004,26 @@ export function IncidentsView() {
         </a>
       </div>
 
-      <div className="hidden gap-3 lg:grid lg:grid-cols-[300px_minmax(0,1fr)]">
+      <div className="hidden gap-3 lg:grid lg:grid-cols-[310px_minmax(0,1fr)]">
         <div className="flex max-h-[calc(100vh-210px)] flex-col overflow-hidden rounded-lg border border-sd-line bg-sd-surface/40">
           {/* v33: manual incident creation entry */}
           {createBtn}
-          {creating ? <div className="border-b border-sd-line p-2"><NewIncidentForm onDone={() => setCreating(false)} /></div> : null}
+          {creating ? <div className="border-b border-sd-line p-2"><NewIncidentForm onDone={() => setCreating(false)} onCreated={assignOwner} /></div> : null}
+          {incidents.length ? filterBar : null}
           <div data-soc-guide="incidents.board" className="min-h-0 flex-1 overflow-y-auto">
-            {incidents.length ? (
-              incidents.map((i) => (
-                <IncidentListItem key={i.id} inc={i} selected={i.id === selectedIncidentId} onClick={() => selectIncident(i.id)} related={alertCount(i)} />
+            {visibleIncidents.length ? (
+              visibleIncidents.map((i) => (
+                <IncidentListItem key={i.id} inc={i} owner={ownerFor(i)} selected={i.id === selectedIncidentId} onClick={() => selectIncident(i.id)} related={alertCount(i)} />
               ))
+            ) : incidents.length ? (
+              <EmptyState icon={<Search className="h-8 w-8" />} title="No matching incidents" hint="Adjust search or filters to see more cases." />
             ) : (
               <EmptyState icon={<Flame className="h-10 w-10" />} title="No incidents yet" hint="Escalate a Critical/High true positive to Tier 3 (IR Team) or CSIRT from the triage view — or open a case manually above." />
             )}
           </div>
         </div>
         <div className="max-h-[calc(100vh-210px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface/40 p-4">
-          {selected ? <IncidentDetail key={selected.id} inc={selected} /> : (
+          {selected ? <IncidentDetail key={selected.id} inc={selected} owner={ownerFor(selected)} onReassignOwner={assignOwner} /> : (
             <div className="space-y-3">
               <EmptyState title="Select an incident" />
               {/* v33: pool-wide link analysis — the room is useful even with
@@ -836,17 +1044,20 @@ export function IncidentsView() {
       <div className="lg:hidden">
         <Tabs defaultValue="list">
           <TabsList className="grid h-9 w-full grid-cols-2 bg-sd-surface">
-            <TabsTrigger value="list" className="text-xs">Incidents ({incidents.length})</TabsTrigger>
+            <TabsTrigger value="list" className="text-xs">Incidents ({visibleIncidents.length})</TabsTrigger>
             <TabsTrigger value="detail" className="text-xs">Detail</TabsTrigger>
           </TabsList>
           <TabsContent value="list" className="mt-2">
             {createBtn}
-            {creating ? <div className="mb-2 p-2"><NewIncidentForm onDone={() => setCreating(false)} /></div> : null}
-            <ScrollArea className="max-h-[55vh] rounded-lg border border-sd-line bg-sd-surface/40">
-              {incidents.length ? (
-                incidents.map((i) => (
-                  <IncidentListItem key={i.id} inc={i} selected={i.id === selectedIncidentId} onClick={() => selectIncident(i.id)} related={alertCount(i)} />
+            {creating ? <div className="mb-2 p-2"><NewIncidentForm onDone={() => setCreating(false)} onCreated={assignOwner} /></div> : null}
+            {incidents.length ? <div className="rounded-t-lg border border-b-0 border-sd-line">{filterBar}</div> : null}
+            <ScrollArea className="max-h-[55vh] rounded-b-lg border border-sd-line bg-sd-surface/40">
+              {visibleIncidents.length ? (
+                visibleIncidents.map((i) => (
+                  <IncidentListItem key={i.id} inc={i} owner={ownerFor(i)} selected={i.id === selectedIncidentId} onClick={() => selectIncident(i.id)} related={alertCount(i)} />
                 ))
+              ) : incidents.length ? (
+                <EmptyState icon={<Search className="h-8 w-8" />} title="No matching incidents" hint="Adjust search or filters to see more cases." />
               ) : (
                 <EmptyState title="No incidents yet" hint="Escalate a Critical true positive to IR to open one." />
               )}
@@ -854,7 +1065,7 @@ export function IncidentsView() {
           </TabsContent>
           <TabsContent value="detail" className="mt-2">
             <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
-              {selected ? <IncidentDetail key={selected.id} inc={selected} /> : <EmptyState title="Select an incident from the list" />}
+              {selected ? <IncidentDetail key={selected.id} inc={selected} owner={ownerFor(selected)} onReassignOwner={assignOwner} /> : <EmptyState title="Select an incident from the list" />}
             </div>
           </TabsContent>
         </Tabs>
