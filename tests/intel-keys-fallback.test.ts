@@ -6,7 +6,7 @@ const KEYS=['VIRUSTOTAL_API_KEY','VT_API_KEY','ABUSEIPDB_API_KEY','OTX_API_KEY',
 let saved:Record<string,string|undefined>
 beforeEach(()=>{saved={};for(const k of KEYS){saved[k]=process.env[k];delete process.env[k]}resetIntelStoreForTest()})
 afterEach(()=>{for(const k of KEYS){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k]}resetIntelStoreForTest()})
-describe('intel key fallbacks',()=>{
+describe('intel key fallbacks',()=>{ // background keys: display only prompts when a key is missing
  test('OTX and GreyNoise live keyless; VT/Abuse need keys',()=>{
   const caps=intelCapabilities(); expect(caps.otx).toBe(true); expect(caps.greynoise).toBe(true)
   expect(caps.virustotal).toBe(false); expect(caps.abuseipdb).toBe(false)
