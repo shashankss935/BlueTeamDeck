@@ -39,7 +39,7 @@ export const SOC101_WAVE_ENRICH: TrackEnrichment = {
     ],
     evidence: [{
       label: 'Queue snapshot at shift start', source: 'SIEM queue export (synthetic training data)',
-      kind: 'log',
+      kind: 'other',
       content: `# SYNTHETIC TRAINING DATA — 07:00 queue, worked in this order:
 #1 CRIT  impossible travel, finance admin        age 12m  blast: payments
 #2 HIGH  EDR tamper attempt, one workstation     age 40m  blast: host
@@ -554,7 +554,7 @@ export const CLOUD401_WAVE_ENRICH: TrackEnrichment = {
     ],
     evidence: [{
       label: 'GCP audit log slice', source: 'Cloud Audit Logs export (synthetic training data)',
-      kind: 'json',
+      kind: 'other',
       content: `# SYNTHETIC TRAINING DATA
 { "logName": "projects/fin-prod/logs/cloudaudit.googleapis.com%2Factivity",
   "protoPayload": { "methodName": "storage.buckets.update",
@@ -595,7 +595,7 @@ export const CLOUD401_WAVE_ENRICH: TrackEnrichment = {
     ],
     evidence: [{
       label: 'Binding and key census extract', source: 'GCP IAM policy export (synthetic training data)',
-      kind: 'json',
+      kind: 'other',
       content: `# SYNTHETIC TRAINING DATA
 binding: roles/storage.admin  member: serviceAccount:etl@fin-prod.iam.gserviceaccount.com
 key: etl key created 2024-03-11, last used 2026-12-30 from ASN never seen before
@@ -635,7 +635,7 @@ binding: roles/iam.serviceAccountTokenCreator  member: user:contractor@example.c
     ],
     evidence: [{
       label: 'Monthly GCP surface review extract', source: 'Cloud asset inventory export (synthetic training data)',
-      kind: 'table',
+      kind: 'other',
       content: `# SYNTHETIC TRAINING DATA — monthly diff
 paths-to-admin: 13 -> 17  (4 explained: time-boxed migration grants, ticketed)
 SA keys older than 180d: 6   Data Access enrolment gaps: 2 sensitive services
@@ -769,7 +769,7 @@ export const DET401_WAVE_ENRICH: TrackEnrichment = {
     ],
     evidence: [{
       label: 'Field-population and cost extract', source: 'SIEM ingestion report (synthetic training data)',
-      kind: 'table',
+      kind: 'other',
       content: `# SYNTHETIC TRAINING DATA — weekly data-quality gate
 source=edr_process  field=process.command_line  populated=98.2%  cost=$1,840/mo  rules_fired=41
 source=proxy        field=url.category          populated=61.0%  cost=$2,310/mo  rules_fired=3  <- fix or cut
@@ -952,7 +952,7 @@ export const CTI401_WAVE_ENRICH: TrackEnrichment = {
     ],
     evidence: [{
       label: 'Honeytoken tripwire event', source: 'Deception platform alert (synthetic training data)',
-      kind: 'log',
+      kind: 'other',
       content: `# SYNTHETIC TRAINING DATA
 2026-12-28T02:14Z canary credential used: AKIA-CANARY-EXAMPLE from 203.0.113.44
   planted: repo wiki page, owner=cti-team, expected silence=total
