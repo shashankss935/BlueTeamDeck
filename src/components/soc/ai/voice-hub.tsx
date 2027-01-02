@@ -2486,9 +2486,9 @@ export function VoiceHub(): React.ReactElement | null {
   const suppressMiniClickRef = useRef(false)
   const hubRef = useRef<HTMLDivElement | null>(null)
 
-  const clampElLayout = useCallback((base: HubLayout): HubLayout => {
+  const clampElLayout = useCallback((base: HubLayout, useFallbackOnly = false): HubLayout => {
     if (base.x < 0 || base.y < 0) return base
-    const el = hubRef.current
+    const el = useFallbackOnly ? null : hubRef.current
     const fallbackW = base.minimized ? 44 : Math.min(440, typeof window !== 'undefined' ? window.innerWidth * 0.94 : 440)
     const fallbackH = base.minimized ? 44 : 360
     const boxW = el?.offsetWidth || fallbackW
@@ -2647,7 +2647,7 @@ export function VoiceHub(): React.ReactElement | null {
 
   const toggleMinimize = () => {
     const nextRaw: HubLayout = { ...layoutRef.current, minimized: !layoutRef.current.minimized }
-    const next = clampElLayout(nextRaw)
+    const next = clampElLayout(nextRaw, true)
     layoutRef.current = next
     setHubLayout(next)
     writeHubLayout(next)
@@ -2657,7 +2657,7 @@ export function VoiceHub(): React.ReactElement | null {
   useEffect(() => {
     const open = () => {
       if (!layoutRef.current.minimized) return
-      const next = clampElLayout({ ...layoutRef.current, minimized: false })
+      const next = clampElLayout({ ...layoutRef.current, minimized: false }, true)
       layoutRef.current = next
       setHubLayout(next)
       writeHubLayout(next)
@@ -2748,8 +2748,8 @@ export function VoiceHub(): React.ReactElement | null {
         ref={hubRef}
         className="va-sheet-min fixed z-[92] flex justify-end"
         style={pos
-          ? { left: pos.left, top: pos.top, bottom: 'auto', right: 'auto' }
-          : { bottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))', right: '1.25rem' }}
+          ? { position: 'fixed', left: pos.left, top: pos.top, bottom: 'auto', right: 'auto', zIndex: 92 }
+          : { position: 'fixed', bottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))', right: '1.25rem', zIndex: 92 }}
         data-testid="voice-hub"
       >
         <button
@@ -2785,7 +2785,7 @@ export function VoiceHub(): React.ReactElement | null {
   // .va-sheet anchors cleanly ABOVE MobileTabBar.
   const hasCustomPos = hubLayout.x >= 0 && hubLayout.y >= 0
   const posStyle = hasCustomPos
-    ? { left: hubLayout.x, top: hubLayout.y, right: 'auto', bottom: 'auto' }
+    ? { position: 'fixed' as const, left: hubLayout.x, top: hubLayout.y, right: 'auto', bottom: 'auto', zIndex: 92 }
     : undefined
   return createPortal(
     <div
@@ -2793,7 +2793,7 @@ export function VoiceHub(): React.ReactElement | null {
       role="dialog"
       aria-label="SOC Voice Assistant"
       className="va-sheet fixed z-[92] flex flex-col items-end gap-3 max-[639px]:items-stretch"
-      style={posStyle ? posStyle : { bottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))', right: '1.25rem' }}
+      style={posStyle ? posStyle : { position: 'fixed', bottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))', right: '1.25rem', zIndex: 92 }}
       data-testid="voice-hub"
     >
       {/* transcript panel — v191: phone sheet full width via .va-sheet */}
