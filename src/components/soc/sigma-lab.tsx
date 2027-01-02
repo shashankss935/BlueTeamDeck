@@ -199,7 +199,8 @@ export function SigmaLab() {
   const coach = useAiTask<SigmaReviewData>('sigma-review')
 
   useEffect(() => {
-    setDoneIds(loadDoneScenarios())
+    const t = window.setTimeout(() => setDoneIds(loadDoneScenarios()), 0)
+    return () => window.clearTimeout(t)
   }, [])
 
   const scenario = SIGMA_SCENARIOS.find((s) => s.id === scenarioId) ?? SIGMA_SCENARIOS[0]

@@ -141,33 +141,39 @@ export function PlaybooksView() {
   useEffect(() => {
     const saved = loadRuns()
     if (Object.keys(saved).length === 0) return
-    setRuns(saved)
-    setCompleted((prev) => {
-      const next = { ...prev }
-      for (const [id, rec] of Object.entries(saved)) {
-        next[id] = dedupeIds([...(next[id] ?? []), ...rec.done])
-      }
-      return next
-    })
+    const t = window.setTimeout(() => {
+      setRuns(saved)
+      setCompleted((prev) => {
+        const next = { ...prev }
+        for (const [id, rec] of Object.entries(saved)) {
+          next[id] = dedupeIds([...(next[id] ?? []), ...rec.done])
+        }
+        return next
+      })
+    }, 0)
+    return () => window.clearTimeout(t)
   }, [])
 
   // Hydrate completed steps whenever server state ships playbookStepState
   useEffect(() => {
     if (!serverStepState || typeof serverStepState !== 'object') return
-    setCompleted((prev) => {
-      let changed = false
-      const next: Record<string, string[]> = { ...prev }
-      for (const [id, list] of Object.entries(serverStepState)) {
-        if (!Array.isArray(list) || list.length === 0) continue
-        const existing = next[id] ?? []
-        const merged = dedupeIds([...existing, ...list])
-        if (merged.length !== existing.length) {
-          next[id] = merged
-          changed = true
+    const t = window.setTimeout(() => {
+      setCompleted((prev) => {
+        let changed = false
+        const next: Record<string, string[]> = { ...prev }
+        for (const [id, list] of Object.entries(serverStepState)) {
+          if (!Array.isArray(list) || list.length === 0) continue
+          const existing = next[id] ?? []
+          const merged = dedupeIds([...existing, ...list])
+          if (merged.length !== existing.length) {
+            next[id] = merged
+            changed = true
+          }
         }
-      }
-      return changed ? next : prev
-    })
+        return changed ? next : prev
+      })
+    }, 0)
+    return () => window.clearTimeout(t)
   }, [serverStepState])
 
   // Auto-select newly created custom runbook once the refreshed playbooks slice arrives
@@ -177,8 +183,9 @@ export function PlaybooksView() {
     const freshCustom = playbooks.filter((p) => p.custom && !pending.prevIds.has(p.id))
     const match = freshCustom.find((p) => p.custom?.title.trim() === pending.title) ?? freshCustom[0]
     if (match) {
-      setSelected(match.id)
       pendingSelectRef.current = null
+      const t = window.setTimeout(() => setSelected(match.id), 0)
+      return () => window.clearTimeout(t)
     }
   }, [playbooks])
 

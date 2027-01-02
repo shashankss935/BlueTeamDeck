@@ -444,7 +444,6 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
   useEffect(() => {
     tracked.current = new Set([defaultTab])
     void act({ type: 'track-view', alertId: a.id, tab: defaultTab })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a.id])
   function handleTabChange(id: string) {
     onActiveTabChange?.(id)

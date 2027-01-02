@@ -171,12 +171,14 @@ function SiemQueryRunner({
   const [copied, setCopied] = useState(false)
   const [open, setOpen] = useState(!compact)
 
-  useEffect(() => {
+  const [prevInitialQuery, setPrevInitialQuery] = useState(initialQuery)
+  if (initialQuery !== prevInitialQuery) {
+    setPrevInitialQuery(initialQuery)
     if (initialQuery) {
       setSpl(initialQuery)
       setOpen(true)
     }
-  }, [initialQuery])
+  }
 
   const queryable = useMemo(() => toQueryableAlerts(alerts), [alerts])
   const translated = useMemo(() => exportQuerySyntax(spl), [spl])

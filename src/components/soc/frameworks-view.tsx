@@ -1253,7 +1253,8 @@ export function FrameworksView() {
   const active = TABS.find((t) => t.id === tab)!
 
   useEffect(() => {
-    setProgress(readFrameworkProgress())
+    const t = window.setTimeout(() => setProgress(readFrameworkProgress()), 0)
+    return () => window.clearTimeout(t)
   }, [])
 
   const recordScore = useCallback((id: string, scorePct: number) => {
