@@ -98,7 +98,9 @@ export async function GET(req: NextRequest) {
 async function audit(adminUserId: string, action: string, targetUserId: string | null, detail: string) {
   await db.adminAudit.create({
     data: { id: randomUUID(), adminUserId, action, targetUserId, detail },
-  }).catch(() => { /* the ledger is best-effort, never blocks the action */ })
+  }).catch((err) => {
+    console.error('[admin/users audit]', action, targetUserId, err)
+  })
 }
 
 export async function POST(req: NextRequest) {

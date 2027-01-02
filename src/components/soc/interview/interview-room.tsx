@@ -50,6 +50,53 @@ import {
 /* ---------------- client-side process constants (no bank import) ---------------- */
 
 type Level = 'L1' | 'L2' | 'L3'
+type ExperienceBand = 'fresher' | 'junior' | 'mid' | 'senior'
+
+interface BandOption {
+  key: ExperienceBand
+  label: string
+  years: string
+  blurb: string
+}
+
+/** Client-safe mirror of the public band DTO metadata (no mix/rubric).
+ *  Canonical labels from GET /api/soc/interview/room?view=stats override these. */
+const BAND_META_CLIENT: Record<ExperienceBand, BandOption> = {
+  fresher: {
+    key: 'fresher',
+    label: 'Fresher / Intern',
+    years: '0 – 1 yrs',
+    blurb: 'First SOC seat: warms up on basics, guides through the lab, and caps the capstone at intermediate.',
+  },
+  junior: {
+    key: 'junior',
+    label: 'Junior (1 – 2 yrs)',
+    years: '1 – 2 yrs',
+    blurb: 'Some queue time logged: basic-to-intermediate screen, ramping lab, and advanced capstone mix.',
+  },
+  mid: {
+    key: 'mid',
+    label: 'Mid-level (2 – 5 yrs)',
+    years: '2 – 5 yrs',
+    blurb: 'Independent case ownership expected: intermediate floor with advanced cases carrying half the process.',
+  },
+  senior: {
+    key: 'senior',
+    label: 'Senior (5+ yrs)',
+    years: '5+ yrs',
+    blurb: 'Advanced material across every round, advanced-only capstone, no basic warm-up crutches.',
+  },
+}
+
+const BAND_KEYS_BY_LEVEL: Record<Level, ExperienceBand[]> = {
+  L1: ['fresher', 'junior'],
+  L2: ['mid'],
+  L3: ['senior'],
+}
+
+function isExperienceBand(v: unknown): v is ExperienceBand {
+  return v === 'fresher' || v === 'junior' || v === 'mid' || v === 'senior'
+}
 
 const LEVEL_CARDS: Array<{
   level: Level
@@ -200,6 +247,7 @@ interface SessionPub {
   length: string
   count: number
   persona: { name: string; role: string; intro: string }
+  band?: BandOption
   /** v78: public resume summary when the panel was started with one */
   resume: {
     name: string | null
@@ -252,6 +300,7 @@ interface RoundScoreRow {
 interface RunReport {
   id: string
   level: Level
+  band?: { key: string; label: string }
   length: string
   avg: number
   perRound: RoundScoreRow[]
@@ -268,6 +317,7 @@ interface HistoryRow {
   id: string
   level: Level
   mode: string
+  band?: string | null
   avgScore: number
   durationSec: number
   voiceUsed: boolean
@@ -305,8 +355,20 @@ export function InterviewRoom() {
     return () => document.documentElement.removeAttribute('data-session-live')
   }, [phase])
   const [level, setLevel] = useState<Level>('L1')
+  // v124: selected experience band (tunes difficulty mix + rubric calibration, never count)
+  const [band, setBand] = useState<ExperienceBand>('fresher')
+  const [bandCatalog, setBandCatalog] = useState<Partial<Record<Level, Array<{ key: ExperienceBand; label: string }>>>>({})
   // 'deep' = the FULL PROCESS (4 screen · 3 lab cases · 2+2 capstone) — the designed interview, on by default
   const [lengthKey, setLengthKey] = useState('deep')
+
+  const handleLevelChange = useCallback((nextLevel: Level) => {
+    setLevel(nextLevel)
+    setBand((prev) => {
+      const serverKeys = bandCatalog[nextLevel]?.map((b) => b.key)
+      const allowed = serverKeys?.length ? serverKeys : BAND_KEYS_BY_LEVEL[nextLevel]
+      return allowed.includes(prev) ? prev : allowed[0]!
+    })
+  }, [bandCatalog])
   const [session, setSession] = useState<SessionPub | null>(null)
   const [qIndex, setQIndex] = useState(0)
   const [transcript, setTranscript] = useState('')
@@ -393,7 +455,22 @@ export function InterviewRoom() {
         fetch('/api/soc/interview/room?view=stats', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/soc/interview/room?view=history', { cache: 'no-store' }).then((r) => r.json()),
       ])
-      if (s?.ok) setStats(s.stats)
+      if (s?.ok) {
+        setStats(s.stats)
+        const rawBands = s.bandsByLevel as Record<string, Array<{ key: string; label: string }>> | undefined
+        if (rawBands && typeof rawBands === 'object') {
+          const parsed: Partial<Record<Level, Array<{ key: ExperienceBand; label: string }>>> = {}
+          for (const lvl of ['L1', 'L2', 'L3'] as Level[]) {
+            const list = rawBands[lvl]
+            if (Array.isArray(list)) {
+              const valid = list
+                .filter((entry): entry is { key: ExperienceBand; label: string } => isExperienceBand(entry?.key) && typeof entry?.label === 'string')
+              if (valid.length) parsed[lvl] = valid
+            }
+          }
+          setBandCatalog(parsed)
+        }
+      }
       if (h?.ok) setHistory(h.runs ?? [])
     } catch { /* idle screen degrades gracefully */ }
   }, [])
@@ -814,6 +891,7 @@ export function InterviewRoom() {
         fd.set('type', 'start')
         fd.set('level', level)
         fd.set('length', lengthKey)
+        fd.set('band', band)
         if (resumeFile) fd.set('resume', resumeFile)
         else fd.set('resumeText', resumePasted.trim())
         r = await fetch('/api/soc/interview/room', { method: 'POST', body: fd })
@@ -821,7 +899,7 @@ export function InterviewRoom() {
         r = await fetch('/api/soc/interview/room', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ type: 'start', level, length: lengthKey }),
+          body: JSON.stringify({ type: 'start', level, length: lengthKey, band }),
         })
       }
       const j = (await r.json()) as { ok: boolean; session?: SessionPub; message?: string; warning?: string }
@@ -846,7 +924,7 @@ export function InterviewRoom() {
     } finally {
       busyRef.current = false
     }
-  }, [level, lengthKey, voice, resumeFile, resumePasted])
+  }, [level, lengthKey, band, voice, resumeFile, resumePasted])
 
   const speakQuestionRef = useRef<(idx: number, isFollowUp?: boolean) => void>(() => {})
   useEffect(() => { speakQuestionRef.current = speakQuestion }, [speakQuestion])
@@ -1108,7 +1186,7 @@ export function InterviewRoom() {
           {LEVEL_CARDS.map((c) => (
             <button
               key={c.level}
-              onClick={() => setLevel(c.level)}
+              onClick={() => handleLevelChange(c.level)}
               className={cn(
                 'border border-sd-line bg-sd-surface transition-colors hover:border-sd-sec-dim rounded-xl border p-4 text-left transition-all',
                 level === c.level ? cn(c.ring, 'ring-1 ring-sd-cobalt-deep/30') : 'border-sd-line/60 hover:border-sd-line-soft',
@@ -1130,6 +1208,52 @@ export function InterviewRoom() {
             </button>
           ))}
         </div>
+
+        {/* v124: experience band selector — tunes difficulty mix & rubric calibration, never question count */}
+        {(() => {
+          const levelBands: BandOption[] = (bandCatalog[level]?.length
+            ? bandCatalog[level]!.map((b) => ({
+                ...BAND_META_CLIENT[b.key],
+                label: b.label,
+              }))
+            : BAND_KEYS_BY_LEVEL[level].map((k) => BAND_META_CLIENT[k]))
+          const selectedBand = levelBands.find((b) => b.key === band) ?? levelBands[0]!
+          return (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-sd-line bg-sd-surface px-4 py-3">
+              <div className="flex items-center gap-2">
+                <User className="h-4 w-4 text-sd-cobalt-text" />
+                <span className="text-xs font-semibold text-sd-sec-strong">Experience band</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {levelBands.map((b) => {
+                  const active = selectedBand.key === b.key
+                  return (
+                    <button
+                      key={b.key}
+                      type="button"
+                      onClick={() => setBand(b.key)}
+                      aria-pressed={active}
+                      className={cn(
+                        'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
+                        active
+                          ? 'bg-sd-cobalt-deep text-sd-base'
+                          : 'border border-sd-line/60 bg-sd-surface2 text-sd-sec hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2',
+                      )}
+                    >
+                      {b.label}
+                      {b.years && !b.label.includes(b.years) ? (
+                        <span className="ml-1.5 font-mono text-[9px] font-medium opacity-75">{b.years}</span>
+                      ) : null}
+                    </button>
+                  )
+                })}
+              </div>
+              <span className="text-[11px] leading-snug text-sd-sec-mid sm:ml-auto sm:max-w-md sm:text-right">
+                {selectedBand.blurb}
+              </span>
+            </div>
+          )
+        })()}
 
         {/* the selected level's round plan — knowledge + hands-on, merged */}
         <div className="flex items-center gap-2 px-1">
@@ -1319,6 +1443,11 @@ export function InterviewRoom() {
               {history.map((h) => (
                 <div key={h.id} className="flex items-center gap-3 rounded-lg border border-sd-line bg-sd-surface/40 px-3 py-2">
                   <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold', LEVEL_CARDS.find((c) => c.level === h.level)?.chipBg)}>{h.level}</span>
+                  {h.band ? (
+                    <span className="rounded border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/10 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-sd-cobalt-text">
+                      {isExperienceBand(h.band) ? BAND_META_CLIENT[h.band].label : h.band}
+                    </span>
+                  ) : null}
                   <span className="rounded bg-sd-line px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-sd-sec">{MODE_HISTORY_LABEL[h.mode] ?? h.mode}</span>
                   <span className="font-mono text-[10px] text-sd-sec-mid">{h.avgScore}%</span>
                   <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">{h.questionCount} Qs · {fmtElapsed(h.durationSec)} · {h.voiceUsed ? 'voice' : 'typed'}</span>
@@ -1342,7 +1471,7 @@ export function InterviewRoom() {
         <Confetti fire={confetti} />
         <div className="border border-sd-line bg-sd-surface rounded-xl p-6 text-center">
           <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-sd-cobalt-text">
-            {vIcon} Hiring verdict — {report.level} interview · {report.count} items across 3 rounds
+            {vIcon} Hiring verdict — {report.level}{report.band ? ` · ${report.band.label}` : ''} interview · {report.count} items across 3 rounds
           </div>
           <div className={cn('mt-1 font-mono text-5xl font-black', report.avg >= 85 ? 'text-sd-mint' : report.avg >= 70 ? 'text-sd-cobalt-text' : report.avg >= 50 ? 'text-sd-sevhigh' : 'text-sd-sevcrit')}>
             {report.avg}%
@@ -1529,6 +1658,11 @@ export function InterviewRoom() {
       {/* room header */}
       <div className="border border-sd-line bg-sd-surface flex flex-wrap items-center gap-3 rounded-xl px-4 py-2.5">
         <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider', card.chipBg)}>{session?.level} interview</span>
+        {session?.band ? (
+          <span className="rounded border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-text">
+            {session.band.label}
+          </span>
+        ) : null}
         {curRoundPub ? (
           <span className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider', KIND_META[curRoundPub.kind].chip)}>
             Round {curRoundIdx + 1} · {curRoundPub.label}

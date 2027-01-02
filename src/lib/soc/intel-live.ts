@@ -43,7 +43,7 @@ import { IOCS, type Ioc } from './intel'
 import { EXTERNAL_IPS, MALICIOUS_DOMAINS } from './shared/ids'
 import { getIntelKey } from './intel-keys'
 import {
-  enrichIoc, detectIocKind, isInternalIp,
+  enrichIoc, detectIocKind, isInternalIp, matchesCuratedIoc,
   recommendationsFor, tipFor,
   type EnrichResult, type IocKind, type ProviderResult, type Verdict, type RelatedAlert,
 } from './intel-enrich'
@@ -122,13 +122,35 @@ async function xfetch(url: string, init: RequestInit = {}, timeoutMs = 5500): Pr
   }
 }
 
-// TTL cache — module-level, survives across requests in the server process
+// Bounded TTL/LRU cache — module-level, survives across requests in the server process
+const MEM_CACHE_CAP = 500
 const mem = new Map<string, { v: unknown; exp: number }>()
-async function cached<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+function memGet<T>(key: string): T | undefined {
   const hit = mem.get(key)
-  if (hit && hit.exp > Date.now()) return hit.v as T
-  const v = await loader()
+  if (!hit) return undefined
+  if (hit.exp <= Date.now()) {
+    mem.delete(key)
+    return undefined
+  }
+  // refresh insertion order for LRU eviction
+  mem.delete(key)
+  mem.set(key, hit)
+  return hit.v as T
+}
+function memSet(key: string, v: unknown, ttlMs: number): void {
+  if (mem.has(key)) mem.delete(key)
+  while (mem.size >= MEM_CACHE_CAP) {
+    const oldest = mem.keys().next().value
+    if (oldest === undefined) break
+    mem.delete(oldest)
+  }
   mem.set(key, { v, exp: Date.now() + ttlMs })
+}
+async function cached<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+  const hit = memGet<T>(key)
+  if (hit !== undefined) return hit
+  const v = await loader()
+  memSet(key, v, ttlMs)
   return v
 }
 
@@ -250,6 +272,7 @@ async function getIpsum(): Promise<Map<string, number>> {
 async function pIpApi(ip: string): Promise<LiveProviderResult | null> {
   if (!takeToken('ip-api', 40)) return null
   try {
+    // Note: ip-api.com's free tier is HTTP-only (HTTPS requires a paid Pro plan).
     const r = await xfetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,message,country,city,isp,org,as,asnum,proxy,hosting`)
     const j = await r.json()
     if (j.status !== 'success') return null
@@ -480,11 +503,12 @@ async function pProxyCheck(ip: string): Promise<LiveProviderResult | null> {
 
 // AlienVault OTX — pulse counts work keyless (rate-limited); a key raises limits
 async function pOtx(kind: 'IP' | 'Domain' | 'URL', value: string): Promise<LiveProviderResult | null> {
-  if (!takeToken('otx', 25)) return null
+  const key = getIntelKey('otx')
+  if (!takeToken('otx', key ? 60 : 25)) return null
   try {
     const type = kind === 'IP' ? 'IPv4' : kind === 'Domain' ? 'domain' : 'url'
-    const otxKey = getIntelKey('otx')
-    const r = await xfetch(`https://otx.alienvault.com/api/v1/indicators/${type}/${encodeURIComponent(value)}/general`, otxKey ? { headers: { 'X-OTX-API-KEY': otxKey } } : {}, 7000)
+    const headers: Record<string, string> = key ? { 'X-OTX-API-KEY': key } : {}
+    const r = await xfetch(`https://otx.alienvault.com/api/v1/indicators/${type}/${encodeURIComponent(value)}/general`, { headers }, 7000)
     if (!r.ok) return null
     const j = await r.json()
     const pulseInfo = j?.pulse_info ?? {}
@@ -540,7 +564,8 @@ async function pGreyNoise(ip: string, key: string): Promise<LiveProviderResult |
 // CIRCL hashlookup — known-file datasets (NSRL, trusted installers); keyless
 async function pHashLookup(hash: string): Promise<LiveProviderResult | null> {
   try {
-    const algo = hash.length === 32 ? 'md5' : hash.length === 40 ? 'sha1' : 'sha256'
+    const algo = hash.length === 32 ? 'md5' : hash.length === 40 ? 'sha1' : hash.length === 64 ? 'sha256' : null
+    if (!algo) return null
     const r = await xfetch(`https://hashlookup.circl.lu/lookup/${algo}/${encodeURIComponent(hash.toLowerCase())}`, {}, 6500)
     if (r.status === 404) {
       return {
@@ -645,9 +670,10 @@ async function pDns(host: string): Promise<{ card: LiveProviderResult; data: Rea
 async function pRdap(host: string): Promise<{ card: LiveProviderResult; data: RealDomainAge } | null> {
   try {
     // .com/.net via Verisign RDAP; everything else via the rdap.org bootstrap redirect
-    const url = /\.com$|\.net$/i.test(host)
-      ? `https://rdap.verisign.com/${host.endsWith('.com') ? 'com' : 'net'}/v1/domain/${encodeURIComponent(host)}`
-      : `https://rdap.org/domain/${encodeURIComponent(host)}`
+    const lowerHost = host.toLowerCase()
+    const url = /\.com$|\.net$/.test(lowerHost)
+      ? `https://rdap.verisign.com/${lowerHost.endsWith('.com') ? 'com' : 'net'}/v1/domain/${encodeURIComponent(lowerHost)}`
+      : `https://rdap.org/domain/${encodeURIComponent(lowerHost)}`
     const r = await xfetch(url, {}, 7000)
     if (r.status === 404) return { card: { provider: 'RDAP (WHOIS)', live: true, status: 'suspicious', summary: 'Domain is NOT registered (or was just dropped) — no authoritative registration record', details: [{ k: 'Registered', v: 'no record found' }], latencyMs: 0 }, data: { created: null, registrar: null, ageDays: null, statuses: ['not found'] } }
     if (!r.ok) return null
@@ -837,14 +863,14 @@ async function pNvd(cve: string): Promise<{ card: LiveProviderResult; data: Real
   } catch { return null }
 }
 
-async function pEpss(cve: string): Promise<{ card: LiveProviderResult; epss: number | null; pct: number | null }> {
+async function pEpss(cve: string): Promise<{ card: LiveProviderResult | null; epss: number | null; pct: number | null }> {
   try {
     const r = await xfetch(`https://api.first.org/data/v1/epss?cve=${encodeURIComponent(cve)}`, {}, 6000)
     const j = await r.json()
     const d = j?.data?.[0]
     const epss = d ? Number(d.epss) : null
     const pct = d ? Number(d.percentile) : null
-    if (epss === null || Number.isNaN(epss)) return { card: null as unknown as LiveProviderResult, epss: null, pct: null }
+    if (epss === null || Number.isNaN(epss)) return { card: null, epss: null, pct: null }
     const p = Math.round(epss * 1000) / 10
     const card: LiveProviderResult = {
       provider: 'FIRST EPSS', live: true, status: p >= 30 ? 'malicious' : p >= 10 ? 'suspicious' : 'info',
@@ -857,7 +883,7 @@ async function pEpss(cve: string): Promise<{ card: LiveProviderResult; epss: num
       latencyMs: 0,
     }
     return { card, epss, pct }
-  } catch { return { card: null as unknown as LiveProviderResult, epss: null, pct: null } }
+  } catch { return { card: null, epss: null, pct: null } }
 }
 
 // ---------- live orchestration ----------
@@ -997,6 +1023,7 @@ async function runLive(query: string, kind: IocKind, caps: IntelCapabilities): P
     // honesty: never silently skip the flagship reputation sources
     if (!caps.virustotal) push(noKeyCard('VirusTotal', '92-engine verdict, community score, last-scan date — the industry-standard first check', `https://www.virustotal.com/gui/ip-address/${query}`))
     if (!caps.abuseipdb && isV4) push(noKeyCard('AbuseIPDB', 'abuse confidence score + recent community reports (e.g. "11% · 6 reports"), usage type, ISP', `https://www.abuseipdb.com/check/${query}`))
+    if (!caps.greynoise && isV4) push(noKeyCard('GreyNoise', 'separates benign internet-wide scanners from targeted or known-malicious hosts', `https://viz.greynoise.io/ip/${query}`))
   } else if (kind === 'Domain' || kind === 'URL' || kind === 'Email') {
     const target = kind === 'Email' ? host : query
     const [dns, rdap, crt, phish, otx, vt] = await Promise.allSettled([
@@ -1075,12 +1102,9 @@ async function runLive(query: string, kind: IocKind, caps: IntelCapabilities): P
 // ---------- curated / scenario merge ----------
 
 function curatedHits(query: string): Ioc[] {
-  const q = query.trim().toLowerCase()
+  const q = query.trim()
   if (!q) return []
-  return IOCS.filter((i) => {
-    const v = i.value.toLowerCase()
-    return v === q || v.includes(q) || q.includes(v)
-  })
+  return IOCS.filter((i) => matchesCuratedIoc(q, i))
 }
 
 const ENGINE_BAD_IPS = new Set<string>(EXTERNAL_IPS)
@@ -1148,7 +1172,7 @@ export async function lookupIntel(rawQuery: string, relatedAlerts: RelatedAlert[
     ((kind === 'Domain' || kind === 'URL' || kind === 'Email') && ENGINE_BAD_DOMAINS.has(hostOf(kind === 'Email' ? `http://${query.split('@')[1] ?? query}` : query)))
 
   const sim = enrichIoc(query, [])
-  const simProviders: LiveProviderResult[] = sim.providers.map((p) => ({ ...p, live: false }))
+  const simProviders: LiveProviderResult[] = sim.providers.map((p) => ({ ...p, live: false, pill: 'sim' }))
 
   // unparseable / internal — the simulator already handles both as teaching moments
   if (kind === 'Unknown' || (kind === 'IP' && isInternalIp(query))) {
@@ -1168,9 +1192,17 @@ export async function lookupIntel(rawQuery: string, relatedAlerts: RelatedAlert[
     }
   }
 
+  const capsKey = `${+caps.virustotal}${+caps.abuseipdb}${+caps.otx}${+caps.greynoise}`
+  const liveCacheKey = `live:${kind}:${query.toLowerCase()}:${capsKey}`
   let live: LiveCore
   try {
-    live = await runLive(query, kind, caps)
+    const hit = memGet<LiveCore>(liveCacheKey)
+    if (hit) {
+      live = hit
+    } else {
+      live = await runLive(query, kind, caps)
+      if (live.anyLive) memSet(liveCacheKey, live, 5 * 60_000)
+    }
   } catch {
     live = { score: 0, signals: [], breakdown: [], providers: [], anyLive: false }
   }
@@ -1178,18 +1210,30 @@ export async function lookupIntel(rawQuery: string, relatedAlerts: RelatedAlert[
   const degraded = !live.anyLive
 
   // ---- combined verdict ----
+  const scoreBreakdown = live.breakdown.map((b) => ({ ...b }))
+  const rawLiveSum = scoreBreakdown.reduce((sum, b) => sum + b.points, 0)
   let score = live.score
+  if (rawLiveSum > score) {
+    scoreBreakdown.push({ label: 'Score cap (max 100)', points: score - rawLiveSum })
+  }
   const signals = [...live.signals]
   if (hits.length > 0 && hits[0].confidence === 'High') {
     // platform intel ground truth (scenario campaigns) — authoritative
-    score = Math.max(score, 88)
+    if (score < 88) {
+      scoreBreakdown.push({ label: 'Platform intel feed floor (High)', points: 88 - score })
+      score = 88
+    }
     signals.push('Platform intel feed: high-confidence hostile indicator')
   } else if (hits.length > 0 && hits[0].confidence === 'Medium') {
-    score = Math.max(score, 58)
+    if (score < 58) {
+      scoreBreakdown.push({ label: 'Platform intel feed floor (Medium)', points: 58 - score })
+      score = 58
+    }
     signals.push('Platform intel feed: medium-confidence match')
   }
   // scenario coherence: engine-linked hostile infra stays at least Suspicious
   if ((hostile || hits.length > 0) && score < 45 && kind !== 'CVE') {
+    scoreBreakdown.push({ label: 'Engine scenario hostile floor', points: 45 - score })
     score = 45
     signals.push('Engine scenario flags this indicator as hostile infrastructure')
   }
@@ -1247,7 +1291,7 @@ export async function lookupIntel(rawQuery: string, relatedAlerts: RelatedAlert[
     elapsedMs: Date.now() - t0,
     capabilities: caps,
     signals,
-    scoreBreakdown: live.breakdown,
+    scoreBreakdown,
     coverage: caps.coverage,
     coverageNote,
     deepLinks: deepLinksFor(kind, kind === 'Email' ? query.split('@')[1] ?? query : query),

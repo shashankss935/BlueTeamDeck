@@ -380,9 +380,9 @@ export function routeVoiceCommand(
     // falls through to the teacher as a spoken question
   }
 
-  // Learn-about-a-topic goes to ask-question: Nemotron first,
-  // deterministic topic script fallback if the provider fails.
-  const learnFlow = voiceFlowCommand(rawUtterance)
+  // Open learn-about-a-topic turns go through `ask` so the LLM answers
+  // naturally first, falling back to the deterministic topic script offline.
+  const learnFlow = voiceFlowCommand(rawUtterance, opts)
   if (learnFlow?.intent === 'learn-topic') return { intent: 'ask', question: stripCommandWords(rawUtterance), ack: '' }
 
   // 0b. v131: teach-course ("teach me the tier one course") — a teach verb

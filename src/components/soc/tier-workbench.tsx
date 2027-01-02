@@ -11,9 +11,9 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
-import { TIER_DEFS, tierStats, tierBadgeClass, tierForAlert, type SocTier } from '@/lib/soc/tiers'
+import { TIER_DEFS, tierStats, tierForAlert, type SocTier } from '@/lib/soc/tiers'
 import { cn } from '@/lib/utils'
-import { CheckCircle2, Circle, ShieldAlert, Terminal, ArrowUpCircle, Lock } from 'lucide-react'
+import { CheckCircle2, Circle, Terminal, ArrowUpCircle, Lock } from 'lucide-react'
 import type { AlertView } from '@/lib/soc/store'
 
 export type TierSeat = SocTier | 'off'
@@ -97,11 +97,34 @@ export function TierWorkbench({ seat, alert }: { seat: TierSeat; alert: AlertVie
   if (seat === 'off') return null
   const def = TIER_DEFS[seat]
   const routing = alert ? tierForAlert({ ...alert, escalationTier: undefined }) : null
-  const done = new Set(alert?.checklistDone ?? [])
+  const doneLower = (alert?.checklistDone ?? []).map((s) => s.toLowerCase())
+  const hasKeyword = (...words: string[]) => doneLower.some((d) => words.some((w) => d.includes(w)))
+  const viewed = new Set(alert?.viewedTabs ?? [])
   const stepState = (i: number): boolean => {
     if (!alert) return false
-    const map = ['validate', 'enrich', 'classify', 'document', 'escalate']
-    return done.has(map[i] ?? '') || done.has(`step-${i + 1}`)
+    if (doneLower.includes(`step-${i + 1}`)) return true
+    if (seat === 'L1') {
+      if (i === 0) return hasKeyword('validate', 'identify', 'verify', 'collect', 'extract', 'pull') || alert.status !== 'New' || viewed.has('logs') || viewed.has('packet') || viewed.has('overview')
+      if (i === 1) return hasKeyword('reputation', 'intel', 'geo', 'whois', 'enrich', 'domain', 'sandbox', 'hash', 'auth', 'baseline', 'criticality', 'exposure') || viewed.has('intel')
+      if (i === 2) return Boolean(alert.classification) || hasKeyword('classif', 'verdict')
+      if (i === 3) return alert.triageNotes.length > 0 || Boolean(alert.closureSummary) || hasKeyword('document', 'note', 'summary')
+      if (i === 4) return alert.status === 'Escalated' || alert.status === 'Resolved' || Boolean(alert.escalationTier)
+    }
+    if (seat === 'L2') {
+      if (i === 0) return hasKeyword('scope', 'related', 'campaign', 'host', 'recipient', 'source') || alert.peerOpened || viewed.has('related') || viewed.has('entities')
+      if (i === 1) return hasKeyword('timeline', 'history', 'session', 'process tree', 'flow', 'api') || viewed.has('timeline')
+      if (i === 2) return alert.containment.length > 0 || hasKeyword('contain', 'isolate', 'block', 'disable', 'revoke', 'capture pcap')
+      if (i === 3) return hasKeyword('impact', 'data', 'credential', 'privilege', 'exposed', 'blast', 'access') || Boolean(alert.severityAdjust)
+      if (i === 4) return alert.status === 'Escalated' || alert.status === 'Resolved' || Boolean(alert.closureSummary) || alert.triageNotes.length > 0
+    }
+    if (seat === 'L3') {
+      if (i === 0) return hasKeyword('hypothesis', 'anomaly', 'signal', 'baseline', 'pattern') || alert.status !== 'New'
+      if (i === 1) return hasKeyword('hunt', 'query', 'estate', 'same hash', 'same-pattern', 'same sender') || viewed.has('hunt')
+      if (i === 2) return hasKeyword('artifact', 'persistence', 'binary', 'registry', 'forensic', 'process', 'chain-of-custody', 'preserve') || viewed.has('endpoint') || viewed.has('timeline')
+      if (i === 3) return hasKeyword('detection', 'rule', 'tuning', 'gap', 'mitre', 'compensating') || viewed.has('mitre') || viewed.has('detection')
+      if (i === 4) return hasKeyword('intel', 'ioc', 'adversary', 'reputation') || (viewed.has('intel') && alert.triageNotes.length > 0) || Boolean(alert.closureSummary)
+    }
+    return false
   }
   return (
     <details className="group rounded-md border border-sd-line bg-sd-surface2/60">

@@ -81,7 +81,7 @@ export function incidentSlaState(inc: Incident, now = Date.now()): SlaState | nu
   if (inc.status === 'Closed') return null
   const slaMin = SLA_MIN[inc.severity]
   if (!slaMin) return null
-  const ageMin = (now - new Date(inc.createdAt).getTime()) / 60000
+  const ageMin = ageMinutes(inc, now)
   return { slaMin, ageMin, pct: Math.min(100, (ageMin / slaMin) * 100), breached: ageMin >= slaMin }
 }
 

@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { db } from '@/lib/db'
 import { recordMentorTurn } from '@/lib/soc/mentor/tutor-session'
 import { getFullState, redactAlert, type PlatformAlert } from '@/lib/soc/store'
 import { runMentorTurn, type MentorInput } from '@/lib/soc/mentor/mentor-turn'
 import { buildSnapshot, type TeachingMode, type Difficulty, type SimulatorContextSnapshot } from '@/lib/soc/mentor/context-snapshot'
 import { targetsForView } from '@/lib/soc/mentor/anchors'
 import { validateToolCall, toolSpec, siemQueryValid } from '@/lib/soc/mentor/tools'
-import { createPending, executeConfirmation } from '@/lib/soc/mentor/confirmation'
-import { frame, clampSpokenWords, wantsDeepExplanation, SPOKEN_MAX_WORDS, type SseEvent, type ToolCallEvent, type ToolResultEvent } from '@/lib/soc/voice/sse-protocol'
+import { createPending } from '@/lib/soc/mentor/confirmation'
+import { frame, clampSpokenWords, wantsDeepExplanation, type SseEvent, type ToolCallEvent, type ToolResultEvent } from '@/lib/soc/voice/sse-protocol'
 import { splitSpokenSentences } from '@/lib/soc/voice-pipeline'
 import { runSiemQuery } from '@/lib/soc/shared/siem-query'
 import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
@@ -164,15 +165,40 @@ export async function POST(req: NextRequest) {
 
         // ---- 1. snapshot + mentor turn (LLM or deterministic fallback) ----
         const snapshot = await collectSnapshot(body)
+        const actorPrefix = gate.actor?.id ? `${gate.actor.id}:` : ''
+        const persistedSessionId = sessionId !== 'anon' && actorPrefix && !sessionId.startsWith(actorPrefix)
+          ? `${actorPrefix}${sessionId}`.slice(0, 120)
+          : sessionId
+        let prevSpoken = typeof body.prevSpoken === 'string' && body.prevSpoken.trim() ? body.prevSpoken.trim().slice(0, 500) : ''
+        if (!prevSpoken && persistedSessionId !== 'anon') {
+          try {
+            const recent = await db.tutorSession.findFirst({
+              where: { sessionId: persistedSessionId, closedAt: null },
+              orderBy: { startedAt: 'desc' },
+              select: { turns: true },
+            })
+            if (recent?.turns) {
+              const parsed = JSON.parse(recent.turns) as Array<{ q?: unknown; spoken?: unknown }>
+              const lastTurns = Array.isArray(parsed) ? parsed.slice(-3) : []
+              const lastWithSpoken = [...lastTurns].reverse().find((t) => typeof t?.spoken === 'string' && t.spoken.trim())
+              if (lastWithSpoken && typeof lastWithSpoken.spoken === 'string') {
+                prevSpoken = lastWithSpoken.spoken.trim().slice(0, 500)
+              }
+            }
+          } catch {
+            // best-effort continuity lookup
+          }
+        }
+        const toolResultsIn = Array.isArray(body.toolResults)
+          ? (body.toolResults as Array<Record<string, unknown>>).slice(0, 4)
+              .filter((r) => typeof r?.tool === 'string' && typeof r?.summary === 'string')
+              .map((r) => ({ tool: String(r.tool).slice(0, 60), summary: String(r.summary).slice(0, 300) }))
+          : undefined
         const input: MentorInput = {
           question,
           snapshot,
-          prevTurn: typeof body.prevSpoken === 'string' && body.prevSpoken ? { spoken: body.prevSpoken.slice(0, 500) } : undefined,
-          toolResults: Array.isArray(body.toolResults)
-            ? (body.toolResults as Array<Record<string, unknown>>).slice(0, 4)
-                .filter((r) => typeof r?.tool === 'string' && typeof r?.summary === 'string')
-                .map((r) => ({ tool: String(r.tool).slice(0, 60), summary: String(r.summary).slice(0, 300) }))
-            : undefined,
+          prevTurn: prevSpoken ? { spoken: prevSpoken } : undefined,
+          toolResults: toolResultsIn && toolResultsIn.length > 0 ? toolResultsIn : undefined,
         }
         const { data, source } = await runMentorTurn(input)
 
@@ -185,10 +211,11 @@ export async function POST(req: NextRequest) {
           // sentence-chunked deltas: the client starts TTS on the first
           // complete sentence while later sentences still stream
           for (let i = 0; i < s.length; i += SPOKEN_FLUSH_CHARS) {
-            send({ type: 'spoken_delta', text: s.slice(i, i + SPOKEN_FLUSH_CHARS) })
+            const piece = s.slice(i, i + SPOKEN_FLUSH_CHARS)
+            if (piece) send({ type: 'spoken_delta', text: piece })
           }
         }
-        if (!sentences.length) {
+        if (!sentences.length && spokenText.trim()) {
           // a single unbounded clause: one delta, still first
           send({ type: 'spoken_delta', text: spokenText })
         }
@@ -276,7 +303,7 @@ export async function POST(req: NextRequest) {
         // (best-effort — never blocks or breaks the learner's stream)
         void recordMentorTurn(
           {
-            sessionId,
+            sessionId: persistedSessionId,
             view: snapshot.view,
             selectionId: snapshot.selection.id || null,
             mode: snapshot.mode,

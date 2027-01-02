@@ -98,7 +98,8 @@ function rooms(): Map<string, RoomSession> {
 }
 
 const SESSION_TTL_MS = 60 * 60 * 1000
-const SESSION_CAP = 3
+const PER_USER_SESSION_CAP = 2
+const GLOBAL_SESSION_CAP = 100
 const MAX_ANSWER_CHARS = 6000
 
 function newId(): string {
@@ -482,6 +483,8 @@ export async function POST(req: NextRequest) {
       if (typeof lvl === 'string') body.level = lvl
       const len = form.get('length')
       if (typeof len === 'string') body.length = len
+      const bd = form.get('band')
+      if (typeof bd === 'string' && bd in BAND_META) body.band = bd as ExperienceBand
       const rt = form.get('resumeText')
       if (typeof rt === 'string' && rt.trim()) body.resumeText = rt
       const f = form.get('resume')
@@ -561,8 +564,16 @@ export async function POST(req: NextRequest) {
         band,
         ...(resume ? { resume, resumeLine: resumeContextLine(resume), resumeReadMode: resumeReadMode ?? 'deterministic' } : {}),
       }
-      if (map.size >= SESSION_CAP) {
-        const oldest = [...map.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt)[0]!
+      const userEntries = [...map.entries()]
+        .filter(([, s]) => s.ownerId === wall.id)
+        .sort((a, b) => a[1].createdAt - b[1].createdAt)
+      while (userEntries.length >= PER_USER_SESSION_CAP) {
+        const oldestMine = userEntries.shift()!
+        map.delete(oldestMine[0])
+      }
+      while (map.size >= GLOBAL_SESSION_CAP) {
+        const oldest = [...map.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt)[0]
+        if (!oldest) break
         map.delete(oldest[0])
       }
       map.set(session.id, session)
@@ -628,7 +639,7 @@ export async function POST(req: NextRequest) {
           followUpAi = verdict.followUp != null
         }
         if (!aiScored) {
-          const fb = rubricScore(q.rubric, answer)
+          const fb = session.band ? rubricScoreBand(q.rubric, answer, session.band) : rubricScore(q.rubric, answer)
           score = fb.score
           feedback = fb.feedback
         }
@@ -693,7 +704,7 @@ export async function POST(req: NextRequest) {
         secondFeedback = verdict.feedback
         aiScored = true
       } else {
-        const fb = rubricScore(q.rubric, answer)
+        const fb = session.band ? rubricScoreBand(q.rubric, answer, session.band) : rubricScore(q.rubric, answer)
         secondScore = fb.score
         secondFeedback = fb.feedback
       }

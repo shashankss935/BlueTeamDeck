@@ -81,7 +81,7 @@ export interface IoaRule {
   howToConfirm: string[]
   /** detection-engineering ideas — "what to detect next" */
   detectNext: string[]
-  evaluate: (ctx: IoaEvalCtx) => IoaMatchCore | null
+  evaluate: (ctx: IoaEvalCtx) => IoaMatchCore | IoaMatchCore[] | null
 }
 
 export interface IoaMatch extends IoaMatchCore {
@@ -93,6 +93,7 @@ export interface IoaMatch extends IoaMatchCore {
   score: number
   firstSeen: string
   lastSeen: string
+  windowKey?: string
   events: Array<{ alert: AlertView }>
   intelHostile: number
   detail?: string
@@ -107,6 +108,8 @@ export type IoaConfigs = Record<string, RuleConfig>
    ============================================================ */
 
 const SEV_W: Record<Severity, number> = { Critical: 30, High: 22, Medium: 12, Low: 6, Info: 3 }
+const MAX_GROUPS_PER_RULE = 10
+const DISMISS_TTL_MS = 24 * 3600 * 1000
 
 const AUTH_FAIL = ['Brute Force', 'Password Spraying', 'Credential Access']
 const AUTH_SUCCESS = ['Account Compromise', 'Impossible Travel', 'UEBA Anomaly', 'Cloud Compromise']
@@ -126,14 +129,37 @@ function of(a: AlertView, types: string[]): boolean {
   return types.includes(a.type)
 }
 
+function tsOf(a: AlertView): number {
+  const t = new Date(a.createdAt).getTime()
+  return Number.isNaN(t) ? NaN : t
+}
+
 function ageMs(a: AlertView, nowMs: number): number {
   return nowMs - new Date(a.createdAt).getTime()
 }
 
+/** True when at least one event in stageA occurred at or before at least one event in stageB.
+ *  If timestamps are missing/invalid on either side, fails open (returns true) to avoid dropping data. */
+function hasChronologicalPair(stageA: AlertView[], stageB: AlertView[]): boolean {
+  if (!stageA.length || !stageB.length) return false
+  const tsA = stageA.map(tsOf).filter((t) => !Number.isNaN(t))
+  const tsB = stageB.map(tsOf).filter((t) => !Number.isNaN(t))
+  if (!tsA.length || !tsB.length) return true
+  return Math.min(...tsA) <= Math.max(...tsB)
+}
+
+const HOSTILE_VERDICT_RE = /\b(malicious|suspicious|high[\s-]*risk|critical|bad|c2|botnet|phish|exploit|blocklist|listed|trojan|ransomware|compromised|hit)\b/i
+const BENIGN_VERDICT_RE = /\b(no hits|clean|benign|safe|unknown|low[\s-]*risk|pending|none|n\/a)\b/i
+const STRONG_HOSTILE_RE = /\b(malicious|suspicious|high[\s-]*risk|critical|c2|botnet|ransomware|compromised)\b/i
+
 function intelHostileCount(as: AlertView[]): number {
   let n = 0
   for (const a of as) {
-    if (a.enrichment?.intelHits?.some((h) => !/no hits|clean/i.test(h.verdict))) n += 1
+    if (a.enrichment?.intelHits?.some((h) => {
+      const v = String(h.verdict ?? '')
+      if (BENIGN_VERDICT_RE.test(v) && !STRONG_HOSTILE_RE.test(v)) return false
+      return HOSTILE_VERDICT_RE.test(v)
+    })) n += 1
   }
   return n
 }
@@ -155,14 +181,22 @@ function distinct<T>(xs: T[]): number {
   return new Set(xs).size
 }
 
-/** pick the best entity group that satisfies `pred`, preferring the most recent activity */
-function bestGroup<K>(alerts: AlertView[], key: (a: AlertView) => K, pred: (g: AlertView[]) => boolean): AlertView[] | null {
-  let best: AlertView[] | null = null
+/** return ALL matching entity groups sorted by size descending then most recent activity, capped to avoid flooding */
+function matchingGroups<K>(alerts: AlertView[], key: (a: AlertView) => K, pred: (g: AlertView[]) => boolean, cap = MAX_GROUPS_PER_RULE): AlertView[][] {
+  const hits: AlertView[][] = []
   for (const g of group(alerts, key).values()) {
-    if (!pred(g)) continue
-    if (!best || g.length > best.length) best = g
+    if (pred(g)) hits.push(g)
   }
-  return best
+  const latestOf = (g: AlertView[]) => {
+    let max = 0
+    for (const a of g) {
+      const t = tsOf(a)
+      if (!Number.isNaN(t) && t > max) max = t
+    }
+    return max
+  }
+  hits.sort((a, b) => b.length - a.length || latestOf(b) - latestOf(a))
+  return hits.slice(0, cap)
 }
 
 /* ============================================================
@@ -192,24 +226,29 @@ export const IOA_RULES: IoaRule[] = [
       'Correlate the new session with immediate privilege-group changes (net /localgroup, sudoers).',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.srcIP, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.srcIP, (grp) => {
         const fails = grp.filter((a) => of(a, AUTH_FAIL))
         const wins = grp.filter((a) => of(a, AUTH_SUCCESS))
         if (!fails.length || !wins.length) return false
-        // the successful account must have been among the targeted/failed ones
-        const targeted = new Set(fails.flatMap((f) => [f.username, f.hostname]))
-        return wins.some((w) => targeted.has(w.username))
+        // the successful account must have been among the targeted/failed ones (usernames only)
+        const targeted = new Set(fails.map((f) => f.username).filter(Boolean))
+        const matchedWins = wins.filter((w) => Boolean(w.username) && targeted.has(w.username))
+        if (!matchedWins.length) return false
+        return hasChronologicalPair(fails, matchedWins)
       })
-      if (!g) return null
-      const fails = g.filter((a) => of(a, AUTH_FAIL)).length
-      const wins = g.filter((a) => of(a, AUTH_SUCCESS))
-      const user = wins[0].username || 'unknown user'
-      return {
-        entity: `${user} via ${g[0].srcIP}`,
-        entityKey: `src:${g[0].srcIP}`,
-        eventIds: [...fails ? g.filter((a) => of(a, AUTH_FAIL)) : [], ...wins].map((a) => a.id).slice(0, 12),
-        detail: `${fails} failed auth${fails === 1 ? '' : 's'} → ${wins.length} successful login${wins.length === 1 ? '' : 's'}`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const failList = g.filter((a) => of(a, AUTH_FAIL))
+        const targeted = new Set(failList.map((f) => f.username).filter(Boolean))
+        const wins = g.filter((a) => of(a, AUTH_SUCCESS) && Boolean(a.username) && targeted.has(a.username))
+        const user = wins[0]?.username || 'unknown user'
+        return {
+          entity: `${user} via ${g[0].srcIP}`,
+          entityKey: `src:${g[0].srcIP}`,
+          eventIds: [...failList, ...wins].map((a) => a.id).slice(0, 12),
+          detail: `${failList.length} failed auth${failList.length === 1 ? '' : 's'} → ${wins.length} successful login${wins.length === 1 ? '' : 's'}`,
+        }
+      })
     },
   },
 
@@ -235,31 +274,36 @@ export const IOA_RULES: IoaRule[] = [
       'Auto-request detonation of every attachment whose recipient clicked a link.',
     ],
     evaluate: ({ alerts }) => {
-      const lure = alerts.filter((a) => of(a, PHISH_LURE))
-      if (!lure.length) return null
-      const click = alerts.filter((a) => of(a, PHISH_CLICK))
-      const exec = alerts.filter((a) => of(a, PAYLOAD_EXEC))
-      const g = bestGroup(alerts, (a) => a.username || a.hostname, (grp) => {
-        const hasLure = grp.some((a) => of(a, PHISH_LURE))
-        const hasExec = grp.some((a) => of(a, PAYLOAD_EXEC))
-        const hasClick = grp.some((a) => of(a, PHISH_CLICK))
-        return hasLure && hasExec && (hasClick || grp.length >= 2)
+      const groups = matchingGroups(alerts, (a) => a.username || a.hostname, (grp) => {
+        const lure = grp.filter((a) => of(a, PHISH_LURE))
+        const click = grp.filter((a) => of(a, PHISH_CLICK))
+        const exec = grp.filter((a) => of(a, PAYLOAD_EXEC))
+        if (!lure.length || !exec.length) return false
+        if (!hasChronologicalPair(lure, exec)) return false
+        if (click.length && (!hasChronologicalPair(lure, click) || !hasChronologicalPair(click, exec))) {
+          return grp.length >= 2 && hasChronologicalPair(lure, exec)
+        }
+        return click.length > 0 || grp.length >= 2
       })
-      if (!g) return null
-      const stages: AlertView[] = []
-      for (const pool of [lure, click, exec]) {
-        const hit = g.find((a) => pool.includes(a) || pool.some((p) => p.id === a.id))
-        if (hit) stages.push(...g.filter((a) => pool.some((p) => p.id === a.id)))
+      if (!groups.length) return null
+      const out: IoaMatchCore[] = []
+      for (const g of groups) {
+        const stages: AlertView[] = [
+          ...g.filter((a) => of(a, PHISH_LURE)),
+          ...g.filter((a) => of(a, PHISH_CLICK)),
+          ...g.filter((a) => of(a, PAYLOAD_EXEC)),
+        ]
+        const uniqIds = Array.from(new Set(stages.map((a) => a.id)))
+        if (uniqIds.length < 2) continue
+        const who = g[0].username || g[0].hostname
+        out.push({
+          entity: who,
+          entityKey: `id:${who}`,
+          eventIds: uniqIds.slice(0, 12),
+          detail: `${uniqIds.length}-stage chain on one identity: lure → click → execution`,
+        })
       }
-      const uniqIds = Array.from(new Set(stages.map((a) => a.id)))
-      if (uniqIds.length < 2) return null
-      const who = g[0].username || g[0].hostname
-      return {
-        entity: who,
-        entityKey: `id:${who}`,
-        eventIds: uniqIds.slice(0, 12),
-        detail: `${uniqIds.length}-stage chain on one identity: lure → click → execution`,
-      }
+      return out.length ? out : null
     },
   },
 
@@ -285,19 +329,21 @@ export const IOA_RULES: IoaRule[] = [
       'Track first-seen external domains per subnet; alert before reputation feeds catch up.',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.srcIP, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.srcIP, (grp) => {
         const c2 = grp.filter((a) => of(a, C2))
         if (c2.length < 2) return false
         return distinct(c2.map((a) => a.dstIP)) >= 1
       })
-      if (!g) return null
-      const c2 = g.filter((a) => of(a, C2))
-      return {
-        entity: `host ${g[0].hostname || g[0].srcIP}`,
-        entityKey: `src:${g[0].srcIP}`,
-        eventIds: c2.map((a) => a.id).slice(0, 12),
-        detail: `${c2.length} C2/tunnel events → ${distinct(c2.map((a) => a.dstIP))} destination(s)`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const c2 = g.filter((a) => of(a, C2))
+        return {
+          entity: `host ${g[0].hostname || g[0].srcIP}`,
+          entityKey: `src:${g[0].srcIP}`,
+          eventIds: c2.map((a) => a.id).slice(0, 12),
+          detail: `${c2.length} C2/tunnel events → ${distinct(c2.map((a) => a.dstIP))} destination(s)`,
+        }
+      })
     },
   },
 
@@ -323,20 +369,22 @@ export const IOA_RULES: IoaRule[] = [
       'Instrument canary endpoints: any recon → canary interaction is high-fidelity IOA.',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.srcIP, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.srcIP, (grp) => {
         const rec = grp.filter((a) => of(a, RECON))
         const exp = grp.filter((a) => of(a, EXPLOIT))
-        return rec.length >= 1 && exp.length >= 1
+        return rec.length >= 1 && exp.length >= 1 && hasChronologicalPair(rec, exp)
       })
-      if (!g) return null
-      const rec = g.filter((a) => of(a, RECON))
-      const exp = g.filter((a) => of(a, EXPLOIT))
-      return {
-        entity: `source ${g[0].srcIP}`,
-        entityKey: `src:${g[0].srcIP}`,
-        eventIds: [...rec, ...exp].map((a) => a.id).slice(0, 12),
-        detail: `${rec.length} recon → ${exp.length} exploit attempt(s) on ${distinct(exp.map((a) => a.dstIP))} target(s)`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const rec = g.filter((a) => of(a, RECON))
+        const exp = g.filter((a) => of(a, EXPLOIT))
+        return {
+          entity: `source ${g[0].srcIP}`,
+          entityKey: `src:${g[0].srcIP}`,
+          eventIds: [...rec, ...exp].map((a) => a.id).slice(0, 12),
+          detail: `${rec.length} recon → ${exp.length} exploit attempt(s) on ${distinct(exp.map((a) => a.dstIP))} target(s)`,
+        }
+      })
     },
   },
 
@@ -362,15 +410,19 @@ export const IOA_RULES: IoaRule[] = [
       'Alert on any host resolving to a single external NS more than N× its baseline.',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.hostname || a.srcIP, (grp) => grp.filter((a) => a.type === 'DNS Tunneling').length >= 2)
-      if (!g) return null
-      const t = g.filter((a) => a.type === 'DNS Tunneling')
-      return {
-        entity: `host ${g[0].hostname}`,
-        entityKey: `host:${g[0].hostname}`,
-        eventIds: t.map((a) => a.id).slice(0, 12),
-        detail: `${t.length} tunneling events from one resolver client`,
-      }
+      const groups = matchingGroups(alerts, (a) => a.hostname || a.srcIP, (grp) => grp.filter((a) => a.type === 'DNS Tunneling').length >= 2)
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const t = g.filter((a) => a.type === 'DNS Tunneling')
+        const host = g[0].hostname
+        const label = host || g[0].srcIP
+        return {
+          entity: host ? `host ${label}` : `source ${label}`,
+          entityKey: host ? `host:${label}` : `src:${label}`,
+          eventIds: t.map((a) => a.id).slice(0, 12),
+          detail: `${t.length} tunneling events from one resolver client`,
+        }
+      })
     },
   },
 
@@ -396,18 +448,20 @@ export const IOA_RULES: IoaRule[] = [
       'Detect remote-service auth followed by service creation on the destination (T1543.003 pairing).',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.username, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.username, (grp) => {
         const lat = grp.filter((a) => of(a, LATERAL))
         return lat.length >= 2 && distinct(lat.map((a) => a.dstIP || a.hostname)) >= 2
       })
-      if (!g) return null
-      const lat = g.filter((a) => of(a, LATERAL))
-      return {
-        entity: `account ${g[0].username}`,
-        entityKey: `user:${g[0].username}`,
-        eventIds: lat.map((a) => a.id).slice(0, 12),
-        detail: `${lat.length} remote-exec events across ${distinct(lat.map((a) => a.dstIP || a.hostname))} hosts`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const lat = g.filter((a) => of(a, LATERAL))
+        return {
+          entity: `account ${g[0].username}`,
+          entityKey: `user:${g[0].username}`,
+          eventIds: lat.map((a) => a.id).slice(0, 12),
+          detail: `${lat.length} remote-exec events across ${distinct(lat.map((a) => a.dstIP || a.hostname))} hosts`,
+        }
+      })
     },
   },
 
@@ -433,20 +487,22 @@ export const IOA_RULES: IoaRule[] = [
       'Watermark sensitive exports and alert on watermark sightings off-network.',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.username, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.username, (grp) => {
         const stage = grp.filter((a) => of(a, STAGING))
         const exf = grp.filter((a) => of(a, EXFIL))
-        return stage.length >= 1 && exf.length >= 1
+        return stage.length >= 1 && exf.length >= 1 && hasChronologicalPair(stage, exf)
       })
-      if (!g) return null
-      const stage = g.filter((a) => of(a, STAGING))
-      const exf = g.filter((a) => of(a, EXFIL))
-      return {
-        entity: `account ${g[0].username}`,
-        entityKey: `user:${g[0].username}`,
-        eventIds: [...stage, ...exf].map((a) => a.id).slice(0, 12),
-        detail: `${stage.length} staging signal(s) → ${exf.length} exfil event(s)`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const stage = g.filter((a) => of(a, STAGING))
+        const exf = g.filter((a) => of(a, EXFIL))
+        return {
+          entity: `account ${g[0].username}`,
+          entityKey: `user:${g[0].username}`,
+          eventIds: [...stage, ...exf].map((a) => a.id).slice(0, 12),
+          detail: `${stage.length} staging signal(s) → ${exf.length} exfil event(s)`,
+        }
+      })
     },
   },
 
@@ -472,20 +528,22 @@ export const IOA_RULES: IoaRule[] = [
       'Detect entropy spikes in file-write patterns per process (encryption staging).',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.hostname, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.hostname, (grp) => {
         const pre = grp.filter((a) => of(a, ['Malware', 'Suspicious PowerShell', 'Script Blocked']))
         const rw = grp.filter((a) => a.type === 'Ransomware')
-        return rw.length >= 1 && pre.length >= 1
+        return rw.length >= 1 && pre.length >= 1 && hasChronologicalPair(pre, rw)
       })
-      if (!g) return null
-      const pre = g.filter((a) => of(a, ['Malware', 'Suspicious PowerShell', 'Script Blocked']))
-      const rw = g.filter((a) => a.type === 'Ransomware')
-      return {
-        entity: `host ${g[0].hostname}`,
-        entityKey: `host:${g[0].hostname}`,
-        eventIds: [...pre, ...rw].map((a) => a.id).slice(0, 12),
-        detail: `${pre.length} pre-encryption signal(s) + ransomware class on one host`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const pre = g.filter((a) => of(a, ['Malware', 'Suspicious PowerShell', 'Script Blocked']))
+        const rw = g.filter((a) => a.type === 'Ransomware')
+        return {
+          entity: `host ${g[0].hostname}`,
+          entityKey: `host:${g[0].hostname}`,
+          eventIds: [...pre, ...rw].map((a) => a.id).slice(0, 12),
+          detail: `${pre.length} pre-encryption signal(s) + ransomware class on one host`,
+        }
+      })
     },
   },
 
@@ -511,20 +569,22 @@ export const IOA_RULES: IoaRule[] = [
       'Auto-revoke sessions on deny-storm detection, before an approval can land.',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.username, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.username, (grp) => {
         const fatigue = grp.filter((a) => a.type === 'MFA Fatigue')
         const win = grp.filter((a) => of(a, AUTH_SUCCESS))
-        return fatigue.length >= 2 || (fatigue.length >= 1 && win.length >= 1)
+        return fatigue.length >= 2 || (fatigue.length >= 1 && win.length >= 1 && hasChronologicalPair(fatigue, win))
       })
-      if (!g) return null
-      const fatigue = g.filter((a) => a.type === 'MFA Fatigue')
-      const win = g.filter((a) => of(a, AUTH_SUCCESS))
-      return {
-        entity: `account ${g[0].username}`,
-        entityKey: `user:${g[0].username}`,
-        eventIds: [...fatigue, ...win].map((a) => a.id).slice(0, 12),
-        detail: win.length ? `${fatigue.length} push-burst(s) → access event` : `${fatigue.length} push-burst(s) in flight`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const fatigue = g.filter((a) => a.type === 'MFA Fatigue')
+        const win = g.filter((a) => of(a, AUTH_SUCCESS))
+        return {
+          entity: `account ${g[0].username}`,
+          entityKey: `user:${g[0].username}`,
+          eventIds: [...fatigue, ...win].map((a) => a.id).slice(0, 12),
+          detail: win.length ? `${fatigue.length} push-burst(s) → access event` : `${fatigue.length} push-burst(s) in flight`,
+        }
+      })
     },
   },
 
@@ -550,20 +610,22 @@ export const IOA_RULES: IoaRule[] = [
       'Alert on new inbox rules with forward/delete verbs per mailbox.',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.username, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.username, (grp) => {
         const id = grp.filter((a) => of(a, CLOUD_ID))
         const persist = grp.filter((a) => of(a, CLOUD_PERSIST))
-        return id.length >= 1 && persist.length >= 1
+        return id.length >= 1 && persist.length >= 1 && hasChronologicalPair(id, persist)
       })
-      if (!g) return null
-      const id = g.filter((a) => of(a, CLOUD_ID))
-      const persist = g.filter((a) => of(a, CLOUD_PERSIST))
-      return {
-        entity: `account ${g[0].username}`,
-        entityKey: `user:${g[0].username}`,
-        eventIds: [...id, ...persist].map((a) => a.id).slice(0, 12),
-        detail: `${id.length} identity anomaly(ies) → ${persist.length} persistence action(s)`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const id = g.filter((a) => of(a, CLOUD_ID))
+        const persist = g.filter((a) => of(a, CLOUD_PERSIST))
+        return {
+          entity: `account ${g[0].username}`,
+          entityKey: `user:${g[0].username}`,
+          eventIds: [...id, ...persist].map((a) => a.id).slice(0, 12),
+          detail: `${id.length} identity anomaly(ies) → ${persist.length} persistence action(s)`,
+        }
+      })
     },
   },
 
@@ -589,20 +651,22 @@ export const IOA_RULES: IoaRule[] = [
       'Detect gMSA-less service accounts whose passwords age past 180 days.',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.username, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.username, (grp) => {
         const cred = grp.filter((a) => a.type === 'Credential Access')
         const lat = grp.filter((a) => of(a, LATERAL))
-        return cred.length >= 1 && lat.length >= 1
+        return cred.length >= 1 && lat.length >= 1 && hasChronologicalPair(cred, lat)
       })
-      if (!g) return null
-      const cred = g.filter((a) => a.type === 'Credential Access')
-      const lat = g.filter((a) => of(a, LATERAL))
-      return {
-        entity: `account ${g[0].username}`,
-        entityKey: `user:${g[0].username}`,
-        eventIds: [...cred, ...lat].map((a) => a.id).slice(0, 12),
-        detail: `${cred.length} credential-access + ${lat.length} remote-exec event(s)`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const cred = g.filter((a) => a.type === 'Credential Access')
+        const lat = g.filter((a) => of(a, LATERAL))
+        return {
+          entity: `account ${g[0].username}`,
+          entityKey: `user:${g[0].username}`,
+          eventIds: [...cred, ...lat].map((a) => a.id).slice(0, 12),
+          detail: `${cred.length} credential-access + ${lat.length} remote-exec event(s)`,
+        }
+      })
     },
   },
 
@@ -628,20 +692,22 @@ export const IOA_RULES: IoaRule[] = [
       'Baseline per-host admin-group changes; alert on any addition not from IT change control.',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.hostname, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.hostname, (grp) => {
         const pv = grp.filter((a) => a.type === 'Privilege Escalation')
         const ex = grp.filter((a) => of(a, ['Remote Execution', 'Suspicious PowerShell']))
-        return pv.length >= 1 && ex.length >= 1
+        return pv.length >= 1 && ex.length >= 1 && hasChronologicalPair(pv, ex)
       })
-      if (!g) return null
-      const pv = g.filter((a) => a.type === 'Privilege Escalation')
-      const ex = g.filter((a) => of(a, ['Remote Execution', 'Suspicious PowerShell']))
-      return {
-        entity: `host ${g[0].hostname}`,
-        entityKey: `host:${g[0].hostname}`,
-        eventIds: [...pv, ...ex].map((a) => a.id).slice(0, 12),
-        detail: `${pv.length} escalation + ${ex.length} execution signal(s) on one host`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const pv = g.filter((a) => a.type === 'Privilege Escalation')
+        const ex = g.filter((a) => of(a, ['Remote Execution', 'Suspicious PowerShell']))
+        return {
+          entity: `host ${g[0].hostname}`,
+          entityKey: `host:${g[0].hostname}`,
+          eventIds: [...pv, ...ex].map((a) => a.id).slice(0, 12),
+          detail: `${pv.length} escalation + ${ex.length} execution signal(s) on one host`,
+        }
+      })
     },
   },
 
@@ -667,20 +733,22 @@ export const IOA_RULES: IoaRule[] = [
       'Correlate public-CVE publication with exploit attempts against that component.',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.hostname, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.hostname, (grp) => {
         const web = grp.filter((a) => of(a, ['Web Attack', 'XSS']))
         const per = grp.filter((a) => a.type === 'Persistence')
-        return web.length >= 1 && per.length >= 1
+        return web.length >= 1 && per.length >= 1 && hasChronologicalPair(web, per)
       })
-      if (!g) return null
-      const web = g.filter((a) => of(a, ['Web Attack', 'XSS']))
-      const per = g.filter((a) => a.type === 'Persistence')
-      return {
-        entity: `server ${g[0].hostname}`,
-        entityKey: `host:${g[0].hostname}`,
-        eventIds: [...web, ...per].map((a) => a.id).slice(0, 12),
-        detail: `${web.length} exploit event(s) → ${per.length} persistence signal(s)`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const web = g.filter((a) => of(a, ['Web Attack', 'XSS']))
+        const per = g.filter((a) => a.type === 'Persistence')
+        return {
+          entity: `server ${g[0].hostname}`,
+          entityKey: `host:${g[0].hostname}`,
+          eventIds: [...web, ...per].map((a) => a.id).slice(0, 12),
+          detail: `${web.length} exploit event(s) → ${per.length} persistence signal(s)`,
+        }
+      })
     },
   },
 
@@ -706,20 +774,22 @@ export const IOA_RULES: IoaRule[] = [
       'Alert on kubectl exec into pods running image-building or CI workloads.',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.hostname, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.hostname, (grp) => {
         const c = grp.filter((a) => a.type === 'Container')
         const esc = grp.filter((a) => a.type === 'Privilege Escalation' || of(a, ['Remote Execution']))
-        return c.length >= 1 && esc.length >= 1
+        return c.length >= 1 && esc.length >= 1 && hasChronologicalPair(c, esc)
       })
-      if (!g) return null
-      const c = g.filter((a) => a.type === 'Container')
-      const esc = g.filter((a) => a.type === 'Privilege Escalation' || of(a, ['Remote Execution']))
-      return {
-        entity: `node ${g[0].hostname}`,
-        entityKey: `host:${g[0].hostname}`,
-        eventIds: [...c, ...esc].map((a) => a.id).slice(0, 12),
-        detail: `${c.length} container anomaly(ies) + ${esc.length} escalation/execution signal(s)`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const c = g.filter((a) => a.type === 'Container')
+        const esc = g.filter((a) => a.type === 'Privilege Escalation' || of(a, ['Remote Execution']))
+        return {
+          entity: `node ${g[0].hostname}`,
+          entityKey: `host:${g[0].hostname}`,
+          eventIds: [...c, ...esc].map((a) => a.id).slice(0, 12),
+          detail: `${c.length} container anomaly(ies) + ${esc.length} escalation/execution signal(s)`,
+        }
+      })
     },
   },
 
@@ -745,17 +815,21 @@ export const IOA_RULES: IoaRule[] = [
       'Track AMSI failures per host — repeated failures = repeated attempts.',
     ],
     evaluate: ({ alerts, windowMs }) => {
-      const g = bestGroup(alerts, (a) => a.hostname, (grp) => grp.filter((a) => a.type === 'Suspicious PowerShell').length >= 1)
-      if (!g) return null
-      const ps = g.filter((a) => a.type === 'Suspicious PowerShell')
-      // aggressive-but-honest: a lone stager only matches inside a short window
-      if (ps.length < 2 && windowMs < 30 * 60 * 1000) return null
-      return {
-        entity: `host ${g[0].hostname}`,
-        entityKey: `host:${g[0].hostname}`,
-        eventIds: ps.map((a) => a.id).slice(0, 12),
-        detail: `${ps.length} PowerShell stager event(s)`,
-      }
+      const groups = matchingGroups(alerts, (a) => a.hostname, (grp) => {
+        const ps = grp.filter((a) => a.type === 'Suspicious PowerShell')
+        // aggressive-but-honest: a lone stager only matches inside a full window
+        return ps.length >= 2 || (ps.length >= 1 && windowMs >= 30 * 60 * 1000)
+      })
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const ps = g.filter((a) => a.type === 'Suspicious PowerShell')
+        return {
+          entity: `host ${g[0].hostname}`,
+          entityKey: `host:${g[0].hostname}`,
+          eventIds: ps.map((a) => a.id).slice(0, 12),
+          detail: `${ps.length} PowerShell stager event(s)`,
+        }
+      })
     },
   },
 
@@ -781,15 +855,17 @@ export const IOA_RULES: IoaRule[] = [
       'Alert on any persistence created outside a change window on servers.',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.hostname, (grp) => grp.some((a) => a.type === 'Persistence'))
-      if (!g) return null
-      const per = g.filter((a) => a.type === 'Persistence')
-      return {
-        entity: `host ${g[0].hostname}`,
-        entityKey: `host:${g[0].hostname}`,
-        eventIds: per.map((a) => a.id).slice(0, 12),
-        detail: `${per.length} persistence installation(s)`,
-      }
+      const groups = matchingGroups(alerts, (a) => a.hostname, (grp) => grp.some((a) => a.type === 'Persistence'))
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const per = g.filter((a) => a.type === 'Persistence')
+        return {
+          entity: `host ${g[0].hostname}`,
+          entityKey: `host:${g[0].hostname}`,
+          eventIds: per.map((a) => a.id).slice(0, 12),
+          detail: `${per.length} persistence installation(s)`,
+        }
+      })
     },
   },
 
@@ -815,18 +891,20 @@ export const IOA_RULES: IoaRule[] = [
       'Detect mail-forwarding rule creation following any new consent.',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.username, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.username, (grp) => {
         const api = grp.filter((a) => a.type === 'OAuth Grant' || a.type === 'API Abuse')
         return api.length >= 2
       })
-      if (!g) return null
-      const api = g.filter((a) => a.type === 'OAuth Grant' || a.type === 'API Abuse')
-      return {
-        entity: `account ${g[0].username}`,
-        entityKey: `user:${g[0].username}`,
-        eventIds: api.map((a) => a.id).slice(0, 12),
-        detail: `${api.length} token/API anomaly(ies) on one identity`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const api = g.filter((a) => a.type === 'OAuth Grant' || a.type === 'API Abuse')
+        return {
+          entity: `account ${g[0].username}`,
+          entityKey: `user:${g[0].username}`,
+          eventIds: api.map((a) => a.id).slice(0, 12),
+          detail: `${api.length} token/API anomaly(ies) on one identity`,
+        }
+      })
     },
   },
 
@@ -852,18 +930,20 @@ export const IOA_RULES: IoaRule[] = [
       'Track reply-chain hijacks: thread replies from first-seen external domains.',
     ],
     evaluate: ({ alerts }) => {
-      const g = bestGroup(alerts, (a) => a.username || a.hostname, (grp) => {
+      const groups = matchingGroups(alerts, (a) => a.username || a.hostname, (grp) => {
         const bec = grp.filter((a) => a.type === 'BEC' || a.type === 'Spoofing')
         return bec.length >= 2
       })
-      if (!g) return null
-      const bec = g.filter((a) => a.type === 'BEC' || a.type === 'Spoofing')
-      return {
-        entity: `${g[0].username ? `account ${g[0].username}` : `host ${g[0].hostname}`}`,
-        entityKey: `${g[0].username ? 'user' : 'host'}:${g[0].username || g[0].hostname}`,
-        eventIds: bec.map((a) => a.id).slice(0, 12),
-        detail: `${bec.length} impersonation event(s) against one target`,
-      }
+      if (!groups.length) return null
+      return groups.map((g) => {
+        const bec = g.filter((a) => a.type === 'BEC' || a.type === 'Spoofing')
+        return {
+          entity: `${g[0].username ? `account ${g[0].username}` : `host ${g[0].hostname}`}`,
+          entityKey: `${g[0].username ? 'user' : 'host'}:${g[0].username || g[0].hostname}`,
+          eventIds: bec.map((a) => a.id).slice(0, 12),
+          detail: `${bec.length} impersonation event(s) against one target`,
+        }
+      })
     },
   },
 ]
@@ -881,6 +961,14 @@ export function ruleMinEvents(rule: IoaRule, mode: RuleMode): number {
   if (mode === 'quiet') return rule.minEvents + 1
   if (mode === 'aggressive') return Math.max(1, rule.minEvents - 1)
   return rule.minEvents
+}
+
+/** Deterministic bucket key for an IOA window so dismissals expire cleanly across windows. */
+export function windowKeyOf(isoTs: string, windowMin: number): string {
+  const ms = new Date(isoTs).getTime()
+  const bucketMs = Math.max(1, windowMin) * 60_000
+  if (Number.isNaN(ms)) return '0'
+  return String(Math.floor(ms / bucketMs))
 }
 
 function scoreMatch(rule: IoaRule, events: AlertView[], mode: RuleMode): number {
@@ -915,37 +1003,42 @@ export function evaluateIoa(alerts: AlertView[], opts: IoaEvaluateOptions = {}):
     })
     if (inWindow.length < Math.max(1, minEvents)) continue
 
-    let core: IoaMatchCore | null = null
+    let raw: IoaMatchCore | IoaMatchCore[] | null = null
     try {
-      core = rule.evaluate({ alerts: inWindow, windowMs, nowMs })
+      raw = rule.evaluate({ alerts: inWindow, windowMs, nowMs })
     } catch {
-      core = null // a rule must never break the view
+      raw = null // a rule must never break the view
     }
-    if (!core) continue
+    if (!raw) continue
+    const cores = Array.isArray(raw) ? raw : [raw]
+    const roundedWinMin = Math.round(windowMs / 60_000)
 
-    const idSet = new Set(core.eventIds)
-    const events = inWindow
-      .filter((a) => idSet.has(a.id))
-      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-    if (events.length < 1) continue
-    // rule promised a multi-event behavior — respect the floor
-    if (events.length < minEvents) continue
+    for (const core of cores) {
+      const idSet = new Set(core.eventIds)
+      const events = inWindow
+        .filter((a) => idSet.has(a.id))
+        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+      if (events.length < 1) continue
+      // rule promised a multi-event behavior — respect the floor
+      if (events.length < minEvents) continue
 
-    const first = events[0]
-    const last = events[events.length - 1]
-    matches.push({
-      ...core,
-      ruleId: rule.id,
-      ruleName: rule.name,
-      severity: rule.severity,
-      mitre: rule.mitre,
-      windowMin: Math.round(windowMs / 60_000),
-      score: scoreMatch(rule, events, mode),
-      firstSeen: first.createdAt,
-      lastSeen: last.createdAt,
-      events: events.map((a) => ({ alert: a })),
-      intelHostile: intelHostileCount(events),
-    })
+      const first = events[0]
+      const last = events[events.length - 1]
+      matches.push({
+        ...core,
+        ruleId: rule.id,
+        ruleName: rule.name,
+        severity: rule.severity,
+        mitre: rule.mitre,
+        windowMin: roundedWinMin,
+        score: scoreMatch(rule, events, mode),
+        firstSeen: first.createdAt,
+        lastSeen: last.createdAt,
+        windowKey: windowKeyOf(last.createdAt, roundedWinMin),
+        events: events.map((a) => ({ alert: a })),
+        intelHostile: intelHostileCount(events),
+      })
+    }
   }
 
   // highest score first, then most recent activity
@@ -965,7 +1058,16 @@ export interface StoredMatchState { state: MatchState; t: number }
 export function loadMatchStates(): Record<string, StoredMatchState> {
   if (typeof window === 'undefined') return {}
   try {
-    return JSON.parse(window.localStorage.getItem(STATE_KEY) ?? '{}') as Record<string, StoredMatchState>
+    const raw = JSON.parse(window.localStorage.getItem(STATE_KEY) ?? '{}') as Record<string, StoredMatchState>
+    const now = Date.now()
+    const pruned: Record<string, StoredMatchState> = {}
+    for (const [k, v] of Object.entries(raw)) {
+      if (!v) continue
+      // prevent permanent suppression of recurring entities after dismissal TTL expires
+      if (v.state === 'dismissed' && typeof v.t === 'number' && now - v.t > DISMISS_TTL_MS) continue
+      pruned[k] = v
+    }
+    return pruned
   } catch {
     return {}
   }
@@ -1023,7 +1125,7 @@ export function recordIoaFires(matches: Array<IoaMatch>): void {
     let changed = false
     const now = Date.now()
     for (const m of matches) {
-      const id = matchId(m.ruleId, m.entityKey)
+      const id = matchId(m.ruleId, m.entityKey, m.windowKey)
       if (hist[id] == null) {
         hist[id] = now
         changed = true
@@ -1082,7 +1184,7 @@ export function saveRuleConfigs(cfgs: IoaConfigs): void {
   }
 }
 
-/** deterministic stable id for a match identity */
-export function matchId(ruleId: string, entityKey: string): string {
-  return `${ruleId}|${entityKey}`
+/** deterministic stable id for a match identity (pass windowKey to scope suppression to a window bucket) */
+export function matchId(ruleId: string, entityKey: string, windowKey?: string): string {
+  return windowKey ? `${ruleId}|${entityKey}|${windowKey}` : `${ruleId}|${entityKey}`
 }

@@ -44,6 +44,7 @@ import { Button } from '@/components/ui/button'
 import { Panel, EmptyState } from './bits'
 import { cn } from '@/lib/utils'
 import { downloadText } from '@/lib/soc/report-export'
+import { useDeskDialog } from './confirm-dialog'
 // v211 PERF: import from the client-safe shard. This used to import from
 // '@/lib/soc/investigation-report', whose top-level `import { ALERT_TEMPLATES }
 // from './shared/templates'` dragged the whole server-side alert-generation
@@ -53,7 +54,7 @@ import { DEEP_DIVE_FIELDS, type CaseReportData, type ReportAnalystInput } from '
 import {
   Briefcase, Play, Search, Database, FileCheck2, ArrowUpCircle, ShieldCheck,
   Gavel, ChevronRight, Loader2, RotateCcw, Lock, Trophy, Lightbulb, Radio,
-  HeartPulse, ClipboardCheck, Eye, CheckCircle2, XCircle, AlertTriangle,
+  HeartPulse, ClipboardCheck, Eye, AlertTriangle,
   FileText, Save,
 } from 'lucide-react'
 
@@ -92,7 +93,24 @@ interface ReportResponse {
 }
 type ReportSaveResponse = { ok?: boolean; error?: string }
 
-const TOKEN_KEY = (caseId: string) => `soc-inv-${caseId}`
+const LS_ANALYST_KEY = 'soc-inv-analyst'
+const LS_CASE_KEY = 'soc-inv-case'
+const TOKEN_KEY = (caseId: string) => `soc-inv-token:${caseId}`
+const LEGACY_TOKEN_KEY = (caseId: string) => `soc-inv-${caseId}`
+
+function lsGet(key: string): string | null {
+  if (typeof window === 'undefined') return null
+  try { return window.localStorage.getItem(key) } catch { return null }
+}
+function lsSet(key: string, value: string): void {
+  if (typeof window === 'undefined') return
+  try { window.localStorage.setItem(key, value) } catch { /* ignore storage errors */ }
+}
+function lsRemove(key: string): void {
+  if (typeof window === 'undefined') return
+  try { window.localStorage.removeItem(key) } catch { /* ignore storage errors */ }
+}
+
 const DIFF_TONE: Record<string, string> = {
   Training: 'border-sd-mint/40 text-sd-mint-text',
   Standard: 'border-sd-cobalt/40 text-sd-cobalt-text',
@@ -133,11 +151,12 @@ function queryToOpts(q: string): Record<string, string> {
 
 export function CaseRoom() {
   const { pushNotif } = useSoc(useShallow((s) => ({ pushNotif: s.pushNotif })))
+  const { confirm, dialog } = useDeskDialog()
 
   const [scenarios, setScenarios] = useState<ScenarioInfo[]>([])
   const [picked, setPicked] = useState<string>('')
-  const [analyst, setAnalyst] = useState<string>(typeof window !== 'undefined' ? localStorage.getItem('soc-inv-analyst') ?? '' : '')
-  const [caseId, setCaseId] = useState<string | null>(typeof window !== 'undefined' ? localStorage.getItem('soc-inv-case') : null)
+  const [analyst, setAnalyst] = useState<string>(() => lsGet(LS_ANALYST_KEY) ?? '')
+  const [caseId, setCaseId] = useState<string | null>(() => lsGet(LS_CASE_KEY))
   const [token, setToken] = useState<string | null>(null)
   const [caseMeta, setCaseMeta] = useState<ScenarioInfo | null>(null)
 
@@ -153,6 +172,8 @@ export function CaseRoom() {
   const [hints, setHints] = useState<Record<string, string>>({})
   const [result, setResult] = useState<ResultResponse | null>(null)
   const [recovery, setRecovery] = useState<RecoveryResponse['recovery'] | null>(null)
+  const [recoveryClosureNote, setRecoveryClosureNote] = useState('')
+  const [recoveryItemNotes, setRecoveryItemNotes] = useState<Record<string, string>>({})
   const [replay, setReplay] = useState<ReplayResponse | null>(null)
 
   // verdict + handoff form state
@@ -193,7 +214,7 @@ export function CaseRoom() {
         const list = [...(r.data.scenarios ?? [])].sort((a, b) => (a.seenCount ?? 0) - (b.seenCount ?? 0))
         setScenarios(list)
         // default-pick the freshest scenario the analyst has never opened
-        setPicked((p) => p ?? list.find((s) => !s.seenCount)?.key ?? list[0]?.key ?? '')
+        setPicked((p) => p || list.find((s) => !s.seenCount)?.key || list[0]?.key || '')
       })()
     }, 250)
     return () => clearTimeout(t)
@@ -202,7 +223,7 @@ export function CaseRoom() {
   // ---------------- boot: restore an open case ----------------
   useEffect(() => {
     if (!caseId) return
-    const t = localStorage.getItem(TOKEN_KEY(caseId))
+    const t = lsGet(TOKEN_KEY(caseId)) ?? lsGet(LEGACY_TOKEN_KEY(caseId))
     setToken(t)
     void refreshCase(caseId, t)
   }, [caseId])
@@ -212,8 +233,9 @@ export function CaseRoom() {
     const r = await api<ResultResponse & { error?: string }>('result', { caseId: cid }, t)
     if (r.status !== 200) {
       // dead case (db reset) — clear the stale pointer instead of a dead screen
-      localStorage.removeItem('soc-inv-case')
-      localStorage.removeItem(TOKEN_KEY(cid))
+      lsRemove(LS_CASE_KEY)
+      lsRemove(TOKEN_KEY(cid))
+      lsRemove(LEGACY_TOKEN_KEY(cid))
       setCaseId(null); setToken(null); setCaseMeta(null)
       return
     }
@@ -257,9 +279,9 @@ export function CaseRoom() {
         pushNotif('crit', 'Case open failed', r.data.error ?? String(r.status))
         return
       }
-      localStorage.setItem(TOKEN_KEY(r.data.caseId), r.data.analystToken)
-      localStorage.setItem('soc-inv-case', r.data.caseId)
-      localStorage.setItem('soc-inv-analyst', who)
+      lsSet(TOKEN_KEY(r.data.caseId), r.data.analystToken)
+      lsSet(LS_CASE_KEY, r.data.caseId)
+      lsSet(LS_ANALYST_KEY, who)
       // v84: the random handle becomes THE analyst identity — sync the
       // input state so the scenario catalog re-fetches with it and the
       // seen-counts (v61 core-subset) reflect this open on return to
@@ -269,7 +291,7 @@ export function CaseRoom() {
       setToken(r.data.analystToken)
       setCaseMeta(r.data.scenario)
       setEvidence([]); setContainment(null); setResult(null); setKqlResult(null)
-      setCoverage(null); setHints({}); setRecovery(null); setReplay(null)
+      setCoverage(null); setHints({}); setRecovery(null); setRecoveryClosureNote(''); setRecoveryItemNotes({}); setReplay(null)
       // v67: the one-shot verdict fields must not bleed from the previous case
       setVerdict('escalate-incident'); setConfidence(70); setCited([]); setRationale(''); setTicket(''); setBrief('')
       // v85: fresh case, fresh report draft
@@ -344,9 +366,20 @@ export function CaseRoom() {
 
   const runRecovery = useCallback(async () => {
     if (!caseId || !token) return
+    const itemEntries = Object.entries(recoveryItemNotes)
+      .map(([k, v]) => [k, v.trim()] as const)
+      .filter(([, v]) => v.length > 0)
+    const composedNote = [
+      recoveryClosureNote.trim() || rationale.trim(),
+      ...itemEntries.map(([k, v]) => `[${k}] ${v}`),
+    ].filter(Boolean).join('\n')
+    if (!composedNote) {
+      pushNotif('warn', 'Recovery note required', 'Enter a verification note describing the restoration checks before grading recovery.')
+      return
+    }
     setBusy(true)
     try {
-      const r = await api<RecoveryResponse>('recovery', { caseId, closureNote: rationale || 'Restoration verified post-containment.' }, token)
+      const r = await api<RecoveryResponse>('recovery', { caseId, closureNote: composedNote }, token)
       if (r.status !== 200 || r.data.error) {
         pushNotif('crit', 'Recovery refused', r.data.error ?? '')
         return
@@ -355,10 +388,17 @@ export function CaseRoom() {
       pushNotif('ok', `Recovery graded ${r.data.recovery?.earned}/${r.data.recovery?.max}`, 'Evidence-cited checks earn credit — blanket closes do not.')
       await refreshCase(caseId, token)
     } finally { setBusy(false) }
-  }, [caseId, token, rationale, pushNotif, refreshCase])
+  }, [caseId, token, recoveryClosureNote, recoveryItemNotes, rationale, pushNotif, refreshCase])
 
   const submitVerdict = useCallback(async () => {
     if (!caseId || !token) return
+    const ok = await confirm({
+      title: 'Submit one-shot final verdict?',
+      message: `Filing "${verdict}" at ${confidence}% confidence with ${cited.length} cited evidence item${cited.length === 1 ? '' : 's'} closes the case permanently and reveals the answer. There is no second attempt.`,
+      confirmLabel: 'Submit final verdict',
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     try {
       const r = await api<{ scores?: Array<{ kind: string; earned: number; max: number }>; error?: string }>('verdict', { caseId, verdict, confidence, rationale: rationale || 'See evidence.', citedEvidenceIds: cited }, token)
@@ -366,7 +406,7 @@ export function CaseRoom() {
       pushNotif('ok', 'Verdict submitted — case closed', 'The reveal is one-shot. Read your debrief.')
       await refreshCase(caseId, token)
     } finally { setBusy(false) }
-  }, [caseId, token, verdict, confidence, rationale, cited, pushNotif, refreshCase])
+  }, [caseId, token, verdict, confidence, rationale, cited, confirm, pushNotif, refreshCase])
 
   // v85: persist the phase-3 deep dive (server freezes it at close)
   const saveReport = useCallback(async () => {
@@ -379,17 +419,30 @@ export function CaseRoom() {
     } finally { setBusy(false) }
   }, [caseId, token, reportDraft, pushNotif])
 
-  const closeCase = useCallback(() => {
-    localStorage.removeItem('soc-inv-case')
-    if (caseId) localStorage.removeItem(TOKEN_KEY(caseId))
+  const closeCase = useCallback(async () => {
+    const isOpen = result?.case.status !== 'closed'
+    const ok = await confirm({
+      title: isOpen ? 'Leave active case?' : 'Close debrief & start new case?',
+      message: isOpen
+        ? 'Closing this workspace clears your local session token pointer for this case. You will not be able to resume it unless the token is saved elsewhere.'
+        : 'This clears the current debrief and returns you to the scenario picker.',
+      confirmLabel: isOpen ? 'Leave case' : 'New case',
+      tone: isOpen ? 'danger' : 'default',
+    })
+    if (!ok) return
+    lsRemove(LS_CASE_KEY)
+    if (caseId) {
+      lsRemove(TOKEN_KEY(caseId))
+      lsRemove(LEGACY_TOKEN_KEY(caseId))
+    }
     setCaseId(null); setToken(null); setCaseMeta(null); setKqlResult(null); setResult(null)
-    setEvidence([]); setContainment(null); setCoverage(null); setHints({}); setRecovery(null); setReplay(null)
+    setEvidence([]); setContainment(null); setCoverage(null); setHints({}); setRecovery(null); setRecoveryClosureNote(''); setRecoveryItemNotes({}); setReplay(null)
     // v67: clear the one-shot verdict fields with the case
     setVerdict('escalate-incident'); setConfidence(70); setCited([]); setRationale(''); setTicket(''); setBrief('')
     // v85: clear the report state with the case
     setReportDraft({ dataClassification: '', behaviorAnalysis: '', destinationReputation: '', logCorrelation: '', endpointAnalysis: '', businessImpact: '', iocs: '', finalNotes: '' })
     setReportView(null)
-  }, [caseId])
+  }, [caseId, confirm, result?.case.status])
 
   // ---------------- render helpers ----------------
 
@@ -467,6 +520,7 @@ export function CaseRoom() {
             </p>
           </div>
         </Panel>
+        {dialog}
       </div>
     )
   }
@@ -632,7 +686,14 @@ export function CaseRoom() {
         {/* recovery — v70 */}
         <Panel title={<span className="flex items-center gap-2"><HeartPulse className="h-4 w-4 text-sd-mint-text" /> Recovery</span>}>
           <div className="space-y-2 px-4 py-3">
-            <div className="flex items-center gap-2">
+            <textarea
+              value={recoveryClosureNote}
+              onChange={(e) => setRecoveryClosureNote(e.target.value)}
+              rows={2}
+              placeholder="Restoration verification note — what clean telemetry confirms recovery?"
+              className="w-full rounded-md border border-sd-line bg-sd-base px-2 py-1 text-[11px] text-sd-ink-2 placeholder:text-sd-sec-dim"
+            />
+            <div className="flex flex-wrap items-center gap-2">
               <Button onClick={() => void runRecovery()} disabled={busy} size="sm" variant="outline">
                 <ClipboardCheck className="h-4 w-4" /> Grade restoration checks
               </Button>
@@ -644,10 +705,21 @@ export function CaseRoom() {
                 {recovery.perAction.map((a) => (
                   <div key={a.actionId} className="rounded-md border border-sd-line p-2">
                     <div className="font-mono text-[10px] text-sd-sec">{a.kind} · {a.target} · {a.assetClass} — {a.earned}/{a.max}</div>
-                    <div className="mt-1 space-y-0.5">
-                      {a.checklist.map((c) => (
-                        <div key={c.key} className="text-[10px] text-sd-sec-mid">• {c.label} <span className="text-sd-sec-dim">({c.expects})</span></div>
-                      ))}
+                    <div className="mt-1.5 space-y-1.5">
+                      {a.checklist.map((c) => {
+                        const noteKey = `${a.actionId}:${c.key}`
+                        return (
+                          <div key={c.key} className="space-y-1 rounded border border-sd-line-soft/60 bg-sd-base/40 p-1.5">
+                            <div className="text-[10px] text-sd-sec-mid">• {c.label} <span className="text-sd-sec-dim">({c.expects})</span></div>
+                            <input
+                              value={recoveryItemNotes[noteKey] ?? ''}
+                              onChange={(e) => setRecoveryItemNotes((prev) => ({ ...prev, [noteKey]: e.target.value }))}
+                              placeholder={`Note for ${c.label}…`}
+                              className="w-full rounded border border-sd-line bg-sd-base px-2 py-0.5 text-[10px] text-sd-ink-2 placeholder:text-sd-sec-dim"
+                            />
+                          </div>
+                        )
+                      })}
                     </div>
                   </div>
                 ))}
@@ -659,7 +731,7 @@ export function CaseRoom() {
 
       {/* ---- right: the case ladder ---- */}
       <div className="space-y-4">
-        <Panel title="Case" right={<button onClick={closeCase} className="text-[11px] text-sd-sec-mid hover:text-sd-sec-strong"><RotateCcw className="inline h-3 w-3" /> new case</button>}>
+        <Panel title="Case" right={<button onClick={() => void closeCase()} className="text-[11px] text-sd-sec-mid hover:text-sd-sec-strong"><RotateCcw className="inline h-3 w-3" /> new case</button>}>
           <div className="space-y-1 px-4 py-3 font-mono text-[11px] text-sd-sec">
             <div>case : <span className="text-sd-ink-2">{caseId.slice(0, 14)}…</span></div>
             <div>scenario : {caseMeta?.label ?? result?.case.scenarioKey}</div>
@@ -894,6 +966,7 @@ export function CaseRoom() {
           <EmptyState icon={<Briefcase className="h-6 w-6" />} title="Case ready" hint="Query the world to begin — every action here is recorded and graded." />
         ) : null}
       </div>
+      {dialog}
     </div>
   )
 }

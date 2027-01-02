@@ -90,6 +90,7 @@ const VoiceHub = dynamic(() => import('./ai/voice-hub').then((m) => ({ default: 
 const GuidePin = dynamic(() => import('./guide-overlay').then((m) => ({ default: m.GuidePin })), { ssr: false })
 const GuideOverlay = dynamic(() => import('./guide-overlay').then((m) => ({ default: m.GuideOverlay })), { ssr: false })
 const GuideHint = dynamic(() => import('./guide-overlay').then((m) => ({ default: m.GuideHint })), { ssr: false })
+const EntityPivotDrawer = dynamic(() => import('./entity-pivot').then((m) => ({ default: m.EntityPivotDrawer })), { ssr: false })
 
 const DashboardView = dynView(() => import('./dashboard-view'), 'DashboardView')
 const HomeView = dynView(() => import('./home-view'), 'HomeView')
@@ -181,17 +182,6 @@ const ROUTES: Record<SocView, string> = {
   frameworks: '#/frameworks', training: '#/training', academy: '#/academy',
   interview: '#/interview', career: '#/career', investigations: '#/training',
   profile: '#/profile',
-}
-
-function Clock() {
-  const [now, setNow] = useState<string>('')
-  useEffect(() => {
-    const f = () => setNow(new Date().toLocaleTimeString([], { hour12: false }))
-    f()
-    const t = setInterval(f, 1000)
-    return () => clearInterval(t)
-  }, [])
-  return <span className="hidden shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-sd-sec-mid xl:inline">{now}</span>
 }
 
 // v20: floating "+N XP" toast — reward juice every time XP moves.
@@ -546,7 +536,7 @@ export function SocApp() {
       h.incidents = `${openInc}`
     }
     return h
-  }, [ready, progress, metrics, alerts, newCount, incidents, totalXp, canon])
+  }, [ready, progress, metrics, alerts, incidents, canon])
 
   const juiceActive = ready && !!progress
   const xpGain = useXpJuice(totalXp, juiceActive)
@@ -947,8 +937,11 @@ export function SocApp() {
             </div>
           ))}
 
+          {/* SLA pressure gauge — worst open alert arc (hides when empty or on personal profile) */}
+          {view !== 'profile' ? <div className="mt-auto pt-2"><SlaGauge /></div> : <div className="mt-auto" />}
+
           {/* Compact calm status footer (no clutter sparkline charts in nav rail) */}
-          <div className="mt-auto border-t border-sd-line px-3 pb-2.5 pt-2.5">
+          <div className="border-t border-sd-line px-3 pb-2.5 pt-2.5">
             <div className="mb-1.5 flex items-center justify-between text-[11px] text-sd-sec-mid">
               <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
                 <Flame className={cn('h-3 w-3', (progress?.streak ?? 0) >= 3 ? 'text-sd-sevhigh' : 'text-sd-sec-dim')} aria-hidden />
@@ -1085,8 +1078,9 @@ export function SocApp() {
         </main>
       </div>
 
-      {/* v221 Live-Ops: the heads-up signal rail (bottom-right) */}
+      {/* v221 Live-Ops: the heads-up signal rail (top-right) */}
       <SignalHeadsUp focusMode={focusMode} />
+      {mounted ? <EntityPivotDrawer /> : null}
       {desk.dialog}
     </div>
     </>

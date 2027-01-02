@@ -12,6 +12,7 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { storeMetrics } from '@/lib/soc/store'
+import { userProfileRowId } from '@/lib/soc/academy-user'
 import { renderPlatformMetrics, type PlatformMetricsData } from '@/lib/soc/platform-metrics'
 import { guard } from '@/lib/soc/request-guard'
 
@@ -22,9 +23,10 @@ export async function GET(req: Request) {
 
   try {
     const ENGINE_URL = process.env.SOC_ENGINE_URL || 'http://127.0.0.1:3004'
+    const profileId = g.actor?.id ? userProfileRowId(g.actor.id) : 'singleton'
     const [store, profile, engineReachable, caseRows, actionRows, scoreRows] = await Promise.all([
       storeMetrics(),
-      db.analystProfile.findUnique({ where: { id: 'singleton' } }),
+      db.analystProfile.findUnique({ where: { id: profileId } }),
       fetch(`${ENGINE_URL}/metrics`, { signal: AbortSignal.timeout(1500), cache: 'no-store' })
         .then((r) => (r.ok ? 1 : 0))
         .catch(() => 0),

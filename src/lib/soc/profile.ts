@@ -71,7 +71,8 @@ const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null)
 export async function profileSliceOf(userId: string, currentSessionHash: string | null = null): Promise<ProfileSlice | null> {
   const user = await db.user.findUnique({ where: { id: userId } })
   if (!user) return null
-  const [meta, identities, sessions, events, extCerts, social, assignments, certs, attempts] = await Promise.all([
+  const prefix = `user:${user.id}:`
+  const [meta, identities, sessions, events, extCerts, social, assignments, certs, attempts, trainingAttempts, lessonRows] = await Promise.all([
     db.profileMeta.findUnique({ where: { id: user.id } }),
     db.userIdentity.findMany({ where: { userId: user.id } }),
     db.authSession.findMany({ where: { userId: user.id }, orderBy: { lastSeenAt: 'desc' }, take: 50 }),
@@ -84,6 +85,16 @@ export async function profileSliceOf(userId: string, currentSessionHash: string 
     }),
     db.certificate.findMany({ where: { userId: user.id }, orderBy: { issuedAt: 'desc' } }),
     db.examAttempt.findMany({ where: { userId: user.id }, orderBy: { startedAt: 'desc' }, take: 100 }),
+    db.trainingAttempt.findMany({
+      where: { userId: user.id },
+      orderBy: { completedAt: 'desc' },
+      take: 200,
+      select: { score: true, maxScore: true, skillScores: true, completedAt: true },
+    }),
+    db.lessonProgress.findMany({
+      where: { id: { startsWith: prefix } },
+      select: { completedAt: true },
+    }),
   ])
 
   const actorLike: Actor = { id: user.id, username: user.username, role: user.role === 'ADMIN' ? 'ADMIN' : 'LEARNER' }
@@ -136,6 +147,76 @@ export async function profileSliceOf(userId: string, currentSessionHash: string 
     .map((a) => ({ ...a, unlockedAt: unlocked.get(a.id)! }))
 
   const level = levelFor(slice.xp)
+
+  // Derived skills mastery from real trainingAttempts, examAttempts, and lessonProgress
+  const skillBuckets = new Map<string, { got: number; max: number; evidence: number; label: string }>()
+  for (const tr of trainingAttempts) {
+    try {
+      const parsed = JSON.parse(tr.skillScores || '{}') as Record<string, { got?: unknown; max?: unknown }>
+      for (const [skillId, entry] of Object.entries(parsed)) {
+        const got = typeof entry?.got === 'number' ? entry.got : 0
+        const max = typeof entry?.max === 'number' ? entry.max : 0
+        if (max <= 0) continue
+        const cur = skillBuckets.get(skillId) ?? {
+          got: 0, max: 0, evidence: 0,
+          label: skillId.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+        }
+        cur.got += got
+        cur.max += max
+        cur.evidence += 1
+        skillBuckets.set(skillId, cur)
+      }
+    } catch { /* malformed skillScores row skipped */ }
+  }
+  for (const t of perTrack) {
+    if (t.lessonsDone > 0 && t.lessonsTotal > 0) {
+      skillBuckets.set(`track:${t.code}`, {
+        got: t.lessonsDone,
+        max: t.lessonsTotal,
+        evidence: t.lessonsDone,
+        label: t.title,
+      })
+    }
+  }
+  for (const ex of attempts) {
+    if (ex.status !== 'submitted' || ex.score == null || !ex.total || ex.total <= 0) continue
+    const key = `exam:${ex.examId}`
+    const examTitle = examById(ex.examId)?.name ?? ex.examId
+    const cur = skillBuckets.get(key) ?? { got: 0, max: 0, evidence: 0, label: examTitle }
+    cur.got += ex.score
+    cur.max += ex.total
+    cur.evidence += 1
+    skillBuckets.set(key, cur)
+  }
+  const skills = [...skillBuckets.entries()]
+    .map(([domain, v]) => ({
+      domain,
+      label: v.label,
+      score: Math.max(0, Math.min(100, Math.round((v.got / v.max) * 100))),
+      evidence: v.evidence,
+    }))
+    .sort((a, b) => b.score - a.score || b.evidence - a.evidence)
+
+  // Last 12 weeks (84 UTC days) daily activity counts
+  const ACTIVITY_DAYS = 84
+  const todayUtc = new Date()
+  todayUtc.setUTCHours(0, 0, 0, 0)
+  const dayCounts = new Map<string, number>()
+  const bumpDay = (d: Date | null | undefined) => {
+    if (!d) return
+    const key = d.toISOString().slice(0, 10)
+    dayCounts.set(key, (dayCounts.get(key) ?? 0) + 1)
+  }
+  for (const tr of trainingAttempts) bumpDay(tr.completedAt)
+  for (const ex of attempts) {
+    if (ex.status === 'submitted') bumpDay(ex.submittedAt)
+  }
+  for (const lr of lessonRows) bumpDay(lr.completedAt)
+  const activity: Array<{ date: string; count: number }> = []
+  for (let i = ACTIVITY_DAYS - 1; i >= 0; i--) {
+    const day = new Date(todayUtc.getTime() - i * 86_400_000).toISOString().slice(0, 10)
+    activity.push({ date: day, count: dayCounts.get(day) ?? 0 })
+  }
 
   return {
     identity: {
@@ -192,6 +273,8 @@ export async function profileSliceOf(userId: string, currentSessionHash: string 
       publicSlug: meta?.publicSlug ?? null,
       sections: parsePrivacy(meta?.privacy),
     },
+    skills,
+    activity,
     floor: { perUser: false, sharedSimulation: true, label: 'Shared simulation floor — live queue, SLA and generated counts are not this account\'s personal record' },
   }
 }
@@ -217,7 +300,9 @@ export function publicProjectionOf(slice: ProfileSlice): Record<string, unknown>
   }
   if (on.rank) out.rank = { title: slice.academy.level.title, xp: slice.academy.xp }
   if (on.badges && slice.academy.achievements.length) out.badges = slice.academy.achievements
-  // skills/activity/streak have no per-user evidence yet — omit empty sections entirely
+  if (on.streak) out.streak = { current: slice.workspace.streak, best: slice.workspace.bestStreak }
+  if (on.skills && slice.skills && slice.skills.length) out.skills = slice.skills
+  if (on.activity && slice.activity && slice.activity.some((d) => d.count > 0)) out.activity = slice.activity
   if (on.completions && (slice.academy.lessonsDone > 0 || slice.academy.bestPerExam.some((e) => e.passed))) out.completions = {
     lessonsDone: slice.academy.lessonsDone,
     lessonsTotal: slice.academy.lessonsTotal,
@@ -322,13 +407,28 @@ export async function updateAvatar(userId: string, initials: unknown, color: unk
 
 const HTTPS_URL_RE = /^https:\/\/[\w.-]+\.[a-z]{2,}(\/[\w\-./?%&=]*)?$/i
 
+const SOCIAL_HOSTS: Record<'github' | 'linkedin', Set<string>> = {
+  github: new Set(['github.com', 'www.github.com']),
+  linkedin: new Set(['linkedin.com', 'www.linkedin.com']),
+}
+
 export async function upsertSocialLink(userId: string, provider: unknown, url: unknown): Promise<{ ok: boolean; error?: string }> {
   if (provider !== 'github' && provider !== 'linkedin') return { ok: false, error: 'provider must be github or linkedin' }
   if (typeof url !== 'string' || !HTTPS_URL_RE.test(url) || url.length > 200) return { ok: false, error: 'enter a valid https URL (https://…)' }
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return { ok: false, error: 'enter a valid https URL (https://…)' }
+  }
+  const host = parsed.hostname.toLowerCase()
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !SOCIAL_HOSTS[provider].has(host)) {
+    return { ok: false, error: `enter a valid https://${provider}.com/… URL` }
+  }
   await db.socialLink.upsert({
     where: { userId_provider: { userId, provider } },
-    create: { id: randomUUID(), userId, provider, url },
-    update: { url },
+    create: { id: randomUUID(), userId, provider, url: parsed.toString() },
+    update: { url: parsed.toString() },
   })
   return { ok: true }
 }

@@ -163,15 +163,21 @@ export function CopilotDrawer() {
         return
       }
       if (provider !== 'auto') {
+        const dialogueState = readAssistantDialogueState()
+        const recentCtx = history.length
+          ? `\n\nRecent conversation:\n${history.map((h) => `${h.role === 'user' ? 'Analyst' : 'Assistant'}: ${h.content.slice(0, 240)}`).join('\n')}`
+          : ''
         const res = await fetch('/api/soc/reason', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: guideMode },
           body: JSON.stringify({
-            prompt: `[view:${view}${selectedAlertId ? ` alert:${selectedAlertId}` : ''} seat:${seatMode}] ${q}`,
+            prompt: `[view:${view}${selectedAlertId ? ` alert:${selectedAlertId}` : ''} seat:${seatMode}] ${q}${recentCtx}`,
             kind: 'guide',
             mode: guideMode,
             alertId: view === 'triage' || view === 'mail' ? selectedAlertId ?? undefined : undefined,
             provider,
+            history,
+            dialogueState,
           }),
         })
         const data = (await res.json()) as { ok?: boolean; text?: string; provider?: string; model?: string; code?: string; error?: string }

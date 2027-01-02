@@ -85,6 +85,9 @@ function silence(a: Active, notify: boolean): void {
 export function stopAllSpeech(): void {
   const a = active
   active = null
+  lastKey = ''
+  lastAt = 0
+  lastId = 0
   seq += 1 // any late blob/utterance for old ids is now stale
   if (a) silence(a, true)
   else cancelSynth()

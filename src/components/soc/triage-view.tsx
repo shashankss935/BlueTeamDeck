@@ -45,6 +45,7 @@ import { tierForAlert, tierQueue } from '@/lib/soc/tiers'
 import { TierSwitcher, TierWorkbench, loadTierSeat, saveTierSeat, type TierSeat } from './tier-workbench'
 import { slaState, fmtSlaMin, slaTone } from '@/lib/soc/sla'
 import { alertMetrics } from '@/lib/soc/shared/floor-counts'
+import { useDeskDialog } from './confirm-dialog'
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -397,7 +398,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
   onSendToProofBoard?: (item: ProofItem) => void
 }) {
   // Part 1.4: granular per-field selectors — this pane re-renders only when
-  // its own three slices change, never on every unrelated store set().
+  // its own two slices change, never on every unrelated store set().
   const { act, pushNotif } = useSoc(
     useShallow((s) => ({ act: s.act, pushNotif: s.pushNotif })),
   )
@@ -441,7 +442,8 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
   // track evidence viewing server-side (drives investigation scoring)
   const tracked = useRef<Set<string>>(new Set())
   useEffect(() => {
-    tracked.current = new Set()
+    tracked.current = new Set([defaultTab])
+    void act({ type: 'track-view', alertId: a.id, tab: defaultTab })
   }, [a.id])
   function handleTabChange(id: string) {
     onActiveTabChange?.(id)
@@ -528,6 +530,19 @@ const STEP_TONE: Record<StepState, { ring: string; dot: string; label: string }>
 // classification records the confidence the analyst actually stated instead
 // of a hardcoded number that skews the calibration report (Career view).
 const confByAlert = new Map<string, number>()
+// Remember the selected escalation target tier per alert so keyboard `e`
+// respects the analyst's chosen tier instead of hardcoding Tier 2.
+const tierByAlert = new Map<string, string>()
+
+/** Shared parser for closure-contract requirements so the x/Y badge,
+ *  checkbox list, and Resolve button gate all use the exact same items. */
+export function parseClosureRequirements(closure: string): string[] {
+  return closure
+    .replace(/^Closure requires:?\s*/i, '')
+    .split(/, (?=[a-z])|\./)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 3)
+}
 
 // ---------------- v602 Response Desk: the phased response workflow ----------------
 // The response plan (evidence.response) carries THREE acting phases —
@@ -535,7 +550,7 @@ const confByAlert = new Map<string, number>()
 // contract. Before v602 the desk rendered only the CONTAIN list as flat
 // buttons. The upgrade:
 //   * three phased blocks in IR order, with doctrine chips
-//     (REVERSIBLE-first actions vs DISRUPTIVE ones) on every action
+//     (REVERSIBLE / VERIFY / DISRUPTIVE) on every action
 //   * phase sequencing: eradicate unlocks after the first containment,
 //     recover after the first eradication — the doctrine taught as
 //     structure, not prose
@@ -544,9 +559,12 @@ const confByAlert = new Map<string, number>()
 //     stores every executed response action)
 
 const REVERSIBLE_RE = /block|revoke|rotate|rate.?limit|quarantine|sinkhole|disable|watchlist|reset|purge|remove|untick|restrict|fence|gate|force|suspend|denied|deny/i
+const VERIFY_RE = /\b(re-?check|check|review|confirm|inspect|monitor|verify|search|query|correlate|hunt|audit|validate|capture|collect|enumerate|re-?scan|heightened|document|assess|compare|analyze|read-?only|watch)\b/i
 
-function actionDoctrine(action: string): 'reversible' | 'disruptive' {
-  return REVERSIBLE_RE.test(action) ? 'reversible' : 'disruptive'
+function actionDoctrine(action: string): 'reversible' | 'verify' | 'disruptive' {
+  if (REVERSIBLE_RE.test(action)) return 'reversible'
+  if (VERIFY_RE.test(action)) return 'verify'
+  return 'disruptive'
 }
 
 function ResponseDesk({ a, busy, onRun }: { a: AlertView; busy: boolean; onRun: (action: Record<string, unknown>) => Promise<void> | void }) {
@@ -598,7 +616,11 @@ function ResponseDesk({ a, busy, onRun }: { a: AlertView; busy: boolean; onRun: 
                     key={i}
                     disabled={busy || done || isDone || !!gated}
                     onClick={() => void onRun({ type: 'contain', alertId: a.id, action: c, phase: phase.key })}
-                    title={gated ?? (doctrine === 'reversible' ? 'Reversible-first doctrine: this action can be undone cleanly' : 'Disruptive action: expect operational impact — verify before executing')}
+                    title={gated ?? (doctrine === 'reversible'
+                      ? 'Reversible-first doctrine: this action can be undone cleanly'
+                      : doctrine === 'verify'
+                        ? 'Verify (read-only) doctrine: gather evidence or confirm state without operational disruption'
+                        : 'Disruptive action: expect operational impact — verify before executing')}
                     className={cn(
                       'flex w-full items-start gap-2 rounded border px-2 py-1.5 text-left text-[11px] leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
                       isDone ? 'border-sd-mint/30 bg-sd-mint/5 text-sd-mint-text' : gated ? 'border-sd-line/50 bg-sd-surface/30 text-sd-sec-dim' : 'border-sd-line bg-sd-surface/50 text-sd-sec hover:border-sd-orange-btn/50 hover:text-sd-orange-text',
@@ -608,7 +630,11 @@ function ResponseDesk({ a, busy, onRun }: { a: AlertView; busy: boolean; onRun: 
                     <span className="min-w-0">{c}</span>
                     {!isDone ? (
                       <span className={cn('ml-auto shrink-0 rounded px-1 py-px font-mono text-[8px] font-bold uppercase',
-                        doctrine === 'reversible' ? 'bg-sd-cobalt/10 text-sd-cobalt-fixed-text' : 'bg-sd-sevhigh-btn/10 text-sd-sevhigh-text')}>
+                        doctrine === 'reversible'
+                          ? 'bg-sd-cobalt/10 text-sd-cobalt-fixed-text'
+                          : doctrine === 'verify'
+                            ? 'bg-sd-mint/10 text-sd-mint-text'
+                            : 'bg-sd-sevhigh-btn/10 text-sd-sevhigh-text')}>
                         {doctrine}
                       </span>
                     ) : (
@@ -642,7 +668,7 @@ function ActionsPane({ alert: a, externalBoard, onExternalBoardChange }: {
 }) {
   const { act, guideMode, progress } = useSoc(useShallow((s) => ({ act: s.act, guideMode: s.guideMode, progress: s.progress })))
   const guided = (guideMode === 'learn' || guideMode === 'guided') && (progress?.guidedMode ?? true)
-  const [tier, setTier] = useState('1')
+  const [tier, setTier] = useState(() => tierByAlert.get(a.id) ?? '1')
   const [note, setNote] = useState('')
   const [newSev, setNewSev] = useState<string>('unchanged')
   const [sevJust, setSevJust] = useState('')
@@ -658,8 +684,17 @@ function ActionsPane({ alert: a, externalBoard, onExternalBoardChange }: {
   const escalated = a.status === 'Escalated'
   const checklistTotal = a.evidence?.checklist?.length ?? 0
   const checklistDone = a.checklistDone.length
-  const containmentDone = a.containment.length
-  const containmentTotal = a.evidence?.response?.contain?.length ?? 0
+  const responseActions = [
+    ...(a.evidence?.response?.contain ?? []),
+    ...(a.evidence?.response?.eradicate ?? []),
+    ...(a.evidence?.response?.recover ?? []),
+  ]
+  const containmentTotal = responseActions.length
+  const containmentDone = containmentTotal
+    ? responseActions.filter((item) => a.containment.includes(item)).length
+    : a.containment.length
+  const closureReqs = a.evidence?.response?.closure ? parseClosureRequirements(a.evidence.response.closure) : []
+  const closureTicked = closureReqs.filter((req) => (a.closureChecks ?? []).includes(req)).length
   async function run(action: Record<string, unknown>) {
     if (busy) return
     setBusy(true)
@@ -693,7 +728,7 @@ function ActionsPane({ alert: a, externalBoard, onExternalBoardChange }: {
     {
       id: 3, title: 'Escalate', icon: ArrowUpRight,
       state: escalated ? 'done' : a.classification ? 'active' : 'available',
-      chip: escalated ? 'escalated' : containmentDone ? `${containmentDone}/${containmentTotal} contained` : undefined,
+      chip: escalated ? 'escalated' : containmentDone ? (containmentTotal ? `${containmentDone}/${containmentTotal} response` : `${containmentDone} response`) : undefined,
     },
     {
       id: 4, title: 'Resolve', icon: CheckCircle2,
@@ -883,7 +918,7 @@ function ActionsPane({ alert: a, externalBoard, onExternalBoardChange }: {
           {a.evidence && !done ? (
             <ResponseDesk a={a} busy={busy} onRun={run} />
           ) : null}
-          <Select value={tier} onValueChange={setTier} disabled={busy || done}>
+          <Select value={tier} onValueChange={(v) => { setTier(v); tierByAlert.set(a.id, v) }} disabled={busy || done}>
             <SelectTrigger className="h-8 w-full border-sd-line-soft bg-sd-surface text-xs"><SelectValue /></SelectTrigger>
             <SelectContent className="border-sd-line-soft bg-sd-surface">
               <SelectItem value="1" className="text-xs">Tier 2 — Senior Analyst</SelectItem>
@@ -898,7 +933,7 @@ function ActionsPane({ alert: a, externalBoard, onExternalBoardChange }: {
             </p>
           ) : null}
           <Button
-            variant="outline" size="sm" disabled={busy || done} onClick={() => void run({ type: 'escalate', alertId: a.id, tier: parseInt(tier) })}
+            variant="outline" size="sm" disabled={busy || done} onClick={() => void run({ type: 'escalate', alertId: a.id, tier: parseInt(tier, 10) })}
             className="mt-1.5 h-8 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-orange-btn/60 hover:text-sd-orange-ink"
           >
             <ArrowUpRight className="h-3.5 w-3.5" /> {escalated ? 'Escalated' : 'Escalate'}
@@ -915,35 +950,30 @@ function ActionsPane({ alert: a, externalBoard, onExternalBoardChange }: {
               {/* v602: the closure contract — the response plan's closure
                   requirements as checkable items; a TP-classified alert
                   resolves only when every requirement is ticked */}
-              {a.evidence?.response?.closure && a.classification === 'True Positive' ? (
+              {closureReqs.length > 0 && a.classification === 'True Positive' ? (
                 <div className="mb-2 rounded border border-sd-cobalt/20 bg-sd-cobalt/[0.03] px-2 py-1.5">
                   <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-fixed-text">
                     <ListChecks className="h-3 w-3" /> Closure contract (tick all to resolve)
-                    <span className="ml-auto font-mono">{(a.closureChecks ?? []).length}/{a.evidence.response.closure.split(/: |\. /).length}</span>
+                    <span className="ml-auto font-mono">{closureTicked}/{closureReqs.length}</span>
                   </div>
                   <div className="mt-1 space-y-1">
-                    {a.evidence.response.closure
-                      .replace(/^Closure requires:?\s*/i, '')
-                      .split(/, (?=[a-z])|\./)
-                      .map((s) => s.trim())
-                      .filter((s) => s.length > 3)
-                      .map((req, i) => {
-                        const ticked = (a.closureChecks ?? []).includes(req)
-                        return (
-                          <button
-                            key={i}
-                            disabled={busy}
-                            onClick={() => void run({ type: 'closure-check', alertId: a.id, item: req })}
-                            className={cn(
-                              'flex w-full items-start gap-1.5 rounded px-1.5 py-1 text-left text-[10px] leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
-                              ticked ? 'bg-sd-mint/10 text-sd-mint-text' : 'text-sd-sec-mid hover:bg-sd-surface/70 hover:text-sd-sec',
-                            )}
-                          >
-                            {ticked ? <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-sd-mint" /> : <Circle className="mt-0.5 h-3 w-3 shrink-0 text-sd-sec-dim" />}
-                            <span>{req}</span>
-                          </button>
-                        )
-                      })}
+                    {closureReqs.map((req, i) => {
+                      const ticked = (a.closureChecks ?? []).includes(req)
+                      return (
+                        <button
+                          key={i}
+                          disabled={busy}
+                          onClick={() => void run({ type: 'closure-check', alertId: a.id, item: req })}
+                          className={cn(
+                            'flex w-full items-start gap-1.5 rounded px-1.5 py-1 text-left text-[10px] leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
+                            ticked ? 'bg-sd-mint/10 text-sd-mint-text' : 'text-sd-sec-mid hover:bg-sd-surface/70 hover:text-sd-sec',
+                          )}
+                        >
+                          {ticked ? <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-sd-mint" /> : <Circle className="mt-0.5 h-3 w-3 shrink-0 text-sd-sec-dim" />}
+                          <span>{req}</span>
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
               ) : null}
@@ -964,7 +994,7 @@ function ActionsPane({ alert: a, externalBoard, onExternalBoardChange }: {
           <Button
             variant="outline" size="sm"
             disabled={busy || done || !a.classification
-              || (a.classification === 'True Positive' && !!(a.evidence?.response?.closure) && (a.closureChecks ?? []).length < (a.evidence!.response!.closure!.replace(/^Closure requires:?\s*/i, '').split(/, (?=[a-z])|\./).map((s: string) => s.trim()).filter((s: string) => s.length > 3).length))}
+              || (a.classification === 'True Positive' && closureReqs.length > 0 && closureTicked < closureReqs.length)}
             onClick={() => void run({ type: 'resolve', alertId: a.id })}
             className={cn('h-8 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-xs', !done && 'hover:border-sd-mint/60 hover:text-sd-mint-text')}
           >
@@ -973,8 +1003,8 @@ function ActionsPane({ alert: a, externalBoard, onExternalBoardChange }: {
           {!a.classification && !done ? (
             <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-dim">Requires classification first.</p>
           ) : null}
-          {a.classification === 'True Positive' && !done && a.evidence?.response?.closure && (a.closureChecks ?? []).length === 0 ? (
-            <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-dim">True-positive closures tick the closure contract above — it is what the next analyst inherits.</p>
+          {a.classification === 'True Positive' && !done && closureReqs.length > 0 && closureTicked < closureReqs.length ? (
+            <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-dim">True-positive closures tick all closure contract items above ({closureTicked}/{closureReqs.length}) — it is what the next analyst inherits.</p>
           ) : null}
           {done ? <div className="mt-2"><ScoreCard a={a} /></div> : null}
         </>,
@@ -1194,6 +1224,7 @@ export function TriageView() {
   // v33: bulk-selection set (alert ids)
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
+  const { confirm, dialog } = useDeskDialog()
   const [proofBoardsByAlert, setProofBoardsByAlert] = useState<Record<string, ProofItem[]>>({})
   const [detailTabByAlert, setDetailTabByAlert] = useState<Record<string, string>>({})
   const guided = (guideMode === 'learn' || guideMode === 'guided') && (progress?.guidedMode ?? true)
@@ -1313,11 +1344,19 @@ export function TriageView() {
       )
     }
     if (sort === 'priority') {
-      // Splunk RBA-style: risk score first, then open status, then recency
+      // Splunk RBA-style: open alerts before Resolved, then risk score, then status order, then recency
+      const statusOrder = ['New', 'Investigating', 'Classified', 'Escalated', 'Resolved']
+      const statusRank = (status: string) => {
+        const idx = statusOrder.indexOf(status)
+        return idx === -1 ? statusOrder.length : idx
+      }
       list.sort((x, y) => {
+        const xResolved = x.status === 'Resolved' ? 1 : 0
+        const yResolved = y.status === 'Resolved' ? 1 : 0
+        if (xResolved !== yResolved) return xResolved - yResolved
         const rk = riskOf(y) - riskOf(x)
         if (rk !== 0) return rk
-        const st = ['New', 'Investigating', 'Classified', 'Escalated'].indexOf(x.status) - ['New', 'Investigating', 'Classified', 'Escalated'].indexOf(y.status)
+        const st = statusRank(x.status) - statusRank(y.status)
         if (st !== 0) return st
         return y.createdAt.localeCompare(x.createdAt)
       })
@@ -1334,10 +1373,10 @@ export function TriageView() {
   const selected = alerts.find((a) => a.id === selectedAlertId) ?? null
 
   // ---- v33: keyboard triage workflow ----
-  // j/k walk the filtered queue, Enter opens, i investigates, 1/2/3 classify,
-  // e escalates, n focuses the note box, / focuses search. All keys are
-  // disabled while typing (inputs/textareas/contentEditable) and when a
-  // modifier is held, so they never fight the browser or the palette.
+  // j/k walk the filtered queue, Enter opens, i investigates, 1/2/3 classify
+  // (proof-gated reminder), e confirms escalation to selected tier, n focuses
+  // the note box, / focuses search. All keys are disabled while typing
+  // (inputs/textareas/contentEditable) and when a modifier is held.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
@@ -1378,13 +1417,25 @@ export function TriageView() {
         if (sel.status === 'New') void act({ type: 'investigate', alertId: sel.id })
       } else if (action === 'tp' || action === 'btp' || action === 'fp') {
         if (!sel.classification && sel.status !== 'Resolved') {
-          const classification = action === 'tp' ? 'True Positive' : action === 'btp' ? 'Benign True Positive' : 'False Positive'
-          void classification
-          pushNotif('warn', 'Proof gate: pin evidence on the proof board, complete the falsification check, then submit the verdict from the Classify step.')
+          const label = action === 'tp' ? 'True Positive' : action === 'btp' ? 'Benign True Positive' : 'False Positive'
+          pushNotif('warn', `Proof gate (${label}): direct verdict shortcut is disabled — pin evidence on the proof board, complete the falsification check, and submit from Step 2 · Classify.`)
         }
       } else if (action === 'escalate') {
         if (sel.status !== 'Resolved' && sel.status !== 'Escalated') {
-          void act({ type: 'escalate', alertId: sel.id, tier: 1 })
+          const targetTier = Number(tierByAlert.get(sel.id) ?? '1') || 1
+          const tierLabel = targetTier === 3
+            ? 'CSIRT — Emergency (opens incident)'
+            : targetTier === 2
+              ? 'Tier 3 — IR Team (opens incident)'
+              : 'Tier 2 — Senior Analyst'
+          void confirm({
+            title: 'Escalate alert?',
+            message: `Escalate ${sel.id} (${sel.severity}) to ${tierLabel}?`,
+            confirmLabel: 'Escalate',
+            cancelLabel: 'Cancel',
+          }).then((ok) => {
+            if (ok) void act({ type: 'escalate', alertId: sel.id, tier: targetTier })
+          })
         }
       } else if (action === 'note') {
         e.preventDefault()
@@ -1393,23 +1444,17 @@ export function TriageView() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [filtered, selectedAlertId, selectAlert, act])
+  }, [filtered, selectedAlertId, selectAlert, act, pushNotif, confirm])
 
   // ---- v33: bulk operations ----
   // Sequential graded actions, then one summary notification in the bell
   // (zero-popup discipline applies to bulk too).
   const checkedList = useMemo(() => alerts.filter((a) => checked.has(a.id)), [alerts, checked])
 
-  async function runBulk(kind: 'fp' | 'escalate') {
+  async function runBulkEscalate() {
     if (bulkBusy) return
-    const targets = kind === 'fp'
-      ? checkedList.filter((a) => !a.classification && a.status !== 'Resolved')
-      : checkedList.filter((a) => a.status !== 'Resolved' && a.status !== 'Escalated')
+    const targets = checkedList.filter((a) => a.status !== 'Resolved' && a.status !== 'Escalated')
     if (!targets.length) return
-    if (kind === 'fp') {
-      pushNotif('warn', 'Proof gate: bulk close-as-FP is disabled — each verdict needs its own pinned proof board and falsification check in Alert Triage.')
-      return
-    }
     setBulkBusy(true)
     let ok = 0
     for (const a of targets) {
@@ -1433,16 +1478,17 @@ export function TriageView() {
   const bulkBar = checked.size ? (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/[0.06] px-3 py-2">
       <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-text">{checked.size} selected</span>
-      <Button
-        size="sm" variant="outline" disabled={bulkBusy || !checkedList.some((a) => !a.classification && a.status !== 'Resolved')}
-        onClick={() => void runBulk('fp')}
-        className="h-7 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-sec hover:text-sd-ink"
-      >
-        {bulkBusy ? '…' : 'Close as False Positive'}
-      </Button>
+      <span title="Proof-gated triage required: each False Positive verdict needs its own pinned proof board and falsification check in Step 2 · Classify.">
+        <Button
+          size="sm" variant="outline" disabled
+          className="h-7 cursor-not-allowed border-sd-line-soft bg-sd-surface text-[11px] opacity-60"
+        >
+          Close as False Positive (proof-gated)
+        </Button>
+      </span>
       <Button
         size="sm" variant="outline" disabled={bulkBusy || !checkedList.some((a) => a.status !== 'Resolved' && a.status !== 'Escalated')}
-        onClick={() => void runBulk('escalate')}
+        onClick={() => void runBulkEscalate()}
         className="h-7 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-orange-btn/60 hover:text-sd-orange-ink"
       >
         {bulkBusy ? '…' : 'Escalate to Tier 2'}
@@ -1582,7 +1628,20 @@ export function TriageView() {
           </Button>
           <Button
             variant="outline" size="sm"
-            onClick={() => { void act({ type: 'new-shift-queue' }).then(() => refresh()) }}
+            onClick={() => {
+              const openCount = alerts.filter((a) => !a.classification && a.status !== 'Resolved').length
+              void confirm({
+                title: 'Start a new shift queue?',
+                message: openCount > 0
+                  ? `This clears ${openCount} unclassified alert${openCount === 1 ? '' : 's'} and starts a fresh queue. Classified history, incidents, and XP are kept.`
+                  : 'This clears every unclassified alert and starts a fresh queue. Classified history, incidents, and XP are kept.',
+                confirmLabel: 'Start New Shift',
+                cancelLabel: 'Keep current queue',
+                tone: 'danger',
+              }).then((ok) => {
+                if (ok) void act({ type: 'new-shift-queue' }).then(() => refresh())
+              })
+            }}
             className="h-7 rounded-md border-sd-line bg-sd-surface text-[11px] font-medium text-sd-ink hover:bg-sd-surface2"
             title="Clear every unclassified alert and start a fresh queue (classified history, incidents and XP are kept)"
           >
@@ -1627,7 +1686,12 @@ export function TriageView() {
         <div className="w-full sm:w-auto sm:min-w-0 sm:flex-1">
           <TierSwitcher seat={seat} onChange={changeSeat} />
         </div>
-        <span className="hidden font-mono text-[10px] text-sd-sec-dim 2xl:inline">j/k · 1/2/3 · e · ?</span>
+        <span
+          className="hidden font-mono text-[10px] text-sd-sec-dim 2xl:inline"
+          title="j/k move · i investigate · 1/2/3 proof-gate reminder (submit from Step 2 · Classify) · e confirm escalation to selected tier · n note · / search · ? all shortcuts"
+        >
+          j/k · 1/2/3 (proof-gated) · e · ?
+        </span>
       </div>
 
       {/* Desktop 3-pane — widened center pane + container query context */}
@@ -1834,6 +1898,7 @@ export function TriageView() {
           </TabsContent>
         </Tabs>
       </div>
+      {dialog}
       {entraOpen ? (
         <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label="Identity Vault workbench">
           <button type="button" aria-label="Close Identity Vault workbench" onClick={() => setEntraOpen(false)} className="vault-backdrop absolute inset-0 h-full w-full cursor-default bg-black/55 backdrop-blur-[2px]" />

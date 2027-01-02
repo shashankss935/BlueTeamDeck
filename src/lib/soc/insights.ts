@@ -41,24 +41,31 @@ export type TechniqueLog = Record<string, number>
 
 const TECHNIQUE_CAP = 200 // distinct techniques can't exceed the catalog anyway
 
-export async function readTechniqueLog(): Promise<TechniqueLog> {
-  const p = await db.analystProfile.findUnique({ where: { id: 'singleton' } }).catch(() => null)
+function profileRowId(userId?: string): string {
+  return userId ? `user:${userId}` : 'singleton'
+}
+
+export async function readTechniqueLog(userId?: string): Promise<TechniqueLog> {
+  const p = await db.analystProfile.findUnique({ where: { id: profileRowId(userId) } }).catch(() => null)
   if (!p?.techniqueLog) return {}
   try { return JSON.parse(p.techniqueLog) as TechniqueLog } catch { return {} }
 }
 
 /** Increment the count for one MITRE technique (classified alerts + completed
  *  scenarios). Fire-and-forget safe. */
-export async function recordTechnique(mitreId: string): Promise<void> {
+export async function recordTechnique(mitreId: string, userId?: string): Promise<void> {
   if (!mitreId) return
   try {
-    const log = await readTechniqueLog()
+    const id = profileRowId(userId)
+    const log = await readTechniqueLog(userId)
     log[mitreId] = (log[mitreId] ?? 0) + 1
     const keys = Object.keys(log)
     if (keys.length > TECHNIQUE_CAP) delete log[keys[0]] // never in practice
-    await db.analystProfile.update({
-      where: { id: 'singleton' },
-      data: { techniqueLog: JSON.stringify(log) },
+    const techniqueLog = JSON.stringify(log)
+    await db.analystProfile.upsert({
+      where: { id },
+      create: { id, techniqueLog },
+      update: { techniqueLog },
     })
   } catch (e) {
     console.error('[insights] technique log update failed', e)
@@ -77,21 +84,24 @@ export interface CalibrationEntry {
 
 const CALIBRATION_CAP = 300 // rolling window — old entries drop off
 
-export async function readCalibrationLog(): Promise<CalibrationEntry[]> {
-  const p = await db.analystProfile.findUnique({ where: { id: 'singleton' } }).catch(() => null)
+export async function readCalibrationLog(userId?: string): Promise<CalibrationEntry[]> {
+  const p = await db.analystProfile.findUnique({ where: { id: profileRowId(userId) } }).catch(() => null)
   if (!p?.calibrationLog) return []
   try { return JSON.parse(p.calibrationLog) as CalibrationEntry[] } catch { return [] }
 }
 
 /** Append one classification outcome with the analyst's stated confidence. */
-export async function recordCalibration(entry: CalibrationEntry): Promise<void> {
+export async function recordCalibration(entry: CalibrationEntry, userId?: string): Promise<void> {
   try {
-    const log = await readCalibrationLog()
+    const id = profileRowId(userId)
+    const log = await readCalibrationLog(userId)
     log.push(entry)
     if (log.length > CALIBRATION_CAP) log.splice(0, log.length - CALIBRATION_CAP)
-    await db.analystProfile.update({
-      where: { id: 'singleton' },
-      data: { calibrationLog: JSON.stringify(log) },
+    const calibrationLog = JSON.stringify(log)
+    await db.analystProfile.upsert({
+      where: { id },
+      create: { id, calibrationLog },
+      update: { calibrationLog },
     })
   } catch (e) {
     console.error('[insights] calibration log update failed', e)
@@ -176,6 +186,6 @@ function clampConf(c: number): number {
   return Math.max(50, Math.min(100, Math.round(c)))
 }
 
-export async function calibrationReport(): Promise<CalibrationReport> {
-  return computeCalibration(await readCalibrationLog())
+export async function calibrationReport(userId?: string): Promise<CalibrationReport> {
+  return computeCalibration(await readCalibrationLog(userId))
 }

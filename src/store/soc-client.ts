@@ -229,7 +229,8 @@ interface SocState {
    *  the state the badge reads as the green "online-live" engine. */
   streamOnline: boolean
   /** v110: the universal entity-pivot drawer state (entity-pivot.tsx) */
-  entityPivot: { kind: string; value: string } | null
+  entityPivot: { kind: 'ip' | 'host' | 'user' | 'domain' | 'hash'; value: string } | null
+  openEntityPivot: (target: { kind: 'ip' | 'host' | 'user' | 'domain' | 'hash'; value: string }) => void
   closeEntityPivot: () => void
   /** v33/v140: the live wire packet buffer (packet-capture) */
   packets: import('@/lib/soc/wire').WirePacket[]
@@ -595,6 +596,11 @@ export const useSoc = create<SocState>((set, get) => ({
     connected: false, everConnected: false, unavailable: false, intensity: 'advance', intensityLabel: 'Advance', intensities: [], generated: 0, uptimeSec: 0, clients: 0,
   },
   entityPivot: null,
+  openEntityPivot: (target) => {
+    const value = target.value.trim()
+    if (!value) return
+    set({ entityPivot: { kind: target.kind, value } })
+  },
   closeEntityPivot: () => set({ entityPivot: null }),
   packets: [],
   wireFilterSeed: null,

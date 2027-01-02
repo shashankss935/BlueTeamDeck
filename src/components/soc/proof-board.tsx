@@ -56,7 +56,14 @@ export function ProofBoardPanel({ alert, guideMode, confidence, onChange, disabl
     setPivotsRun((p) => [...p, kind])
   }
   const pin = (item: PivotResult['items'][number], column: ProofColumn) => {
-    updateBoard((b) => b.some((x) => x.id === item.id && x.column === column) ? b : [...b, { ...item, column, why: '' }])
+    updateBoard((b) => {
+      const existing = b.find((x) => x.id === item.id)
+      if (existing) {
+        if (existing.column === column) return b
+        return b.map((x) => (x.id === item.id ? { ...x, column } : x))
+      }
+      return [...b, { ...item, column, why: '' }]
+    })
   }
   const move = (id: string, column: ProofColumn) => updateBoard((b) => b.map((x) => x.id === id ? { ...x, column } : x))
   const remove = (id: string) => updateBoard((b) => b.filter((x) => x.id !== id))

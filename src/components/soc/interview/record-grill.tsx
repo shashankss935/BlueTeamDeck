@@ -65,26 +65,62 @@ const KIND_LABEL: Record<string, string> = {
   growth: 'Growth plan',
 }
 
+async function readErrorDetail(res: Response): Promise<string> {
+  try {
+    const payload = (await res.json()) as { message?: string; error?: string } | null
+    return payload?.message ?? payload?.error ?? ''
+  } catch {
+    return ''
+  }
+}
+
 export function RecordGrill() {
   const setView = useSoc((s) => s.setView)
   const [session, setSession] = useState<SessionResp['session'] | null>(null)
   const [needsHistory, setNeedsHistory] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [answer, setAnswer] = useState('')
   const [busy, setBusy] = useState(false)
   const [last, setLast] = useState<PostResp | null>(null)
   const [finished, setFinished] = useState(false)
   const answerRef = useRef<HTMLDivElement>(null)
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (deleteSessionId?: string) => {
     setLoading(true)
+    setError(null)
+    if (deleteSessionId) {
+      try {
+        const del = await fetch(`/api/soc/interview?session=${encodeURIComponent(deleteSessionId)}`, {
+          method: 'DELETE',
+          cache: 'no-store',
+        })
+        if (!del.ok) {
+          const detail = await readErrorDetail(del)
+          setError(`Could not reset the current interview (${del.status})${detail ? `: ${detail}` : '.'}`)
+          setLoading(false)
+          return
+        }
+      } catch {
+        setError('Could not reach the server to reset your current interview. Check your connection and try again.')
+        setLoading(false)
+        return
+      }
+    }
     setSession(null); setNeedsHistory(false); setLast(null); setFinished(false); setAnswer('')
     try {
       const r = await fetch('/api/soc/interview', { cache: 'no-store' })
+      if (!r.ok) {
+        const detail = await readErrorDetail(r)
+        setError(`Could not start a new interview (${r.status})${detail ? `: ${detail}` : '.'}`)
+        setSession(null)
+        return
+      }
       const j = (await r.json()) as SessionResp
       if (j.needsHistory) setNeedsHistory(true)
       else setSession(j.session ?? null)
     } catch {
+      setError('Could not reach the interview panel. Check your connection and try again.')
       setSession(null)
     } finally {
       setLoading(false)
@@ -141,11 +177,25 @@ export function RecordGrill() {
           </p>
         </div>
         {session ? (
-          <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => void start()} disabled={loading}>
+          <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => void start(session.id)} disabled={loading}>
             <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> New interview
           </Button>
         ) : null}
       </div>
+
+      {error ? (
+        <div role="alert" className="flex items-center gap-2 rounded-lg border border-sd-sevcrit-btn-soft/30 bg-sd-sevcrit-btn-soft/5 px-3 py-2 text-xs text-sd-sevcrit">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <span className="flex-1">{error}</span>
+          <button
+            type="button"
+            className="rounded border border-sd-sevcrit-btn-soft/30 px-2 py-0.5 text-[10px] font-semibold hover:bg-sd-sevcrit-btn-soft/10"
+            onClick={() => setError(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
 
       {loading ? (
         <Panel><p className="p-4 text-center text-xs text-sd-sec-mid">The panel is reviewing your file…</p></Panel>
@@ -163,7 +213,14 @@ export function RecordGrill() {
           </div>
         </Panel>
       ) : !session || !total ? (
-        <Panel><EmptyState icon={<Mic className="h-8 w-8" />} title="Interview unavailable" hint="Could not build a session — try again." /></Panel>
+        <Panel>
+          <EmptyState icon={<Mic className="h-8 w-8" />} title="Interview unavailable" hint={error ?? 'Could not build a session — try again.'} />
+          <div className="flex justify-center pb-3">
+            <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => void start()} disabled={loading}>
+              <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Try again
+            </Button>
+          </div>
+        </Panel>
       ) : (
         <>
           {/* progress + running average */}
@@ -242,7 +299,7 @@ export function RecordGrill() {
               <div className={cn('mt-1 font-mono text-4xl font-black', avg >= 85 ? 'text-sd-mint' : avg >= 70 ? 'text-sd-cobalt-text' : avg >= 50 ? 'text-sd-sevhigh' : 'text-sd-sevcrit')}>{avg}%</div>
               <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-sd-sec">{last.verdict.line}</p>
               <div className="mt-3 flex justify-center gap-2">
-                <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => void start()}>
+                <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => void start(session.id)} disabled={loading}>
                   <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Run another panel
                 </Button>
                 <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-sevhigh/50 hover:text-sd-sevhigh" onClick={() => setView('training')}>

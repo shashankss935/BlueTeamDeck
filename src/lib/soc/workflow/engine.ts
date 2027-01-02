@@ -302,14 +302,14 @@ export async function executeTransition(opts: {
             },
           })
           if (!passed) {
-            await tx.workflowAlert.update({
+            const returned = await tx.workflowAlert.update({
               where: { alertId },
               data: { status: 'TRIAGING_L1', version: { increment: 1 } },
             })
             await tx.workflowTransition.create({
               data: { alertId, userId, from: t.to, to: 'TRIAGING_L1', via: 'qa-return', note: 'QA returned the closure' },
             })
-            return { ok: true, code: 'QA_RETURNED', status: 'TRIAGING_L1' as WfStatus, version: updated.version } as TransitionResult
+            return { ok: true, code: 'QA_RETURNED', status: 'TRIAGING_L1' as WfStatus, version: returned.version } as TransitionResult
           }
         }
       }

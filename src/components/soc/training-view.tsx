@@ -26,6 +26,11 @@ import { ScenarioWorkspace } from './training/scenario-workspace'
 import { ModuleLessons } from './training/module-lessons'
 import { CaseRoom } from './case-room'
 import { FresherPath } from './training/fresher-path'
+import { HuntingLabsPanel } from './training/hunting-labs'
+import { PracticeAlerts } from './training/practice'
+import { CertDrills } from './training/cert-drills'
+import { HomeLabBridge } from './training/homelab-bridge'
+import { SHIFT_PRESETS, SLA_SECONDS } from '@/lib/soc/timed-shift'
 import type {
   AnalystLevel, AttemptSummary, DecisionDTO, LearningMode, LevelReadiness,
   NextRecommendation, ScenarioInstance, ScenarioLength, SkillId, TrainingSelection,
@@ -41,7 +46,7 @@ import {
   KeyRound, LandPlot, Lock, Mail, MoveHorizontal, Network, Radio, Route, ShieldAlert,
   ShieldOff, AlarmClock, Siren, SlidersHorizontal, Sparkles, Terminal, UploadCloud,
   UserX, BookOpen, Play, History, Trophy, TrendingUp, Users, Flame, Search, Zap,
-  Briefcase as BriefcaseIcon, RefreshCw, WifiOff,
+  Briefcase as BriefcaseIcon, RefreshCw, WifiOff, Award,
 } from 'lucide-react'
 
 const ICONS: Record<string, typeof Mail> = {
@@ -152,6 +157,8 @@ interface StateResp {
 export function TrainingView() {
   const trainingPreset = useSoc((s) => s.trainingPreset)
   const setTrainingPreset = useSoc((s) => s.setTrainingPreset)
+  const setAcademySeed = useSoc((s) => s.setAcademySeed)
+  const setView = useSoc((s) => s.setView)
   const [state, setState] = useState<StateResp | null>(() => {
     const cached = useSoc.getState().trainingLaunchCache
     if (cached?.active) {
@@ -172,6 +179,7 @@ export function TrainingView() {
   const [recommendations, setRecommendations] = useState<NextRecommendation[]>([])
   const [readiness, setReadiness] = useState<LevelReadiness[]>([])
   const [history, setHistory] = useState<AttemptSummary[]>([])
+  const [catalog, setCatalog] = useState<CatalogSummary[]>([])
 
   // selection state
   const [level, setLevel] = useState<AnalystLevel>('L1')
@@ -186,7 +194,10 @@ export function TrainingView() {
   const [seedText, setSeedText] = useState('')
   const [libSearch, setLibSearch] = useState('')
   const [showLib, setShowLib] = useState(false)
-  const [tab, setTab] = useState<'fresher' | 'school' | 'cases' | 'lab'>('fresher')
+  const [tab, setTab] = useState<'fresher' | 'school' | 'cases' | 'practice' | 'lab'>('fresher')
+  const [practiceSub, setPracticeSub] = useState<'hunting' | 'alerts' | 'certs' | 'homelab'>('hunting')
+  const [practiceSeedType, setPracticeSeedType] = useState<string | null>(null)
+  const [previewShiftId, setPreviewShiftId] = useState<string>(SHIFT_PRESETS[1]?.id ?? SHIFT_PRESETS[0]?.id ?? '')
 
   const loadAll = useCallback(async (opts?: { background?: boolean }) => {
     if (!opts?.background) setLoading(true)
@@ -247,6 +258,14 @@ export function TrainingView() {
     }
     void loadAll()
   }, [loadAll])
+
+  // Load cached DB-free catalog summary once for live counts + LibraryBrowser
+  useEffect(() => {
+    fetch('/api/soc/training?view=catalog')
+      .then((r) => r.json() as Promise<{ catalog: Array<[string, 's' | 'c', string, number, string, string]> }>)
+      .then((r) => setCatalog(decodeCatalogRows(r.catalog ?? [])))
+      .catch(() => setCatalog([]))
+  }, [])
 
   const start = useCallback(async (selection: TrainingSelection) => {
     setBusy(true)
@@ -327,6 +346,8 @@ export function TrainingView() {
 
   const seedNum = seedText.trim() !== '' && Number.isFinite(Number(seedText)) ? Math.abs(Math.floor(Number(seedText))) : undefined
   const selection: TrainingSelection = { level, mode, categories: cats, difficulty, length, skills, pathId, ...(seedNum !== undefined ? { seed: seedNum } : {}) }
+  const singleTemplateCount = catalog.filter((c) => c.kind === 'single').length
+  const chainCount = catalog.filter((c) => c.kind === 'chain').length
 
   if (loading) {
     return (
@@ -377,11 +398,15 @@ export function TrainingView() {
         <div>
           <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-sd-ink"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sd-cobalt-deep/15 shadow-sm"><GraduationCap className="h-4 w-4 text-sd-cobalt-text" /></span> Training <span className="text-neon-gradient">Lab</span></h1>
           <p className="mt-0.5 text-xs text-sd-sec">
-            {tab === 'school'
-              ? 'One clear path: Day-0 basics, investigation method, L1/L2 ladder, module deep-dives, graded scenarios. The green card always shows your next move.'
-              : tab === 'cases'
-                ? 'Case Room — the solo checkride: open a scenario case, query telemetry with KQL/SPL, collect citable evidence, climb the handoff ladder, run containment + recovery, file a one-shot verdict. Refresh-safe; the case is yours alone.'
-                : 'Scenario Lab — level, mode, category, difficulty, length and objectives shape the scenario, the decision script and the grading.'}
+            {tab === 'fresher'
+              ? 'Start Here — zero-to-L2 guided foundations with lessons, confidence calibration, mistake notebook, alert playbooks, and closure-note practice.'
+              : tab === 'school'
+                ? 'One clear path: Day-0 basics, investigation method, L1/L2 ladder, module deep-dives, graded scenarios. The green card always shows your next move.'
+                : tab === 'cases'
+                  ? 'Case Room — the solo checkride: open a scenario case, query telemetry with KQL/SPL, collect citable evidence, climb the handoff ladder, run containment + recovery, file a one-shot verdict. Refresh-safe; the case is yours alone.'
+                  : tab === 'practice'
+                    ? 'Practice & Labs — real-world free hunting labs, live & worked-example alert trainer, 39 certification readiness drills, homelab builds, and timed-shift SLA presets.'
+                    : 'Scenario Lab — level, mode, category, difficulty, length and objectives shape the scenario, the decision script and the grading.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-1 rounded-md border border-sd-line bg-sd-surface2 p-1">
@@ -402,6 +427,13 @@ export function TrainingView() {
           </button>
           <button
             type="button"
+            onClick={() => setTab('practice')}
+            className={cn('flex items-center gap-1.5 rounded px-3 py-1.5 text-[11.5px] font-semibold transition-colors', tab === 'practice' ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:text-sd-ink')}
+          >
+            <Crosshair className="h-3.5 w-3.5" /> Practice &amp; Labs
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('lab')}
             className={cn('flex items-center gap-1.5 rounded px-3 py-1.5 text-[11.5px] font-semibold transition-colors', tab === 'lab' ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:text-sd-ink')}
           >
@@ -419,6 +451,118 @@ export function TrainingView() {
         />
       ) : tab === 'cases' ? (
         <CaseRoom key="cases" />
+      ) : tab === 'practice' ? (
+        <div key="practice" className="space-y-4">
+          {/* Timed Shift Presets — SLA preview card */}
+          <section className="rounded-lg border border-sd-line bg-sd-surface/50 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <AlarmClock className="h-4 w-4 text-sd-cobalt-text" />
+              <h2 className="text-xs font-black uppercase tracking-wider text-sd-ink">Timed Shift Presets</h2>
+              <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 font-mono text-[9px] text-sd-sec-mid">SLA mode preview</span>
+              <span className="ml-auto text-[10px] text-sd-sec-dim">Pick a shift length to pre-select Scenario Lab pacing</span>
+            </div>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {SHIFT_PRESETS.map((preset) => {
+                const active = previewShiftId === preset.id
+                const mappedLen: ScenarioLength = preset.id === 'sprint' ? 'quick' : preset.id === 'full' ? 'full' : preset.id === 'extended' ? 'extended' : 'standard'
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setPreviewShiftId(preset.id)}
+                    className={cn(
+                      'press rounded-md border p-2.5 text-left transition-all',
+                      active ? 'border-sd-cobalt-deep/60 bg-sd-cobalt-deep/10 shadow-sm' : 'card-hover border-sd-line bg-sd-surface/60',
+                    )}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-bold text-sd-ink">{preset.label}</span>
+                      <span className={cn('ml-auto rounded px-1.5 py-0.5 font-mono text-[8.5px] font-bold', preset.slaEnabled ? 'bg-sd-sevhigh-btn/15 text-sd-sevhigh' : 'bg-sd-mint/15 text-sd-mint-text')}>
+                        {preset.slaEnabled ? 'SLA on' : 'SLA off'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[10px] leading-snug text-sd-sec-mid">{preset.blurb}</p>
+                    <div className="mt-2 flex items-center justify-between gap-2 text-[9px] font-mono text-sd-sec-dim">
+                      <span>{preset.slaEnabled ? `Crit ${SLA_SECONDS.Critical.pickup}s / ${Math.round(SLA_SECONDS.Critical.resolve / 60)}m` : 'untimed depth focus'}</span>
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setLength(mappedLen)
+                          setTab('lab')
+                          window.scrollTo({ top: 0, behavior: 'smooth' })
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            setLength(mappedLen)
+                            setTab('lab')
+                            window.scrollTo({ top: 0, behavior: 'smooth' })
+                          }
+                        }}
+                        className="rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-1.5 py-0.5 font-bold text-sd-cobalt-text hover:bg-sd-cobalt/20"
+                      >
+                        use in Lab
+                      </span>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+
+          {/* Sub-pills for built-in practice modules */}
+          <div className="flex flex-wrap gap-1.5 rounded-lg border border-sd-line bg-sd-surface/60 p-1.5">
+            {([
+              { id: 'hunting', label: 'Hunting Labs', icon: Compass },
+              { id: 'alerts', label: 'Alert Practice', icon: Zap },
+              { id: 'certs', label: 'Cert Drills', icon: Award },
+              { id: 'homelab', label: 'HomeLab Bridge', icon: Hammer },
+            ] as const).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPracticeSub(p.id)}
+                className={cn(
+                  'press flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-colors',
+                  practiceSub === p.id ? 'bg-sd-cobalt text-sd-base shadow-sm' : 'text-sd-sec-mid hover:text-sd-ink',
+                )}
+              >
+                <p.icon className="h-3.5 w-3.5" /> {p.label}
+              </button>
+            ))}
+          </div>
+
+          {practiceSub === 'hunting' ? (
+            <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
+              <HuntingLabsPanel />
+            </div>
+          ) : practiceSub === 'alerts' ? (
+            <PracticeAlerts
+              seedType={practiceSeedType}
+              onSeedConsumed={() => setPracticeSeedType(null)}
+              onRunScenario={(categoryId, lvl) => {
+                setLevel(lvl)
+                setCats([categoryId])
+                setTab('lab')
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+            />
+          ) : practiceSub === 'certs' ? (
+            <CertDrills
+              onOpenDrill={(ref) => {
+                setAcademySeed({ examId: ref })
+                setView('academy')
+              }}
+            />
+          ) : (
+            <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
+              <HomeLabBridge />
+            </div>
+          )}
+        </div>
       ) : (
       <div key="lab" className="stagger-children space-y-4">
       <>
@@ -684,7 +828,7 @@ export function TrainingView() {
                     <div className="truncate text-[11px] text-sd-sec-strong">{h.title}</div>
                     <div className="text-[9px] text-sd-sec-dim">{new Date(h.completedAt).toLocaleString()} · {Math.round(h.durationSec / 60)} min · weakest: {h.weakestSkills.map((s) => skillName(s)).join(', ') || '—'}{h.templateVersion ? <span className="ml-1 font-mono text-[8px] text-sd-line-soft" title="Template library version">tpl {h.templateVersion}</span> : null}</div>
                   </div>
-                  <span className={cn('font-mono text-xs font-bold', h.pct >= 80 ? 'text-sd-mint' : h.pct >= 50 ? 'text-sd-mint' : 'text-sd-sevcrit')}>{h.pct}%</span>
+                  <span className={cn('font-mono text-xs font-bold', h.pct >= 80 ? 'text-sd-mint' : h.pct >= 50 ? 'text-sd-sevhigh' : 'text-sd-sevcrit')}>{h.pct}%</span>
                 </div>
               ))}
             </div>
@@ -717,9 +861,11 @@ export function TrainingView() {
       {/* scenario library browser */}
       <section>
         <button type="button" onClick={() => setShowLib((v) => !v)} className="flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-sd-sec-mid hover:text-sd-ink">
-          <Search className="h-3.5 w-3.5" /> {showLib ? 'Hide' : 'Browse'} scenario library (server-generated from 90 detection templates and 7 campaign chains)
+          <Search className="h-3.5 w-3.5" /> {showLib ? 'Hide' : 'Browse'} scenario library ({catalog.length > 0
+            ? `server-generated catalogue · ${singleTemplateCount} detection templates and ${chainCount} campaign chains`
+            : 'server-generated catalogue of detection templates and campaign chains'})
         </button>
-        {showLib ? <LibraryBrowser search={libSearch} setSearch={setLibSearch} onPick={(sel) => void start(sel)} /> : null}
+        {showLib ? <LibraryBrowser catalog={catalog} search={libSearch} setSearch={setLibSearch} onPick={(sel) => void start(sel)} /> : null}
       </section>
       </>
       </div>
@@ -749,18 +895,7 @@ function SectionTitle({ n, title }: { n: number; title: string }) {
   )
 }
 
-function LibraryBrowser({ search, setSearch, onPick }: { search: string; setSearch: (v: string) => void; onPick: (sel: TrainingSelection) => void }) {
-  // v214: the library consumes the cached DB-free catalogue summary
-  // (key/kind/title/levels/severity/categories); the tier-tagged
-  // objectives + brief ship on `start` with the instance, not in the
-  // list. Default caching → CDN/browser HIT on repeat opens.
-  const [catalog, setCatalog] = useState<CatalogSummary[]>([])
-  useEffect(() => {
-    fetch('/api/soc/training?view=catalog')
-      .then((r) => r.json() as Promise<{ catalog: Array<[string, 's' | 'c', string, number, string, string]> }>)
-      .then((r) => setCatalog(decodeCatalogRows(r.catalog ?? [])))
-      .catch(() => setCatalog([]))
-  }, [])
+function LibraryBrowser({ catalog, search, setSearch, onPick }: { catalog: CatalogSummary[]; search: string; setSearch: (v: string) => void; onPick: (sel: TrainingSelection) => void }) {
   const filtered = catalog.filter((c) =>
     !search || c.title.toLowerCase().includes(search.toLowerCase()) || c.key.includes(search.toLowerCase()) || c.categories.some((x) => x.includes(search.toLowerCase())),
   )

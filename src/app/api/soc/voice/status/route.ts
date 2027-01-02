@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
   const g = await guard(req, { route: 'voice-status', limit: 60, windowMs: 60_000 })
-  if (!g.ok) return NextResponse.json(await g.response!.json(), { status: g.response!.status })
+  if (!g.ok) return g.response!
   const guideMode = req.headers.get(GUIDE_MODE_HEADER) ?? undefined
   const pp = personaPlexStatus()
   const session = personaPlexSessionUrl({ guideMode })
@@ -40,7 +40,7 @@ export async function GET(req: Request) {
       asr: nv.features.asr,
       tts: nv.features.tts,
       chatModel: resolveChatChain()[0] ?? '',
-      voiceModel: resolveVoiceChain()[0] ?? 'nvidia/nemotron-3.5-lightning-30b-a3b',
+      voiceModel: resolveVoiceChain()[0] ?? '',
     },
   })
 }

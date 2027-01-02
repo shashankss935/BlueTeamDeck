@@ -177,6 +177,18 @@ export interface SecurityRecord {
   passwordChangedAt: string | null
 }
 
+export interface ProfileSkillSummary {
+  domain: string
+  label: string
+  score: number // 0-100 derived mastery percentage
+  evidence: number // count of graded items / lessons contributing
+}
+
+export interface ProfileActivityDay {
+  date: string // YYYY-MM-DD (UTC)
+  count: number
+}
+
 export interface ProfileSlice {
   identity: ProfileIdentity
   workspace: WorkspaceRecord
@@ -186,6 +198,10 @@ export interface ProfileSlice {
   social: Array<{ provider: string; url: string }>
   assignments: Array<{ id: string; kind: string; refId: string; title: string; note: string | null; dueAt: string | null; completedAt: string | null; cancelledAt: boolean; createdAt: string }>
   privacy: { publicEnabled: boolean; publicSlug: string | null; sections: Record<PublicSection, 0 | 1> }
+  /** Derived domain mastery from training attempts, exams, and lesson progress. */
+  skills?: ProfileSkillSummary[]
+  /** Last 12 weeks (84 UTC days) daily activity counts from training/exams/lessons. */
+  activity?: ProfileActivityDay[]
   /** honest flags: live queue/SLA/generated counts are shared simulation state */
   floor: { perUser: false; sharedSimulation: true; label: string }
 }

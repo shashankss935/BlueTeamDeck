@@ -13,24 +13,27 @@
 // (up/down arrows — canonical steps of base runbooks never move).
 // ============================================================
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDeskDialog } from './confirm-dialog'
 import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
-import { PLAYBOOKS, type CustomPlaybookMeta } from '@/lib/soc/playbooks'
+import { PLAYBOOKS, type CustomPlaybookMeta, type PlaybookStep } from '@/lib/soc/playbooks'
+import { PLAYBOOKS as INVESTIGATION_PLAYBOOKS_DATA } from '@/lib/soc/training/playbooks'
+import { InvestigationPlaybooks } from './training/playbooks'
+import { downloadText } from '@/lib/soc/report-export'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type {  PlaybookAdvisorData  } from '@/lib/soc/ai-task-types'
+import type { PlaybookAdvisorData } from '@/lib/soc/ai-task-types'
 import { Panel, EmptyState, SeverityBadge, timeAgo } from './bits'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   BookOpen, CheckCircle2, Circle, CircleDot, Plus, Trash2, Pen, ListChecks, Lightbulb,
-  Search, History, Link2, Timer, TrendingUp, Workflow, ArrowRight,
-  ArrowUp, ArrowDown, FilePlus2, LayoutList,
+  Search, History, Link2, Timer, TrendingUp, Workflow, ChevronDown,
+  ArrowUp, ArrowDown, FilePlus2, LayoutList, Download, FlaskConical, Copy, Check,
+  Server, User, Globe, Terminal, ExternalLink,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -46,32 +49,164 @@ const estMinutes = (n: number) => n * 3
 interface RunRecord { startedAt: number; lastStepAt: number; done: string[]; total: number }
 
 const RUNS_KEY = 'soc-playbook-runs-v2'
+const MAX_APPLIES_TAGS = 4
+
+function dedupeIds(ids: string[]): string[] {
+  return [...new Set(ids.filter((id) => typeof id === 'string' && id.length > 0))]
+}
+
 function loadRuns(): Record<string, RunRecord> {
   if (typeof window === 'undefined') return {}
-  try { return JSON.parse(window.localStorage.getItem(RUNS_KEY) ?? '{}') as Record<string, RunRecord> } catch { return {} }
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(RUNS_KEY) ?? '{}') as Record<string, RunRecord>
+    if (!parsed || typeof parsed !== 'object') return {}
+    const out: Record<string, RunRecord> = {}
+    for (const [id, rec] of Object.entries(parsed)) {
+      if (!rec || typeof rec !== 'object') continue
+      out[id] = {
+        startedAt: typeof rec.startedAt === 'number' ? rec.startedAt : Date.now(),
+        lastStepAt: typeof rec.lastStepAt === 'number' ? rec.lastStepAt : Date.now(),
+        done: Array.isArray(rec.done) ? dedupeIds(rec.done) : [],
+        total: typeof rec.total === 'number' ? rec.total : 0,
+      }
+    }
+    return out
+  } catch {
+    return {}
+  }
 }
+
 function saveRuns(r: Record<string, RunRecord>) {
+  if (typeof window === 'undefined') return
   try { window.localStorage.setItem(RUNS_KEY, JSON.stringify(r)) } catch { /* private mode */ }
+}
+
+function alertMatchesTags(alert: { status: string; type: string; title: string }, appliesTo: string[]): boolean {
+  if (alert.status === 'Resolved' || !appliesTo.length) return false
+  const alertType = alert.type.toLowerCase()
+  const alertTitle = alert.title.toLowerCase()
+  return appliesTo.some((raw) => {
+    const w = raw.trim().toLowerCase()
+    return w.length > 0 && (alertType.includes(w) || w.includes(alertType) || alertTitle.includes(w))
+  })
+}
+
+function validDoneForSteps(ids: string[] | undefined, steps: PlaybookStep[]): string[] {
+  if (!ids?.length || !steps.length) return []
+  const allowed = new Set(steps.map((s) => s.id))
+  return dedupeIds(ids).filter((id) => allowed.has(id))
 }
 
 interface DraftStep { title: string; description: string }
 
+interface PendingSelect {
+  title: string
+  prevIds: Set<string>
+}
+
+interface SocStoreWithPlaybookSteps {
+  playbookStepState?: Record<string, string[]>
+}
+
 export function PlaybooksView() {
   const desk = useDeskDialog()
-  const { playbooks, act, alerts, setView, setQueueSearch } = useSoc(useShallow((s) => ({ playbooks: s.playbooks, act: s.act, alerts: s.alerts, setView: s.setView, setQueueSearch: s.setQueueSearch })))
+  const { playbooks, act, alerts, setView, setQueueSearch, openEntityPivot, setIntelSeed, guideMode, serverStepState } = useSoc(
+    useShallow((s) => ({
+      playbooks: s.playbooks,
+      act: s.act,
+      alerts: s.alerts,
+      setView: s.setView,
+      setQueueSearch: s.setQueueSearch,
+      openEntityPivot: s.openEntityPivot,
+      setIntelSeed: s.setIntelSeed,
+      guideMode: s.guideMode,
+      serverStepState: (s as unknown as SocStoreWithPlaybookSteps).playbookStepState,
+    })),
+  )
   // v42: AI SOAR coverage advisor — server matches the catalog against
   // the live open queue and coaches coverage gaps
   const advisor = useAiTask<PlaybookAdvisorData>('playbook-advisor')
+  const [libraryTab, setLibraryTab] = useState<'soar' | 'investigation'>('soar')
   const [selected, setSelected] = useState<string | null>(null)
+  const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null)
+  const [copiedAlertId, setCopiedAlertId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [desc, setDesc] = useState('')
   const [busy, setBusy] = useState(false)
   const [query, setQuery] = useState('')
   const [sevFilter, setSevFilter] = useState<'all' | 'Critical' | 'High' | 'Medium'>('all')
+  const copyTimerRef = useRef<number | null>(null)
 
-  // v14 run history (localStorage — session-scoped practice log, lazy-loaded)
-  const [runs, setRuns] = useState<Record<string, RunRecord>>(() => loadRuns())
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+  }, [])
+
+  const copyRawLog = (alertId: string, text: string) => {
+    if (typeof navigator === 'undefined' || !navigator.clipboard) return
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopiedAlertId(alertId)
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = window.setTimeout(() => setCopiedAlertId(null), 1600)
+    }).catch(() => { /* clipboard blocked */ })
+  }
+
+  // v14 run history (localStorage — SSR-safe hydration on mount)
+  const [runs, setRuns] = useState<Record<string, RunRecord>>({})
+  // local mirror of completed steps per playbook id (hydrated from localStorage + server playbookStepState)
+  const [completed, setCompleted] = useState<Record<string, string[]>>({})
+  const pendingSelectRef = useRef<PendingSelect | null>(null)
+
+  useEffect(() => {
+    const saved = loadRuns()
+    if (Object.keys(saved).length === 0) return
+    const t = window.setTimeout(() => {
+      setRuns(saved)
+      setCompleted((prev) => {
+        const next = { ...prev }
+        for (const [id, rec] of Object.entries(saved)) {
+          next[id] = dedupeIds([...(next[id] ?? []), ...rec.done])
+        }
+        return next
+      })
+    }, 0)
+    return () => window.clearTimeout(t)
+  }, [])
+
+  // Hydrate completed steps whenever server state ships playbookStepState
+  useEffect(() => {
+    if (!serverStepState || typeof serverStepState !== 'object') return
+    const t = window.setTimeout(() => {
+      setCompleted((prev) => {
+        let changed = false
+        const next: Record<string, string[]> = { ...prev }
+        for (const [id, list] of Object.entries(serverStepState)) {
+          if (!Array.isArray(list) || list.length === 0) continue
+          const existing = next[id] ?? []
+          const merged = dedupeIds([...existing, ...list])
+          if (merged.length !== existing.length) {
+            next[id] = merged
+            changed = true
+          }
+        }
+        return changed ? next : prev
+      })
+    }, 0)
+    return () => window.clearTimeout(t)
+  }, [serverStepState])
+
+  // Auto-select newly created custom runbook once the refreshed playbooks slice arrives
+  useEffect(() => {
+    const pending = pendingSelectRef.current
+    if (!pending) return
+    const freshCustom = playbooks.filter((p) => p.custom && !pending.prevIds.has(p.id))
+    const match = freshCustom.find((p) => p.custom?.title.trim() === pending.title) ?? freshCustom[0]
+    if (match) {
+      pendingSelectRef.current = null
+      const t = window.setTimeout(() => setSelected(match.id), 0)
+      return () => window.clearTimeout(t)
+    }
+  }, [playbooks])
 
   // ---- BATCH 6: the author-a-new-runbook flow ----
   const [authoring, setAuthoring] = useState(false)
@@ -92,26 +227,53 @@ export function PlaybooksView() {
   const pbIcon = basePb?.icon ?? customMeta?.icon ?? 'workflow'
   const steps = live?.steps ?? []
 
-  // local mirror of completed steps per playbook id (act responses confirm server-side)
-  const [completed, setCompleted] = useState<Record<string, string[]>>({})
-  const doneList = completed[selected ?? ''] ?? []
-  const pct = steps.length ? (doneList.filter((id) => steps.some((s) => s.id === id)).length / steps.length) * 100 : 0
+  const doneList = validDoneForSteps(completed[selected ?? ''], steps)
+  const pct = steps.length ? (doneList.length / steps.length) * 100 : 0
 
   async function run(action: Record<string, unknown>) {
     if (busy) return
     setBusy(true)
     const res = await act(action)
     if (res?.ok && action.type === 'playbook-step' && selected) {
-      setCompleted((c) => ({ ...c, [selected]: [...(c[selected] ?? []), action.stepId as string] }))
-      setRuns((r) => {
-        const cur = r[selected] ?? { startedAt: Date.now(), lastStepAt: Date.now(), done: [], total: steps.length }
-        const next: Record<string, RunRecord> = {
-          ...r,
-          [selected]: { ...cur, lastStepAt: Date.now(), done: [...cur.done, action.stepId as string], total: steps.length },
-        }
-        saveRuns(next)
-        return next
-      })
+      const stepId = String(action.stepId ?? '')
+      if (stepId) {
+        const liveStepIds = new Set(steps.map((s) => s.id))
+        setCompleted((c) => {
+          const merged = dedupeIds([...(c[selected] ?? []), stepId])
+          const cleaned = liveStepIds.size ? merged.filter((id) => liveStepIds.has(id)) : merged
+          return { ...c, [selected]: cleaned }
+        })
+        setRuns((r) => {
+          const cur = r[selected] ?? { startedAt: Date.now(), lastStepAt: Date.now(), done: [], total: steps.length }
+          const merged = dedupeIds([...cur.done, stepId])
+          const cleaned = liveStepIds.size ? merged.filter((id) => liveStepIds.has(id)) : merged
+          const next: Record<string, RunRecord> = {
+            ...r,
+            [selected]: { ...cur, lastStepAt: Date.now(), done: cleaned, total: steps.length },
+          }
+          saveRuns(next)
+          return next
+        })
+      }
+    } else if (res?.ok && action.type === 'playbook-remove-step' && selected) {
+      const removedId = String(action.stepId ?? '')
+      if (removedId) {
+        setCompleted((c) => ({
+          ...c,
+          [selected]: (c[selected] ?? []).filter((id) => id !== removedId),
+        }))
+        setRuns((r) => {
+          const cur = r[selected]
+          if (!cur) return r
+          const nextDone = dedupeIds(cur.done.filter((id) => id !== removedId))
+          const next: Record<string, RunRecord> = {
+            ...r,
+            [selected]: { ...cur, done: nextDone, total: Math.max(0, steps.length - 1) },
+          }
+          saveRuns(next)
+          return next
+        })
+      }
     }
     setBusy(false)
     return res
@@ -123,22 +285,39 @@ export function PlaybooksView() {
     setTitle(''); setDesc(''); setOpen(false)
   }
 
+  const parsedApplies = useMemo(
+    () => nApplies.split(',').map((t) => t.trim()).filter(Boolean),
+    [nApplies],
+  )
+  const appliesTooMany = parsedApplies.length > MAX_APPLIES_TAGS
+
   async function createRunbook() {
+    if (appliesTooMany) {
+      setAuthorMsg(`Too many applies-to tags (${parsedApplies.length}/${MAX_APPLIES_TAGS}). Remove ${parsedApplies.length - MAX_APPLIES_TAGS} tag(s) first.`)
+      return
+    }
     const draft = nSteps.map((s) => ({ title: s.title.trim(), description: s.description.trim() })).filter((s) => s.title)
+    const createdTitle = nTitle.trim()
+    const prevIds = new Set(playbooks.map((p) => p.id))
     setAuthorMsg(null)
     const res = await run({
       type: 'playbook-create',
-      title: nTitle.trim(),
+      title: createdTitle,
       description: nDesc.trim(),
       severity: nSeverity,
-      appliesTo: nApplies.split(',').map((t) => t.trim()).filter(Boolean),
+      appliesTo: parsedApplies,
       steps: draft,
     })
     if (res?.ok) {
+      const explicitId = (res as { playbookId?: string }).playbookId
+      if (explicitId) {
+        setSelected(explicitId)
+        pendingSelectRef.current = null
+      } else {
+        pendingSelectRef.current = { title: createdTitle, prevIds }
+      }
       setAuthoring(false)
       setNTitle(''); setNDesc(''); setNApplies(''); setNSteps([{ title: '', description: '' }])
-      // state refresh lands the new runbook in the slice; jump to the detail
-      setTimeout(() => { void (async () => { /* selected after refresh */ })() }, 0)
     } else {
       setAuthorMsg(res?.message ?? 'Could not create the runbook.')
     }
@@ -146,55 +325,126 @@ export function PlaybooksView() {
 
   async function deleteRunbook() {
     if (!selected || !customMeta) return
+    const targetId = selected
     if (!(await desk.confirm({ title: 'Delete runbook', message: `Delete "${customMeta.title}"? Its ${steps.length} step(s) go with it — this cannot be undone.`, confirmLabel: 'Delete', tone: 'danger' }))) return
-    const res = await run({ type: 'playbook-delete', playbookId: selected })
-    if (res?.ok) { setSelected(null); setCompleted((c) => { const n = { ...c }; delete n[selected!]; return n }) }
+    const res = await run({ type: 'playbook-delete', playbookId: targetId })
+    if (res?.ok) {
+      setSelected(null)
+      setCompleted((c) => { const n = { ...c }; delete n[targetId]; return n })
+      setRuns((r) => { const n = { ...r }; delete n[targetId]; saveRuns(n); return n })
+    }
   }
 
   async function moveStep(stepId: string, dir: 'up' | 'down') {
     await run({ type: 'playbook-move-step', stepId, dir })
   }
 
+  function exportRunbookJson() {
+    if (!live || !pbTitle) return
+    const doneSet = new Set(doneList)
+    const payload = {
+      spec_version: 'cacao-lite-1.0',
+      type: 'playbook',
+      id: live.id,
+      name: pbTitle,
+      description: pbDescription ?? '',
+      severity: pbSeverity,
+      origin: customMeta ? 'authored' : 'canonical',
+      icon: pbIcon,
+      labels: pbAppliesTo,
+      estimated_minutes: estMinutes(steps.length),
+      canonical_step_count: steps.filter((s) => !s.amended).length,
+      amended_step_count: steps.filter((s) => !!s.amended).length,
+      exported_at: new Date().toISOString(),
+      workflow_steps: steps.map((s, idx) => ({
+        step_number: idx + 1,
+        id: s.id,
+        name: s.title,
+        description: s.description,
+        origin: s.amended ? 'authored' : 'canonical',
+        completed: doneSet.has(s.id),
+      })),
+    }
+    const slug = pbTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || live.id
+    downloadText(`runbook-${slug}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8')
+  }
+
   // ---- library (base + authored) ----
   const authored = useMemo(() => playbooks.filter((p) => p.custom), [playbooks])
+  const stepsById = useMemo(() => {
+    const map = new Map<string, PlaybookStep[]>()
+    for (const pb of PLAYBOOKS) map.set(pb.id, pb.steps)
+    for (const p of playbooks) map.set(p.id, p.steps)
+    return map
+  }, [playbooks])
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     const match = (t: string, d: string, applies: string[]) =>
       !q || (t + ' ' + d + ' ' + applies.join(' ')).toLowerCase().includes(q)
     const base = PLAYBOOKS.filter((p) => (sevFilter === 'all' || p.severity === sevFilter) && match(p.title, p.description, p.appliesTo))
     const custom = authored.filter((p) => (sevFilter === 'all' || p.custom!.severity === sevFilter) && match(p.custom!.title, p.custom!.description, p.custom!.appliesTo))
-    return [...base.map((b) => ({ id: b.id, title: b.title, description: b.description, severity: b.severity, icon: b.icon, steps: b.steps.length, isCustom: false as const })), ...custom.map((c) => ({ id: c.id, title: c.custom!.title, description: c.custom!.description, severity: c.custom!.severity, icon: c.custom!.icon, steps: c.steps.length, isCustom: true as const }))]
-  }, [query, sevFilter, authored])
+    return [
+      ...base.map((b) => ({
+        id: b.id,
+        title: b.title,
+        description: b.description,
+        severity: b.severity,
+        icon: b.icon,
+        steps: (stepsById.get(b.id) ?? b.steps).length,
+        isCustom: false as const,
+      })),
+      ...custom.map((c) => ({
+        id: c.id,
+        title: c.custom!.title,
+        description: c.custom!.description,
+        severity: c.custom!.severity,
+        icon: c.custom!.icon,
+        steps: c.steps.length,
+        isCustom: true as const,
+      })),
+    ]
+  }, [query, sevFilter, authored, stepsById])
 
   // ---- v14: live alerts the selected playbook applies to ----
-  // (compiler-safe: everything derived INSIDE the memo from the stable
-  // store refs + module constants — no derived deps at all)
   const matchedAlerts = useMemo(() => {
     if (!selected) return []
     const base = PLAYBOOKS.find((p) => p.id === selected)
     const liveBook = playbooks.find((p) => p.id === selected)
-    const wants = (base?.appliesTo ?? liveBook?.custom?.appliesTo ?? []).map((a) => a.toLowerCase())
-    return alerts
-      .filter((a) => !['Resolved'].includes(a.status))
-      .filter((a) => wants.some((w) => a.type.toLowerCase().includes(w) || w.includes(a.type.toLowerCase()) || a.title.toLowerCase().includes(w)))
-      .slice(0, 6)
+    const wants = base?.appliesTo ?? liveBook?.custom?.appliesTo ?? []
+    return alerts.filter((a) => alertMatchesTags(a, wants)).slice(0, 6)
   }, [selected, playbooks, alerts])
 
-  // ---- v14: aggregate stats ----
-  const totalLibrarySteps = useMemo(() => [...PLAYBOOKS, ...authored.map((a) => ({ steps: a.steps }))].reduce((s, p) => s + p.steps.length, 0), [authored])
+  // ---- v14: aggregate stats (stale/removed step IDs stripped) ----
+  const totalLibrarySteps = useMemo(
+    () => [...PLAYBOOKS.map((p) => stepsById.get(p.id) ?? p.steps), ...authored.map((a) => a.steps)].reduce((s, list) => s + list.length, 0),
+    [authored, stepsById],
+  )
+  const matchedPlaybooksCount = useMemo(
+    () => playbooks.filter((p) => {
+      const wants = p.custom?.appliesTo ?? PLAYBOOKS.find((b) => b.id === p.id)?.appliesTo ?? []
+      return alerts.some((a) => alertMatchesTags(a, wants))
+    }).length,
+    [playbooks, alerts],
+  )
   const stats = useMemo(() => {
-    const allDone = Object.values(completed).reduce((s, l) => s + l.length, 0)
-    const runIds = new Set([...Object.keys(completed).filter((k) => completed[k].length > 0), ...Object.keys(runs).filter((k) => runs[k].done.length > 0)])
-    const fullRuns = [...runIds].filter((id) => {
-      const lib = playbooks.find((p) => p.id === id)
-      const done = completed[id]?.length ?? runs[id]?.done.length ?? 0
-      return lib ? lib.steps.length > 0 && done >= lib.steps.length : false
-    }).length
-    return { allDone, playbooksTouched: runIds.size, fullRuns, totalSteps: totalLibrarySteps }
-  }, [completed, runs, playbooks, totalLibrarySteps])
+    let allDone = 0
+    let fullRuns = 0
+    const touched = new Set<string>()
+    for (const [id, pbSteps] of stepsById.entries()) {
+      const cleanedDone = validDoneForSteps(completed[id], pbSteps)
+      const cleanedRunDone = validDoneForSteps(runs[id]?.done, pbSteps)
+      const best = dedupeIds([...cleanedDone, ...cleanedRunDone])
+      if (best.length > 0) touched.add(id)
+      allDone += best.length
+      if (pbSteps.length > 0 && best.length >= pbSteps.length) fullRuns += 1
+    }
+    return { allDone, playbooksTouched: touched.size, fullRuns, totalSteps: totalLibrarySteps }
+  }, [completed, runs, stepsById, totalLibrarySteps])
 
   const runRecord = selected ? runs[selected] : undefined
-  const authoringValid = nTitle.trim().length >= 3 && nSteps.some((s) => s.title.trim())
+  const runDoneCount = runRecord ? validDoneForSteps(runRecord.done, steps).length : 0
+  const authoringValid = nTitle.trim().length >= 3 && !appliesTooMany && nSteps.some((s) => s.title.trim())
 
   return (
     <div className="space-y-4">
@@ -202,23 +452,75 @@ export function PlaybooksView() {
         <div>
           <h1 className="text-xl font-bold text-sd-ink">Playbooks & Process</h1>
           <p className="text-xs text-sd-sec-mid">
-            SOAR console framing: match runbooks against the live queue, execute step-by-step, track run history — amend the base library, or author runbooks of your own.
+            {libraryTab === 'soar'
+              ? 'SOAR console framing: match runbooks against the live queue, execute step-by-step, track run history — amend the base library, or author runbooks of your own.'
+              : 'Guided L1 / L2 / L3 investigation walkthroughs covering every major alert type, with step checkoffs, pitfalls, and direct Training Lab launch.'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            onClick={() => { setAuthoring((a) => !a); setAuthorMsg(null) }}
-            aria-expanded={authoring}
-            className="h-8 gap-1.5 bg-sd-cobalt text-xs font-bold text-sd-base hover:bg-sd-cobalt-deep"
-            data-soc-guide="playbooks.author"
-          >
-            <FilePlus2 className="h-3.5 w-3.5" /> {authoring ? 'Close author form' : 'New runbook'}
-          </Button>
-          <AiButton onClick={() => void advisor.run({})} busy={advisor.busy} label="AI coverage advisor" />
-        </div>
+        {libraryTab === 'soar' ? (
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              onClick={() => { setAuthoring((a) => !a); setAuthorMsg(null) }}
+              aria-expanded={authoring}
+              className="h-8 gap-1.5 bg-sd-cobalt text-xs font-bold text-sd-base hover:bg-sd-cobalt-deep"
+              data-soc-guide="playbooks.author"
+            >
+              <FilePlus2 className="h-3.5 w-3.5" /> {authoring ? 'Close author form' : 'New runbook'}
+            </Button>
+            <AiButton onClick={() => void advisor.run({})} busy={advisor.busy} label="AI coverage advisor" />
+          </div>
+        ) : null}
       </div>
 
+      {/* Unified dual-library switcher */}
+      <div className="inline-flex rounded-lg border border-sd-line bg-sd-surface/60 p-1" role="tablist" aria-label="Playbook library switcher">
+        <button
+          role="tab"
+          aria-selected={libraryTab === 'soar'}
+          onClick={() => setLibraryTab('soar')}
+          className={cn(
+            'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+            libraryTab === 'soar'
+              ? 'bg-sd-cobalt text-sd-base'
+              : 'text-sd-sec-mid hover:text-sd-ink',
+          )}
+        >
+          <Workflow className="h-3.5 w-3.5" />
+          Operational Runbooks (SOAR)
+          <span className={cn(
+            'rounded px-1.5 py-0.5 font-mono text-[10px]',
+            libraryTab === 'soar' ? 'bg-sd-base/20 text-sd-base' : 'bg-sd-line text-sd-sec-mid',
+          )}>
+            {PLAYBOOKS.length + authored.length}
+          </span>
+        </button>
+        <button
+          role="tab"
+          aria-selected={libraryTab === 'investigation'}
+          onClick={() => setLibraryTab('investigation')}
+          className={cn(
+            'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+            libraryTab === 'investigation'
+              ? 'bg-sd-mint text-sd-base'
+              : 'text-sd-sec-mid hover:text-sd-ink',
+          )}
+        >
+          <FlaskConical className="h-3.5 w-3.5" />
+          Investigation Playbooks (L1/L2/L3)
+          <span className={cn(
+            'rounded px-1.5 py-0.5 font-mono text-[10px]',
+            libraryTab === 'investigation' ? 'bg-sd-base/20 text-sd-base' : 'bg-sd-line text-sd-sec-mid',
+          )}>
+            {INVESTIGATION_PLAYBOOKS_DATA.length}
+          </span>
+        </button>
+      </div>
+
+      {libraryTab === 'investigation' ? (
+        <InvestigationPlaybooks />
+      ) : (
+      <>
       {/* v42: AI coverage advisor panel */}
     {advisor.data || advisor.error ? (
       <AiPanel
@@ -299,8 +601,27 @@ export function PlaybooksView() {
                   </select>
                 </div>
                 <div className="flex-1">
-                  <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Applies to (comma-separated)</div>
-                  <Input value={nApplies} onChange={(e) => setNApplies(e.target.value)} placeholder="AI Security, Cloud Compromise" className="h-8 border-sd-line-soft bg-sd-surface text-xs placeholder:text-sd-sec-dim" />
+                  <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">
+                    <span>Applies to (comma-separated, max {MAX_APPLIES_TAGS})</span>
+                    <span className={cn('font-mono', appliesTooMany ? 'text-sd-sevcrit' : 'text-sd-sec-dim')}>
+                      {parsedApplies.length}/{MAX_APPLIES_TAGS}
+                    </span>
+                  </div>
+                  <Input
+                    value={nApplies}
+                    onChange={(e) => setNApplies(e.target.value)}
+                    placeholder="AI Security, Cloud Compromise"
+                    aria-invalid={appliesTooMany}
+                    className={cn(
+                      'h-8 border-sd-line-soft bg-sd-surface text-xs placeholder:text-sd-sec-dim',
+                      appliesTooMany && 'border-sd-sevcrit-btn-soft',
+                    )}
+                  />
+                  {appliesTooMany ? (
+                    <p className="mt-1 text-[10px] text-sd-sevcrit">
+                      Server stores at most {MAX_APPLIES_TAGS} applies-to tags — remove {parsedApplies.length - MAX_APPLIES_TAGS} tag(s).
+                    </p>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -373,18 +694,15 @@ export function PlaybooksView() {
         <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
           <div className="text-[10px] uppercase tracking-wider text-sd-sec-mid">Matched to live queue</div>
           <div className="mt-1 font-mono text-2xl font-bold text-sd-ink">
-            {playbooks.filter((p) => {
-              const wants = (p.custom?.appliesTo ?? PLAYBOOKS.find((b) => b.id === p.id)?.appliesTo ?? []).map((a) => a.toLowerCase())
-              return wants.length > 0 && alerts.some((a) => a.status !== 'Resolved' && wants.some((w) => a.type.toLowerCase().includes(w)))
-            }).length}
+            {matchedPlaybooksCount}
           </div>
           <div className="text-[10px] text-sd-sec-dim">runbooks with open work</div>
         </div>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-[290px_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[290px_minmax(0,1fr)]">
         {/* library */}
-        <div data-soc-guide="playbooks.library" className="space-y-2">
+        <div data-soc-guide="playbooks.library" className="space-y-2 lg:sticky lg:top-4">
           <div className="flex gap-1.5">
             <div className="relative flex-1">
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sd-sec-dim" />
@@ -405,13 +723,14 @@ export function PlaybooksView() {
               </button>
             ))}
           </div>
-          <div className="max-h-[calc(100vh-330px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface/40">
+          <div className="max-h-[calc(100vh-220px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface/40">
             {filtered.map((p) => {
-              const doneN = (completed[p.id] ?? []).length
+              const pbSteps = stepsById.get(p.id) ?? []
+              const doneN = validDoneForSteps(completed[p.id], pbSteps).length
               return (
                 <button
                   key={p.id}
-                  onClick={() => setSelected(p.id)}
+                  onClick={() => { setSelected(p.id); setExpandedAlertId(null) }}
                   data-pb-id={p.id}
                   className={cn(
                     'w-full border-b border-sd-line/70 border-l-2 px-3 py-3 text-left transition-colors',
@@ -419,9 +738,9 @@ export function PlaybooksView() {
                   )}
                 >
                   <div className="flex items-center gap-2">
-                    {p.isCustom ? <LayoutList className="h-3.5 w-3.5 text-sd-cobalt-text" /> : <BookOpen className="h-3.5 w-3.5 text-sd-sevhigh/80" />}
-                    <span className="text-xs font-semibold text-sd-ink-2">{p.title}</span>
-                    {p.isCustom ? <span className="rounded bg-sd-cobalt/15 px-1 text-[8px] font-bold uppercase text-sd-cobalt-text">authored</span> : null}
+                    {p.isCustom ? <LayoutList className="h-3.5 w-3.5 shrink-0 text-sd-cobalt-text" /> : <BookOpen className="h-3.5 w-3.5 shrink-0 text-sd-sevhigh/80" />}
+                    <span className="truncate text-xs font-semibold text-sd-ink-2">{p.title}</span>
+                    {p.isCustom ? <span className="shrink-0 rounded bg-sd-cobalt/15 px-1 text-[8px] font-bold uppercase text-sd-cobalt-text">authored</span> : null}
                   </div>
                   <div className="mt-1 flex items-center gap-1.5">
                     <SeverityBadge s={p.severity} />
@@ -441,7 +760,7 @@ export function PlaybooksView() {
         </div>
 
         {/* detail */}
-        <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
+        <div className="min-w-0 rounded-lg border border-sd-line bg-sd-surface/40 p-4">
           {!live || !pbTitle ? (
             <EmptyState icon={<BookOpen className="h-10 w-10" />} title="Select a playbook" hint="Run it against a matching live alert in the triage queue — check off steps as you would execute them." />
           ) : (
@@ -459,6 +778,15 @@ export function PlaybooksView() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={exportRunbookJson}
+                    className="h-8 gap-1.5 border-sd-line-soft bg-sd-surface text-xs text-sd-sec-strong hover:border-sd-cobalt/50 hover:text-sd-cobalt-text"
+                    title="Export canonical and custom steps as CACAO-lite JSON"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export JSON
+                  </Button>
                   <Button
                     size="sm"
                     onClick={() => setOpen((o) => !o)}
@@ -488,36 +816,272 @@ export function PlaybooksView() {
                   <History className="h-3.5 w-3.5 text-sd-mint" />
                   <span>
                     Run started {timeAgo(new Date(runRecord.startedAt).toISOString())} · last step {timeAgo(new Date(runRecord.lastStepAt).toISOString())} ·
-                    <span className="font-mono text-sd-sec-strong"> {runRecord.done.length}/{runRecord.total}</span> steps done
+                    <span className="font-mono text-sd-sec-strong"> {runDoneCount}/{steps.length}</span> steps done
                   </span>
-                  {runRecord.done.length >= steps.length && steps.length > 0 ? (
+                  {runDoneCount >= steps.length && steps.length > 0 ? (
                     <span className="ml-auto rounded bg-sd-mint/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-sd-mint-text">run complete</span>
                   ) : null}
                 </div>
               ) : null}
 
-              {/* v14: matched live alerts */}
+              {/* v14: matched live alerts — open slides down in-place so learners study right inside Playbooks */}
               <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-3">
-                <div className="mb-1.5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">
+                <div className="mb-2 flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">
                   <Workflow className="h-3.5 w-3.5 text-sd-sevhigh/80" /> Live queue matches
-                  <span className="font-normal normal-case text-sd-sec-dim">open alerts this runbook applies to</span>
+                  <span className="font-normal normal-case text-sd-sec-dim">open any alert inline to inspect and learn how this runbook applies</span>
                 </div>
                 {matchedAlerts.length ? (
-                  <div className="space-y-1">
-                    {matchedAlerts.map((a) => (
-                      <div key={a.id} className="flex items-center gap-2 rounded border border-sd-line/70 bg-sd-surface/70 px-2 py-1.5">
-                        <SeverityBadge s={a.severity} />
-                        <span className="min-w-0 flex-1 truncate text-[11px] text-sd-sec-strong">{a.title}</span>
-                        <span className="shrink-0 font-mono text-[9px] text-sd-sec-dim">{a.id}</span>
-                        <Button
-                          size="sm" variant="ghost"
-                          className="h-6 shrink-0 gap-1 px-2 text-[10px] text-sd-sevhigh hover:bg-sd-sevhigh-btn/10 hover:text-sd-sevhigh-text"
-                          onClick={() => { setQueueSearch(a.id); setView('triage') }}
+                  <div className="space-y-1.5">
+                    {matchedAlerts.map((a) => {
+                      const isExpanded = expandedAlertId === a.id
+                      const hasExternalSrc = Boolean(a.srcIP && !/^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(a.srcIP))
+                      const allowGuide = guideMode !== 'solo'
+                      const contextualHints = [
+                        a.hostname ? `Host ${a.hostname}` : null,
+                        a.username ? `User ${a.username}` : null,
+                        a.srcIP ? `Source ${a.srcIP}${a.srcPort ? `:${a.srcPort}` : ''}` : null,
+                        a.dstIP ? `Dest ${a.dstIP}${a.dstPort ? `:${a.dstPort}` : ''}` : null,
+                      ].filter((x): x is string => Boolean(x))
+                      return (
+                        <div
+                          key={a.id}
+                          className={cn(
+                            'overflow-hidden rounded-md border transition-colors',
+                            isExpanded
+                              ? 'border-sd-cobalt/50 bg-sd-surface shadow-sm'
+                              : 'border-sd-line/70 bg-sd-surface/70 hover:border-sd-line-soft',
+                          )}
                         >
-                          open <ArrowRight className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    ))}
+                          <div className="flex flex-wrap items-center gap-2 px-2.5 py-2">
+                            <SeverityBadge s={a.severity} />
+                            <button
+                              type="button"
+                              onClick={() => setExpandedAlertId((cur) => (cur === a.id ? null : a.id))}
+                              className="min-w-0 flex-1 truncate text-left text-[11px] font-medium text-sd-sec-strong hover:text-sd-ink"
+                              aria-expanded={isExpanded}
+                            >
+                              {a.title}
+                            </button>
+                            <span className="shrink-0 font-mono text-[9px] text-sd-sec-dim">{a.id}</span>
+                            <Button
+                              size="sm"
+                              variant={isExpanded ? 'secondary' : 'ghost'}
+                              aria-expanded={isExpanded}
+                              aria-controls={`pb-alert-drawer-${a.id}`}
+                              data-pb-alert-toggle={a.id}
+                              className={cn(
+                                'h-6 shrink-0 gap-1 px-2 text-[10px] font-semibold transition-colors',
+                                isExpanded
+                                  ? 'bg-sd-cobalt/15 text-sd-cobalt-text hover:bg-sd-cobalt/20'
+                                  : 'text-sd-sevhigh hover:bg-sd-sevhigh-btn/10 hover:text-sd-sevhigh-text',
+                              )}
+                              onClick={() => setExpandedAlertId((cur) => (cur === a.id ? null : a.id))}
+                            >
+                              {isExpanded ? 'close' : 'open'}
+                              <ChevronDown
+                                className={cn(
+                                  'h-3 w-3 transition-transform duration-200',
+                                  isExpanded && 'rotate-180',
+                                )}
+                              />
+                            </Button>
+                          </div>
+
+                          {/* Smooth CSS slide-down learning drawer */}
+                          <div
+                            id={`pb-alert-drawer-${a.id}`}
+                            aria-hidden={!isExpanded}
+                            className={cn(
+                              'grid transition-[grid-template-rows,opacity] duration-300 ease-out',
+                              isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
+                            )}
+                          >
+                            <div className="overflow-hidden">
+                              <div className="space-y-3 border-t border-sd-line bg-sd-surface2/60 p-3">
+                                {/* Metadata badges */}
+                                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                                  <Badge variant="outline" className="border-sd-line-soft bg-sd-surface text-[9px] text-sd-sec-strong">{a.type}</Badge>
+                                  <Badge variant="outline" className="border-sd-line-soft bg-sd-surface text-[9px] text-sd-sec">{a.source}</Badge>
+                                  {a.category ? <Badge variant="outline" className="border-sd-line-soft bg-sd-surface text-[9px] text-sd-sec">{a.category}</Badge> : null}
+                                  <Badge variant="outline" className="border-sd-line-soft bg-sd-surface text-[9px] text-sd-sec">{a.status}</Badge>
+                                  {a.detectionRule ? <span className="rounded bg-sd-line/70 px-1.5 py-0.5 font-mono text-[9px] text-sd-sec-strong">{a.detectionRule}</span> : null}
+                                  {a.mitreId ? (
+                                    <span className="rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-sd-cobalt-text">
+                                      {a.mitreId}{a.mitreName ? ` · ${a.mitreName}` : ''}
+                                    </span>
+                                  ) : null}
+                                  <span className="ml-auto text-[9px] text-sd-sec-dim">{timeAgo(a.createdAt)}</span>
+                                </div>
+
+                                {/* What happened */}
+                                <div className="space-y-1">
+                                  <div className="text-[9.5px] font-bold uppercase tracking-wider text-sd-sec-mid">What this alert is reporting</div>
+                                  <p className="text-[11.5px] leading-relaxed text-sd-ink-2">{a.description}</p>
+                                </div>
+
+                                {/* Affected context (clickable pivots stay in-module via drawer) */}
+                                <div className="grid gap-2 sm:grid-cols-3">
+                                  <div className="rounded border border-sd-line/80 bg-sd-surface/80 p-2">
+                                    <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">
+                                      <Server className="h-3 w-3" /> Host / Asset
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => a.hostname && openEntityPivot({ kind: 'host', value: a.hostname })}
+                                      disabled={!a.hostname}
+                                      className="mt-1 block truncate font-mono text-[11px] font-semibold text-sd-ink-2 hover:text-sd-cobalt-text hover:underline disabled:no-underline"
+                                    >
+                                      {a.hostname || '—'}
+                                    </button>
+                                    {a.assetRole ? <div className="truncate text-[9.5px] text-sd-sec-dim">{a.assetRole}</div> : null}
+                                  </div>
+                                  <div className="rounded border border-sd-line/80 bg-sd-surface/80 p-2">
+                                    <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">
+                                      <User className="h-3 w-3" /> Account
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => a.username && openEntityPivot({ kind: 'user', value: a.username })}
+                                      disabled={!a.username}
+                                      className="mt-1 block truncate font-mono text-[11px] font-semibold text-sd-ink-2 hover:text-sd-cobalt-text hover:underline disabled:no-underline"
+                                    >
+                                      {a.username || '—'}
+                                    </button>
+                                    {a.networkZone ? <div className="truncate text-[9.5px] text-sd-sec-dim">Zone: {a.networkZone}</div> : null}
+                                  </div>
+                                  <div className="rounded border border-sd-line/80 bg-sd-surface/80 p-2">
+                                    <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">
+                                      <Globe className="h-3 w-3" /> Network Flow
+                                    </div>
+                                    <div className="mt-1 flex flex-wrap items-center gap-1 font-mono text-[10.5px] font-semibold text-sd-ink-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => a.srcIP && openEntityPivot({ kind: 'ip', value: a.srcIP })}
+                                        disabled={!a.srcIP}
+                                        className="hover:text-sd-cobalt-text hover:underline disabled:no-underline"
+                                      >
+                                        {a.srcIP || '—'}
+                                      </button>
+                                      <span className="text-sd-sec-dim">→</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => a.dstIP && openEntityPivot({ kind: 'ip', value: a.dstIP })}
+                                        disabled={!a.dstIP}
+                                        className="hover:text-sd-cobalt-text hover:underline disabled:no-underline"
+                                      >
+                                        {a.dstIP || '—'}
+                                      </button>
+                                    </div>
+                                    <div className="text-[9.5px] text-sd-sec-dim">
+                                      {a.protocol || '—'}{a.dstPort ? ` · port ${a.dstPort}` : ''}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Raw telemetry snippet */}
+                                {a.rawLog ? (
+                                  <div className="space-y-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider text-sd-sec-mid">
+                                        <Terminal className="h-3 w-3" /> Raw telemetry sample
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => copyRawLog(a.id, a.rawLog)}
+                                        className="inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec hover:border-sd-cobalt/50 hover:text-sd-ink"
+                                      >
+                                        {copiedAlertId === a.id ? <Check className="h-2.5 w-2.5 text-sd-mint" /> : <Copy className="h-2.5 w-2.5" />}
+                                        {copiedAlertId === a.id ? 'Copied' : 'Copy'}
+                                      </button>
+                                    </div>
+                                    <pre className="max-h-36 overflow-auto whitespace-pre-wrap break-all rounded border border-sd-line bg-sd-surface p-2 font-mono text-[10px] leading-relaxed text-sd-sec-strong">
+                                      {a.rawLog}
+                                    </pre>
+                                  </div>
+                                ) : null}
+
+                                {/* Guided analyst briefing (spoiler-free, hidden in Solo mode) */}
+                                {allowGuide && a.triageGuide ? (
+                                  <div className="flex items-start gap-2 rounded border border-sd-mint/25 bg-sd-mint/5 p-2.5 text-[11px] leading-relaxed text-sd-sec-strong">
+                                    <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-mint" />
+                                    <div>
+                                      <div className="text-[9.5px] font-bold uppercase tracking-wider text-sd-mint-text">What to check first</div>
+                                      <p className="mt-0.5">{a.triageGuide}</p>
+                                    </div>
+                                  </div>
+                                ) : null}
+
+                                {/* How this runbook walks through THIS alert */}
+                                <div className="space-y-1.5 rounded border border-sd-line bg-sd-surface/80 p-2.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-1">
+                                    <span className="text-[9.5px] font-bold uppercase tracking-wider text-sd-sec-mid">
+                                      How “{pbTitle}” applies to {a.id}
+                                    </span>
+                                    {contextualHints.length ? (
+                                      <span className="font-mono text-[9px] text-sd-sec-dim">
+                                        {contextualHints.slice(0, 3).join(' · ')}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <ol className="space-y-1.5">
+                                    {steps.map((st, idx) => {
+                                      const stDone = doneList.includes(st.id)
+                                      return (
+                                        <li key={st.id} className="flex items-start gap-2 text-[10.5px]">
+                                          <button
+                                            type="button"
+                                            disabled={stDone || busy}
+                                            onClick={() => !stDone && void run({ type: 'playbook-step', playbookId: live.id, stepId: st.id })}
+                                            className="mt-0.5 shrink-0"
+                                            aria-label={stDone ? 'Step complete' : `Complete step ${idx + 1}`}
+                                          >
+                                            {stDone
+                                              ? <CheckCircle2 className="h-3.5 w-3.5 text-sd-mint" />
+                                              : <Circle className="h-3.5 w-3.5 text-sd-sec-dim hover:text-sd-cobalt-text" />}
+                                          </button>
+                                          <div className="min-w-0">
+                                            <span className="mr-1.5 font-mono text-[9.5px] font-bold text-sd-sevhigh/80">{String(idx + 1).padStart(2, '0')}</span>
+                                            <span className={cn('font-semibold', stDone ? 'text-sd-sec-mid line-through' : 'text-sd-ink-2')}>{st.title}:</span>{' '}
+                                            <span className="text-sd-sec-mid">{st.description}</span>
+                                          </div>
+                                        </li>
+                                      )
+                                    })}
+                                  </ol>
+                                </div>
+
+                                {/* Optional secondary links (never forced redirect) */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sd-line/70 pt-2">
+                                  <span className="text-[10px] text-sd-sec-dim">
+                                    Verify evidence before deciding — this panel stays neutral and never reveals the verdict.
+                                  </span>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {hasExternalSrc ? (
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-6 gap-1 border-sd-line-soft bg-sd-surface px-2 text-[10px] text-sd-sec-strong hover:border-sd-cobalt/50 hover:text-sd-cobalt-text"
+                                        onClick={() => { setIntelSeed({ value: a.srcIP, from: a.id }); setView('intel') }}
+                                      >
+                                        <Globe className="h-3 w-3" /> Check {a.srcIP} in Intel
+                                      </Button>
+                                    ) : null}
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-6 gap-1 px-2 text-[10px] text-sd-sec-mid hover:text-sd-ink"
+                                      onClick={() => { setQueueSearch(a.id); setView('triage') }}
+                                    >
+                                      Go to Alert Triage <ExternalLink className="h-2.5 w-2.5" />
+                                    </Button>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 text-[11px] text-sd-sec-dim">
@@ -552,81 +1116,77 @@ export function PlaybooksView() {
               <div>
                 <div className="mb-1 flex items-center justify-between text-[10px] text-sd-sec-mid">
                   <span className="flex items-center gap-1"><ListChecks className="h-3 w-3" /> Run progress</span>
-                  <span className="font-mono">{doneList.filter((id) => steps.some((s) => s.id === id)).length}/{steps.length}</span>
+                  <span className="font-mono">{doneList.length}/{steps.length}</span>
                 </div>
                 <Progress value={pct} className="h-1.5 bg-sd-line" />
               </div>
 
-              <ScrollArea data-soc-guide="playbooks.steps" className="max-h-[calc(100vh-560px)] pr-1">
-                <div className="space-y-1.5">
-                  {steps.map((s, i) => {
-                    const done = doneList.includes(s.id)
-                    const canMove = s.amended
-                    // v222 P1-11: three visible step states — done (mint),
-                    // NEXT UP (cobalt accent: the first undone step is where
-                    // the run resumes), pending (muted). failed/needs-approval
-                    // have no backing data in the run model yet — deferred
-                    // honestly, never faked.
-                    const nextUp = !done && steps.findIndex((x) => !doneList.includes(x.id)) === i
-                    return (
-                      <div key={s.id} className={cn('flex gap-3 rounded-lg border p-3 transition-colors',
-                        done ? 'border-sd-mint/25 bg-sd-mint/5'
-                          : nextUp ? 'border-sd-cobalt-deep/40 bg-sd-cobalt/[0.06]'
-                            : 'border-sd-line bg-sd-surface/50')}>
-                        <button
-                          onClick={() => !done && void run({ type: 'playbook-step', playbookId: live.id, stepId: s.id })}
-                          disabled={done || busy}
-                          className="mt-0.5 shrink-0"
-                          aria-label={done ? 'Step complete' : 'Mark step complete'}
-                        >
-                          {done ? <CheckCircle2 className="h-4 w-4 text-sd-mint" /> : nextUp ? <CircleDot className="h-4 w-4 text-sd-cobalt-text" /> : <Circle className="h-4 w-4 text-sd-sec-dim hover:text-sd-sevhigh" />}
-                        </button>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className={cn('font-mono text-[10px] font-bold', done ? 'text-sd-sec-dim' : nextUp ? 'text-sd-cobalt-text' : 'text-sd-sevhigh/80')}>{String(i + 1).padStart(2, '0')}</span>
-                            <span className={cn('text-xs font-semibold', done ? 'text-sd-sec-mid' : 'text-sd-ink-2')}>{s.title}</span>
-                            {nextUp ? <span className="rounded border border-sd-cobalt-deep/40 bg-sd-cobalt/10 px-1 font-mono text-[8px] font-bold uppercase tracking-wider text-sd-cobalt-text">next up</span> : null}
-                            {s.amended ? (
-                              <Badge variant="outline" className="border-sd-mint/40 text-[8px] uppercase text-sd-mint-text">authored</Badge>
-                            ) : null}
-                          </div>
-                          <div className="mt-0.5 text-[11px] leading-relaxed text-sd-sec-mid">{s.description}</div>
+              {/* Natural flowing steps list — fixes the fixed max-h overflow collision with Library coverage */}
+              <div data-soc-guide="playbooks.steps" className="space-y-1.5">
+                {steps.map((s, i) => {
+                  const done = doneList.includes(s.id)
+                  const canMove = s.amended
+                  // v222 P1-11: three visible step states — done (mint),
+                  // NEXT UP (cobalt accent), pending (muted).
+                  const nextUp = !done && steps.findIndex((x) => !doneList.includes(x.id)) === i
+                  return (
+                    <div key={s.id} className={cn('flex gap-3 rounded-lg border p-3 transition-colors',
+                      done ? 'border-sd-mint/25 bg-sd-mint/5'
+                        : nextUp ? 'border-sd-cobalt-deep/40 bg-sd-cobalt/[0.06]'
+                          : 'border-sd-line bg-sd-surface/50')}>
+                      <button
+                        onClick={() => !done && void run({ type: 'playbook-step', playbookId: live.id, stepId: s.id })}
+                        disabled={done || busy}
+                        className="mt-0.5 shrink-0"
+                        aria-label={done ? 'Step complete' : 'Mark step complete'}
+                      >
+                        {done ? <CheckCircle2 className="h-4 w-4 text-sd-mint" /> : nextUp ? <CircleDot className="h-4 w-4 text-sd-cobalt-text" /> : <Circle className="h-4 w-4 text-sd-sec-dim hover:text-sd-sevhigh" />}
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={cn('font-mono text-[10px] font-bold', done ? 'text-sd-sec-dim' : nextUp ? 'text-sd-cobalt-text' : 'text-sd-sevhigh/80')}>{String(i + 1).padStart(2, '0')}</span>
+                          <span className={cn('text-xs font-semibold', done ? 'text-sd-sec-mid' : 'text-sd-ink-2')}>{s.title}</span>
+                          {nextUp ? <span className="rounded border border-sd-cobalt-deep/40 bg-sd-cobalt/10 px-1 font-mono text-[8px] font-bold uppercase tracking-wider text-sd-cobalt-text">next up</span> : null}
+                          {s.amended ? (
+                            <Badge variant="outline" className="border-sd-mint/40 text-[8px] uppercase text-sd-mint-text">authored</Badge>
+                          ) : null}
                         </div>
-                        {canMove ? (
-                          <div className="flex shrink-0 flex-col gap-0.5">
-                            <button
-                              onClick={() => void moveStep(s.id, 'up')}
-                              disabled={busy}
-                              className="text-sd-sec-dim transition-colors hover:text-sd-cobalt-text disabled:opacity-30"
-                              title="Move authored step up"
-                              aria-label={`Move step ${i + 1} up`}
-                            >
-                              <ArrowUp className="h-3 w-3" />
-                            </button>
-                            <button
-                              onClick={() => void moveStep(s.id, 'down')}
-                              disabled={busy}
-                              className="text-sd-sec-dim transition-colors hover:text-sd-cobalt-text disabled:opacity-30"
-                              title="Move authored step down"
-                              aria-label={`Move step ${i + 1} down`}
-                            >
-                              <ArrowDown className="h-3 w-3" />
-                            </button>
-                            <button
-                              onClick={() => void run({ type: 'playbook-remove-step', stepId: s.id })}
-                              disabled={busy}
-                              className="text-sd-sec-dim transition-colors hover:text-sd-sevcrit disabled:opacity-30"
-                              title="Remove authored step"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
-                          </div>
-                        ) : null}
+                        <div className="mt-0.5 text-[11px] leading-relaxed text-sd-sec-mid">{s.description}</div>
                       </div>
-                    )
-                  })}
-                </div>
-              </ScrollArea>
+                      {canMove ? (
+                        <div className="flex shrink-0 flex-col gap-0.5">
+                          <button
+                            onClick={() => void moveStep(s.id, 'up')}
+                            disabled={busy}
+                            className="text-sd-sec-dim transition-colors hover:text-sd-cobalt-text disabled:opacity-30"
+                            title="Move authored step up"
+                            aria-label={`Move step ${i + 1} up`}
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            onClick={() => void moveStep(s.id, 'down')}
+                            disabled={busy}
+                            className="text-sd-sec-dim transition-colors hover:text-sd-cobalt-text disabled:opacity-30"
+                            title="Move authored step down"
+                            aria-label={`Move step ${i + 1} down`}
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                          </button>
+                          <button
+                            onClick={() => void run({ type: 'playbook-remove-step', stepId: s.id })}
+                            disabled={busy}
+                            className="text-sd-sec-dim transition-colors hover:text-sd-sevcrit disabled:opacity-30"
+                            title="Remove authored step"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
 
               <div className="flex items-start gap-2 border-t border-sd-line pt-3 text-[10px] leading-relaxed text-sd-sec-dim">
                 <Plus className="mt-0.5 h-3 w-3 shrink-0" />
@@ -640,11 +1200,15 @@ export function PlaybooksView() {
       {/* v14 + BATCH 6: library-wide progress footer */}
       <Panel title="Library coverage" right={<span className="flex items-center gap-1 text-[10px] text-sd-sec-dim"><TrendingUp className="h-3 w-3" /> steps executed per runbook</span>}>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {[...PLAYBOOKS.map((p) => ({ id: p.id, title: p.title, steps: p.steps.length, isCustom: false })), ...authored.map((p) => ({ id: p.id, title: p.custom!.title, steps: p.steps.length, isCustom: true }))].map((p) => {
-            const doneN = (completed[p.id] ?? []).length
+          {[
+            ...PLAYBOOKS.map((p) => ({ id: p.id, title: p.title, steps: (stepsById.get(p.id) ?? p.steps).length, isCustom: false })),
+            ...authored.map((p) => ({ id: p.id, title: p.custom!.title, steps: p.steps.length, isCustom: true })),
+          ].map((p) => {
+            const pbSteps = stepsById.get(p.id) ?? []
+            const doneN = validDoneForSteps(completed[p.id], pbSteps).length
             const pct2 = Math.round((doneN / Math.max(p.steps, 1)) * 100)
             return (
-              <button key={p.id} onClick={() => setSelected(p.id)} data-pb-cover={p.id} className="rounded border border-sd-line bg-sd-surface/60 p-2.5 text-left transition-colors hover:border-sd-sevhigh-btn/40">
+              <button key={p.id} onClick={() => { setSelected(p.id); setExpandedAlertId(null) }} data-pb-cover={p.id} className="rounded border border-sd-line bg-sd-surface/60 p-2.5 text-left transition-colors hover:border-sd-sevhigh-btn/40">
                 <div className="flex items-center justify-between gap-1">
                   <span className="truncate text-[10px] font-semibold text-sd-sec-strong">{p.title}{p.isCustom ? <span className="ml-1 text-sd-cobalt-text">✎</span> : null}</span>
                   <span className={cn('shrink-0 font-mono text-[10px] font-bold', pct2 === 100 ? 'text-sd-mint' : pct2 > 0 ? 'text-sd-sevhigh' : 'text-sd-sec-dim')}>{pct2}%</span>
@@ -657,6 +1221,8 @@ export function PlaybooksView() {
           })}
         </div>
       </Panel>
+      </>
+      )}
       {desk.dialog}
     </div>
   )

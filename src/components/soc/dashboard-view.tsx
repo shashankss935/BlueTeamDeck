@@ -24,11 +24,13 @@ import {
 import {
   Flame, Radar, Timer, Target, TrendingUp, ChevronRight, ShieldCheck,
   AlarmClock, Hourglass, Activity, ClipboardList, BookMarked, BookOpen, Share2, Check, Play,
+  Download, Search, X, Hand,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AlertView } from '@/lib/soc/store'
 import { SLA_MIN, ageMinutes, fmtSlaMin as fmtMin } from '@/lib/soc/sla'
-import { floorCounts, alertMetrics, metricsDenominator } from '@/lib/soc/shared/floor-counts'
+import { floorCounts, alertMetrics } from '@/lib/soc/shared/floor-counts'
+import { csvSafeCell } from '@/lib/soc/shared/csv'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import type { TrainingSelection } from '@/lib/soc/training/types'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
@@ -246,13 +248,13 @@ export function DashboardView() {
   // one of ITS slices changes (alerts/metrics/incidents/net rings...), not
   // on every unrelated store set() (the 250ms SSE coalescer used to
   // re-render this tree up to ~144×/min while live).
-  const { alerts, metrics, metricsHistory, progress, incidents, netHistory, engine, setView, act, shift, selectAlert, selectIncident, pushNotif, guideMode, seatMode, estateMode } = useSoc(
+  const { alerts, metrics, metricsHistory, progress, incidents, netHistory, engine, setView, act, shift, selectAlert, selectIncident, guideMode, seatMode, estateMode } = useSoc(
     useShallow((s) => ({
       alerts: s.alerts, metrics: s.metrics, metricsHistory: s.metricsHistory,
       progress: s.progress, incidents: s.incidents, netHistory: s.netHistory,
       engine: s.engine, setView: s.setView, act: s.act, shift: s.shift,
       selectAlert: s.selectAlert, selectIncident: s.selectIncident,
-      pushNotif: s.pushNotif, guideMode: s.guideMode,
+      guideMode: s.guideMode,
       seatMode: s.seatMode, estateMode: s.estateMode,
     })),
   )
@@ -264,9 +266,13 @@ export function DashboardView() {
   const [trendSeries, setTrendSeries] = useState<Set<'open' | 'critical' | 'accuracy' | 'incidents' | 'mttdSec' | 'mttrSec' | 'pool' | 'xp'>>(new Set(['open', 'critical', 'accuracy']))
   // v33: trend window — 30m / 1h / 4h / everything retained (samples are 1/min)
   const [trendRange, setTrendRange] = useState<'30m' | '1h' | '4h' | 'all'>('all')
+  // Priority Queue quick filters & inline Claim state
+  const [queueSev, setQueueSev] = useState<'All' | 'Critical' | 'High' | 'Medium'>('All')
+  const [pqSearch, setPqSearch] = useState('')
+  const [claimingId, setClaimingId] = useState<string | null>(null)
 
-  // keep relative ages fresh
-  const [, setTick] = useState(0)
+  // keep relative ages fresh and advance quiet 5-min timeline buckets
+  const [tick, setTick] = useState(0)
   useEffect(() => {
     const iv = setInterval(() => setTick((t) => t + 1), 15000)
     return () => clearInterval(iv)
@@ -293,24 +299,63 @@ export function DashboardView() {
   // v32: priority queue — capped per severity (3× Critical, 2× High,
   // 1× Medium) so the top of the queue mirrors a real floor’s mix instead
   // of five near-identical rows, then ranked by SLA pressure.
-  const slaRows = useMemo<SlaRow[]>(() => {
-    const open = alerts.filter((a) => !['Resolved'].includes(a.status) && SLA_MIN[a.severity])
-    const rows = open
+  const allSlaRows = useMemo<SlaRow[]>(() => {
+    return alerts
+      .filter((a) => !['Resolved'].includes(a.status) && SLA_MIN[a.severity])
       .map((a) => {
         const slaMin = SLA_MIN[a.severity]
         const ageMin = ageMinutes(a)
         const pct = Math.min(100, (ageMin / slaMin) * 100)
         return { alert: a, ageMin, slaMin, pct, breached: ageMin >= slaMin }
       })
+      .sort((x, y) => y.pct - x.pct)
+  }, [alerts, tick])
+
+  const slaRows = useMemo<SlaRow[]>(() => {
     const cap: Record<string, number> = { Critical: 3, High: 2, Medium: 1 }
     const picked: SlaRow[] = []
     for (const sev of ['Critical', 'High', 'Medium']) {
-      picked.push(...rows.filter((r) => r.alert.severity === sev).sort((x, y) => y.pct - x.pct).slice(0, cap[sev]))
+      picked.push(...allSlaRows.filter((r) => r.alert.severity === sev).slice(0, cap[sev]))
     }
     return picked.sort((x, y) => y.pct - x.pct)
-  }, [alerts])
+  }, [allSlaRows])
+
+  const filteredSlaRows = useMemo<SlaRow[]>(() => {
+    const q = pqSearch.trim().toLowerCase()
+    if (queueSev === 'All' && !q) return slaRows
+    return allSlaRows
+      .filter((r) => queueSev === 'All' || r.alert.severity === queueSev)
+      .filter((r) => {
+        if (!q) return true
+        return (
+          r.alert.title.toLowerCase().includes(q)
+          || r.alert.id.toLowerCase().includes(q)
+          || (r.alert.hostname ?? '').toLowerCase().includes(q)
+          || (r.alert.source ?? '').toLowerCase().includes(q)
+          || (r.alert.username ?? '').toLowerCase().includes(q)
+        )
+      })
+      .slice(0, 12)
+  }, [allSlaRows, slaRows, queueSev, pqSearch])
+
+  const slaCounts = useMemo(() => ({
+    All: allSlaRows.length,
+    Critical: allSlaRows.filter((r) => r.alert.severity === 'Critical').length,
+    High: allSlaRows.filter((r) => r.alert.severity === 'High').length,
+    Medium: allSlaRows.filter((r) => r.alert.severity === 'Medium').length,
+  }), [allSlaRows])
 
   const slaBreaches = slaRows.filter((r) => r.breached).length
+
+  const claimAlert = async (alertId: string) => {
+    if (claimingId) return
+    setClaimingId(alertId)
+    try {
+      await act({ type: 'investigate', alertId })
+    } finally {
+      setClaimingId((cur) => (cur === alertId ? null : cur))
+    }
+  }
 
   const timeline = useMemo(() => {
     // bucket alerts per 15s for last 5 min
@@ -325,7 +370,7 @@ export function DashboardView() {
       t: new Date(b * 15000).toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' }),
       alerts: count,
     }))
-  }, [alerts])
+  }, [alerts, tick])
 
   const level = progress ? levelFor(progress.xp + labXp) : null
   const recent = alerts.slice(0, 12)
@@ -384,6 +429,95 @@ export function DashboardView() {
   }
   const mttdSpark = hist.slice(-20).map((s) => s.mttdSec).filter((v): v is number => v != null)
 
+  const downloadBlob = (content: string, filename: string, mime: string) => {
+    const blob = new Blob([content], { type: mime })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  }
+
+  const stampForFile = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+
+  const exportShiftCsv = () => {
+    const row = (cells: readonly unknown[]) => cells.map(csvSafeCell).join(',')
+    const lines: string[] = [
+      row(['Section', 'Field', 'Severity', 'Status', 'Owner', 'Asset', 'AgeMin', 'SlaMin', 'Value']),
+      row(['KPI', 'Critical open', 'Critical', 'Open', '', '', '', '', critical]),
+      row(['KPI', 'High open', 'High', 'Open', '', '', '', '', high]),
+      row(['KPI', 'Total open', '', 'Open', '', '', '', '', metrics?.openAlerts ?? canonDash.open]),
+      row(['KPI', 'Active incidents', '', 'Active', '', '', '', '', metrics?.activeIncidents ?? activeIncidents.length]),
+      row(['KPI', 'MTTD (s)', '', '', '', '', '', '', metrics?.mttdSec ?? '']),
+      row(['KPI', 'MTTR (s)', '', '', '', '', '', '', metrics?.mttrSec ?? '']),
+      row(['KPI', 'Accuracy %', '', '', '', '', '', '', progress?.totalTriages ? (metrics?.accuracy ?? 0) : '']),
+      row(['Shift', 'Active', '', shift?.active ? 'active' : 'idle', '', '', '', '', shift?.startedAt ?? '']),
+      row(['Shift', 'Triaged during shift', '', '', '', '', '', '', shift?.triageDuringShift ?? 0]),
+      row(['Shift', 'Correct during shift', '', '', '', '', '', '', shift?.correctDuringShift ?? 0]),
+    ]
+    if (handover.data) {
+      lines.push(row(['Handover', 'Headline', '', '', '', '', '', '', handover.data.headline]))
+      lines.push(row(['Handover', 'Note', '', '', '', '', '', '', handover.data.note]))
+      for (const c of handover.data.carryover) lines.push(row(['Handover', 'Carryover', '', '', '', '', '', '', c]))
+      for (const r of handover.data.risks) lines.push(row(['Handover', 'Risk', '', '', '', '', '', '', r]))
+    }
+    for (const r of filteredSlaRows) {
+      lines.push(row([
+        'PriorityQueue',
+        r.alert.title,
+        r.alert.severity,
+        r.alert.status,
+        ownerOf(r.alert).label,
+        r.alert.hostname ?? '',
+        Math.round(r.ageMin),
+        r.slaMin,
+        r.alert.id,
+      ]))
+    }
+    downloadBlob(lines.join('\r\n'), `blueteamdeck-shift-${stampForFile()}.csv`, 'text/csv;charset=utf-8')
+  }
+
+  const exportShiftJson = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      kpis: {
+        criticalOpen: critical,
+        highOpen: high,
+        openAlerts: metrics?.openAlerts ?? canonDash.open,
+        activeIncidents: metrics?.activeIncidents ?? activeIncidents.length,
+        mttdSec: metrics?.mttdSec ?? null,
+        mttrSec: metrics?.mttrSec ?? null,
+        accuracy: progress?.totalTriages ? (metrics?.accuracy ?? 0) : null,
+        totalTriages: progress?.totalTriages ?? 0,
+      },
+      priorityQueue: filteredSlaRows.map((r) => ({
+        id: r.alert.id,
+        severity: r.alert.severity,
+        status: r.alert.status,
+        title: r.alert.title,
+        hostname: r.alert.hostname ?? null,
+        source: r.alert.source,
+        owner: ownerOf(r.alert).label,
+        ageMin: Math.round(r.ageMin),
+        slaMin: r.slaMin,
+        breached: r.breached,
+      })),
+      shift: shift ?? null,
+      handover: handover.data
+        ? {
+            headline: handover.data.headline,
+            note: handover.data.note,
+            carryover: handover.data.carryover,
+            risks: handover.data.risks,
+          }
+        : null,
+    }
+    downloadBlob(JSON.stringify(payload, null, 2), `blueteamdeck-shift-${stampForFile()}.json`, 'application/json;charset=utf-8')
+  }
+
   return (
     <div className="space-y-4">
       {/* header row */}
@@ -400,7 +534,25 @@ export function DashboardView() {
             {engine.effectiveTier?.source === 'session' ? <span className="ml-0.5 text-[10px] text-sd-cobalt-text">(session)</span> : null}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex overflow-hidden rounded-lg border border-sd-line bg-sd-surface">
+            <button
+              type="button"
+              onClick={exportShiftCsv}
+              className="press inline-flex h-8.5 items-center gap-1.5 px-3 text-xs font-medium text-sd-ink-2 transition-colors hover:bg-sd-surface2 hover:text-sd-ink"
+              title="Download shift snapshot as formula-safe CSV"
+            >
+              <Download className="h-3.5 w-3.5 text-sd-sec-mid" aria-hidden /> Export Shift Snapshot
+            </button>
+            <button
+              type="button"
+              onClick={exportShiftJson}
+              className="press inline-flex h-8.5 items-center border-l border-sd-line px-2.5 font-mono text-[10.5px] font-semibold text-sd-sec-mid transition-colors hover:bg-sd-surface2 hover:text-sd-cobalt-text"
+              title="Download shift snapshot as JSON"
+            >
+              JSON
+            </button>
+          </div>
           <Button size="sm" className="press h-8.5 rounded-lg bg-sd-orange-btn px-3.5 text-xs font-semibold text-sd-on-orange shadow-sm hover:opacity-90" onClick={() => setView('triage')}>
             <Radar className="mr-1.5 h-3.5 w-3.5" /> Open Alert Triage
           </Button>
@@ -501,38 +653,92 @@ export function DashboardView() {
         }
         right={slaBreaches ? <span className="rounded bg-sd-sevcrit-btn-soft/15 px-2 py-0.5 text-[10px] font-bold uppercase text-sd-sevcrit">{slaBreaches} breached</span> : <span className="text-[10px] text-sd-mint">all within SLA</span>}
       >
-        {slaRows.length ? (
-          <div className="overflow-x-auto">
-          <div className="divide-y divide-sd-line/50 md:min-w-[640px]">
-            <div className="hidden md:grid md:grid-cols-[96px_minmax(0,1fr)_120px_96px_204px] items-center gap-x-3 border-b border-sd-line/80 px-3 pb-2 font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-sd-sec-dim">
-              <span>Severity</span>
-              <span>Detection</span>
-              <span >Asset</span>
-              <span >Owner</span>
-              <span className="text-right">Age · SLA</span>
-            </div>
-            {slaRows.map((r) => {
-              const owner = ownerOf(r.alert)
+        <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-sd-line/60 pb-2.5">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter priority queue by severity">
+            {(['All', 'Critical', 'High', 'Medium'] as const).map((sev) => {
+              const active = queueSev === sev
               return (
                 <button
+                  key={sev}
+                  type="button"
+                  onClick={() => setQueueSev(sev)}
+                  className={cn(
+                    'press inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10.5px] font-semibold transition-colors',
+                    active
+                      ? sev === 'Critical'
+                        ? 'border-sd-sevcrit/50 bg-sd-sevcrit/12 text-sd-sevcrit'
+                        : sev === 'High'
+                          ? 'border-sd-orange-btn/50 bg-sd-orange-btn/12 text-sd-orange-ink'
+                          : sev === 'Medium'
+                            ? 'border-sd-sevhigh/50 bg-sd-sevhigh/12 text-sd-sevhigh'
+                            : 'border-sd-cobalt/50 bg-sd-cobalt/15 text-sd-cobalt-text'
+                      : 'border-sd-line bg-sd-surface2/60 text-sd-sec-mid hover:text-sd-ink',
+                  )}
+                >
+                  <span>{sev}</span>
+                  <span className="font-mono text-[10px] tabular-nums opacity-80">{slaCounts[sev]}</span>
+                </button>
+              )
+            })}
+          </div>
+          <div className="relative ml-auto min-w-[180px] flex-1 sm:max-w-[260px]">
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sd-sec-dim" aria-hidden />
+            <input
+              type="search"
+              value={pqSearch}
+              onChange={(e) => setPqSearch(e.target.value)}
+              placeholder="Search detection, host, sensor…"
+              aria-label="Filter priority queue"
+              className="h-7 w-full rounded-md border border-sd-line bg-sd-surface2/70 pl-7 pr-6 text-[11px] text-sd-ink placeholder:text-sd-sec-dim focus:border-sd-cobalt focus:outline-none"
+            />
+            {pqSearch ? (
+              <button
+                type="button"
+                onClick={() => setPqSearch('')}
+                aria-label="Clear priority queue search"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-sd-sec-dim hover:text-sd-ink"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            ) : null}
+          </div>
+        </div>
+        {filteredSlaRows.length ? (
+          <div className="overflow-x-auto">
+          <div className="divide-y divide-sd-line/50 md:min-w-[640px]">
+            <div className="hidden md:grid md:grid-cols-[90px_minmax(0,1fr)_110px_84px_290px] items-center gap-x-3 border-b border-sd-line/80 px-3 pb-2 font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-sd-sec-dim">
+              <span>Severity</span>
+              <span>Detection</span>
+              <span>Asset</span>
+              <span>Owner</span>
+              <span className="text-right">Age · SLA · Actions</span>
+            </div>
+            {filteredSlaRows.map((r) => {
+              const owner = ownerOf(r.alert)
+              const canClaim = r.alert.status === 'New'
+              const isClaiming = claimingId === r.alert.id
+              return (
+                <div
                   key={r.alert.id}
-                  onClick={() => { selectAlert(r.alert.id); setView('triage') }}
-                  title={`Open ${r.alert.id} in the triage workspace`}
-                  className="row-enter group relative flex w-full flex-col gap-2 px-3 py-2.5 text-left transition-colors hover:bg-sd-surface2/70 md:grid md:grid-cols-[96px_minmax(0,1fr)_120px_96px_204px] md:items-center md:gap-x-3"
+                  className="row-enter group relative flex w-full flex-col gap-2 px-3 py-2.5 text-left transition-colors hover:bg-sd-surface2/70 md:grid md:grid-cols-[90px_minmax(0,1fr)_110px_84px_290px] md:items-center md:gap-x-3"
                 >
                   {/* severity rail */}
                   <span aria-hidden className={cn('absolute inset-y-0 left-0 w-0.5', RAIL[r.alert.severity] ?? 'bg-sd-sec-dim')} />
                   <span><SeverityBadge s={r.alert.severity} /></span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-xs font-medium text-sd-ink-2">{r.alert.title}</span>
-                    {/* mobile: asset/sensor ride along under the detection name */}
+                  <button
+                    type="button"
+                    onClick={() => { selectAlert(r.alert.id); setView('triage') }}
+                    title={`Open ${r.alert.id} in the triage workspace`}
+                    className="min-w-0 text-left"
+                  >
+                    <span className="block truncate text-xs font-medium text-sd-ink-2 group-hover:text-sd-cobalt-text">{r.alert.title}</span>
                     <span className="block truncate font-mono text-[10px] text-sd-sec-dim">{r.alert.hostname} · {r.alert.source}</span>
-                  </span>
+                  </button>
                   <span className="hidden truncate font-mono text-[11px] text-sd-sec md:block">{r.alert.hostname}</span>
                   <span className={cn('hidden truncate text-[11.5px] font-medium md:block', owner.tone)}>{owner.label}</span>
-                  <span className="flex items-center justify-between gap-2 md:justify-end">
+                  <span className="flex flex-wrap items-center justify-between gap-2 md:flex-nowrap md:justify-end">
                     <span className={cn('text-[11px] font-medium md:hidden', owner.tone)}>{owner.label}</span>
-                    <span className="flex items-center gap-2 whitespace-nowrap">
+                    <span className="flex items-center gap-1.5 whitespace-nowrap">
                       <span className="font-mono text-[10.5px] tabular-nums text-sd-sec-mid">{fmtMin(r.ageMin)}</span>
                       {r.breached ? (
                         <span className="whitespace-nowrap rounded bg-sd-sevcrit-btn-soft/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sd-sevcrit">BREACHED +{fmtMin(r.ageMin - r.slaMin)}</span>
@@ -541,25 +747,40 @@ export function DashboardView() {
                           {fmtMin(r.slaMin - r.ageMin)} left
                         </span>
                       )}
-                      <span className="hidden h-1.5 w-12 overflow-hidden rounded-full bg-sd-surface3 lg:block">
-                        <span
-                          className={cn(
-                            'block h-full rounded-full transition-[width] duration-500',
-                            r.breached ? 'sla-bar-hot bg-sd-sevcrit-btn' : r.pct > 70 ? 'sla-bar-hot bg-sd-orange-btn' : r.pct > 60 ? 'bg-sd-orange-btn' : 'bg-sd-mint',
-                          )}
-                          style={{ width: `${r.pct}%` }}
-                        />
-                      </span>
-                      <ChevronRight className="h-3.5 w-3.5 text-sd-cobalt-text opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden />
+                      {canClaim ? (
+                        <button
+                          type="button"
+                          disabled={isClaiming}
+                          onClick={(e) => { e.stopPropagation(); void claimAlert(r.alert.id) }}
+                          className="press inline-flex h-6 items-center gap-1 rounded border border-sd-line bg-sd-surface px-1.5 text-[10px] font-semibold text-sd-ink-2 transition-colors hover:border-sd-cobalt hover:text-sd-cobalt-text disabled:opacity-50"
+                          title={`Claim ${r.alert.id} and start investigation`}
+                        >
+                          <Hand className="h-2.5 w-2.5" aria-hidden />
+                          {isClaiming ? '…' : 'Claim'}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => { selectAlert(r.alert.id); setView('triage') }}
+                        className="press inline-flex h-6 items-center gap-0.5 rounded border border-sd-cobalt/35 bg-sd-cobalt/10 px-1.5 text-[10px] font-semibold text-sd-cobalt-text transition-colors hover:bg-sd-cobalt/20"
+                        title={`Triage ${r.alert.id}`}
+                      >
+                        Triage
+                        <ChevronRight className="h-2.5 w-2.5" aria-hidden />
+                      </button>
                     </span>
                   </span>
-                </button>
+                </div>
               )
             })}
           </div>
           </div>
         ) : (
-          <EmptyState icon={<ShieldCheck className="h-7 w-7" />} title="No time-sensitive alerts open" hint="Critical and High alerts land here with live SLA countdowns." />
+          <EmptyState
+            icon={<ShieldCheck className="h-7 w-7" />}
+            title={allSlaRows.length ? 'No matching priority alerts' : 'No time-sensitive alerts open'}
+            hint={allSlaRows.length ? 'Try clearing the search query or switching back to All severities.' : 'Critical and High alerts land here with live SLA countdowns.'}
+          />
         )}
       </Panel>
 
@@ -789,8 +1010,8 @@ export function DashboardView() {
                   critical: s.critical,
                   accuracy: s.accuracy,
                   incidents: s.incidents,
-                  mttdSec: s.mttdSec ?? 0,
-                  mttrSec: s.mttrSec ?? 0,
+                  mttdSec: s.mttdSec ?? null,
+                  mttrSec: s.mttrSec ?? null,
                   pool: s.pool,
                   xp: s.xp,
                 }))} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
@@ -809,8 +1030,8 @@ export function DashboardView() {
                   {trendSeries.has('critical') ? <Area yAxisId="left" type="monotone" dataKey="critical" name="Open Criticals" stroke="var(--sev-critical)" strokeWidth={1.5} fill="var(--sev-critical)" fillOpacity={0.05} /> : null}
                   {trendSeries.has('accuracy') ? <Area yAxisId="right" type="monotone" dataKey="accuracy" name="Accuracy %" stroke="var(--color-sd-cobalt-deep)" strokeWidth={1.5} fill="var(--color-sd-cobalt-deep)" fillOpacity={0.04} /> : null}
                   {trendSeries.has('incidents') ? <Area yAxisId="left" type="monotone" dataKey="incidents" name="Active incidents" stroke="var(--sev-high)" strokeWidth={1.5} fill="var(--sev-high)" fillOpacity={0.05} /> : null}
-                  {trendSeries.has('mttdSec') ? <Area yAxisId="left" type="monotone" dataKey="mttdSec" name="MTTD (s)" stroke="var(--sev-verified)" strokeWidth={1.5} fill="var(--sev-verified)" fillOpacity={0.04} /> : null}
-                  {trendSeries.has('mttrSec') ? <Area yAxisId="left" type="monotone" dataKey="mttrSec" name="MTTR (s)" stroke="var(--sev-verified)" strokeWidth={1.5} fill="var(--sev-verified)" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('mttdSec') ? <Area yAxisId="left" type="monotone" dataKey="mttdSec" name="MTTD (s)" connectNulls={false} stroke="var(--sev-verified)" strokeWidth={1.5} fill="var(--sev-verified)" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('mttrSec') ? <Area yAxisId="left" type="monotone" dataKey="mttrSec" name="MTTR (s)" connectNulls={false} stroke="var(--sev-verified)" strokeWidth={1.5} strokeDasharray="4 3" fill="var(--sev-verified)" fillOpacity={0.02} /> : null}
                   {trendSeries.has('pool') ? <Area yAxisId="left" type="monotone" dataKey="pool" name="Pool size" stroke="var(--color-sd-cobalt-mid)" strokeWidth={1.5} fill="var(--color-sd-cobalt-mid)" fillOpacity={0.04} /> : null}
                   {trendSeries.has('xp') ? <Area yAxisId="left" type="monotone" dataKey="xp" name="XP total" stroke="var(--color-sd-orange-btn)" strokeWidth={1.5} fill="var(--color-sd-orange-btn)" fillOpacity={0.04} /> : null}
                 </AreaChart>
@@ -903,7 +1124,13 @@ export function DashboardView() {
                 <TrendingUp className="mr-1 h-3.5 w-3.5" /> View career report
               </Button>
             </div>
-          ) : null}
+          ) : (
+            <EmptyState
+              icon={<TrendingUp className="h-6 w-6" />}
+              title="Loading analyst standing"
+              hint="XP, streak, and progression sync once the platform responds."
+            />
+          )}
         </Panel>
 
         {/* recent alerts (wide) */}

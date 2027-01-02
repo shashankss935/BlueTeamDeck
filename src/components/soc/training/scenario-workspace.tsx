@@ -653,11 +653,64 @@ export function ReportCard({ report, onBack, onRetry, onOpenDetections, onFollow
 
 /* ---------------- main workspace ---------------- */
 
+const HINT_STORAGE_PREFIX = 'soc-training-hints-v1:'
+
+function readStoredHints(instanceId: string): Record<string, string[]> {
+  if (typeof window === 'undefined') return {}
+  try {
+    const raw = window.localStorage.getItem(`${HINT_STORAGE_PREFIX}${instanceId}`)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const out: Record<string, string[]> = {}
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (Array.isArray(v)) out[k] = v.filter((item): item is string => typeof item === 'string')
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+function writeStoredHints(instanceId: string, hints: Record<string, string[]>) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(`${HINT_STORAGE_PREFIX}${instanceId}`, JSON.stringify(hints))
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+function clearStoredHints(instanceId: string) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.removeItem(`${HINT_STORAGE_PREFIX}${instanceId}`)
+  } catch {
+    /* ignore */
+  }
+}
+
+function inferEntityPivotKind(value: string, focus?: PlatformAlert): 'ip' | 'host' | 'user' | 'domain' | 'hash' {
+  const match = focus?.entities?.find((e) => e.value === value)
+  if (match) {
+    if (match.type === 'ip') return 'ip'
+    if (match.type === 'host' || match.type === 'container') return 'host'
+    if (match.type === 'account' || match.type === 'mailbox' || match.type === 'cloud-account') return 'user'
+    if (match.type === 'domain') return 'domain'
+    if (match.type === 'file' && /^[a-f0-9]{32,64}$/i.test(value)) return 'hash'
+  }
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(value)) return 'ip'
+  if (/^[a-f0-9]{32,64}$/i.test(value)) return 'hash'
+  if (value.includes('@') || (focus?.username && value === focus.username)) return 'user'
+  if (value.includes('.') && !/\s/.test(value)) return 'domain'
+  return 'host'
+}
+
 export function ScenarioWorkspace({ instance, initialAlerts, onAbandon, onBack }: {
   instance: ScenarioInstance & { decisions: DecisionDTO[] }
   initialAlerts?: Record<string, PlatformAlert>
   onAbandon: () => void
-  onBack: () => void
+  onBack: () => void | Promise<void>
 }) {
   const [alerts, setAlerts] = useState<Record<string, PlatformAlert>>(() => initialAlerts ?? {})
   const [alertErrors, setAlertErrors] = useState<Record<string, string>>({})
@@ -668,13 +721,24 @@ export function ScenarioWorkspace({ instance, initialAlerts, onAbandon, onBack }
   const [hints, setHints] = useState<Record<string, string[]>>({})
   const [report, setReport] = useState<ScenarioReport | null>(null)
   const [decisions, setDecisions] = useState<DecisionDTO[]>(instance.decisions)
-  const { refresh, setView } = useSoc(useShallow((s) => ({ refresh: s.refresh, setView: s.setView })))
+  const { refresh, setView, openEntityPivot } = useSoc(useShallow((s) => ({
+    refresh: s.refresh,
+    setView: s.setView,
+    openEntityPivot: s.openEntityPivot,
+  })))
   const sel = instance.selection
   const answered = decisions.filter((d) => d.answered)
   const current = decisions.find((d) => !d.answered)
   const totalPts = decisions.reduce((s, d) => s + d.points, 0)
   const earnedPts = answered.reduce((s, d) => s + (d.earned ?? 0), 0)
   const allAnswered = !current
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setHints(readStoredHints(instance.id))
+    }, 0)
+    return () => window.clearTimeout(t)
+  }, [instance.id])
 
   useEffect(() => {
     alertsRef.current = alerts
@@ -736,7 +800,11 @@ export function ScenarioWorkspace({ instance, initialAlerts, onAbandon, onBack }
       })
       const res = (await r.json()) as { ok: boolean; hint?: string; used?: number }
       if (res.ok && res.hint) {
-        setHints((h) => ({ ...h, [d.id]: [...(h[d.id] ?? []), res.hint!] }))
+        setHints((h) => {
+          const next = { ...h, [d.id]: [...(h[d.id] ?? []), res.hint!] }
+          writeStoredHints(instance.id, next)
+          return next
+        })
         setDecisions((list) => list.map((x) => (x.id === d.id ? { ...x, hintsRevealed: res.used } : x)))
       }
     } finally {
@@ -752,8 +820,51 @@ export function ScenarioWorkspace({ instance, initialAlerts, onAbandon, onBack }
         body: JSON.stringify({ type: 'complete' }),
       })
       const res = (await r.json()) as { ok: boolean; report?: ScenarioReport }
-      if (res.ok && res.report) setReport(res.report)
+      if (res.ok && res.report) {
+        clearStoredHints(instance.id)
+        setReport(res.report)
+      }
       void refresh()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function handleEntityPivot(value: string) {
+    const trimmed = value.trim()
+    if (!trimmed) return
+    const target = Object.values(alerts).find((a) => {
+      if (a.id === focusId) return false
+      if (a.srcIP === trimmed || a.dstIP === trimmed || a.hostname === trimmed || a.username === trimmed) return true
+      if ((a.entities ?? []).some((e) => e.value === trimmed)) return true
+      return Boolean(a.rawLog?.includes(trimmed))
+    })
+    if (target) {
+      setFocusId(target.id)
+      return
+    }
+    openEntityPivot({ kind: inferEntityPivotKind(trimmed, alerts[focusId]), value: trimmed })
+  }
+
+  function handleAbandon() {
+    clearStoredHints(instance.id)
+    onAbandon()
+  }
+
+  async function handleFollow(selection: ScenarioReport['nextUp'][number]['selection']) {
+    if (busy) return
+    setBusy(true)
+    try {
+      const r = await fetch('/api/soc/training', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'start', selection }),
+      })
+      if (!r.ok) return
+      clearStoredHints(instance.id)
+      setHints({})
+      setReport(null)
+      await onBack()
     } finally {
       setBusy(false)
     }
@@ -798,10 +909,10 @@ export function ScenarioWorkspace({ instance, initialAlerts, onAbandon, onBack }
     return (
       <ReportCard
         report={report}
-        onBack={onBack}
-        onRetry={() => { setReport(null); onBack() }}
+        onBack={() => void onBack()}
+        onRetry={() => { setReport(null); void onBack() }}
         onOpenDetections={() => { setView('detections') }}
-        onFollow={(selection) => { onBack(); void fetch('/api/soc/training', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'start', selection }) }).then(() => window.location.reload()) }}
+        onFollow={(selection) => { void handleFollow(selection) }}
       />
     )
   }
@@ -824,7 +935,7 @@ export function ScenarioWorkspace({ instance, initialAlerts, onAbandon, onBack }
             <div className="font-mono text-sm font-bold text-sd-mint-text">{answered.length}/{decisions.length} <span className="text-[10px] text-sd-sec-dim">decisions</span></div>
             <div className="font-mono text-[10px] text-sd-sec-mid">{earnedPts}/{totalPts} pts</div>
           </div>
-          <Button size="sm" variant="outline" onClick={onAbandon} className="h-7 border-sd-line-soft bg-sd-surface text-[10px] text-sd-sec hover:border-sd-sevcrit-btn-soft/50 hover:text-sd-sevcrit">
+          <Button size="sm" variant="outline" onClick={handleAbandon} className="h-7 border-sd-line-soft bg-sd-surface text-[10px] text-sd-sec hover:border-sd-sevcrit-btn-soft/50 hover:text-sd-sevcrit">
             <Flag className="mr-1 h-3 w-3" /> Abandon
           </Button>
         </div>
@@ -897,7 +1008,7 @@ export function ScenarioWorkspace({ instance, initialAlerts, onAbandon, onBack }
                     <pre className="terminal-sd max-h-48 overflow-auto whitespace-pre-wrap p-3 text-[11px] leading-relaxed">{focus.rawLog}</pre>
                   </div>
                 </TabsContent>
-                <TabsContent value="entities"><EntitiesTab a={focus} all={Object.values(alerts)} onPivot={(v) => setFocusId(focusId)} /></TabsContent>
+                <TabsContent value="entities"><EntitiesTab a={focus} all={Object.values(alerts)} onPivot={handleEntityPivot} /></TabsContent>
                 <TabsContent value="logs"><LogsTab a={focus} /></TabsContent>
                 {ev?.email ? <TabsContent value="email"><EmailTab e={ev.email} /></TabsContent> : null}
                 {ev?.identity ? <TabsContent value="identity"><IdentityTab e={ev.identity} /></TabsContent> : null}
@@ -967,8 +1078,13 @@ export function ScenarioWorkspace({ instance, initialAlerts, onAbandon, onBack }
                     disabled={busy}
                     className="mt-2 inline-flex items-center gap-1 rounded border border-sd-sevhigh-btn-yellow/30 bg-sd-sevhigh-btn-yellow/10 px-2 py-1 text-[10px] font-semibold text-sd-sevhigh hover:bg-sd-sevhigh-btn-yellow/20"
                   >
-                    <Lightbulb className="h-3 w-3" /> Request hint ({(hints[current.id]?.length ?? 0)}/{current.hints.length})
+                    <Lightbulb className="h-3 w-3" /> Request hint ({Math.max(hints[current.id]?.length ?? 0, current.hintsRevealed ?? 0)}/{current.hints.length})
                   </button>
+                ) : null}
+                {(current.hintsRevealed ?? 0) > (hints[current.id]?.length ?? 0) ? (
+                  <p className="mt-1 text-[9.5px] text-sd-sec-dim">
+                    {current.hintsRevealed! - (hints[current.id]?.length ?? 0)} earlier hint{(current.hintsRevealed! - (hints[current.id]?.length ?? 0)) === 1 ? '' : 's'} used in a previous browser session.
+                  </p>
                 ) : null}
                 {(hints[current.id] ?? []).map((h, i) => (
                   <p key={i} className="mt-1.5 rounded border border-sd-sevhigh-btn-yellow/20 bg-sd-sevhigh-btn-yellow/5 px-2 py-1.5 text-[10px] leading-relaxed text-sd-sec"><span className="font-semibold text-sd-sevhigh-btn-yellow/80">Hint {i + 1}:</span> {h}</p>

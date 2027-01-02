@@ -16,9 +16,11 @@ import { Input } from '@/components/ui/input'
 import { Panel, SeverityBadge, EmptyState, timeAgo } from './bits'
 import { AiPanel, useAiTask } from './ai/ai-kit'
 import type {  ColdcaseReviewData  } from '@/lib/soc/ai-task-types'
+import { downloadText } from '@/lib/soc/report-export'
 import { cn } from '@/lib/utils'
 import {
   Archive, RotateCcw, Snowflake, CheckCircle2, Lock, ChevronRight, FileSearch, Search, Sparkles,
+  Download, FileJson, FileText, AlertTriangle,
 } from 'lucide-react'
 
 interface ColdCaseDTO {
@@ -39,11 +41,32 @@ interface ColdCaseDTO {
   estate?: string | null
 }
 
+function buildArchiveMarkdown(cases: ColdCaseDTO[]): string {
+  const lines: string[] = [
+    '# Cold Case Archive Export',
+    '',
+    `- Exported: ${new Date().toISOString()}`,
+    `- Cases included: ${cases.length}`,
+    '',
+    '| ID | Status | Severity | Category | Title | Age (d) | Sealed | Reason |',
+    '|---|---|---|---|---|---:|---|---|',
+  ]
+  const esc = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ')
+  for (const c of cases) {
+    lines.push(`| ${esc(c.id)} | ${c.status} | ${c.severity} | ${esc(c.category)} | ${esc(c.title)} | ${c.ageDays} | ${c.sealedAt} | ${esc(c.reason)} |`)
+  }
+  return lines.join('\n')
+}
+
 export function ColdcaseView() {
   const { setView, pushNotif, selectAlert } = useSoc(useShallow((s) => ({ setView: s.setView, pushNotif: s.pushNotif, selectAlert: s.selectAlert })))
   const [cases, setCases] = useState<ColdCaseDTO[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [dossierId, setDossierId] = useState<string | null>(null)
   // v42: AI case consultant — per case, verdict-safe snapshot story
   const consult = useAiTask<ColdcaseReviewData>('coldcase-review')
   const [consultId, setConsultId] = useState<string | null>(null)
@@ -59,42 +82,96 @@ export function ColdcaseView() {
 
   const load = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const r = await fetch('/api/soc/coldcase', { cache: 'no-store' })
-      const j = (await r.json()) as { cases?: ColdCaseDTO[] }
+      const j = (await r.json().catch(() => ({}))) as { cases?: ColdCaseDTO[]; error?: string; message?: string }
+      if (!r.ok) {
+        const msg = j.message ?? j.error ?? `Failed to load archive (HTTP ${r.status})`
+        setLoadError(msg)
+        setCases([])
+        pushNotif('warn', msg)
+        return
+      }
       setCases(j.cases ?? [])
+      setSelectedIds((prev) => {
+        const coldIds = new Set((j.cases ?? []).filter((c) => c.status === 'cold').map((c) => c.id))
+        const next = new Set<string>()
+        for (const id of prev) if (coldIds.has(id)) next.add(id)
+        return next
+      })
     } catch {
+      const msg = 'Failed to load cold case archive — the API did not respond.'
+      setLoadError(msg)
       setCases([])
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [pushNotif])
 
   useEffect(() => { void load() }, [load])
 
   async function reopen(id: string) {
-    if (busyId) return
+    if (busyId || bulkBusy) return
     setBusyId(id)
     try {
       const r = await fetch('/api/soc/coldcase', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ type: 'reopen', id }),
       })
-      const j = (await r.json()) as { ok: boolean; message: string; alertId?: string }
-      if (j.ok) {
-        pushNotif('info', j.message)
-        // v33: deep-link — reopen lands you IN the fresh alert, not just the queue
-        if (j.alertId) selectAlert(j.alertId)
-        setView('triage')
-      } else {
-        pushNotif('warn', j.message)
+      const j = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string; error?: string; alertId?: string }
+      if (!r.ok || !j.ok) {
+        pushNotif('warn', j.message ?? j.error ?? `Reopen failed (HTTP ${r.status})`)
         void load()
+        return
       }
+      pushNotif('info', j.message ?? 'Cold case reopened and added to triage queue.')
+      // v33: deep-link — reopen lands you IN the fresh alert, not just the queue
+      if (j.alertId) selectAlert(j.alertId)
+      setView('triage')
     } catch {
       pushNotif('warn', 'Reopen failed — the archive API did not respond.')
     } finally {
       setBusyId(null)
     }
+  }
+
+  async function bulkReopen() {
+    const ids = [...selectedIds]
+    if (!ids.length || bulkBusy || busyId) return
+    setBulkBusy(true)
+    let okCount = 0
+    const errors: string[] = []
+    for (const id of ids) {
+      try {
+        const r = await fetch('/api/soc/coldcase', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ type: 'reopen', id }),
+        })
+        const j = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string; error?: string }
+        if (r.ok && j.ok) okCount++
+        else errors.push(j.message ?? j.error ?? `${id}: HTTP ${r.status}`)
+      } catch {
+        errors.push(`${id}: network error`)
+      }
+    }
+    setBulkBusy(false)
+    setSelectedIds(new Set())
+    if (okCount > 0) {
+      pushNotif('info', `Bulk reopened ${okCount}/${ids.length} cold case${ids.length === 1 ? '' : 's'}${errors.length ? ` (${errors.length} failed: ${errors[0]})` : ''}`)
+    } else {
+      pushNotif('warn', `Bulk reopen failed — ${errors[0] ?? 'no cases could be reopened'}`)
+    }
+    await load()
+  }
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
   }
 
   const cold = cases.filter((c) => c.status === 'cold')
@@ -110,12 +187,29 @@ export function ColdcaseView() {
       if (needle && !`${c.title} ${c.category} ${c.reason} ${c.severity}`.toLowerCase().includes(needle)) return false
       return true
     })
-    const sevRank = (s: string) => ['Critical', 'High', 'Medium', 'Low', 'Info'].indexOf(s)
+    const sevRank = (s: string) => {
+      const idx = ['Critical', 'High', 'Medium', 'Low', 'Info'].indexOf(s)
+      return idx === -1 ? 99 : idx
+    }
     if (sort === 'oldest') list = [...list].sort((a, b) => a.sealedAt.localeCompare(b.sealedAt))
     else if (sort === 'newest') list = [...list].sort((a, b) => b.sealedAt.localeCompare(a.sealedAt))
     else list = [...list].sort((a, b) => sevRank(a.severity) - sevRank(b.severity) || a.sealedAt.localeCompare(b.sealedAt))
     return list
   }, [cases, q, statusFilter, sevFilter, sort])
+
+  const visibleColdIds = useMemo(() => visible.filter((c) => c.status === 'cold').map((c) => c.id), [visible])
+  const allVisibleColdSelected = visibleColdIds.length > 0 && visibleColdIds.every((id) => selectedIds.has(id))
+
+  const exportMarkdown = () => {
+    downloadText(`cold-cases-${new Date().toISOString().slice(0, 10)}.md`, buildArchiveMarkdown(visible), 'text/markdown;charset=utf-8')
+  }
+  const exportJson = () => {
+    downloadText(
+      `cold-cases-${new Date().toISOString().slice(0, 10)}.json`,
+      JSON.stringify({ exportedAt: new Date().toISOString(), count: visible.length, cases: visible }, null, 2),
+      'application/json;charset=utf-8',
+    )
+  }
 
   return (
     <div className="space-y-4">
@@ -126,18 +220,40 @@ export function ColdcaseView() {
             <Archive className="h-5 w-5 text-sd-cobalt-text" /> Cold Cases
           </h1>
           <p className="text-xs text-sd-sec-mid">
-            True positives that aged out of the queue unresolved — stale IOCs, evidence that went quiet. Reopen one and it comes back with fresh intel.
+            Unresolved alerts sealed from the live queue across all verdict types — stale IOCs, evidence that went quiet. Reopen one and it comes back with fresh intel.
           </p>
         </div>
-        <div className="flex items-center gap-2 font-mono text-[10px] text-sd-sec-mid">
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-sd-sec-mid">
           <span className="rounded border border-sd-line bg-sd-surface/60 px-2 py-1">{cold.length} cold</span>
           <span className="rounded border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/5 px-2 py-1 text-sd-cobalt-text">{open.length} reopened</span>
           <span className="rounded border border-sd-mint/25 bg-sd-mint/5 px-2 py-1 text-sd-mint">{done.length} resolved</span>
+          <Button
+            size="sm" variant="outline" disabled={!visible.length}
+            onClick={exportMarkdown}
+            className="h-7 gap-1 border-sd-line-soft bg-sd-surface px-2 font-sans text-[10px] hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text"
+          >
+            <Download className="h-3 w-3" /> Export .md
+          </Button>
+          <Button
+            size="sm" variant="outline" disabled={!visible.length}
+            onClick={exportJson}
+            className="h-7 gap-1 border-sd-line-soft bg-sd-surface px-2 font-sans text-[10px] hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text"
+          >
+            <FileJson className="h-3 w-3" /> Export .json
+          </Button>
         </div>
       </div>
 
       {loading ? (
         <Panel><p className="p-4 text-center text-xs text-sd-sec-mid">Opening the archive…</p></Panel>
+      ) : loadError ? (
+        <Panel>
+          <div className="flex flex-col items-center gap-2 p-6 text-center">
+            <AlertTriangle className="h-7 w-7 text-sd-sevcrit" />
+            <div className="text-xs font-semibold text-sd-ink">{loadError}</div>
+            <Button size="sm" variant="outline" onClick={() => void load()} className="h-7 text-xs">Retry</Button>
+          </div>
+        </Panel>
       ) : !cases.length ? (
         <Panel>
           <EmptyState

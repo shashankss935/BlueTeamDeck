@@ -117,6 +117,7 @@ export function HomeView() {
   const [tourDone, setTourDone] = useState(false)
   const [lastView, setLastView] = useState<SocView | null>(null)
   const [dailyDone, setDailyDone] = useState(true)
+  const [huntDone, setHuntDone] = useState(false)
   const guide = useAiTask<HomeGuideData>('home-guide')
 
   useEffect(() => {
@@ -137,6 +138,18 @@ export function HomeView() {
       .catch(() => setDailyDone(true))
   }, [])
 
+  useEffect(() => {
+    let alive = true
+    fetch('/api/soc/hunt', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() as Promise<{ sessions?: unknown[]; active?: unknown }> : null))
+      .then((d) => {
+        if (!alive) return
+        setHuntDone(Boolean(d?.active) || (Array.isArray(d?.sessions) && d.sessions.length > 0))
+      })
+      .catch(() => { if (alive) setHuntDone(false) })
+    return () => { alive = false }
+  }, [])
+
   const isAdmin = user?.role === 'ADMIN'
   const visibleGroups = QUICK_GROUPS.map((g) => ({
     ...g,
@@ -147,7 +160,7 @@ export function HomeView() {
     tour: tourDone,
     triage: (progress?.totalTriages ?? 0) > 0,
     lab: labXp > 0,
-    hunt: (progress?.shiftCount ?? 0) > 0,
+    hunt: huntDone,
   }
   const doneCount = Object.values(doneMap).filter(Boolean).length
   const firstVisit = totalXp === 0 && doneCount === 0

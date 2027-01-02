@@ -182,13 +182,66 @@ const REGISTRARS = ['NameSilo, LLC', 'Namecheap Inc.', 'Porkbun LLC', 'GoDaddy.c
 
 // ---------- curated lookup ----------
 
-function curatedHits(query: string): Ioc[] {
+function ipv4ToUint(ip: string): number | null {
+  if (!RE_IPV4.test(ip)) return null
+  const parts = ip.split('.').map(Number)
+  if (parts.some((p) => p < 0 || p > 255)) return null
+  return ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0
+}
+
+function ipInCidr(ip: string, cidr: string): boolean {
+  const slash = cidr.indexOf('/')
+  if (slash === -1) return false
+  const base = cidr.slice(0, slash)
+  const bits = Number(cidr.slice(slash + 1))
+  if (!Number.isInteger(bits) || bits < 0 || bits > 32) return false
+  const ipNum = ipv4ToUint(ip)
+  const baseNum = ipv4ToUint(base)
+  if (ipNum === null || baseNum === null) return false
+  if (bits === 0) return true
+  const mask = (~0 << (32 - bits)) >>> 0
+  return (ipNum & mask) === (baseNum & mask)
+}
+
+export function matchesCuratedIoc(query: string, ioc: Ioc): boolean {
   const q = query.trim().toLowerCase()
+  const v = ioc.value.trim().toLowerCase()
+  if (!q || !v) return false
+  if (v === q) return true
+
+  if (ioc.type === 'IP') {
+    if (v.includes('/')) return ipInCidr(q, v)
+    return false
+  }
+
+  if (ioc.type === 'Domain') {
+    const qHost = RE_URL.test(q) ? hostOf(q) : RE_EMAIL.test(q) ? (q.split('@')[1] ?? '') : q
+    if (!qHost || !RE_DOMAIN.test(qHost)) return false
+    return qHost === v || qHost.endsWith(`.${v}`)
+  }
+
+  if (ioc.type === 'URL') {
+    if (!RE_URL.test(q)) return false
+    try {
+      const qu = new URL(q)
+      const vu = new URL(v)
+      return (
+        qu.hostname.toLowerCase() === vu.hostname.toLowerCase() &&
+        (qu.pathname === vu.pathname || (vu.pathname !== '/' && qu.pathname.startsWith(`${vu.pathname}/`)))
+      )
+    } catch {
+      return false
+    }
+  }
+
+  // Hash / Email require exact match (already checked above)
+  return false
+}
+
+function curatedHits(query: string): Ioc[] {
+  const q = query.trim()
   if (!q) return []
-  return IOCS.filter((i) => {
-    const v = i.value.toLowerCase()
-    return v === q || v.includes(q) || q.includes(v)
-  })
+  return IOCS.filter((i) => matchesCuratedIoc(q, i))
 }
 
 // Engine infrastructure pools — hard-linked so enriching an indicator

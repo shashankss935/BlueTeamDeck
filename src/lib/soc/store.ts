@@ -5,6 +5,7 @@
 // ============================================================
 
 import { db } from '@/lib/db'
+import { csvSafeCell } from './shared/csv'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { scrubPreVerdictAlert, scrubRawLogSpoilersShared, type EngineAlert, type GroundTruth, type GradingRecord, type Severity, type AlertStatus } from '@/lib/soc/shared/ids'
 import { workedIncidentSeed, WORKED_INCIDENT_ID } from '@/lib/soc/shared/case-seeds'
@@ -2841,17 +2842,13 @@ export async function getVmFindingDetail(id: string): Promise<VmFindingDetail | 
 
 export async function vmExportCsv(): Promise<string> {
   const st = await vmStateExport()
-  const esc = (v: unknown) => {
-    const t = String(v ?? '')
-    return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
-  }
   const header = ['id', 'cve', 'title', 'severity', 'cvss', 'epss_pct', 'kev', 'exploit_maturity', 'asset', 'ip', 'tier', 'owner_team', 'zone', 'exposure', 'port', 'status', 'assigned_to', 'vpr', 'sla_days', 'age_days', 'due_in_days', 'first_seen', 'last_seen', 'resolved_at']
   const rows = st.findings.map((f) => [
     f.id, f.cve ?? '', f.title, f.severity, f.cvss, f.epss ?? '', f.kev ? 'KEV' : '', f.exploitMaturity ?? '',
     f.hostname, f.ip, f.tier, f.ownerTeam, f.zone, f.internetFacing ? 'internet' : 'internal', `${f.port}/${f.proto}`,
     f.status, f.assignedTo ?? '', f.vpr, f.slaDays, f.ageDays, f.dueInDays, f.firstSeen, f.lastSeen, f.resolvedAt ?? '',
   ])
-  return [header, ...rows].map((r) => r.map(esc).join(',')).join('\r\n')
+  return [header, ...rows].map((r) => r.map(csvSafeCell).join(',')).join('\r\n')
 }
 
 // ---------------- academy ----------------

@@ -131,7 +131,17 @@ export function GraphCanvas({
           const a = nodes[i]!, b = nodes[j]!
           let dx = b.x - a.x, dy = b.y - a.y
           let d2 = dx * dx + dy * dy
-          if (d2 < 1) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d2 = 1 }
+          if (d2 < 1) {
+            const s1 = `${a.id}|${b.id}|1`
+            const s2 = `${a.id}|${b.id}|2`
+            let h1 = 2166136261
+            let h2 = 2166136261
+            for (let k = 0; k < s1.length; k++) { h1 ^= s1.charCodeAt(k); h1 = Math.imul(h1, 16777619) }
+            for (let k = 0; k < s2.length; k++) { h2 ^= s2.charCodeAt(k); h2 = Math.imul(h2, 16777619) }
+            dx = ((h1 >>> 0) / 0xffffffff) - 0.5
+            dy = ((h2 >>> 0) / 0xffffffff) - 0.5
+            d2 = dx * dx + dy * dy || 1
+          }
           const d = Math.sqrt(d2)
           const rep = (2600 * sim.alpha) / d2
           const fx = (dx / d) * rep, fy = (dy / d) * rep
@@ -609,10 +619,10 @@ function ExpandButton({ nodeId, y, expanded, onExpand }: { nodeId: string; y: nu
       onPointerDown={(e) => e.stopPropagation()}
     >
       <rect x={-9} y={y - 9} width={18} height={18} rx={9} fill="transparent" />
-      <circle cy={y} r={6.5} fill="#09090B" stroke="#22D3EE" strokeWidth={1.2} opacity={0.95} />
+      <circle cy={y} r={6.5} fill="var(--la-bg)" stroke="var(--la-expand)" strokeWidth={1.2} opacity={0.95} />
       <text
         y={y + 3.2} textAnchor="middle" fontSize={10} fontWeight={800}
-        fill="#22D3EE" className="font-mono pointer-events-none"
+        fill="var(--la-expand)" className="font-mono pointer-events-none"
       >
         {expanded ? '−' : '+'}
       </text>

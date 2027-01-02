@@ -1868,3 +1868,29 @@ html[data-motion='off'] .vault-backdrop,
 html[data-motion='off'] .vault-drawer,
 html[data-motion='reduced'] .vault-backdrop,
 html[data-motion='reduced'] .vault-drawer { animation: none !important; }
+
+/* ---- Voice Assistant sheet (.va-sheet) & minimized pill (.va-sheet-min) ---- */
+@media (max-width: 639px) {
+  .va-sheet {
+    position: fixed;
+    left: 0.75rem !important;
+    right: 0.75rem !important;
+    bottom: calc(3.5rem + 0.75rem + env(safe-area-inset-bottom, 0px)) !important;
+    top: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: calc(100dvh - 5.5rem - env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .va-sheet > [data-va-card='true'] {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: calc(100dvh - 5.5rem - env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .va-sheet-min {
+    position: fixed;
+    right: 0.75rem !important;
+    bottom: calc(3.5rem + 0.75rem + env(safe-area-inset-bottom, 0px)) !important;
+    left: auto !important;
+    top: auto !important;
+  }
+}

@@ -91,6 +91,20 @@ export const VM_TRANSITIONS: Record<VmStatus, VmStatus[]> = {
   'False-Positive': [],
 }
 
+/**
+ * Checks whether a status transition is allowed.
+ * Manual UI transitions keep 'Fixed' terminal (matching VM_TRANSITIONS['Fixed'] === []),
+ * while automated rediscovery scans may transition 'Fixed' -> 'Reopened'.
+ */
+export function canTransitionVmStatus(
+  from: VmStatus,
+  to: VmStatus,
+  reason: 'manual' | 'rediscovery' = 'manual',
+): boolean {
+  if (reason === 'rediscovery' && from === 'Fixed' && to === 'Reopened') return true
+  return (VM_TRANSITIONS[from] ?? []).includes(to)
+}
+
 export const VM_RESOLVED: VmStatus[] = ['Fixed', 'False-Positive']
 export const VM_ACTIVE: VmStatus[] = ['Open', 'Assigned', 'Remediating', 'Fix-Pending-Verification', 'Risk-Accepted', 'Reopened']
 
@@ -809,7 +823,7 @@ export function buildFindings(now: Date = new Date()): VmCatalog[] {
   return MATRIX.map((m, i) => {
     const check = VM_CHECKS.find((c) => c.id === m.check)!
     const asset = VM_ASSETS.find((a) => a.id === m.asset)!
-    const vector = check.vector ?? (check.policy ? undefined : undefined)
+    const vector = check.vector
     const cvss = check.vector ? cvssBaseScore(parseCvssVector(check.vector)!) : (check.policy?.cvss ?? 0)
     const severity = check.policy?.severity ?? severityOf(cvss)
     const firstSeen = daysAgoIso(now, m.ageDays)
@@ -988,11 +1002,13 @@ export interface VmTrendPoint { day: string; open: number; critical: number; hig
 export interface VmMetrics {
   total: number
   openCount: number
+  riskAcceptedCount: number
   bySeverity: Record<VmSeverity, number>
   kevOpen: number
   slaBreached: number
   riskAcceptedActive: number
   riskAcceptedExpired: number
+  reopenedRegression: number
   fixedVerified: number
   falsePositive: number
   mttrDays: number | null
@@ -1019,14 +1035,27 @@ export interface VmFindingResolved {
   resolvedAt?: string
   dormant: boolean
   vpr: number
+  attempts?: number
+  activity?: VmActivity[]
+  riskExpired?: boolean
 }
 
 export function computeVmMetrics(findings: VmFindingResolved[], assets: VmAsset[], scans: VmScanRun[], nowRef?: Date): VmMetrics {
   const now = nowRef ?? new Date() // injectable clock — tests pin it; production samples the wall clock
   const active = findings.filter((f) => !f.dormant)
-  const open = active.filter((f) => !isResolved(f.status))
+  const riskAccepted = active.filter((f) => f.status === 'Risk-Accepted')
+  const open = active.filter((f) => !isResolved(f.status) && f.status !== 'Risk-Accepted')
   const bySeverity: Record<VmSeverity, number> = { Critical: 0, High: 0, Medium: 0, Low: 0, Info: 0 }
   for (const f of open) bySeverity[f.severity]++
+
+  const reopened = active.filter((f) => f.status === 'Reopened')
+  let riskAcceptedExpired = 0
+  let reopenedRegression = 0
+  for (const f of reopened) {
+    const expiredByActivity = f.activity?.some((a) => /risk acceptance.*expired/i.test(a.text)) ?? false
+    if (f.riskExpired === true || expiredByActivity) riskAcceptedExpired++
+    else reopenedRegression++
+  }
 
   const fixed = active.filter((f) => f.status === 'Fixed' && f.resolvedAt)
   const mttrDays = fixed.length
@@ -1047,10 +1076,12 @@ export function computeVmMetrics(findings: VmFindingResolved[], assets: VmAsset[
   for (let d = 29; d >= 0; d--) {
     let openD = 0, crit = 0, high = 0
     for (const f of active) {
+      if (f.status === 'Risk-Accepted') continue
       const firstD = (now.getTime() - new Date(f.firstSeen).getTime()) / 86400000
       if (firstD < d) continue // not yet discovered at that day
       const resD = f.resolvedAt ? (now.getTime() - new Date(f.resolvedAt).getTime()) / 86400000 : Infinity
-      if (f.status === 'Fixed' && resD >= d) continue // already fixed by then
+      if ((f.status === 'Fixed' || f.status === 'False-Positive') && resD >= d) continue // already fixed or closed as FP by then
+      if (f.status === 'False-Positive' && !f.resolvedAt) continue
       openD++
       if (f.severity === 'Critical') crit++
       else if (f.severity === 'High') high++
@@ -1075,11 +1106,13 @@ export function computeVmMetrics(findings: VmFindingResolved[], assets: VmAsset[
   return {
     total: active.length,
     openCount: open.length,
+    riskAcceptedCount: riskAccepted.length,
     bySeverity,
     kevOpen: open.filter((f) => f.kev).length,
     slaBreached: open.filter((f) => f.ageDays > f.slaDays).length,
-    riskAcceptedActive: open.filter((f) => f.status === 'Risk-Accepted').length,
-    riskAcceptedExpired: open.filter((f) => f.status === 'Reopened').length,
+    riskAcceptedActive: riskAccepted.length,
+    riskAcceptedExpired,
+    reopenedRegression,
     fixedVerified: fixed.length,
     falsePositive: active.filter((f) => f.status === 'False-Positive').length,
     mttrDays,

@@ -157,7 +157,12 @@ export interface DetectionRule {
   /** neutral label — observable behaviour + entity + context, NEVER intent/verdict */
   name: string
   index: string
-  predicates: Array<{ field: keyof NormalizedEvent | 'src_range'; op: 'eq' | 'ne' | 'contains' | 'gte' | 'lte' | 'exists'; value?: string | number | null }>
+  predicates: Array<{
+    field: keyof NormalizedEvent | 'src_range'
+    op: 'eq' | 'ne' | 'contains' | 'contains_any' | 'gte' | 'lte' | 'exists'
+    value?: string | number | null
+    values?: string[]
+  }>
   threshold: number          // events within window to fire
   window_ms: number
   group_by: string           // 'user' | 'host' | 'src_ip' | 'none'
@@ -170,13 +175,14 @@ export interface DetectionRule {
 
 const eq = (field: string, value: string) => ({ field: field as keyof NormalizedEvent, op: 'eq' as const, value })
 const contains = (field: string, value: string) => ({ field: field as keyof NormalizedEvent, op: 'contains' as const, value })
+const containsAny = (field: string, values: string[]) => ({ field: field as keyof NormalizedEvent, op: 'contains_any' as const, values })
 
 /** 12 executable rules — neutral-named, threshold/window/suppression
  *  behaviour-changing (pinned in tests). Each maps to >=1 family. */
 export const DETECTION_RULES: DetectionRule[] = [
   {
     rule_id: 'DR-001', version: 3, name: 'SaaS identity logon success from residential-range address — 1 in 10m',
-    index: 'identity', predicates: [eq('action', 'logon'), eq('outcome', 'success'), contains('src_ip', '203.0.113.'), contains('src_ip', '198.51.100.')],
+    index: 'identity', predicates: [eq('action', 'logon'), eq('outcome', 'success'), containsAny('src_ip', ['203.0.113.', '198.51.100.'])],
     threshold: 1, window_ms: 600_000, group_by: 'user', suppression_ms: 3_600_000,
     historical_fp_rate: 0.18, last_fired: 0, source_health: 'healthy',
   },
@@ -268,6 +274,7 @@ export function runRule(rule: DetectionRule, pool: NormalizedEvent[]): RuleFirin
         case 'eq': return v === p.value
         case 'ne': return v !== p.value
         case 'contains': return typeof v === 'string' && typeof p.value === 'string' && v.includes(p.value)
+        case 'contains_any': return typeof v === 'string' && Array.isArray(p.values) && p.values.some((sub) => v.includes(sub))
         case 'gte': return typeof v === 'number' && v >= (p.value as number)
         case 'lte': return typeof v === 'number' && v <= (p.value as number)
         case 'exists': return v != null

@@ -65,6 +65,7 @@ export function EntityPivotDrawer() {
   const setQueueSearch = useSoc((s) => s.setQueueSearch)
   const pivotToWire = useSoc((s) => s.pivotToWire)
   const setIntelSeed = useSoc((s) => s.setIntelSeed)
+  const setHuntSeed = useSoc((s) => s.setHuntSeed)
   const [copied, setCopied] = useState(false)
   // v134: mounted-gate — a portal that renders `null` on the server and
   // content on the client's first render breaks hydration (React #418);
@@ -143,7 +144,7 @@ export function EntityPivotDrawer() {
     for (const k of Object.keys(hits)) if (!hits[k].length) delete hits[k]
     const merged = xdrCorrelate(value, hits)
     return { coverage: merged.coverage, timeline: merged.timeline.slice(-14).reverse() }
-  }, [value, alertRows, incidentRows, packetRows])
+  }, [value, needle, alertRows, incidentRows, packetRows])
 
   // v122: MITRE ATT&CK coverage for THIS entity — which tactics its alerts
   // map to and how hot each cell runs (the heat map the v105 open list
@@ -175,13 +176,42 @@ export function EntityPivotDrawer() {
 
   if (!pivot) return null
 
+  const resolveHuntHypothesis = (): string => {
+    // Client-safe mapping to real HUNT_HYPOTHESES IDs (avoid importing server-only hunt.ts)
+    const baseMap: Record<string, string> = {
+      T1059: 'tech-t1059',
+      T1071: 'tech-t1071',
+      T1110: 'tech-t1110',
+      T1048: 'tech-t1048',
+      T1053: 'tech-t1053',
+      T1078: 'anom-offhours',
+      T1552: 'tech-t1552',
+      T1021: 'anom-lateral',
+    }
+    for (const a of alertRows) {
+      const id = a.mitreId?.trim()
+      if (!id) continue
+      if (id === 'T1071.004') return 'ds-dns'
+      const mapped = baseMap[id.split('.')[0]]
+      if (mapped) return mapped
+    }
+    if (kind === 'domain') return 'ds-dns'
+    if (kind === 'user') return 'anom-offhours'
+    if (kind === 'host') return 'anom-lateral'
+    return 'intel-callbacks'
+  }
+
   const openTriage = (id: string) => { selectAlert(id); setView('triage'); close(); }
-  const openHunt = () => { setView('hunt'); close(); }
+  const openHunt = () => {
+    setHuntSeed({ hypothesisId: resolveHuntHypothesis(), fromRule: `entity-pivot:${value}` })
+    setView('hunt')
+    close()
+  }
   const openIncident = (id: string) => { selectIncident(id); setView('incidents'); close(); }
   const filterQueue = () => { setQueueSearch(value); setView('triage'); close(); }
   const viewOnWire = () => {
     pivotToWire(isIp ? `ip.addr == ${value}` : `frame contains "${value}"`)
-    setView('network'); close();
+    close()
   }
   const runIntel = () => { setIntelSeed({ value, from: 'entity-pivot' }); setView('intel'); close(); }
   const copy = async () => {
@@ -284,22 +314,26 @@ export function EntityPivotDrawer() {
           )}
           {section(
             <><Lens k="mitre">MITRE ATT&CK</Lens> coverage</>, mitreHeat.rows.length, <Flame className="h-3.5 w-3.5 text-sd-sec-mid" />,
-            mitreHeat.rows.map(([tactic, cell]) => (
+            mitreHeat.rows.map(([tactic, cell]) => {
+              const ratio = mitreHeat.max ? cell.count / mitreHeat.max : 0
+              const heatCls = ratio >= 0.75
+                ? 'border-sd-sevcrit/60 bg-sd-sevcrit/20'
+                : ratio >= 0.4
+                  ? 'border-sd-sevcrit/40 bg-sd-sevcrit/12'
+                  : 'border-sd-sevcrit/20 bg-sd-sevcrit/5'
+              return (
               <div
                 key={tactic}
                 title={`${cell.count} alert(s) · techniques: ${[...cell.techniques].join(', ') || 'unmapped'}`}
-                className="flex items-center justify-between gap-2 rounded border px-2 py-1.5"
-                style={{
-                  borderColor: `rgba(244, 63, 94, ${0.15 + 0.6 * (mitreHeat.max ? cell.count / mitreHeat.max : 0)})`,
-                  background: `rgba(244, 63, 94, ${0.04 + 0.16 * (mitreHeat.max ? cell.count / mitreHeat.max : 0)})`,
-                }}
+                className={cn('flex items-center justify-between gap-2 rounded border px-2 py-1.5', heatCls)}
               >
                 <span className="truncate text-[10px] font-semibold text-sd-ink-2">{tactic}</span>
                 <span className="shrink-0 font-mono text-[9px] text-sd-sec-mid">
                   {cell.count}× {cell.techniques.size ? `· ${[...cell.techniques].slice(0, 3).join(' ')}` : ''}
                 </span>
               </div>
-            )),
+              )
+            }),
             'No ATT&CK-mapped activity for this entity yet.',
           )}
           {section(
@@ -342,7 +376,7 @@ export function EntityPivotDrawer() {
             'Wire packets', packetRows.length, <Box className="h-3.5 w-3.5 text-sd-sec-mid" />,
             packetRows.map((p) => (
               <button
-                key={`${p.no}-${p.t}`} onClick={() => { setView('network'); close(); }}
+                key={`${p.no}-${p.t}`} onClick={() => { pivotToWire(`ip.src == ${p.src} && ip.dst == ${p.dst}`); close() }}
                 className="block w-full rounded border border-sd-line bg-sd-base px-2 py-1.5 text-left font-mono text-[10px] text-sd-ink-2 hover:border-sd-cobalt-deep"
               >
                 <span className="flex items-center gap-1.5">

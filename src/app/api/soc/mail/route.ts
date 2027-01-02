@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { listAlertsNewestFirst, redactAlert } from '@/lib/soc/store'
 import { maybeAutoFeedTick } from '@/lib/soc/serverless-feed'
 import { guard } from '@/lib/soc/request-guard'
+import { isInternalIp } from '@/lib/soc/intel-enrich'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
   try {
     maybeAutoFeedTick()
 
-    const full = listAlertsNewestFirst(100).map((a) => redactAlert(a))
+    const full = listAlertsNewestFirst(300).map((a) => redactAlert(a))
 
     const mail = full
       .filter((a) => a.evidence?.email)
@@ -90,7 +91,7 @@ export async function GET(req: Request) {
         const ips = Array.from(
           new Set(
             (a.rawLog.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) ?? []).filter(
-              (ip) => !ip.startsWith('10.') && !ip.startsWith('192.168.') && !ip.startsWith('127.') && !ip.startsWith('172.'),
+              (ip) => !isInternalIp(ip),
             ),
           ),
         )
@@ -143,12 +144,14 @@ export async function GET(req: Request) {
       })
 
     const authFails = mail.filter((m) => /fail/i.test(m.dmarc)).length
-    const detonated = mail.reduce((n, m) => n + (m.attachments ?? []).length, 0)
+    const attachmentsTotal = mail.reduce((n, m) => n + (m.attachments ?? []).length, 0)
+    const sandboxedCount = mail.filter((m) => !!m.detonation).length
+    const detonated = attachmentsTotal
     mail.sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
     malware.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 
     return NextResponse.json(
-      { mail, malware, stats: { messages: mail.length, authFails, detonated, malwareCases: malware.length, pool: full.length } },
+      { mail, malware, stats: { messages: mail.length, authFails, detonated, attachmentsTotal, sandboxedCount, malwareCases: malware.length, pool: full.length } },
       { headers: { 'Cache-Control': 'no-store' } },
     )
   } catch (e) {

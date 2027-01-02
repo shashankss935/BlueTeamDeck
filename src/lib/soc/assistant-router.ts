@@ -168,7 +168,7 @@ export function routeAssistant(raw: string, ctx?: AssistantContext): AssistantRo
   if (mod && (NAV_RE.test(u) || bareModule)) {
     return { intent: 'navigate', module: mod, activeCase: false, ack: `Opening ${mod.label} — ${mod.blurb}.` }
   }
-  if (/^(hear me|can you hear me|hi|hello|hey|thanks|thank you|repeat|stop|what can you do|help)\b/.test(u)) {
+  if (/^(hear me|can you hear( me)?|hi|hello|hey|hiya|namaste|good (morning|afternoon|evening)|thanks|thank you|repeat|stop|what can you do|help)(?:\s+(?:there|assistant|please|that|it|a lot|so much|talking|speaking))?$/.test(u) || /^help me( please)?$/.test(u)) {
     return { intent: 'conversational', activeCase: false, ack: '' }
   }
   const dialogue = analyzeAssistantDialogue(raw, { state: ctx?.dialogueState, history: ctx?.history })
