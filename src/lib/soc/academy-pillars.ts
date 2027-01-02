@@ -179,6 +179,15 @@ const MODULE_PILLAR: Record<string, PillarId> = {
   'cti401-m7': 'alert-investigation', // Collection Operations
   'cti401-m8': 'alert-investigation', // Sharing Communities and CTI Value
   'cti401-m9': 'alert-investigation', // The 2026 Intelligence Cycle
+  // Batch B content-depth modules
+  'soc101-m16': 'it-fundamentals', // Security+ Foundations: Crypto, Architecture and Governance
+  'soc101-m17': 'alert-investigation', // Phishing Artifact Pack and Vulnerability Language
+  'soc201-m18': 'alert-investigation', // Active Directory Attack Detection Sequence
+  'soc201-m19': 'alert-investigation', // Vulnerability Management: Prioritisation and SBOM
+  'soc301-m16': 'alert-investigation', // DFIR and Malware Analysis Depth
+  'cloud401-m11': 'log-analysis', // SC-200 Track: Sentinel and Defender Operations
+  'net401-m16': 'log-analysis', // PCAP Depth: Reconstruction, Tunnelling and Exfiltration
+  'cti401-m10': 'alert-investigation', // CTI Product Labs: MISP and OpenCTI
 }
 
 /** pillar of a module. Unknown ids default to pillar 3 (investigation is

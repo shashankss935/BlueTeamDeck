@@ -205,6 +205,9 @@ export function scoreSignalChallenge(
  * lesson-example weight lands in the initial app shell or other tracks.
  */
 export async function loadLiveExample(trackCode: string, lessonId: string): Promise<LiveExample | null> {
+  // Batch B depth lessons carry their own live-example shard.
+  const depth = await import('./content-depth')
+  if (depth.DEPTH_LIVE_EXAMPLES[lessonId]) return depth.DEPTH_LIVE_EXAMPLES[lessonId]
   let mod: { LIVE_EXAMPLES: LiveExampleMap } | null = null
   switch (trackCode) {
     case 'SOC-101':

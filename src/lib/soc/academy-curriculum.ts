@@ -19,6 +19,7 @@ import { enrichAll, enrichLateAdditions } from './academy-enrich'
 import { attachLessonGlossary } from './academy-glossary-terms'
 import { applyUpgrades } from './academy-upgrade'
 import { applyExamReadinessSections } from './academy-exam-readiness-overlay'
+import { applyDepthLessons } from './academy-depth'
 
 // Academy 5.0: the enrichment overlay (intro, prereqs, baseline,
 // evidence artifacts, interview prep, references, summary) is merged
@@ -29,7 +30,7 @@ import { applyExamReadinessSections } from './academy-exam-readiness-overlay'
 // sections aligned to SC-200 (Oct 2026), CySA+ V4, and Security+.
 export const ACADEMY_TRACKS: AcademyTrack[] = (() => {
   const enriched = enrichAll([L1_TRACK, L2_TRACK, L3_TRACK, NET_TRACK, CLOUD_TRACK, DET_TRACK, CTI_TRACK])
-  const upgraded = applyExamReadinessSections(enrichLateAdditions(applyUpgrades(enriched)))
+  const upgraded = applyDepthLessons(applyExamReadinessSections(enrichLateAdditions(applyUpgrades(enriched))))
   for (const t of upgraded) attachLessonGlossary(t.lessons)
   return upgraded
 })()
