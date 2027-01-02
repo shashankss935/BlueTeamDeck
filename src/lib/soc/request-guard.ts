@@ -79,7 +79,7 @@ export const GUEST_MODULE_OF_ROUTE: Record<string, string> = {
   // Academy — lessons, quizzes, exams, attempts, certificate data
   exam: 'academy', 'exam-post': 'academy', 'exam-attempt': 'academy',
   quiz: 'academy', 'quiz-post': 'academy', 'lessons-index': 'academy',
-  taskroom: 'academy', certificate: 'academy', certificates: 'academy',
+  taskroom: 'academy', certificate: 'academy', certificates: 'academy', 'academy-labs': 'academy',
   // Training Lab — scenarios, drills, module labs
   training: 'training', 'training-post': 'training', 'lab-run': 'training',
   // Interview Room
