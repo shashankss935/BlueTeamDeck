@@ -432,10 +432,12 @@ const FRAMEWORKS_PROGRESS_EVENT = 'btd-frameworks-progress-change'
 export interface FrameworksProgress {
   tabs: string[]
   stages: number[]
+  toolkit: string[]
+  retools: string[]
 }
 
 export function emptyFrameworksProgress(): FrameworksProgress {
-  return { tabs: ['chain'], stages: [1] }
+  return { tabs: ['chain'], stages: [1], toolkit: [], retools: [] }
 }
 
 export function parseFrameworksProgress(raw: string): FrameworksProgress {
@@ -444,7 +446,14 @@ export function parseFrameworksProgress(raw: string): FrameworksProgress {
     const parsed = JSON.parse(raw) as Partial<FrameworksProgress>
     const tabs = Array.isArray(parsed.tabs) ? parsed.tabs.filter((x): x is string => typeof x === 'string') : ['chain']
     const stages = Array.isArray(parsed.stages) ? parsed.stages.filter((x): x is number => typeof x === 'number' && x >= 1 && x <= 7) : [1]
-    return { tabs: tabs.length ? tabs : ['chain'], stages: stages.length ? stages : [1] }
+    const toolkit = Array.isArray(parsed.toolkit) ? parsed.toolkit.filter((x): x is string => typeof x === 'string') : []
+    const retools = Array.isArray(parsed.retools) ? parsed.retools.filter((x): x is string => typeof x === 'string') : []
+    return {
+      tabs: tabs.length ? tabs : ['chain'],
+      stages: stages.length ? stages : [1],
+      toolkit,
+      retools,
+    }
   } catch {
     return emptyFrameworksProgress()
   }

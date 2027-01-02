@@ -85,7 +85,7 @@ describe('Advanced Frameworks Engine & Widgets', () => {
 
     // All 5 upgrades wired
     expect(viewSrc).toContain('<CrossFrameworkMapper />')
-    expect(viewSrc).toContain('<PyramidRetoolSimulator />')
+    expect(viewSrc).toContain('<PyramidRetoolSimulator')
     expect(viewSrc).toContain('<CvssPriorityCalculator />')
     expect(viewSrc).toContain('Tactic Coverage Heatmap')
     expect(viewSrc).toContain('Has live alerts')
