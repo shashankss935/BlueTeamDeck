@@ -1170,7 +1170,7 @@ function IntelLookup({
                 className={cn('flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider transition-colors',
                   on ? 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/[0.06] text-sd-sevhigh hover:border-sd-sevhigh-btn/60')}
               >
-                <KeyRound className="h-2.5 w-2.5" /> {c.label}: {on ? 'live' : 'add key'}
+                <KeyRound className="h-2.5 w-2.5" /> {c.label}: {on ? ((c.id === 'otx' || c.id === 'greynoise') && !keyStatuses.find((k) => k.id === c.id)?.hint ? 'live keyless' : 'live') : 'add key'}
               </button>
             )
           })

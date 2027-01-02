@@ -39,6 +39,19 @@ import { metaForKey } from '@/lib/soc/shared/evidence'
 import { TollConsole, FrameworkDrill } from './framework-exercises'
 import { CrossFrameworkMapper, PyramidRetoolSimulator, CvssPriorityCalculator } from './frameworks-advanced-widgets'
 import {
+  GlobalFrameworkSearch,
+  AttackChainBuilder,
+  DiamondChainVisualizer,
+  D3fendCountermeasureMatrix,
+  TlpMixingChecker,
+  AdmiraltyCombiner,
+  UkcFlowDiagram,
+} from './frameworks-studio-widgets'
+import {
+  buildAttackNavigatorLayer,
+  type FrameworkSearchEntry,
+} from '@/lib/soc/frameworks-studio'
+import {
   emptyFrameworksProgress,
   parseFrameworksProgress,
   readFrameworksProgressRaw,
@@ -55,7 +68,7 @@ import { launchTrainingScenario } from '@/lib/soc/training/launch-client'
 import {
   Milestone, Network, Search, ChevronDown, Target, Layers, Route, ShieldAlert,
   Sparkles, BookOpen, Table2, Play, Diamond, Triangle, Wrench, Award, Loader2, ArrowRight,
-  Copy, Check, RotateCcw,
+  Copy, Check, RotateCcw, Download,
 } from 'lucide-react'
 
 const TOOLKIT_EXAMPLES: Record<string, { plain: string; example: string; useWhen: string }> = {
@@ -320,8 +333,8 @@ const STAGE_QUICK_EXAMPLES: Record<number, {
   },
 }
 
-function KillChainTab({ bestScore, onComplete, onStageVisit }: { bestScore?: number; onComplete: (id: string, scorePct: number) => void; onStageVisit?: (stageN: number) => void }) {
-  const [sel, setSel] = useState(0)
+function KillChainTab({ bestScore, onComplete, onStageVisit, initialStage }: { bestScore?: number; onComplete: (id: string, scorePct: number) => void; onStageVisit?: (stageN: number) => void; initialStage?: number }) {
+  const [sel, setSel] = useState(() => (initialStage && initialStage >= 1 && initialStage <= 7 ? initialStage - 1 : 0))
   const stage = KILL_CHAIN_STAGES[sel]
   const qex = STAGE_QUICK_EXAMPLES[stage.n]
   const bridge = KILL_CHAIN_BRIDGE.find((b) => b.stage === stage.stage)
@@ -623,12 +636,31 @@ function TechniqueCard({ tech, open, onToggle, templateIdx }: {
   )
 }
 
-function AttackTab({ bestScore, onComplete }: { bestScore?: number; onComplete: (id: string, scorePct: number) => void }) {
+function AttackTab({ bestScore, onComplete, initialTechId }: { bestScore?: number; onComplete: (id: string, scorePct: number) => void; initialTechId?: string }) {
   const [q, setQ] = useState('')
   const [tactic, setTactic] = useState<string>('all')
   const [onlyWithAlerts, setOnlyWithAlerts] = useState(false)
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(initialTechId ?? null)
   const templateIdx = useTemplateIndex()
+
+  const exportNavigatorLayer = () => {
+    const counts: Record<string, number> = {}
+    for (const tech of ATTACK_TECHNIQUES) {
+      counts[tech.id] = (templateIdx.get(tech.id) ?? []).length
+    }
+    const layer = buildAttackNavigatorLayer(ATTACK_TECHNIQUES, counts, ATTACK_META.version)
+    try {
+      const blob = new Blob([JSON.stringify(layer, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `blueteamdeck-attack-${ATTACK_META.version}-navigator-layer.json`
+      a.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      // Ignore environments blocking Blob downloads
+    }
+  }
 
   const tacticStats = useMemo(() => {
     return ATTACK_TACTICS.map((tac) => {
@@ -705,7 +737,17 @@ function AttackTab({ bestScore, onComplete }: { bestScore?: number; onComplete: 
         <div className="mt-3">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px]">
             <span className="font-bold uppercase tracking-wider text-sd-cobalt-text">Tactic Coverage Heatmap — click any tile to filter</span>
-            <span className="text-sd-sec-dim">techniques taught · linked live alerts</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sd-sec-dim">techniques taught · linked live alerts</span>
+              <button
+                type="button"
+                onClick={exportNavigatorLayer}
+                title="Download MITRE ATT&CK Navigator v4.5 JSON layer"
+                className="inline-flex items-center gap-1 rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-0.5 text-[9.5px] font-bold text-sd-cobalt-text hover:bg-sd-cobalt/20"
+              >
+                <Download className="h-3 w-3" /> Export Navigator JSON
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-5">
             {tacticStats.map(({ tactic: t, techCount, alertCount }) => {
@@ -779,6 +821,9 @@ function CompareTab() {
     <div className="space-y-4">
       {/* interactive cross-framework scenario mapper */}
       <CrossFrameworkMapper />
+
+      {/* interactive attack-chain & incident brief builder */}
+      <AttackChainBuilder />
 
       {/* comparison table */}
       <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
@@ -998,6 +1043,9 @@ function DiamondTab({ bestScore, onComplete }: { bestScore?: number; onComplete:
         </div>
       </div>
 
+      {/* interactive connected 5-event campaign pivot chain */}
+      <DiamondChainVisualizer />
+
       {/* worked chain */}
       <div className="rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/5 p-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -1073,7 +1121,7 @@ function DiamondTab({ bestScore, onComplete }: { bestScore?: number; onComplete:
 
 const PYRAMID_WIDTHS = [100, 88, 76, 62, 48, 36] // % width for levels 1..6 (hash widest → TTPs narrowest)
 
-function PyramidTab({ bestScore, onComplete }: { bestScore?: number; onComplete: (id: string, scorePct: number) => void }) {
+function PyramidTab({ bestScore, onComplete, onTestRetool }: { bestScore?: number; onComplete: (id: string, scorePct: number) => void; onTestRetool?: (moveId: string) => void }) {
   const [sel, setSel] = useState(5)
   const level = PYRAMID_LEVELS[sel]
 
@@ -1156,7 +1204,7 @@ function PyramidTab({ bestScore, onComplete }: { bestScore?: number; onComplete:
       </div>
 
       {/* interactive attacker retool simulator */}
-      <PyramidRetoolSimulator />
+      <PyramidRetoolSimulator onTestMove={onTestRetool} />
 
       {/* IOC trap */}
       <div className="rounded-lg border border-sd-sevcrit-btn/25 bg-sd-sevcrit-btn/5 p-4">
@@ -1288,7 +1336,8 @@ function ToolkitDetail({
         </div>
       ) : null}
       {id === 'ukc' ? (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
+          <UkcFlowDiagram />
           {(['In', 'Through', 'Out'] as const).map((cycle) => (
             <div key={cycle}>
               <div className="text-[10px] font-black uppercase tracking-wider text-sd-cobalt-mid/90">{cycle === 'In' ? 'IN — getting in (1-8)' : cycle === 'Through' ? 'THROUGH — hacking through (9-14)' : 'OUT — taking it out (15-18)'}</div>
@@ -1397,8 +1446,9 @@ function ToolkitDetail({
         </div>
       ) : null}
       {id === 'd3fend' ? (
-        <div className="space-y-1.5">
+        <div className="space-y-2.5">
           <p className="text-[10px] leading-snug text-sd-sec">{D3FEND_META.origin} — where ATT&amp;CK answers &quot;what can they do&quot;, D3FEND answers &quot;what do WE do about it&quot;.</p>
+          <D3fendCountermeasureMatrix />
           {D3FEND_GROUPS.map((g) => (
             <div key={g.name} className="rounded border border-sd-line bg-sd-base/60 p-2">
               <div className="text-[10px] font-black text-sd-mint-text">{g.name}</div>
@@ -1515,7 +1565,8 @@ function ToolkitDetail({
         </div>
       ) : null}
       {id === 'tlp' ? (
-        <div className="space-y-1.5">
+        <div className="space-y-2.5">
+          <TlpMixingChecker />
           {TLP_MARKINGS.map((m) => (
             <div key={m.id} className="flex gap-2 rounded border border-sd-line bg-sd-base/60 p-2">
               <span className={cn('h-5 w-1.5 shrink-0 rounded', m.tone)} />
@@ -1530,7 +1581,8 @@ function ToolkitDetail({
         </div>
       ) : null}
       {id === 'admiralty' ? (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
+          <AdmiraltyCombiner />
           <div className="grid gap-2 md:grid-cols-2">
             <div className="rounded border border-sd-line bg-sd-base/60 p-2">
               <div className="text-[10px] font-black uppercase tracking-wider text-sd-cobalt-deep/90">Source reliability (A-F)</div>
@@ -1579,15 +1631,23 @@ function ToolkitDetail({
 }
 
 function ToolkitTab({
-  progress, onComplete, onGoTab,
+  progress, onComplete, onGoTab, initialOpenId, onOpenToolkit,
 }: {
   progress: FrameworkProgress
   onComplete: (drillId: string, scorePct: number) => void
   onGoTab: (tab: (typeof TABS)[number]['id']) => void
+  initialOpenId?: string
+  onOpenToolkit?: (id: string) => void
 }) {
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(initialOpenId ?? null)
   const toolkitDrillIds = Object.values(TOOLKIT_DRILL_FOR).filter((x): x is string => Boolean(x))
   const completedCount = toolkitDrillIds.filter((d) => progress[d] !== undefined).length
+
+  const toggle = (id: string) => {
+    const next = open === id ? null : id
+    setOpen(next)
+    if (next) onOpenToolkit?.(next)
+  }
 
   return (
     <div className="space-y-4">
@@ -1621,10 +1681,10 @@ function ToolkitTab({
                 tag={it.tag}
                 why={it.why}
                 open={open === it.id}
-                onToggle={() => setOpen(open === it.id ? null : it.id)}
+                onToggle={() => toggle(it.id)}
                 progress={progress}
                 onComplete={onComplete}
-                onOpenToolkit={(nextId) => setOpen(nextId)}
+                onOpenToolkit={(nextId) => { setOpen(nextId); onOpenToolkit?.(nextId) }}
                 onGoTab={onGoTab}
               />
             ))}
@@ -1693,6 +1753,8 @@ const TAB_GUIDES: Record<FrameworkTabId, { how: string; example: string; remembe
 export function FrameworksView() {
   const [tab, setTab] = useState<FrameworkTabId>('chain')
   const [drillProgress, setDrillProgress] = useState<FrameworkProgress>({})
+  const [jumpSeq, setJumpSeq] = useState(0)
+  const [jumpTarget, setJumpTarget] = useState<string | undefined>(undefined)
   const rawProgress = useSyncExternalStore(
     subscribeFrameworksProgress,
     readFrameworksProgressRaw,
@@ -1729,8 +1791,17 @@ export function FrameworksView() {
     return null
   }
 
+  const toolkitTotal = useMemo(() => TOOLKIT_SECTIONS.reduce((n, s) => n + s.items.length, 0), [])
+  const overallPct = Math.round((
+    (progress.tabs.length / TABS.length) * 0.25
+    + (progress.stages.length / KILL_CHAIN_STAGES.length) * 0.25
+    + (Math.min(progress.toolkit.length, toolkitTotal) / Math.max(1, toolkitTotal)) * 0.25
+    + (Math.min(progress.retools.length, 5) / 5) * 0.25
+  ) * 100)
+
   const selectTab = (next: FrameworkTabId) => {
     setTab(next)
+    setJumpTarget(undefined)
     if (progress.tabs.includes(next)) return
     const updated: FrameworksProgress = { ...progress, tabs: [...progress.tabs, next] }
     writeFrameworksProgress(updated)
@@ -1742,13 +1813,49 @@ export function FrameworksView() {
     writeFrameworksProgress(updated)
   }
 
+  const recordToolkit = (id: string) => {
+    if (progress.toolkit.includes(id)) return
+    const updated: FrameworksProgress = { ...progress, toolkit: [...progress.toolkit, id] }
+    writeFrameworksProgress(updated)
+  }
+
+  const recordRetool = (moveId: string) => {
+    if (progress.retools.includes(moveId)) return
+    const updated: FrameworksProgress = { ...progress, retools: [...progress.retools, moveId] }
+    writeFrameworksProgress(updated)
+  }
+
+  const handleJump = (entry: FrameworkSearchEntry) => {
+    setTab(entry.tab)
+    setJumpTarget(entry.target)
+    setJumpSeq((n) => n + 1)
+    let updated = progress
+    let dirty = false
+    if (!updated.tabs.includes(entry.tab)) {
+      updated = { ...updated, tabs: [...updated.tabs, entry.tab] }
+      dirty = true
+    }
+    if (entry.tab === 'chain' && entry.target) {
+      const stageN = Number(entry.target)
+      if (Number.isInteger(stageN) && stageN >= 1 && stageN <= 7 && !updated.stages.includes(stageN)) {
+        updated = { ...updated, stages: [...updated.stages, stageN] }
+        dirty = true
+      }
+    }
+    if (entry.tab === 'toolkit' && entry.target && !updated.toolkit.includes(entry.target)) {
+      updated = { ...updated, toolkit: [...updated.toolkit, entry.target] }
+      dirty = true
+    }
+    if (dirty) writeFrameworksProgress(updated)
+  }
+
   const resetProgress = () => {
     writeFrameworksProgress(emptyFrameworksProgress())
   }
 
   return (
     <div className="space-y-4">
-      {/* clean header */}
+      {/* clean header + 4-dimension mastery bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-sd-ink">
@@ -1759,23 +1866,36 @@ export function FrameworksView() {
           </h1>
           <p className="mt-0.5 max-w-2xl text-xs text-sd-sec">{active.blurb}</p>
         </div>
-        <div className="flex items-center gap-1.5 rounded-full border border-sd-line bg-sd-surface/60 px-2.5 py-1 text-[10px]">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sd-line bg-sd-surface/60 px-2.5 py-1.5 text-[10px]">
+          <span className="font-mono font-black text-sd-ink">{overallPct}%</span>
+          <span className="h-1.5 w-16 overflow-hidden rounded-full bg-sd-base">
+            <span className="block h-full rounded-full bg-sd-mint transition-all" style={{ width: `${overallPct}%` }} />
+          </span>
           <span className="font-mono font-bold text-sd-cobalt-text">{progress.tabs.length}/{TABS.length}</span>
-          <span className="text-sd-sec">frameworks</span>
+          <span className="text-sd-sec">tabs</span>
           <span className="text-sd-sec-dim">·</span>
           <span className="font-mono font-bold text-sd-mint-text">{progress.stages.length}/{KILL_CHAIN_STAGES.length}</span>
           <span className="text-sd-sec">stages</span>
+          <span className="text-sd-sec-dim">·</span>
+          <span className="font-mono font-bold text-sd-sevhigh">{progress.toolkit.length}/{toolkitTotal}</span>
+          <span className="text-sd-sec">tools</span>
+          <span className="text-sd-sec-dim">·</span>
+          <span className="font-mono font-bold text-sd-cobalt-fixed-text">{progress.retools.length}/5</span>
+          <span className="text-sd-sec">retools</span>
           <button
             type="button"
             onClick={resetProgress}
             title="Reset local Framework Library progress"
             aria-label="Reset Framework Library progress"
-            className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-sd-sec-dim hover:bg-sd-base hover:text-sd-ink"
+            className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full text-sd-sec-dim hover:bg-sd-base hover:text-sd-ink"
           >
             <RotateCcw className="h-2.5 w-2.5" />
           </button>
         </div>
       </div>
+
+      {/* global instant search across every framework (press / to focus) */}
+      <GlobalFrameworkSearch onJump={handleJump} />
 
       {/* ONE unified framework selector (no duplicate rows) */}
       <div role="tablist" aria-label="Security frameworks" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
@@ -1829,15 +1949,15 @@ export function FrameworksView() {
       </div>
 
       {tab === 'chain' ? (
-        <KillChainTab bestScore={drillProgress['crimson-toll']} onComplete={recordScore} onStageVisit={recordStage} />
+        <KillChainTab key={`chain-${jumpSeq}`} bestScore={drillProgress['crimson-toll']} onComplete={recordScore} onStageVisit={recordStage} initialStage={jumpTarget ? Number(jumpTarget) : undefined} />
       ) : tab === 'attack' ? (
-        <AttackTab bestScore={drillProgress['attack-map']} onComplete={recordScore} />
+        <AttackTab key={`attack-${jumpSeq}`} bestScore={drillProgress['attack-map']} onComplete={recordScore} initialTechId={jumpTarget} />
       ) : tab === 'diamond' ? (
         <DiamondTab bestScore={drillProgress['diamond-vertex']} onComplete={recordScore} />
       ) : tab === 'pyramid' ? (
-        <PyramidTab bestScore={drillProgress['pyramid-rotation']} onComplete={recordScore} />
+        <PyramidTab bestScore={drillProgress['pyramid-rotation']} onComplete={recordScore} onTestRetool={recordRetool} />
       ) : tab === 'toolkit' ? (
-        <ToolkitTab progress={drillProgress} onComplete={recordScore} onGoTab={selectTab} />
+        <ToolkitTab key={`toolkit-${jumpSeq}`} progress={drillProgress} onComplete={recordScore} onGoTab={selectTab} initialOpenId={jumpTarget} onOpenToolkit={recordToolkit} />
       ) : (
         <CompareTab />
       )}

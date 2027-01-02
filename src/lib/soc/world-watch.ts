@@ -11,7 +11,7 @@
 // Server-only: needs z-ai-web-dev-sdk + network.
 // ============================================================
 
-import { getZai, ZaiNotConfiguredError, describeZaiConfigGap } from '@/lib/soc/zai'
+import { glmWebSearch, ZaiNotConfiguredError, describeZaiConfigGap } from '@/lib/soc/zai'
 import { fetchFallbackHits, type FeedHit } from '@/lib/soc/world-watch-feeds'
 import { ALERT_TEMPLATES, buildAlert } from '@/lib/soc/shared/templates'
 import type { EngineAlert, Severity } from '@/lib/soc/shared/ids'
@@ -301,10 +301,9 @@ export async function runWorldWatch(mode: 'quick' | 'deep' = 'quick'): Promise<W
     }
     let searchNote = ''
     try {
-      const zai = await getZai()
       const searchOne = async (q: string) => {
         try {
-          return { q, ok: true, value: await zai.functions.invoke('web_search', { query: q, num: perQuery, recency_days: 14 }) }
+          return { q, ok: true, value: await glmWebSearch(q, perQuery) }
         } catch { return { q, ok: false, value: null } }
       }
       const first: Awaited<ReturnType<typeof searchOne>>[] = []
@@ -326,9 +325,9 @@ export async function runWorldWatch(mode: 'quick' | 'deep' = 'quick'): Promise<W
       for (const r of results) {
         if (!r.ok || !Array.isArray(r.value)) continue
         okQueries += 1
-        for (const item of r.value as Array<{ url?: string; name?: string; title?: string; snippet?: string; host_name?: string; date?: string }>) {
+        for (const item of r.value as Array<{ url?: string; name?: string; title?: string; snippet?: string; host?: string; host_name?: string; date?: string }>) {
           const url = item.url ?? ''
-          let host = item.host_name ?? ''
+          let host = item.host ?? item.host_name ?? ''
           if (!host) { try { host = new URL(url).hostname.replace(/^www\./, '') } catch { host = 'web' } }
           addHit({
             title: (item.name ?? item.title ?? '').slice(0, 220),
@@ -345,14 +344,14 @@ export async function runWorldWatch(mode: 'quick' | 'deep' = 'quick'): Promise<W
     } catch (e) {
       // Not configured (or SDK init failed): name the exact gap, then feeds.
       searchNote = e instanceof ZaiNotConfiguredError
-        ? `ZAI web search unavailable — ${describeZaiConfigGap().message} Using public threat feeds (CISA KEV, BleepingComputer, The Hacker News) instead.`
-        : 'ZAI web search failed — using public threat feeds (CISA KEV, BleepingComputer, The Hacker News) instead.'
+        ? `GLM web search unavailable — ${describeZaiConfigGap().message} Using public threat feeds (CISA KEV, BleepingComputer, The Hacker News) instead.`
+        : 'GLM web search failed — using public threat feeds (CISA KEV, BleepingComputer, The Hacker News) instead.'
     }
     if (!hits.length) {
       const feeds = await fetchFallbackHits()
       for (const h of feeds.hits) addHit(h)
       if (feeds.hits.length && !searchNote) {
-        searchNote = 'ZAI web search returned no results — using public threat feeds (CISA KEV, BleepingComputer, The Hacker News) instead.'
+        searchNote = 'GLM web search returned no results — using public threat feeds (CISA KEV, BleepingComputer, The Hacker News) instead.'
       }
       if (feeds.feedsFailed.length && feeds.hits.length) {
         searchNote = `${searchNote} Feed(s) unreachable: ${feeds.feedsFailed.join(', ')}.`.trim()

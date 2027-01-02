@@ -201,7 +201,7 @@ export function CrossFrameworkMapper() {
 
 /* ---------------- 2. Pyramid-of-Pain Retool Simulator ---------------- */
 
-export function PyramidRetoolSimulator() {
+export function PyramidRetoolSimulator({ onTestMove }: { onTestMove?: (moveId: string) => void } = {}) {
   const [selectedId, setSelectedId] = useState<'hash' | 'ip' | 'domain' | 'tool' | 'c2'>('hash')
   const event = PYRAMID_RETOOL_EVENTS.find((e) => e.id === selectedId) ?? PYRAMID_RETOOL_EVENTS[0]!
   const statuses = evaluatePyramidRotation(event.breaksUpTo)
@@ -228,7 +228,7 @@ export function PyramidRetoolSimulator() {
             <button
               key={ev.id}
               type="button"
-              onClick={() => setSelectedId(ev.id)}
+              onClick={() => { setSelectedId(ev.id); onTestMove?.(ev.id) }}
               className={cn(
                 'rounded-md border px-2.5 py-1.5 text-left text-[10.5px] font-bold transition-all',
                 active

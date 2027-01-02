@@ -538,9 +538,9 @@ async function pOtx(kind: 'IP' | 'Domain' | 'URL', value: string): Promise<LiveP
 }
 
 async function pGreyNoise(ip: string, key: string): Promise<LiveProviderResult | null> {
-  if (!key) return null
+  // Community endpoint is keyless (limited/day); key header raises limits.
   try {
-    const r = await xfetch(`https://api.greynoise.io/v3/community/${encodeURIComponent(ip)}`, { headers: { Authorization: `Bearer ${key}` } }, 6000)
+    const r = await xfetch(`https://api.greynoise.io/v3/community/${encodeURIComponent(ip)}`, key ? { headers: { key } } : {}, 6000)
     if (!r.ok) return null
     const j = await r.json()
     const cls = j?.classification as string | undefined
@@ -599,7 +599,7 @@ function noKeyCard(provider: string, what: string, previewUrl: string | null): L
     summary: `Not queried — no API key configured yet. This source is SKIPPED, so treat the overall verdict as limited, not clean.`,
     details: [
       { k: 'What you are missing', v: what },
-      { k: 'How to enable', v: 'click "API keys" above the results → paste a free key → re-run (takes effect instantly, no restart)' },
+      { k: 'How to enable', v: `set ${provider === 'VirusTotal' ? 'VIRUSTOTAL_API_KEY' : provider === 'AbuseIPDB' ? 'ABUSEIPDB_API_KEY' : 'the provider API key'} in Vercel Production + Preview and redeploy, or click "API keys" above the results → paste a free key → re-run` },
       ...(previewUrl ? [{ k: 'Manual check', v: previewUrl }] : []),
     ],
     latencyMs: 0,
@@ -891,15 +891,11 @@ async function pEpss(cve: string): Promise<{ card: LiveProviderResult | null; ep
 export function intelCapabilities(): IntelCapabilities {
   const virustotal = !!getIntelKey('virustotal')
   const abuseipdb = !!getIntelKey('abuseipdb')
-  const otx = !!getIntelKey('otx')
-  const greynoise = !!getIntelKey('greynoise')
   return {
-    virustotal, abuseipdb, otx, greynoise,
-    coverage: virustotal && abuseipdb && greynoise && otx
-      ? 'full'
-      : virustotal || abuseipdb || greynoise || otx
-        ? 'partial'
-        : 'keyless',
+    virustotal, abuseipdb,
+    otx: true, // keyless live; OTX_API_KEY only raises rate limits
+    greynoise: true, // community endpoint keyless; key raises limits
+    coverage: virustotal && abuseipdb ? 'full' : virustotal || abuseipdb ? 'partial' : 'keyless',
   }
 }
 
@@ -952,7 +948,7 @@ async function runLive(query: string, kind: IocKind, caps: IntelCapabilities): P
       caps.abuseipdb ? pAbuseIpdb(query, getIntelKey('abuseipdb') ?? '') : Promise.resolve(null),
       caps.virustotal ? pVt(kind, query, getIntelKey('virustotal') ?? '') : Promise.resolve(null),
       isV4 ? pOtx('IP', query) : Promise.resolve(null),
-      isV4 && caps.greynoise ? pGreyNoise(query, getIntelKey('greynoise') ?? '') : Promise.resolve(null),
+      isV4 ? pGreyNoise(query, getIntelKey('greynoise') ?? '') : Promise.resolve(null),
     ])
     if (geo.status === 'fulfilled' && geo.value) {
       push(geo.value)
@@ -1249,11 +1245,9 @@ export async function lookupIntel(rawQuery: string, relatedAlerts: RelatedAlert[
   const missing: string[] = []
   if (!caps.virustotal) missing.push('VirusTotal')
   if (!caps.abuseipdb && (kind === 'IP' || kind === 'IPv6')) missing.push('AbuseIPDB')
-  if (!caps.greynoise && (kind === 'IP' || kind === 'IPv6')) missing.push('GreyNoise')
-  if (!caps.otx) missing.push('OTX (keyless rate limit)')
   const coverageNote = missing.length === 0
-    ? 'Full reputation coverage — VirusTotal, AbuseIPDB, GreyNoise and OTX all queried with keys.'
-    : `LIMITED coverage — ${missing.join(' + ')} not configured. Score uses available feeds only${verdict === 'No Hits' ? '; this indicator may still be flagged on the sources below' : ''}.`
+    ? 'Full reputation coverage — VirusTotal, AbuseIPDB, OTX and GreyNoise all queried live.'
+    : `LIMITED coverage — ${missing.join(' + ')} not queried (no key; set ${missing.map((m) => m === 'VirusTotal' ? 'VIRUSTOTAL_API_KEY' : 'ABUSEIPDB_API_KEY').join(' / ')} in Vercel or API keys panel). OTX + GreyNoise queried keyless. Score uses keyless feeds only${verdict === 'No Hits' ? '; this indicator may still be flagged on the sources below' : ''}.`
 
   // ---- providers: live first, then SIM cards when they add scenario context ----
   const providers: LiveProviderResult[] = [...live.providers]
