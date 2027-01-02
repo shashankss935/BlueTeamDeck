@@ -11,7 +11,7 @@
 // Server-only: needs z-ai-web-dev-sdk + network.
 // ============================================================
 
-import { glmWebSearch, ZaiNotConfiguredError, describeZaiConfigGap } from '@/lib/soc/zai'
+import { glmWebSearch, GlmWebSearchError, ZaiNotConfiguredError, describeZaiConfigGap } from '@/lib/soc/zai'
 import { fetchFallbackHits, type FeedHit } from '@/lib/soc/world-watch-feeds'
 import { ALERT_TEMPLATES, buildAlert } from '@/lib/soc/shared/templates'
 import type { EngineAlert, Severity } from '@/lib/soc/shared/ids'
@@ -283,9 +283,9 @@ export async function runWorldWatch(mode: 'quick' | 'deep' = 'quick'): Promise<W
 
   try {
     // ---------- 1. live sources: ZAI web_search, else public feeds ----------
-    // ZAI search needs key + ZAI_BASE_URL. When that pair is incomplete
-    // (production: GLM_API_KEY present, ZAI_BASE_URL missing) or search
-    // fails, fall back to key-free public threat feeds instead of
+    // GLM search tries Coding Plan MCP, then REST search-prime. When
+    // both fail (auth, balance 1113, network) or return nothing, fall
+    // back to key-free public threat feeds instead of
     // failing the whole scan. Analysis below runs on the multi-provider
     // AI ladder either way.
     const queries = pickQueries(mode)
@@ -303,23 +303,32 @@ export async function runWorldWatch(mode: 'quick' | 'deep' = 'quick'): Promise<W
     try {
       const searchOne = async (q: string) => {
         try {
-          return { q, ok: true, value: await glmWebSearch(q, perQuery) }
-        } catch { return { q, ok: false, value: null } }
+          return { q, ok: true, value: await glmWebSearch(q, perQuery), error: '', fatal: false }
+        } catch (e) {
+          // Keep the exact provider diagnostic (HTTP status / business
+          // code, never the key). Swallowing it here is what turned an
+          // auth/balance failure into a misleading "returned no results".
+          return { q, ok: false, value: null, error: e instanceof Error ? e.message : 'unknown error', fatal: e instanceof GlmWebSearchError && e.fatal }
+        }
       }
       const first: Awaited<ReturnType<typeof searchOne>>[] = []
       for (const q of queries) {
-        first.push(await searchOne(q))
+        const r = await searchOne(q)
+        first.push(r)
+        // Auth/balance failures will fail every query identically —
+        // stop burning calls and report the one real reason.
+        if (!r.ok && r.fatal) break
         await sleep(350)
       }
       const retried = await Promise.allSettled(
-        first.filter((r) => !r.ok).map(async (r) => {
+        first.filter((r) => !r.ok && !r.fatal).map(async (r) => {
           await sleep(900)
           return searchOne(r.q)
         }),
       )
       const results = [
         ...first,
-        ...retried.map((r) => (r.status === 'fulfilled' ? r.value : { q: '?', ok: false, value: null })),
+        ...retried.map((r) => (r.status === 'fulfilled' ? r.value : { q: '?', ok: false, value: null, error: '', fatal: false })),
       ]
       let okQueries = 0
       for (const r of results) {
@@ -338,8 +347,11 @@ export async function runWorldWatch(mode: 'quick' | 'deep' = 'quick'): Promise<W
           })
         }
       }
-      if (hits.length && okQueries < queries.length) {
-        searchNote = `${queries.length - okQueries} of ${queries.length} search queries failed (rate limit / timeout) — analysis continues on the remaining sources.`
+      const firstError = results.find((r) => !r.ok && r.error)?.error ?? ''
+      if (!hits.length && firstError) {
+        searchNote = `GLM web search failed (${firstError}) — using public threat feeds (CISA KEV, BleepingComputer, The Hacker News) instead.`
+      } else if (hits.length && okQueries < queries.length) {
+        searchNote = `${queries.length - okQueries} of ${queries.length} search queries failed${firstError ? ` (${firstError})` : ''} — analysis continues on the remaining sources.`
       }
     } catch (e) {
       // Not configured (or SDK init failed): name the exact gap, then feeds.

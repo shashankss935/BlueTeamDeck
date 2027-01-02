@@ -7,6 +7,8 @@ import { describe, test, expect, beforeEach, afterEach } from 'bun:test'
 import {
   describeZaiConfigGap,
   glmWebSearch,
+  GlmWebSearchError,
+  GLM_SEARCH_MCP_URL,
   DEFAULT_ZAI_BASE_URL,
   ZaiNotConfiguredError,
   setZaiConfigPathsForTest,
@@ -48,14 +50,83 @@ describe('describeZaiConfigGap — exact missing piece, by name only', () => {
     expect(gap.baseUrl).toBe(DEFAULT_ZAI_BASE_URL)
     expect(gap.missing).toEqual([])
     expect(gap.message).not.toContain('test-key')
+    // Coding Plan MCP is tried first (plan quota), REST second.
+    const methods: string[] = []
     const fakeFetch = async (url: string, init: any) => {
-      expect(url).toBe(`${DEFAULT_ZAI_BASE_URL}/web_search`)
+      expect(url).toBe(GLM_SEARCH_MCP_URL)
       expect(init.headers.Authorization).toBe('Bearer test-key')
-      expect(JSON.parse(init.body).search_engine).toBe('search-prime')
-      return new Response(JSON.stringify({ search_result: [{ title: 'CVE exploited', link: 'https://example.com/a', media: 'example.com', publish_date: '2027-01-02', content: 'Fresh.' }] }), { status: 200 })
+      const body = JSON.parse(init.body)
+      methods.push(body.method)
+      if (body.method === 'initialize') {
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { protocolVersion: '2025-03-26' } }), { status: 200, headers: { 'mcp-session-id': 'sess-1' } })
+      }
+      if (body.method === 'notifications/initialized') return new Response(null, { status: 202 })
+      if (body.method === 'tools/list') {
+        expect(init.headers['Mcp-Session-Id']).toBe('sess-1')
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { tools: [{ name: 'webSearchPrime' }] } }), { status: 200 })
+      }
+      expect(body.method).toBe('tools/call')
+      expect(body.params.name).toBe('webSearchPrime')
+      expect(body.params.arguments.search_query).toBe('critical CVE exploited')
+      expect(body.params.arguments.location).toBe('us')
+      const rows = [{ title: 'CVE exploited', link: 'https://example.com/a', media: 'example.com', publish_date: '2027-01-02', content: 'Fresh.' }]
+      // SSE frame + double-encoded JSON text, as the live server may send
+      const frame = { jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text: JSON.stringify(rows) }] } }
+      return new Response(`event: message\ndata: ${JSON.stringify(frame)}\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } })
     }
     const hits = await glmWebSearch('critical CVE exploited', 5, fakeFetch as never)
+    expect(methods).toEqual(['initialize', 'notifications/initialized', 'tools/list', 'tools/call'])
     expect(hits).toEqual([{ title: 'CVE exploited', url: 'https://example.com/a', host: 'example.com', date: '2027-01-02', snippet: 'Fresh.' }])
+  })
+
+  test('MCP empty + REST 1113 surfaces the real balance error, not "no results"', async () => {
+    process.env.GLM_API_KEY = 'test-key'
+    const fakeFetch = async (url: string, init: any) => {
+      if (url === GLM_SEARCH_MCP_URL) {
+        const body = JSON.parse(init.body)
+        if (body.method === 'tools/call') {
+          return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text: '[]' }] } }), { status: 200 })
+        }
+        if (body.method === 'tools/list') {
+          return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { tools: [{ name: 'web_search_prime' }] } }), { status: 200 })
+        }
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? null, result: {} }), { status: 200 })
+      }
+      expect(url).toBe(`${DEFAULT_ZAI_BASE_URL}/web_search`)
+      // minimal documented body: no count/recency (search_pro_jina-only)
+      expect(JSON.parse(init.body)).toEqual({ search_engine: 'search-prime', search_query: 'ransomware campaign' })
+      return new Response(JSON.stringify({ error: { code: '1113', message: 'Insufficient balance or no resource package. Please recharge.' } }), { status: 429 })
+    }
+    const err = await glmWebSearch('ransomware campaign', 5, fakeFetch as never).catch((e) => e)
+    expect(err).toBeInstanceOf(GlmWebSearchError)
+    expect(err.fatal).toBe(true)
+    expect(err.message).toContain('1113')
+    expect(err.message).toContain('Insufficient balance')
+    expect(err.message).not.toContain('test-key')
+  })
+
+  test('REST fallback answers when MCP auth fails; pure empty stays empty', async () => {
+    process.env.GLM_API_KEY = 'test-key'
+    const fakeFetch = async (url: string) => {
+      if (url === GLM_SEARCH_MCP_URL) {
+        return new Response(JSON.stringify({ error: { code: '1000', message: 'Authentication Failed' } }), { status: 401 })
+      }
+      return new Response(JSON.stringify({ search_result: [{ title: 'Phishing wave', link: 'https://example.com/p', media: 'example.com', publish_date: '2027-01-02', content: 'Kit.' }] }), { status: 200 })
+    }
+    const hits = await glmWebSearch('phishing wave', 5, fakeFetch as never)
+    expect(hits.length).toBe(1)
+    expect(hits[0].title).toBe('Phishing wave')
+
+    const emptyFetch = async (url: string, init: any) => {
+      if (url === GLM_SEARCH_MCP_URL) {
+        const body = JSON.parse(init.body)
+        if (body.method === 'tools/call') return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text: '[]' }] } }), { status: 200 })
+        if (body.method === 'tools/list') return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { tools: [{ name: 'webSearchPrime' }] } }), { status: 200 })
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? null, result: {} }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ search_result: [] }), { status: 200 })
+    }
+    expect(await glmWebSearch('nothing matches this', 5, emptyFetch as never)).toEqual([])
   })
 
   test('both missing names both; both present names none', () => {
