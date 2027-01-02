@@ -32,10 +32,10 @@ import { Input } from '@/components/ui/input'
 import { pathStatus, Ring } from './bits'
 import { CertBenchmarkPanel } from './panels'
 import { ReportLabPanel } from './report-lab-panel'
-import { CERT_BENCHMARKS, benchmarkForTrack } from '@/lib/soc/academy-cert-benchmarks'
+import { CERT_BENCHMARKS, benchmarkForExam, benchmarkForTrack, parseDomainWeight } from '@/lib/soc/academy-cert-benchmarks'
 import {
   ArrowRight, Award, BookOpen, CheckCircle2, ChevronRight,
-  FileSignature, Medal, Milestone, Search, Trophy,
+  FileSignature, FlaskConical, Medal, Milestone, Package, Search, Trophy,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -337,44 +337,84 @@ export function CourseCard({ track, done, scores, onOpen }: {
   const certified = exam ? examPassedFromProgress(exam.id, scores) : false
   const nextLesson = track.lessons.find((l) => !done.includes(l.id))
   const readPct = Math.round((lessonsDone / track.lessons.length) * 100)
+  const bench = benchmarkForTrack(track.code)
+  const barColors = ['bg-sd-cobalt', 'bg-sd-mint', 'bg-sd-accent', 'bg-sd-sec-mid']
 
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="group flex flex-col rounded-lg border border-sd-line bg-sd-surface p-5 text-left transition-colors hover:border-sd-sec-dim/80"
+      className="group flex flex-col rounded-xl border border-sd-line bg-sd-surface p-5 text-left shadow-sm transition-all hover:border-sd-cobalt/60 hover:bg-sd-surface2/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sd-cobalt"
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-sd-sec-dim">
-            <span className="font-semibold text-sd-ink">{track.code}</span>
-            <span>·</span>
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-sd-sec-dim">
+            <span className="rounded bg-sd-cobalt-btn px-1.5 py-px text-[10px] font-bold text-sd-on-cobalt">{track.code}</span>
             <span>{track.tier}</span>
             <span>·</span>
             <span>{track.meta.difficulty}</span>
             {st.complete ? <span className="rounded bg-sd-mint/10 px-1.5 py-px font-medium text-sd-mint-text">Complete</span> : null}
             {certified ? <span className="rounded bg-sd-cobalt-wash px-1.5 py-px font-medium text-sd-cobalt-text">Certified</span> : null}
           </div>
-          <h3 className="mt-2 text-[16px] font-semibold leading-snug tracking-tight text-sd-ink group-hover:text-sd-cobalt-text">{track.name}</h3>
+          <h3 className="mt-2.5 text-[16px] font-semibold leading-snug tracking-tight text-sd-ink group-hover:text-sd-cobalt-text">{track.name}</h3>
           <p className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-sd-sec-mid">{track.blurb}</p>
         </div>
-        <span className="shrink-0 font-mono text-[12px] font-semibold tabular-nums text-sd-ink">{readPct}%</span>
+        <span className="shrink-0 font-mono text-[13px] font-bold tabular-nums text-sd-ink">{readPct}%</span>
       </div>
 
-      <div className="mt-3.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11.5px] text-sd-sec-dim">
-        <span className="inline-flex items-center gap-1">
-          <Milestone className="h-3.5 w-3.5" />
+      {/* Study / lab / pack / exam resource chips */}
+      <div className="mt-3.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+        <span className="inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-base px-2 py-0.5 font-mono text-sd-sec">
+          <Milestone className="h-3 w-3 text-sd-sec-dim" />
           {modulesN} modules · {track.lessons.length} lessons
         </span>
-        <span className="inline-flex items-center gap-1">
-          <Medal className="h-3.5 w-3.5" />
-          ~{mins} min
+        <span className="inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-base px-2 py-0.5 font-mono text-sd-sec">
+          <Medal className="h-3 w-3 text-sd-sec-dim" />
+          {bench ? `~${bench.syllabusHours.totalHours.toFixed(1)}h total` : `~${mins} min`}
         </span>
-        <span className="inline-flex items-center gap-1 text-sd-cobalt-text">
-          <BookOpen className="h-3.5 w-3.5" />
+        {bench ? (
+          <span className="inline-flex items-center gap-1 rounded border border-sd-cobalt/30 bg-sd-cobalt-wash/60 px-2 py-0.5 font-mono text-sd-cobalt-text">
+            <FlaskConical className="h-3 w-3" />
+            {bench.syllabusHours.vmLabCount} VM lab{bench.syllabusHours.vmLabCount === 1 ? '' : 's'} · {bench.syllabusHours.capstoneCount} capstone
+          </span>
+        ) : null}
+        {bench && bench.syllabusHours.artifactPackCount > 0 ? (
+          <span className="inline-flex items-center gap-1 rounded border border-sd-mint/30 bg-sd-mint/10 px-2 py-0.5 font-mono text-sd-mint-text">
+            <Package className="h-3 w-3" />
+            {bench.syllabusHours.artifactPackCount} pack{bench.syllabusHours.artifactPackCount === 1 ? '' : 's'} ({bench.syllabusHours.artifactTaskCount} tasks)
+          </span>
+        ) : null}
+        <span className="inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-base px-2 py-0.5 font-mono text-sd-sec-mid">
+          <BookOpen className="h-3 w-3 text-sd-cobalt-text" />
           {workedCount} worked · {artifactCount} logs
         </span>
       </div>
+
+      {/* Domain weight micro-bar + market alignment */}
+      {bench ? (
+        <div className="mt-3 space-y-1.5 rounded-lg border border-sd-line-soft bg-sd-base/60 p-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[9.5px]">
+            <span className="truncate text-sd-sec-mid">{bench.primaryEquivalents.slice(0, 3).join(' · ')}</span>
+            <span className="shrink-0 font-semibold text-sd-mint-text">
+              {bench.examPool.mcqPool} MCQ · {bench.examPool.pbqPool} PBQ · {bench.examPool.overlap} overlap
+            </span>
+          </div>
+          <div
+            role="img"
+            aria-label={`${track.code} domain weights: ${bench.domains.map((d) => `${d.name} ${d.weight}`).join(', ')}`}
+            className="flex h-1.5 w-full overflow-hidden rounded-full bg-sd-surface2"
+          >
+            {bench.domains.map((d, i) => (
+              <div
+                key={d.name}
+                style={{ width: `${parseDomainWeight(d.weight)}%` }}
+                className={cn(barColors[i % barColors.length], 'h-full')}
+                title={`${d.name}: ${d.weight}`}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <div className="mt-3 flex flex-wrap gap-1.5">
         {previewTopics.map((pl) => (
@@ -394,7 +434,7 @@ export function CourseCard({ track, done, scores, onOpen }: {
           <span>Checks {st.kcsPassed}/{track.lessons.length} · Rewinds {st.rewindsPassed}/{modulesN}</span>
           <span className="tabular-nums text-sd-ink">{lessonsDone}/{track.lessons.length} read</span>
         </div>
-        <Progress value={readPct} className={cn('h-1 bg-sd-surface2', st.complete ? '[&>div]:bg-sd-mint' : '[&>div]:bg-sd-cobalt')} />
+        <Progress value={readPct} className={cn('h-1.5 bg-sd-surface2', st.complete ? '[&>div]:bg-sd-mint' : '[&>div]:bg-sd-cobalt')} />
         <div className="flex items-center justify-between gap-2 text-[11.5px]">
           <span className="min-w-0 truncate text-sd-sec-dim">
             {nextLesson ? <>Next: <span className="text-sd-ink-2">{nextLesson.title}</span></> : 'Every lesson read'}
@@ -422,22 +462,48 @@ function ExamCard({ exam, scores, readiness, onOpen }: {
   const v2 = scores[examKeyV2ById(exam.id)]
   const best = v2 ?? scores[examKeyById(exam.id)]
   const certified = examPassedFromProgress(exam.id, scores)
+  const bench = benchmarkForExam(exam.id)
+  const barColors = ['bg-sd-cobalt', 'bg-sd-mint', 'bg-sd-accent', 'bg-sd-sec-mid']
   return (
     <button
       onClick={onOpen}
-      className="group flex flex-col rounded-lg border border-sd-line bg-sd-surface p-4 text-left transition-colors hover:border-sd-sec-dim/80"
+      className="group flex flex-col rounded-xl border border-sd-line bg-sd-surface p-4 text-left shadow-sm transition-all hover:border-sd-cobalt/60 hover:bg-sd-surface2/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sd-cobalt"
     >
       <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-sd-sec-dim">
         <span className="inline-flex items-center gap-1.5">
-          <FileSignature className={cn('h-3.5 w-3.5', certified ? 'text-sd-mint-text' : 'text-sd-sec-dim')} />
+          <FileSignature className={cn('h-3.5 w-3.5', certified ? 'text-sd-mint-text' : 'text-sd-cobalt-text')} />
           {exam.tier}
         </span>
-        <span className={cn('uppercase', certified ? 'font-semibold text-sd-mint-text' : 'text-sd-sec-dim')}>
+        <span className={cn('rounded px-1.5 py-px uppercase', certified ? 'bg-sd-mint/10 font-semibold text-sd-mint-text' : 'bg-sd-surface2 text-sd-sec-dim')}>
           {certified ? 'Certified' : exam.difficulty}
         </span>
       </div>
-      <div className="mt-2.5 text-[14px] font-semibold text-sd-ink group-hover:text-sd-cobalt-text">{exam.name}</div>
-      <p className="mt-1 line-clamp-3 flex-1 text-[12px] leading-relaxed text-sd-sec-mid">{exam.blurb}</p>
+      <div className="mt-2.5 text-[14.5px] font-semibold text-sd-ink group-hover:text-sd-cobalt-text">{exam.name}</div>
+      <p className="mt-1 line-clamp-2 flex-1 text-[12px] leading-relaxed text-sd-sec-mid">{exam.blurb}</p>
+
+      {bench ? (
+        <div className="mt-2.5 space-y-1.5">
+          <div className="flex items-center justify-between font-mono text-[9.5px]">
+            <span className="truncate text-sd-sec-dim">{bench.primaryEquivalents.slice(0, 2).join(' · ')}</span>
+            <span className="shrink-0 font-semibold text-sd-mint-text">{bench.examPool.mcqPool} MCQ · {bench.examPool.pbqPool} PBQ</span>
+          </div>
+          <div
+            role="img"
+            aria-label={`${exam.name} domain weights: ${bench.domains.map((d) => `${d.name} ${d.weight}`).join(', ')}`}
+            className="flex h-1.5 w-full overflow-hidden rounded-full bg-sd-surface2"
+          >
+            {bench.domains.map((d, i) => (
+              <div
+                key={d.name}
+                style={{ width: `${parseDomainWeight(d.weight)}%` }}
+                className={cn(barColors[i % barColors.length], 'h-full')}
+                title={`${d.name}: ${d.weight}`}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div className="mt-2.5 flex flex-wrap gap-1">
         {exam.topics.slice(0, 4).map((t) => (
           <span key={t} className="rounded border border-sd-line-soft bg-sd-surface2 px-1.5 py-px text-[9.5px] text-sd-sec">{t}</span>
@@ -449,11 +515,11 @@ function ExamCard({ exam, scores, readiness, onOpen }: {
           <div className="flex justify-between font-mono text-[9.5px] text-sd-sec-dim">
             <span>course readiness</span><span>{readiness}%</span>
           </div>
-          <Progress value={readiness} className="mt-1 h-1 bg-sd-surface2" />
+          <Progress value={readiness} className="mt-1 h-1.5 bg-sd-surface2" />
         </div>
       ) : null}
       <div className="mt-3 flex items-center justify-between border-t border-sd-line-soft pt-2.5 text-[11px]">
-        <span className="text-sd-sec-dim">{exam.count} questions · pass {passMarkById(exam.id)}</span>
+        <span className="text-sd-sec-dim">{exam.count} pool · pass {passMarkById(exam.id)} · 0% overlap</span>
         <span className={cn('font-mono font-semibold', certified ? 'text-sd-mint-text' : best != null ? 'text-sd-sevhigh' : 'text-sd-sec-dim')}>
           {certified ? `${best}/${exam.count}` : best != null ? `best ${best}/${exam.count}` : 'Not attempted'}
         </span>
@@ -545,10 +611,26 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
       </Panel>
 
       <div>
-        <h2 className="mb-3 flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-sd-ink">
-          <Trophy className="h-4 w-4 text-sd-cobalt-text" /> Certification exams
-          <span className="font-mono text-[11px] font-normal text-sd-sec-dim">7 programs · server-graded · L1 70% / L2 60% / L3 50% + PBQ ≥60%</span>
-        </h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-sd-ink">
+            <Trophy className="h-4 w-4 text-sd-cobalt-text" /> Certification exams
+            <span className="font-mono text-[11px] font-normal text-sd-sec-dim">7 programs · server-graded · L1 70% / L2 60% / L3 50% + PBQ ≥60%</span>
+          </h2>
+        </div>
+        <div className="mb-3.5 grid grid-cols-2 divide-y divide-sd-line overflow-hidden rounded-xl border border-sd-line bg-sd-surface sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          {[
+            { label: 'Total MCQ Bank', val: CERT_BENCHMARKS.reduce((s, b) => s + b.examPool.mcqPool, 0).toLocaleString(), sub: '220–225 per exam' },
+            { label: 'Hands-on PBQs', val: String(CERT_BENCHMARKS.reduce((s, b) => s + b.examPool.pbqPool, 0)), sub: '24 per exam (12 types/half)' },
+            { label: 'Practice/Cert Overlap', val: '0%', sub: 'strict disjoint halves' },
+            { label: 'Study Budget', val: `${CERT_BENCHMARKS.reduce((s, b) => s + b.syllabusHours.totalHours, 0).toFixed(0)}h`, sub: 'lessons + labs + prep' },
+          ].map((k) => (
+            <div key={k.label} className="px-4 py-2.5">
+              <div className="font-mono text-[9.5px] uppercase tracking-[0.08em] text-sd-sec-dim">{k.label}</div>
+              <div className="mt-0.5 font-mono text-[18px] font-bold tabular-nums text-sd-ink">{k.val}</div>
+              <div className="text-[10.5px] text-sd-sec-mid">{k.sub}</div>
+            </div>
+          ))}
+        </div>
         <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
           {EXAMS_BY_TIER.map((exam) => (
             <ExamCard key={exam.id} exam={exam} scores={scores} readiness={readinessFor(exam.certifies)} onOpen={() => onOpenExam(exam.id)} />

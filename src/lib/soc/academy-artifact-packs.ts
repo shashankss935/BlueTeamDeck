@@ -1,13 +1,14 @@
 // ============================================================
-// Batch B — graded artifact packs for VM-like terminal/labs.
-// Client-safe datasets + tasks ONLY: no answers, no hints.
-// Guide OFF contract: guideOff=true means terminal/lab UI must
-// offer zero hints, suggested commands or coaching while a
-// pack is being graded; debrief only after submission.
-// Batch A terminal/labs mount vm.files as a virtual filesystem
-// (list/cat/grep) and submit answers to the server grader in
-// academy-artifact-packs-server.ts. All data synthetic:
-// .example domains, RFC 5737 IPs, invented hashes/users.
+// Batch B / Advanced Upgrade — graded forensic artifact packs
+// for VM-like terminal & labs.
+//
+// Client-safe haystack datasets + tasks ONLY: zero answers,
+// zero hints, zero verdict= spoilers. Realistic enterprise
+// noise mixed alongside forensic evidence across all 16 files.
+// Guide OFF contract: guideOff=true means zero hints, zero
+// suggested commands, and zero coaching while graded.
+// All data synthetic: .example domains, RFC 5737 IPs,
+// invented hashes/users/records.
 // ============================================================
 
 export interface ArtifactPackFile { path: string; content: string }
@@ -30,435 +31,519 @@ export interface ArtifactPack {
 }
 
 export const ARTIFACT_PACKS: ArtifactPack[] = [
- {
-  "id": "pack-dfir-host",
-  "title": "DFIR Host Artefacts: Memory, MFT, USN, EVTX",
-  "trackCode": "SOC-301",
-  "lessonIds": [
-   "d301-01",
-   "d301-02",
-   "d301-03",
-   "d301-06"
-  ],
-  "guideOff": true,
-  "simulated": true,
-  "vm": {
-   "imageLabel": "BlueTeamDeck artifact VM (simulated filesystem, synthetic data)",
-   "tools": [
-    "cat",
-    "grep",
-    "sort",
-    "awk"
-   ],
-   "files": [
-    {
-     "path": "memory/pslist.txt",
-     "content": "PID PPID NAME PATH\n3310 1180 explorer.exe C:\\Windows\\explorer.exe\n4212 1180 svchost.exe C:\\Users\\Public\\svchost.exe\n980 720 svchost.exe C:\\Windows\\System32\\svchost.exe\nregion PID=4212 addr=0x1F0000 protect=RWX backing=none thread_start=0x1F0140\nconn PID=4212 203.0.113.66:443 ESTABLISHED mutex=Global\\Mtx_8841"
+  {
+    id: 'pack-dfir-host',
+    title: 'DFIR Host Artefacts: Memory, MFT, USN, EVTX',
+    trackCode: 'SOC-301',
+    lessonIds: ['d301-01', 'd301-02', 'd301-03', 'd301-06'],
+    guideOff: true,
+    simulated: true,
+    vm: {
+      imageLabel: 'BlueTeamDeck DFIR host image (WS-4417, Windows 11 24H2, simulated synthetic data)',
+      tools: ['ls', 'cat', 'grep', 'head', 'tail', 'wc', 'sort', 'uniq', 'cut', 'sha256sum'],
+      files: [
+        {
+          path: 'memory/pslist.txt',
+          content: [
+            '# Volatility3 windows.pslist + vadinfo + netscan extract | host=WS-4417 | capture=2027-01-01T23:32:10Z',
+            'PID  PPID USER              NAME                SESSION PATH',
+            '4    0    SYSTEM            System              0       -',
+            '412  4    SYSTEM            smss.exe            0       C:\\Windows\\System32\\smss.exe',
+            '588  520  SYSTEM            csrss.exe           0       C:\\Windows\\System32\\csrss.exe',
+            '644  520  SYSTEM            wininit.exe         0       C:\\Windows\\System32\\wininit.exe',
+            '720  644  SYSTEM            services.exe        0       C:\\Windows\\System32\\services.exe',
+            '748  644  SYSTEM            lsass.exe           0       C:\\Windows\\System32\\lsass.exe',
+            '892  720  SYSTEM            svchost.exe         0       C:\\Windows\\System32\\svchost.exe -k DcomLaunch -p',
+            '980  720  NT AUTHORITY\\NET  svchost.exe         0       C:\\Windows\\System32\\svchost.exe',
+            '1044 720  SYSTEM            svchost.exe         0       C:\\Windows\\System32\\svchost.exe -k RPCSS -p',
+            '1180 1120 CORP\\j.mensah     userinit.exe        1       C:\\Windows\\System32\\userinit.exe',
+            '1296 720  SYSTEM            spoolsv.exe         0       C:\\Windows\\System32\\spoolsv.exe',
+            '1420 720  SYSTEM            MsMpEng.exe         0       C:\\ProgramData\\Microsoft\\Windows Defender\\MsMpEng.exe',
+            '1612 720  SYSTEM            svchost.exe         0       C:\\Windows\\System32\\svchost.exe -k netsvcs -p',
+            '1884 720  SYSTEM            SearchIndexer.exe   0       C:\\Windows\\System32\\SearchIndexer.exe',
+            '2048 720  SYSTEM            WmiPrvSE.exe        0       C:\\Windows\\System32\\wbem\\WmiPrvSE.exe',
+            '2190 720  CORP\\j.mensah     OneDrive.exe        1       C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe',
+            '2440 720  SYSTEM            SenseIR.exe         0       C:\\Program Files\\Windows Defender ATP\\SenseIR.exe',
+            '2816 3310 CORP\\j.mensah     OUTLOOK.EXE         1       C:\\Program Files\\Microsoft Office\\root\\Office16\\OUTLOOK.EXE',
+            '3104 3310 CORP\\j.mensah     Teams.exe           1       C:\\Users\\j.mensah\\AppData\\Local\\Microsoft\\Teams\\Teams.exe',
+            '3310 1180 CORP\\j.mensah     explorer.exe        1       C:\\Windows\\explorer.exe',
+            '3620 3310 CORP\\j.mensah     chrome.exe          1       C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+            '4212 1180 CORP\\j.mensah     svchost.exe         1       C:\\Users\\Public\\svchost.exe',
+            '4890 3620 CORP\\j.mensah     chrome.exe          1       C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe --type=renderer',
+            '5122 720  SYSTEM            taskhostw.exe       1       C:\\Windows\\System32\\taskhostw.exe',
+            '--- vadinfo (executable private memory anomalies) ---',
+            'region PID=1420 addr=0x7FF6100000 protect=RX  backing=MsMpEng.exe     commit=14.2MB',
+            'region PID=3620 addr=0x2A400000   protect=RX  backing=v8_jit_heap     commit=3.1MB',
+            'region PID=4212 addr=0x1F0000     protect=RWX backing=none            thread_start=0x1F0140',
+            '--- netscan & handles ---',
+            'conn PID=2190 10.24.8.51:50112 -> 192.0.2.44:443    ESTABLISHED sni=onedrive-sync.example',
+            'conn PID=2816 10.24.8.51:50148 -> 192.0.2.88:443    ESTABLISHED sni=mail-edge.example',
+            'conn PID=3620 10.24.8.51:50201 -> 198.51.100.14:443 TIME_WAIT   sni=docs-vendor.example',
+            'conn PID=4212 10.24.8.51:50490 -> 203.0.113.66:443  ESTABLISHED mutex=Global\\Mtx_8841',
+            'handle PID=4212 type=Mutant name=Global\\Mtx_8841 access=0x1F0001',
+          ].join('\n'),
+        },
+        {
+          path: 'disk/mft_usn.txt',
+          content: [
+            '# NTFS $MFT + $UsnJrnl extract | volume=C: | host=WS-4417 | tz=UTC',
+            'MFT rec=41012 name=desktop.ini parent=Downloads deleted=NO size=282B SI_created=2025-11-12T08:14:00Z FN_created=2025-11-12T08:14:00Z',
+            'MFT rec=58810 name=Q4_Payroll_Summary.xlsx parent=Documents deleted=NO size=88KB SI_created=2026-12-29T14:02:11Z FN_created=2026-12-29T14:02:11Z',
+            'MFT rec=74209 name=ChromeSetup.exe parent=Downloads deleted=NO size=1.4MB SI_created=2026-08-19T11:30:44Z FN_created=2026-08-19T11:30:44Z',
+            'MFT rec=88401 name=~WRL0003.tmp parent=Documents deleted=YES size=24KB SI_created=2027-01-01T22:45:10Z FN_created=2027-01-01T22:45:10Z',
+            'MFT rec=88408 name=Invoice_4491.pdf parent=Downloads deleted=NO size=194KB SI_created=2027-01-01T23:08:17Z FN_created=2027-01-01T23:08:17Z',
+            'MFT rec=88412 name=update.exe parent=Downloads deleted=YES size=412KB',
+            'SI_created=2024-03-01T09:00:00Z FN_created=2027-01-01T23:14:02Z',
+            'MFT rec=88419 name=EdgeUpdate.log parent=Temp deleted=NO size=16KB SI_created=2027-01-01T23:18:00Z FN_created=2027-01-01T23:18:00Z',
+            '--- $UsnJrnl (22:55Z - 23:32Z) ---',
+            'USN 22:58:14 FILE_CREATE ~WRL0003.tmp',
+            'USN 23:01:02 FILE_MODIFY OneDrive.db-wal',
+            'USN 23:08:17 FILE_CREATE Invoice_4491.pdf',
+            'USN 23:11:45 DATA_EXTEND chrome_cookies_journal',
+            'USN 23:14:02 FILE_CREATE update.tmp',
+            'USN 23:14:05 RENAME update.tmp->update.exe',
+            'USN 23:14:22 DATA_OVERWRITE EdgeUpdate.log',
+            'USN 23:16:09 FILE_CREATE prefetch_SVCHOST.EXE-88A1.pf',
+            'USN 23:21:40 FILE_DELETE update.exe',
+            'USN 23:28:11 FILE_MODIFY ntuser.dat.LOG1',
+            'USN 23:30:55 SECURITY_CHANGE C:\\Windows\\System32\\winevt\\Logs\\Security.evtx',
+          ].join('\n'),
+        },
+        {
+          path: 'logs/security_gaps.txt',
+          content: [
+            '# EVTX Channel Health & Record-ID Continuity Audit | host=WS-4417 | collector=WEF-01',
+            'channel=Application      status=ok      records=1842  first_id=94100 last_id=95941  gaps=0',
+            'channel=System           status=ok      records=912   first_id=41200 last_id=42111  gaps=0',
+            'channel=PowerShell/Oper  status=ok      records=204   first_id=18820 last_id=19023  gaps=0',
+            'channel=Defender/Oper    status=ok      records=138   first_id=77410 last_id=77547  gaps=0',
+            'channel=Security         last_record=881204 at=23:12:44Z next_record=881261 at=23:31:09Z',
+            'EventID=4624 host=WS-4417 user=CORP\\j.mensah LogonType=2  at=22:40:12Z',
+            'EventID=4688 host=WS-4417 proc=chrome.exe    parent=explorer.exe at=23:05:19Z',
+            'EventID=4672 host=WS-4417 user=svc-backup2   privs=SeBackupPrivilege,SeSecurityPrivilege at=23:30:48Z',
+            'EventID=1102 user=svc-backup2 at=23:30:51Z',
+            'EventID=4688 host=WS-4417 proc=wevtutil.exe  parent=svchost.exe cmd="wevtutil cl Security" at=23:30:51Z',
+            'channel=Sysmon           status=ok      continuous records=412 first_id=552010 last_id=552421 gaps=0',
+            'channel=TaskScheduler    status=ok      records=87    first_id=12090 last_id=12176  gaps=0',
+            'note=WEF buffer retained 19 Sysmon events during Security channel rollover; collector uptime 100%',
+          ].join('\n'),
+        },
+      ],
     },
-    {
-     "path": "disk/mft_usn.txt",
-     "content": "MFT rec=88412 name=update.exe parent=Downloads deleted=YES size=412KB\nSI_created=2024-03-01T09:00:00Z FN_created=2027-01-01T23:14:02Z\nUSN 23:14:02 FILE_CREATE update.tmp\nUSN 23:14:05 RENAME update.tmp->update.exe\nUSN 23:21:40 FILE_DELETE update.exe"
-    },
-    {
-     "path": "logs/security_gaps.txt",
-     "content": "channel=Security last_record=881204 at=23:12:44Z next_record=881261 at=23:31:09Z\nEventID=1102 user=svc-backup2 at=23:30:51Z\nchannel=Sysmon continuous records=412"
-    }
-   ]
+    tasks: [
+      { id: 't1', prompt: 'Which PID is the masquerading/injected process? Answer with the PID only.', answerKind: 'text', points: 20 },
+      { id: 't2', prompt: 'How many Security records are missing in the gap? Answer with the number only.', answerKind: 'number', points: 20 },
+      { id: 't3', prompt: 'What mutex name is associated with the injected process?', answerKind: 'text', points: 20 },
+      { id: 't4', prompt: 'At what UTC time was update.exe created according to FN timestamps? Use HH:MM:SS.', answerKind: 'text', points: 20 },
+      { id: 't5', prompt: 'Which event ID proves the audit log was cleared?', answerKind: 'number', points: 20 },
+    ],
   },
-  "tasks": [
-   {
-    "id": "t1",
-    "prompt": "Which PID is the masquerading/injected process? Answer with the PID only.",
-    "answerKind": "text",
-    "points": 20
-   },
-   {
-    "id": "t2",
-    "prompt": "How many Security records are missing in the gap? Answer with the number only.",
-    "answerKind": "number",
-    "points": 20
-   },
-   {
-    "id": "t3",
-    "prompt": "What mutex name is associated with the injected process?",
-    "answerKind": "text",
-    "points": 20
-   },
-   {
-    "id": "t4",
-    "prompt": "At what UTC time was update.exe created according to FN timestamps? Use HH:MM:SS.",
-    "answerKind": "text",
-    "points": 20
-   },
-   {
-    "id": "t5",
-    "prompt": "Which event ID proves the audit log was cleared?",
-    "answerKind": "number",
-    "points": 20
-   }
-  ]
- },
- {
-  "id": "pack-malware-sample",
-  "title": "Malware Sample: Static Traits and Sandbox Config",
-  "trackCode": "SOC-301",
-  "lessonIds": [
-   "d301-04",
-   "d301-05"
-  ],
-  "guideOff": true,
-  "simulated": true,
-  "vm": {
-   "imageLabel": "BlueTeamDeck artifact VM (simulated filesystem, synthetic data)",
-   "tools": [
-    "cat",
-    "grep",
-    "strings"
-   ],
-   "files": [
-    {
-     "path": "sample/pe_summary.txt",
-     "content": "file=invoice_viewer.exe sha256=9f2c41ba size=412KB signer=none\nsections .text entropy=6.1 .rsrc entropy=7.92 entry=.rsrc\nimports LoadLibraryA GetProcAddress VirtualAlloc\nstrings hxxp://cdn-files.example/a Global\\Mtx_8841 %APPDATA%\\upd\\svc.exe"
+  {
+    id: 'pack-malware-sample',
+    title: 'Malware Sample: Static Traits and Sandbox Config',
+    trackCode: 'SOC-301',
+    lessonIds: ['d301-04', 'd301-05'],
+    guideOff: true,
+    simulated: true,
+    vm: {
+      imageLabel: 'BlueTeamDeck malware triage lab (isolated air-gapped snapshot, synthetic data)',
+      tools: ['ls', 'cat', 'grep', 'strings', 'head', 'tail', 'wc', 'sort', 'sha256sum'],
+      files: [
+        {
+          path: 'sample/pe_summary.txt',
+          content: [
+            '# Static PE Triage Report (pefile / DIE / FLOSS — simulated synthetic output)',
+            'file=invoice_viewer.exe sha256=9f2c41ba size=412KB arch=PE32+ (x86_64) subsystem=WINDOWS_GUI',
+            'compile_ts=2026-12-28T04:17:52Z imphash=8d14a9b2f0e41103c2ab77d4910e6f12 signer=none',
+            'rich_header=present linker=MSVC 14.38 checksum_valid=false overlay_bytes=0',
+            '--- sections ---',
+            'name     virt_size   raw_size    entropy   flags',
+            '.text    0x00014200  0x00014400  6.10      IMAGE_SCN_MEM_EXECUTE|READ',
+            '.rdata   0x00004800  0x00004A00  4.82      IMAGE_SCN_MEM_READ',
+            '.data    0x00001200  0x00000800  2.41      IMAGE_SCN_MEM_READ|WRITE',
+            '.pdata   0x00001400  0x00001400  5.04      IMAGE_SCN_MEM_READ',
+            '.reloc   0x00000600  0x00000600  4.11      IMAGE_SCN_MEM_READ',
+            '.rsrc    0x00049000  0x00048E00  7.92      IMAGE_SCN_MEM_READ',
+            'sections .text entropy=6.1 .rsrc entropy=7.92 entry=.rsrc',
+            '--- imports ---',
+            'KERNEL32.dll: LoadLibraryA GetProcAddress VirtualAlloc VirtualProtect CreateThread Sleep GetTickCount64',
+            'ADVAPI32.dll: RegOpenKeyExW RegSetValueExW RegCloseKey',
+            'WINHTTP.dll:  WinHttpOpen WinHttpConnect WinHttpOpenRequest WinHttpSendRequest',
+            'USER32.dll:   GetForegroundWindow GetWindowTextW',
+            '--- extracted strings (ASCII + UTF-16 filtered) ---',
+            'str[0012] "This program cannot be run in DOS mode."',
+            'str[0048] "Microsoft Visual C++ Runtime Library"',
+            'str[0104] "Software\\Microsoft\\Windows\\CurrentVersion\\Run"',
+            'str[0119] "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"',
+            'str[0131] "hxxp://cdn-files.example/a"',
+            'str[0134] "Global\\Mtx_8841"',
+            'str[0142] "%APPDATA%\\upd\\svc.exe"',
+            'str[0158] "api/v2/beacon"',
+            'str[0166] "kernel32.dll"',
+            'str[0172] "en-US"',
+          ].join('\n'),
+        },
+        {
+          path: 'sample/sandbox.txt',
+          content: [
+            '# Dynamic Detonation Trace | sandbox=CAPE-Lab-03 | guest=win11-x64 | duration=180s | egress=INetSim',
+            'T+00.4s proc_create  PID=4408 parent=explorer.exe img=C:\\Users\\analyst\\Desktop\\invoice_viewer.exe',
+            'T+01.1s reg_read     HKLM\\SOFTWARE\\Microsoft\\Cryptography\\MachineGuid',
+            'T+01.4s sleep_call   duration_ms=2500 (anti-sandbox check bypassed)',
+            'T+04.0s mutex_create name=Global\\Mtx_8841 result=SUCCESS',
+            'T+04.3s file_write   path=%APPDATA%\\upd\\svc.exe size=421888 bytes sha256=9f2c41ba',
+            'T+04.6s persistence  HKCU\\Run\\UpdSvc=%APPDATA%\\upd\\svc.exe',
+            'T+05.2s api_call     VirtualAllocEx target_PID=3310 size=0x18000 protect=PAGE_EXECUTE_READWRITE',
+            'T+05.3s api_call     WriteProcessMemory target_PID=3310 bytes=94208',
+            'T+05.4s process      invoice_viewer.exe injects explorer.exe PID=3310',
+            'T+06.1s dns_query    type=A name=settings-win.data.microsoft.example (OS baseline)',
+            'T+06.8s dns_query    type=A name=ocsp.digicert.example (OS baseline)',
+            'T+08.0s dns_query    type=A name=cdn-files.example answer=203.0.113.66',
+            'T+08.2s network      DNS cdn-files.example POST /api/v2/beacon interval=60s jitter=20%',
+            'T+08.4s http_header  User-Agent: Mozilla/5.0 Content-Type: application/octet-stream len=428',
+            'T+12.0s config_dump  campaign=FIN-8841 mutex=Global\\Mtx_8841 sleep=60 version=2.4 c2=cdn-files.example',
+            'T+68.9s http_post    dst=203.0.113.66:443 uri=/api/v2/beacon bytes_out=416 bytes_in=128',
+            'T+124.2s http_post   dst=203.0.113.66:443 uri=/api/v2/beacon bytes_out=432 bytes_in=128',
+          ].join('\n'),
+        },
+      ],
     },
-    {
-     "path": "sample/sandbox.txt",
-     "content": "process invoice_viewer.exe injects explorer.exe PID=3310\npersistence HKCU\\Run\\UpdSvc=%APPDATA%\\upd\\svc.exe\nnetwork DNS cdn-files.example POST /api/v2/beacon interval=60s jitter=20%\nconfig campaign=FIN-8841 mutex=Global\\Mtx_8841 sleep=60 version=2.4"
-    }
-   ]
+    tasks: [
+      { id: 't1', prompt: 'What is the extracted campaign ID?', answerKind: 'text', points: 25 },
+      { id: 't2', prompt: 'Which process does the sample inject into? Answer with the executable name.', answerKind: 'text', points: 25 },
+      { id: 't3', prompt: 'What is the beacon interval in seconds? Number only.', answerKind: 'number', points: 25 },
+      { id: 't4', prompt: 'Which section has entropy 7.92?', answerKind: 'text', points: 25 },
+    ],
   },
-  "tasks": [
-   {
-    "id": "t1",
-    "prompt": "What is the extracted campaign ID?",
-    "answerKind": "text",
-    "points": 25
-   },
-   {
-    "id": "t2",
-    "prompt": "Which process does the sample inject into? Answer with the executable name.",
-    "answerKind": "text",
-    "points": 25
-   },
-   {
-    "id": "t3",
-    "prompt": "What is the beacon interval in seconds? Number only.",
-    "answerKind": "number",
-    "points": 25
-   },
-   {
-    "id": "t4",
-    "prompt": "Which section has entropy 7.92?",
-    "answerKind": "text",
-    "points": 25
-   }
-  ]
- },
- {
-  "id": "pack-phishing",
-  "title": "Phishing Pack: Headers, URL, Attachment, Campaign",
-  "trackCode": "SOC-101",
-  "lessonIds": [
-   "d101-04",
-   "d101-05"
-  ],
-  "guideOff": true,
-  "simulated": true,
-  "vm": {
-   "imageLabel": "BlueTeamDeck artifact VM (simulated filesystem, synthetic data)",
-   "tools": [
-    "cat",
-    "grep"
-   ],
-   "files": [
-    {
-     "path": "mail/message.eml",
-     "content": "From: \"Payroll Team\" <payroll@corp-payroll.example>\nReply-To: helpdesk@secure-mail.example\nReturn-Path: <bounce@mailer-7.example>\nAuthentication-Results: spf=pass smtp.mailfrom=mailer-7.example; dkim=pass header.d=mailer-7.example; dmarc=fail header.from=corp-payroll.example\nSubject: Action required: verify bank details\nAttachment: Bank_Update.pdf.html type=text/html"
+  {
+    id: 'pack-phishing',
+    title: 'Phishing Pack: Headers, URL, Attachment, Campaign',
+    trackCode: 'SOC-101',
+    lessonIds: ['d101-04', 'd101-05'],
+    guideOff: true,
+    simulated: true,
+    vm: {
+      imageLabel: 'BlueTeamDeck email gateway & campaign export (simulated synthetic data)',
+      tools: ['ls', 'cat', 'grep', 'head', 'tail', 'wc', 'sort', 'cut', 'base64'],
+      files: [
+        {
+          path: 'mail/message.eml',
+          content: [
+            'Received: from mta-in-02.corp.example (10.12.0.14) by mailbox-04.corp.example with ESMTPS id 9A21C04; Fri, 01 Jan 2027 08:02:19 +0000',
+            'Received: from edge-gw-01.corp.example (192.0.2.10) by mta-in-02.corp.example with ESMTPS id 7B10E88; Fri, 01 Jan 2027 08:02:17 +0000',
+            'Received: from relay-out.mailer-7.example (198.51.100.77) by edge-gw-01.corp.example with ESMTPS; Fri, 01 Jan 2027 08:02:14 +0000',
+            'Received: from [10.44.9.12] (helo=webmail-box.mailer-7.example) by relay-out.mailer-7.example with ESMTP; Fri, 01 Jan 2027 08:02:11 +0000',
+            'Date: Fri, 01 Jan 2027 08:02:10 +0000',
+            'Message-ID: <20270101080210.88412@mailer-7.example>',
+            'From: "Payroll Team" <payroll@corp-payroll.example>',
+            'To: j.mensah@corp.example',
+            'Reply-To: helpdesk@secure-mail.example',
+            'Return-Path: <bounce@mailer-7.example>',
+            'Subject: Action required: verify bank details',
+            'MIME-Version: 1.0',
+            'X-Mailer: BulkSend/3.14',
+            'X-Originating-IP: [198.51.100.77]',
+            'Authentication-Results: edge-gw-01.corp.example; spf=pass smtp.mailfrom=mailer-7.example; dkim=pass header.d=mailer-7.example; dmarc=fail header.from=corp-payroll.example',
+            'Content-Type: multipart/mixed; boundary="----=_Part_4417"',
+            '',
+            '------=_Part_4417',
+            'Content-Type: text/plain; charset="utf-8"',
+            'Please open the attached statement to confirm your direct deposit account before 17:00 UTC.',
+            'Reference link: hxxps://payroll-verify.example/login',
+            '------=_Part_4417',
+            'Attachment: Bank_Update.pdf.html type=text/html',
+            'Content-Type: text/html; name="Bank_Update.pdf.html"',
+            'Content-Disposition: attachment; filename="Bank_Update.pdf.html"',
+            '<html><body><form action="hxxps://payroll-verify.example/login" method="POST"><input name="email"/><input type="password" name="pw"/></form></body></html>',
+            '------=_Part_4417--',
+          ].join('\n'),
+        },
+        {
+          path: 'mail/campaign.txt',
+          content: [
+            '# Mail Gateway Campaign Cohort Rollup (24h window, UTC, simulated)',
+            'cluster=PH-2027-010 sent=180 delivered=176 clicked=0 submitted=0 subject="Quarterly newsletter" status=bulk_marketing',
+            'cluster=PH-2027-011 sent=12  delivered=12  clicked=3 submitted=0 subject="VPN maintenance notice" status=it_comms',
+            'cluster=PH-2027-012 sent=94  delivered=18  clicked=0 submitted=0 url=hxxps://parcel-track.example/a kit=redirect-v1',
+            'cluster=PH-2027-013 sent=55  delivered=4   clicked=0 submitted=0 url=hxxps://doc-share-auth.example/s kit=oauth-consent',
+            'cluster=PH-2027-014 sent=312 delivered=41  clicked=2 submitted=0 url=hxxps://payroll-verify.example/login kit=html-form-v3',
+            '--- PH-2027-014 recipient funnel ---',
+            '08:02:14Z delivered_count=41 blocked_at_gateway=271 quarantined_zap=0',
+            '08:07:03Z click user=j.mensah  src_ip=10.24.8.51  ua=Edge/132 url=hxxps://payroll-verify.example/login submitted=NO',
+            '08:11:48Z click user=a.okafor  src_ip=10.24.11.29 ua=Chrome/131 url=hxxps://payroll-verify.example/login submitted=NO',
+            '08:14:22Z report user=m.silva  action=PhishReportButton message_id=20270101080210.88412@mailer-7.example',
+            '08:16:05Z report user=r.patel  action=PhishReportButton message_id=20270101080210.88412@mailer-7.example',
+          ].join('\n'),
+        },
+      ],
     },
-    {
-     "path": "mail/campaign.txt",
-     "content": "cluster=PH-2027-014 sent=312 delivered=41 clicked=2 submitted=0\nurl=hxxps://payroll-verify.example/login kit=html-form-v3"
-    }
-   ]
+    tasks: [
+      { id: 't1', prompt: 'Which authentication check failed alignment? Answer spf, dkim or dmarc.', answerKind: 'text', points: 20 },
+      { id: 't2', prompt: 'What is the look-alike From domain?', answerKind: 'text', points: 20 },
+      { id: 't3', prompt: 'How many recipients clicked? Number only.', answerKind: 'number', points: 20 },
+      { id: 't4', prompt: 'What is the true attachment type? Answer with the MIME type.', answerKind: 'text', points: 20 },
+      { id: 't5', prompt: 'What is the campaign cluster ID?', answerKind: 'text', points: 20 },
+    ],
   },
-  "tasks": [
-   {
-    "id": "t1",
-    "prompt": "Which authentication check failed alignment? Answer spf, dkim or dmarc.",
-    "answerKind": "text",
-    "points": 20
-   },
-   {
-    "id": "t2",
-    "prompt": "What is the look-alike From domain?",
-    "answerKind": "text",
-    "points": 20
-   },
-   {
-    "id": "t3",
-    "prompt": "How many recipients clicked? Number only.",
-    "answerKind": "number",
-    "points": 20
-   },
-   {
-    "id": "t4",
-    "prompt": "What is the true attachment type? Answer with the MIME type.",
-    "answerKind": "text",
-    "points": 20
-   },
-   {
-    "id": "t5",
-    "prompt": "What is the campaign cluster ID?",
-    "answerKind": "text",
-    "points": 20
-   }
-  ]
- },
- {
-  "id": "pack-ad-attacks",
-  "title": "AD Attack Sequence: Kerberoast, DCSync, ADCS",
-  "trackCode": "SOC-201",
-  "lessonIds": [
-   "d201-01",
-   "d201-02",
-   "d201-03"
-  ],
-  "guideOff": true,
-  "simulated": true,
-  "vm": {
-   "imageLabel": "BlueTeamDeck artifact VM (simulated filesystem, synthetic data)",
-   "tools": [
-    "cat",
-    "grep",
-    "awk"
-   ],
-   "files": [
-    {
-     "path": "ad/events_4769.txt",
-     "content": "EventID=4769 Account=j.mensah Service=MSSQLSvc/db-04 TicketEncryptionType=0x17\nsummary distinct_spns=43 window_minutes=4 baseline_encryption=0x12 source=WS-4417"
+  {
+    id: 'pack-ad-attacks',
+    title: 'AD Attack Sequence: Kerberoast, DCSync, ADCS',
+    trackCode: 'SOC-201',
+    lessonIds: ['d201-01', 'd201-02', 'd201-03'],
+    guideOff: true,
+    simulated: true,
+    vm: {
+      imageLabel: 'BlueTeamDeck Active Directory DC/CA event export (DC-01, CA-01, simulated)',
+      tools: ['ls', 'cat', 'grep', 'wc', 'sort', 'uniq', 'cut', 'head', 'tail'],
+      files: [
+        {
+          path: 'ad/events_4769.txt',
+          content: [
+            '# Windows Security EventID=4769 (Kerberos TGS Requests) | domain=CORP.EXAMPLE | 09:08Z - 09:16Z',
+            '09:08:11Z EventID=4769 Account=r.patel     Service=HTTP/intranet.corp.example      TicketEncryptionType=0x12 source=WS-2044',
+            '09:08:42Z EventID=4769 Account=m.silva     Service=cifs/fs-02.corp.example         TicketEncryptionType=0x12 source=WS-1180',
+            '09:09:05Z EventID=4769 Account=svc-monitor Service=MSSQLSvc/mon-01.corp.example    TicketEncryptionType=0x12 source=MON-01',
+            '09:09:18Z EventID=4769 Account=a.okafor    Service=HOST/print-01.corp.example      TicketEncryptionType=0x12 source=WS-3011',
+            '09:10:02Z EventID=4769 Account=k.lin       Service=LDAP/dc-01.corp.example         TicketEncryptionType=0x12 source=WS-1908',
+            '09:10:41Z EventID=4769 Account=backup-svc  Service=cifs/bk-01.corp.example         TicketEncryptionType=0x12 source=BK-01',
+            '09:12:01Z EventID=4769 Account=j.mensah    Service=MSSQLSvc/db-01                  TicketEncryptionType=0x17 source=WS-4417',
+            '09:12:02Z EventID=4769 Account=j.mensah    Service=MSSQLSvc/db-02                  TicketEncryptionType=0x17 source=WS-4417',
+            '09:12:03Z EventID=4769 Account=j.mensah    Service=MSSQLSvc/db-03                  TicketEncryptionType=0x17 source=WS-4417',
+            '09:12:04Z EventID=4769 Account=j.mensah    Service=MSSQLSvc/db-04                  TicketEncryptionType=0x17 source=WS-4417',
+            '09:12:07Z EventID=4769 Account=j.mensah    Service=HTTP/payroll-api.corp.example   TicketEncryptionType=0x17 source=WS-4417',
+            '09:12:12Z EventID=4769 Account=j.mensah    Service=MSSQLSvc/erp-prod.corp.example  TicketEncryptionType=0x17 source=WS-4417',
+            '09:12:15Z EventID=4769 Account=j.mensah    Service=HTTP/ci-runner.corp.example     TicketEncryptionType=0x17 source=WS-4417',
+            '09:12:19Z EventID=4769 Account=j.mensah    Service=MSSQLSvc/dw-01.corp.example     TicketEncryptionType=0x17 source=WS-4417',
+            '09:12:24Z EventID=4769 Account=j.mensah    Service=TERMSRV/app-fin-01.corp.example TicketEncryptionType=0x17 source=WS-4417',
+            '09:12:31Z EventID=4769 Account=j.mensah    Service=HTTP/vault.corp.example         TicketEncryptionType=0x17 source=WS-4417',
+            '09:13:44Z EventID=4769 Account=p.nair      Service=HTTP/wiki.corp.example          TicketEncryptionType=0x12 source=WS-2201',
+            '09:14:09Z EventID=4769 Account=d.jones     Service=cifs/fs-01.corp.example         TicketEncryptionType=0x12 source=WS-1554',
+            '09:15:12Z EventID=4769 Account=s.chen      Service=HOST/dc-02.corp.example         TicketEncryptionType=0x12 source=WS-4002',
+            'summary account=j.mensah distinct_spns=43 window_minutes=4 baseline_encryption=0x12 observed_encryption=0x17 source=WS-4417',
+          ].join('\n'),
+        },
+        {
+          path: 'ad/replication.txt',
+          content: [
+            '# Windows Security EventID=4662 (Directory Service Access — Replication GUIDs) | DC-01',
+            'baseline_replicators=DC-01,DC-02,sync-svc',
+            '09:18:04Z EventID=4662 Account=DC-01$      Properties=1131f6aa-9c07-11d1-f79f-00c04fc2dcd2 source=DC-01   result=OK',
+            '09:18:19Z EventID=4662 Account=DC-02$      Properties=1131f6ad-9c07-11d1-f79f-00c04fc2dcd2 source=DC-02   result=OK',
+            '09:19:02Z EventID=4662 Account=sync-svc    Properties=1131f6aa-9c07-11d1-f79f-00c04fc2dcd2 source=SYNC-01 result=OK',
+            '09:19:45Z EventID=4662 Account=DC-02$      Properties=1131f6aa-9c07-11d1-f79f-00c04fc2dcd2 source=DC-02   result=OK',
+            '09:21:11Z EventID=4662 Account=svc-backup2 Properties=1131f6aa-9c07-11d1-f79f-00c04fc2dcd2 source=WS-9021 result=OK',
+            '09:21:12Z EventID=4662 Account=svc-backup2 Properties=1131f6ad-9c07-11d1-f79f-00c04fc2dcd2 source=WS-9021 result=OK',
+            '09:21:15Z EventID=4662 Account=svc-backup2 Properties=89e95b76-444d-4c62-991a-0facbeda640c source=WS-9021 result=OK',
+            '09:22:00Z EventID=4662 Account=DC-01$      Properties=1131f6ad-9c07-11d1-f79f-00c04fc2dcd2 source=DC-01   result=OK',
+            '09:24:33Z EventID=4662 Account=sync-svc    Properties=1131f6ad-9c07-11d1-f79f-00c04fc2dcd2 source=SYNC-01 result=OK',
+          ].join('\n'),
+        },
+        {
+          path: 'ad/adcs.txt',
+          content: [
+            '# ADCS Certificate Services EventID=4887 (Issued Certificates) | CA=CORP-ISSUING-CA01',
+            '08:50:12Z EventID=4887 Requester=CORP\\WS-2044$  Template=CorpWorkstationAuto  Serial=19F201A1 SAN=DNS=ws-2044.corp.example enrollee_supplies_subject=NO approval=AUTO',
+            '08:54:01Z EventID=4887 Requester=CORP\\web-03$   Template=CorpWebServer        Serial=1B3008D2 SAN=DNS=portal.corp.example  enrollee_supplies_subject=NO approval=MANUAL',
+            '09:02:19Z EventID=4887 Requester=CORP\\WS-1180$  Template=CorpWorkstationAuto  Serial=1C4491E3 SAN=DNS=ws-1180.corp.example enrollee_supplies_subject=NO approval=AUTO',
+            '09:11:05Z EventID=4887 Requester=CORP\\r.patel   Template=CorpUserEmail        Serial=209A77C1 SAN=UPN=r.patel@corp.example enrollee_supplies_subject=NO approval=AUTO',
+            '09:23:14Z EventID=4887 Requester=CORP\\j.mensah  Template=UserSmartcardLogon   Serial=2A419C07 SAN=UPN=administrator@corp.example enrollee_supplies_subject=YES approval=NO',
+            '09:23:18Z EventID=4768 Account=administrator@corp.example PreAuthType=16 (PKINIT) CertSerial=2A419C07 source=WS-4417',
+            '09:26:40Z EventID=4887 Requester=CORP\\svc-sql$  Template=CorpWebServer        Serial=2D119B44 SAN=DNS=sql-gw.corp.example  enrollee_supplies_subject=NO approval=MANUAL',
+          ].join('\n'),
+        },
+      ],
     },
-    {
-     "path": "ad/replication.txt",
-     "content": "EventID=4662 Account=svc-backup2 Properties=1131f6aa-9c07-11d1-f79f-00c04fc2dcd2 source=WS-9021\nbaseline_replicators=DC-01,DC-02,sync-svc"
-    },
-    {
-     "path": "ad/adcs.txt",
-     "content": "EventID=4887 Requester=CORP\\j.mensah Template=UserSmartcardLogon Serial=2A419C07\nSAN=UPN=administrator@corp.example enrollee_supplies_subject=YES approval=NO"
-    }
-   ]
+    tasks: [
+      { id: 't1', prompt: 'How many distinct SPNs were requested in the burst? Number only.', answerKind: 'number', points: 20 },
+      { id: 't2', prompt: 'Which account exercised replication rights?', answerKind: 'text', points: 20 },
+      { id: 't3', prompt: 'What serial number must be revoked?', answerKind: 'text', points: 20 },
+      { id: 't4', prompt: 'Which account was impersonated by the certificate SAN? Answer with the username.', answerKind: 'text', points: 20 },
+      { id: 't5', prompt: 'What ticket encryption type value indicates RC4? Include 0x prefix.', answerKind: 'text', points: 20 },
+    ],
   },
-  "tasks": [
-   {
-    "id": "t1",
-    "prompt": "How many distinct SPNs were requested in the burst? Number only.",
-    "answerKind": "number",
-    "points": 20
-   },
-   {
-    "id": "t2",
-    "prompt": "Which account exercised replication rights?",
-    "answerKind": "text",
-    "points": 20
-   },
-   {
-    "id": "t3",
-    "prompt": "What serial number must be revoked?",
-    "answerKind": "text",
-    "points": 20
-   },
-   {
-    "id": "t4",
-    "prompt": "Which account was impersonated by the certificate SAN? Answer with the username.",
-    "answerKind": "text",
-    "points": 20
-   },
-   {
-    "id": "t5",
-    "prompt": "What ticket encryption type value indicates RC4? Include 0x prefix.",
-    "answerKind": "text",
-    "points": 20
-   }
-  ]
- },
- {
-  "id": "pack-sc200",
-  "title": "SC-200 Case: Sentinel, Defender, Identity Tables",
-  "trackCode": "CLOUD-401",
-  "lessonIds": [
-   "dcloud-01",
-   "dcloud-02",
-   "dcloud-03",
-   "dcloud-04",
-   "dcloud-05",
-   "dcloud-06"
-  ],
-  "guideOff": true,
-  "simulated": true,
-  "vm": {
-   "imageLabel": "BlueTeamDeck artifact VM (simulated filesystem, synthetic data)",
-   "tools": [
-    "cat",
-    "grep",
-    "awk"
-   ],
-   "files": [
-    {
-     "path": "sentinel/ingestion.txt",
-     "content": "table=SecurityEvent lag_p95=4m volume_24h=18.4GB\ntable=CommonSecurityLog lag_p95=52m volume_24h=61GB connector=CEF-forwarder status=degraded\ntable=SigninLogs lag_p95=6m volume_24h=0.9GB"
+  {
+    id: 'pack-sc200',
+    title: 'SC-200 Case: Sentinel, Defender, Identity Tables',
+    trackCode: 'CLOUD-401',
+    lessonIds: ['dcloud-01', 'dcloud-02', 'dcloud-03', 'dcloud-04', 'dcloud-05', 'dcloud-06'],
+    guideOff: true,
+    simulated: true,
+    vm: {
+      imageLabel: 'BlueTeamDeck Sentinel Log Analytics + Defender XDR export (simulated)',
+      tools: ['ls', 'cat', 'grep', 'sort', 'cut', 'wc', 'head', 'tail'],
+      files: [
+        {
+          path: 'sentinel/ingestion.txt',
+          content: [
+            '# Microsoft Sentinel Workspace Ingestion Health | workspace=soc-prod-eus2 | window=24h',
+            'table=SecurityEvent              lag_p95=4m   volume_24h=18.4GB tier=Analytics connector=AMA-DCR-Win       status=healthy',
+            'table=Heartbeat                  lag_p95=1m   volume_24h=0.4GB  tier=Analytics connector=AMA-Heartbeat     status=healthy',
+            'table=DeviceProcessEvents        lag_p95=3m   volume_24h=24.1GB tier=Analytics connector=MDE-XDR           status=healthy',
+            'table=DeviceNetworkEvents        lag_p95=5m   volume_24h=31.7GB tier=Analytics connector=MDE-XDR           status=healthy',
+            'table=EmailEvents                lag_p95=2m   volume_24h=1.8GB  tier=Analytics connector=MDO-XDR           status=healthy',
+            'table=UrlClickEvents             lag_p95=2m   volume_24h=0.3GB  tier=Analytics connector=MDO-XDR           status=healthy',
+            'table=CommonSecurityLog          lag_p95=52m  volume_24h=61.0GB tier=Analytics connector=CEF-forwarder     status=degraded',
+            'table=SigninLogs                 lag_p95=6m   volume_24h=0.9GB  tier=Analytics connector=EntraID           status=healthy',
+            'table=AADNonInteractiveUserSignIn lag_p95=7m  volume_24h=4.2GB  tier=Basic     connector=EntraID           status=healthy',
+            'table=AuditLogs                  lag_p95=5m   volume_24h=0.5GB  tier=Analytics connector=EntraID           status=healthy',
+            'table=AzureActivity              lag_p95=4m   volume_24h=1.1GB  tier=Analytics connector=AzureActivity     status=healthy',
+            'table=IdentityLogonEvents        lag_p95=3m   volume_24h=2.9GB  tier=Analytics connector=MDI-XDR           status=healthy',
+            'table=MicrosoftGraphActivityLogs lag_p95=9m   volume_24h=3.6GB  tier=Basic     connector=GraphDiag         status=healthy',
+            'table=Syslog                     lag_p95=8m   volume_24h=14.5GB tier=Analytics connector=AMA-Syslog-Linux  status=healthy',
+          ].join('\n'),
+        },
+        {
+          path: 'xdr/case.txt',
+          content: [
+            '# Correlated Defender XDR + Sentinel Multi-Plane Timeline | incident=XDR-8812 | tz=UTC',
+            'incident=XDR-8812 user=j.mensah device=WS-4417 status=Active',
+            '07:54:12Z SigninLogs          user=r.patel   ip=192.0.2.21    app=M365_Portal    result=0     risk=none',
+            '07:58:40Z DeviceProcessEvents host=WS-2044   proc=winword.exe parent=explorer.exe cmd="winword.exe /n budget.docx"',
+            '08:02:14Z EmailEvents         cluster=PH-2027-014 from=payroll@corp-payroll.example delivered=41 blocked=271',
+            '08:04:51Z DeviceProcessEvents host=WS-4417   proc=OUTLOOK.EXE parent=explorer.exe cmd="OUTLOOK.EXE"',
+            '08:07:03Z UrlClickEvents      user=j.mensah  url=hxxps://payroll-verify.example/login action=ClickAllowed threatTypes=Phishing',
+            '08:12:30Z SigninLogs          user=a.okafor  ip=192.0.2.48    app=Teams          result=0     risk=none',
+            '08:19:08Z SigninLogs          user=j.mensah  ip=198.51.100.23 app=OfficeHome     result=0     risk=high  loc=RU',
+            '08:22:17Z CloudAppEvents      user=j.mensah  op=FileAccessed  file=Q4_Payroll.xlsx ip=198.51.100.23',
+            '08:26:41Z CloudAppEvents      user=j.mensah  op=New-InboxRule name="Archive" forward=ext-drop@mailer-7.example',
+            '08:41:02Z DeviceNetworkEvents host=WS-1180   dst=192.0.2.44:443 proc=OneDrive.exe bytes_out=18KB',
+            '09:12:01Z SecurityEvent       host=DC-01     EventID=4769 user=j.mensah source=WS-4417 rc4_spns=43 enc=0x17',
+            '09:16:22Z DeviceNetworkEvents host=WS-4417   dst=203.0.113.66:443 proc=svchost.exe path=C:\\Users\\Public\\svchost.exe beacon=60s',
+            '09:18:10Z AuditLogs           actor=j.mensah op=ConsentToApplication app=DocSyncHelper scope=Mail.Read',
+          ].join('\n'),
+        },
+      ],
     },
-    {
-     "path": "xdr/case.txt",
-     "content": "incident=XDR-8812 user=j.mensah device=WS-4417\n08:02 EmailEvents delivered=41 08:07 UrlClick action=ClickAllowed threatTypes=Phishing\n08:19 SigninLogs risk=high ip=198.51.100.23 08:26 New-InboxRule forward\n09:12 SecurityEvent 4769 rc4_spns=43 09:16 beacon 203.0.113.66"
-    }
-   ]
+    tasks: [
+      { id: 't1', prompt: 'Which table has 52 minute ingestion lag?', answerKind: 'text', points: 20 },
+      { id: 't2', prompt: 'How many recipients were delivered the phish? Number only.', answerKind: 'number', points: 20 },
+      { id: 't3', prompt: 'What device must be isolated?', answerKind: 'text', points: 20 },
+      { id: 't4', prompt: 'How many RC4 SPNs were requested? Number only.', answerKind: 'number', points: 20 },
+      { id: 't5', prompt: 'What is the incident ID?', answerKind: 'text', points: 20 },
+    ],
   },
-  "tasks": [
-   {
-    "id": "t1",
-    "prompt": "Which table has 52 minute ingestion lag?",
-    "answerKind": "text",
-    "points": 20
-   },
-   {
-    "id": "t2",
-    "prompt": "How many recipients were delivered the phish? Number only.",
-    "answerKind": "number",
-    "points": 20
-   },
-   {
-    "id": "t3",
-    "prompt": "What device must be isolated?",
-    "answerKind": "text",
-    "points": 20
-   },
-   {
-    "id": "t4",
-    "prompt": "How many RC4 SPNs were requested? Number only.",
-    "answerKind": "number",
-    "points": 20
-   },
-   {
-    "id": "t5",
-    "prompt": "What is the incident ID?",
-    "answerKind": "text",
-    "points": 20
-   }
-  ]
- },
- {
-  "id": "pack-cti-products",
-  "title": "CTI Products: MISP Event and OpenCTI Graph",
-  "trackCode": "CTI-401",
-  "lessonIds": [
-   "dcti-01",
-   "dcti-02"
-  ],
-  "guideOff": true,
-  "simulated": true,
-  "vm": {
-   "imageLabel": "BlueTeamDeck artifact VM (simulated filesystem, synthetic data)",
-   "tools": [
-    "cat",
-    "grep"
-   ],
-   "files": [
-    {
-     "path": "cti/case.txt",
-     "content": "campaign=FIN-8841 domains=cdn-files.example,payroll-verify.example ip=203.0.113.66\nsha256=9f2c41ba mutex=Global\\Mtx_8841 sharing=sector-isac tlp=AMBER\nvictim_identifiers_present=hostnames-in-notes"
+  {
+    id: 'pack-cti-products',
+    title: 'CTI Products: MISP Event and OpenCTI Graph',
+    trackCode: 'CTI-401',
+    lessonIds: ['dcti-01', 'dcti-02'],
+    guideOff: true,
+    simulated: true,
+    vm: {
+      imageLabel: 'BlueTeamDeck MISP + OpenCTI staging export (simulated synthetic data)',
+      tools: ['ls', 'cat', 'grep', 'sort', 'uniq', 'wc', 'head', 'tail'],
+      files: [
+        {
+          path: 'cti/case.txt',
+          content: [
+            '# MISP Event Draft #44918 | status=Pre-Publish Review | distribution=community | author=cti-desk',
+            'event_uuid=8b12a0f4-319c-4e0d-991a-01f44b2c9910 date=2027-01-01',
+            'campaign=FIN-8841 domains=cdn-files.example,payroll-verify.example ip=203.0.113.66',
+            'sha256=9f2c41ba mutex=Global\\Mtx_8841 sharing=sector-isac tlp=AMBER',
+            '--- MISP attributes ---',
+            'attr type=domain         value=cdn-files.example      to_ids=true  ttl=14d  sightings=3',
+            'attr type=domain         value=payroll-verify.example to_ids=true  ttl=7d   sightings=1',
+            'attr type=ip-dst         value=203.0.113.66           to_ids=true  ttl=48h  sightings=4',
+            'attr type=sha256         value=9f2c41ba               to_ids=true  ttl=365d sightings=2',
+            'attr type=mutex          value=Global\\Mtx_8841       to_ids=false ttl=180d sightings=2',
+            'attr type=email-src      value=payroll@corp-payroll.example to_ids=false ttl=7d sightings=1',
+            'attr type=comment        value="Observed on internal workstation WS-4417 user j.mensah"',
+            '--- sanitisation checklist ---',
+            'victim_identifiers_present=hostnames-in-notes',
+            'internal_ticket_refs=IR-2027-088 (must strip before external sharing)',
+            'admiralty_grade=B2 (usually reliable source, probably true information)',
+          ].join('\n'),
+        },
+        {
+          path: 'cti/graph.txt',
+          content: [
+            '# OpenCTI Knowledge Graph Export (STIX 2.1 flattened triples | simulated)',
+            'object type=intrusion-set id=intrusion-set--fin8841 name=FIN-8841 confidence=75 marking=TLP:AMBER',
+            'object type=malware       id=malware--loaderx-24    name=LoaderX  version=2.4   family=downloader',
+            'object type=sector        id=identity--finance      name=Finance',
+            'object type=attack-pattern x_mitre_id=T1566.001     name=Spearphishing Attachment',
+            'object type=attack-pattern x_mitre_id=T1558.003     name=Kerberoasting',
+            'object type=indicator     pattern="[domain-name:value = \'cdn-files.example\']" valid_until=2027-01-15T00:00:00Z',
+            'object type=indicator     pattern="[ipv4-addr:value = \'203.0.113.66\']" valid_until=2027-01-03T00:00:00Z',
+            'object type=indicator     pattern="[ipv4-addr:value = \'198.51.100.9\']" status=revoked valid_until=2026-09-01T00:00:00Z',
+            'intrusion-set=FIN-8841 uses malware=LoaderX version=2.4',
+            'campaign targets sector=Finance attack-pattern=T1566.001 confidence=75 marking=TLP:AMBER',
+            'rel source=malware--loaderx-24 type=communicates-with target=cdn-files.example confidence=80',
+            'rel source=intrusion-set--fin8841 type=attributed-to target=unknown assessment=open',
+          ].join('\n'),
+        },
+      ],
     },
-    {
-     "path": "cti/graph.txt",
-     "content": "intrusion-set=FIN-8841 uses malware=LoaderX version=2.4\ncampaign targets sector=Finance attack-pattern=T1566.001 confidence=75 marking=TLP:AMBER"
-    }
-   ]
+    tasks: [
+      { id: 't1', prompt: 'What TLP marking applies to sharing? Answer like TLP:AMBER.', answerKind: 'text', points: 25 },
+      { id: 't2', prompt: 'What malware family/version is linked? Answer name and version.', answerKind: 'text', points: 25 },
+      { id: 't3', prompt: 'What must be removed before sharing? Answer: victim identifiers or indicators.', answerKind: 'text', points: 25 },
+      { id: 't4', prompt: 'What sector is targeted?', answerKind: 'text', points: 25 },
+    ],
   },
-  "tasks": [
-   {
-    "id": "t1",
-    "prompt": "What TLP marking applies to sharing? Answer like TLP:AMBER.",
-    "answerKind": "text",
-    "points": 25
-   },
-   {
-    "id": "t2",
-    "prompt": "What malware family/version is linked? Answer name and version.",
-    "answerKind": "text",
-    "points": 25
-   },
-   {
-    "id": "t3",
-    "prompt": "What must be removed before sharing? Answer: victim identifiers or indicators.",
-    "answerKind": "text",
-    "points": 25
-   },
-   {
-    "id": "t4",
-    "prompt": "What sector is targeted?",
-    "answerKind": "text",
-    "points": 25
-   }
-  ]
- },
- {
-  "id": "pack-pcap",
-  "title": "PCAP Pack: Beacon, DNS Tunnelling, Exfiltration",
-  "trackCode": "NET-401",
-  "lessonIds": [
-   "dnet-01",
-   "dnet-02"
-  ],
-  "guideOff": true,
-  "simulated": true,
-  "vm": {
-   "imageLabel": "BlueTeamDeck artifact VM (simulated filesystem, synthetic data)",
-   "tools": [
-    "cat",
-    "grep",
-    "awk"
-   ],
-   "files": [
-    {
-     "path": "pcap/streams.txt",
-     "content": "stream=4417 src=10.24.8.51 dst=203.0.113.66:443 sni=cdn-files.example intervals=60,61,59,60,62 payload_bytes=412-438\nstream=4418 dst=10.10.2.10:445 syn=14 synack=0 rst=14"
+  {
+    id: 'pack-pcap',
+    title: 'PCAP Pack: Beacon, DNS Tunnelling, Exfiltration',
+    trackCode: 'NET-401',
+    lessonIds: ['dnet-01', 'dnet-02'],
+    guideOff: true,
+    simulated: true,
+    vm: {
+      imageLabel: 'BlueTeamDeck tshark / Zeek capture summary (span-core-01, simulated)',
+      tools: ['ls', 'cat', 'grep', 'sort', 'uniq', 'cut', 'wc', 'head', 'tail'],
+      files: [
+        {
+          path: 'pcap/streams.txt',
+          content: [
+            '# tshark -q -z conv,tcp + Zeek ssl.log/conn.log summary | sensor=span-core-01 | drops=0.02%',
+            'stream=4401 src=10.24.8.12 dst=192.0.2.10:443   sni=update.microsoft.example  pkts=184 bytes_in=1.9MB intervals=irregular',
+            'stream=4402 src=10.24.8.19 dst=192.0.2.21:443   sni=teams-edge.example        pkts=612 bytes_out=420KB intervals=bursty',
+            'stream=4403 src=10.24.8.22 dst=192.0.2.44:443   sni=onedrive-sync.example     pkts=290 bytes_out=2.1MB intervals=bursty',
+            'stream=4404 src=10.24.8.30 dst=192.0.2.50:443   sni=github-cdn.example        pkts=148 bytes_in=880KB intervals=irregular',
+            'stream=4405 src=10.24.8.33 dst=192.0.2.62:443   sni=okta-sso.example          pkts=44  bytes_out=18KB  intervals=interactive',
+            'stream=4406 src=10.24.9.11 dst=10.10.2.10:389   proto=LDAP                    pkts=32  bytes_out=9KB   status=OK',
+            'stream=4407 src=10.24.9.11 dst=10.10.2.10:88    proto=KRB5                    pkts=18  bytes_out=4KB   status=OK',
+            'stream=4408 src=10.24.8.40 dst=192.0.2.77:443   sni=slack-wss.example         pkts=812 bytes_out=310KB intervals=ping-pong',
+            'stream=4411 src=10.24.8.45 dst=192.0.2.91:443   sni=defender-cloud.example    pkts=62  bytes_out=22KB  intervals=irregular',
+            'stream=4414 src=10.24.8.51 dst=192.0.2.88:443   sni=mail-edge.example         pkts=204 bytes_out=84KB  intervals=interactive',
+            'stream=4417 src=10.24.8.51 dst=203.0.113.66:443 sni=cdn-files.example intervals=60,61,59,60,62 payload_bytes=412-438 ja4=t13d1516h2_8daaf6152771',
+            'stream=4418 src=10.24.8.51 dst=10.10.2.10:445   syn=14 synack=0 rst=14',
+            'stream=4419 src=10.24.8.60 dst=192.0.2.120:443  sni=zoom-media.example        pkts=4210 bytes_out=18MB intervals=media_stream',
+            'stream=4420 src=10.24.8.71 dst=192.0.2.14:443   sni=workday-sso.example       pkts=58  bytes_out=14KB  intervals=interactive',
+          ].join('\n'),
+        },
+        {
+          path: 'pcap/dns_flow.txt',
+          content: [
+            '# Zeek dns.log Aggregation + 1:1 NetFlow Egress Top Talkers | window=1h | tz=UTC',
+            'host=WS-2044 parent=microsoft.example         queries_1h=188  unique_subdomains=14   avg_label_len=11 txt_pct=2',
+            'host=WS-1180 parent=cloudflare-dns.example    queries_1h=312  unique_subdomains=29   avg_label_len=14 txt_pct=0',
+            'host=WS-3011 parent=office365.example         queries_1h=240  unique_subdomains=18   avg_label_len=16 txt_pct=4',
+            'host=WS-4417 parent=cdn-files.example         queries_1h=62   unique_subdomains=1    avg_label_len=9  txt_pct=0',
+            'host=WS-9021 parent=sync-data.example queries_1h=4210 unique_subdomains=4188 avg_label_len=58 txt_pct=92',
+            'host=WS-1908 parent=github.example            queries_1h=94   unique_subdomains=8    avg_label_len=10 txt_pct=0',
+            'host=WS-2201 parent=slack.example             queries_1h=144  unique_subdomains=6    avg_label_len=9  txt_pct=0',
+            '--- sample high-entropy DNS labels (WS-9021) ---',
+            'dns q="a9f82c1d44b0981e227731fa90cc1122aabb4455ddee77.sync-data.example" qtype=TXT rcode=NOERROR',
+            'dns q="0b44e1a288f91032cc14b8e7a002ff1188aacc332211ee.sync-data.example" qtype=TXT rcode=NOERROR',
+            'dns q="f188cc092341bbaa7766554433221100fedcba98765432.sync-data.example" qtype=TXT rcode=NOERROR',
+            '--- 1:1 NetFlow egress summary (bytes_out >= 1MB) ---',
+            'flow src=10.24.8.60 bytes_out=18MB  bytes_in=21MB  dst=192.0.2.120:443 proto=UDP/QUIC note=video_call',
+            'flow src=10.24.8.33 bytes_out=2.1MB bytes_in=0.4MB dst=192.0.2.44:443  proto=TCP/TLS  note=onedrive',
+            'flow src=10.24.8.51 bytes_out=0.6MB bytes_in=0.2MB dst=203.0.113.66:443 proto=TCP/TLS note=small_periodic',
+            'flow src=10.24.9.40 bytes_out=48MB  bytes_in=1.2MB dst=203.0.113.90:443 proto=TCP/TLS note=first_seen_asn',
+          ].join('\n'),
+        },
+      ],
     },
-    {
-     "path": "pcap/dns_flow.txt",
-     "content": "host=WS-9021 parent=sync-data.example queries_1h=4210 unique_subdomains=4188 avg_label_len=58 txt_pct=92\nflow bytes_out=48MB bytes_in=1.2MB dst=203.0.113.90:443"
-    }
-   ]
+    tasks: [
+      { id: 't1', prompt: 'What SNI does the beacon stream use?', answerKind: 'text', points: 20 },
+      { id: 't2', prompt: 'How many unique subdomains in one hour? Number only.', answerKind: 'number', points: 20 },
+      { id: 't3', prompt: 'What parent domain is used for tunnelling?', answerKind: 'text', points: 20 },
+      { id: 't4', prompt: 'How many MB were uploaded in the flow? Number only.', answerKind: 'number', points: 20 },
+      { id: 't5', prompt: 'How many SYN-ACKs returned for SMB attempts? Number only.', answerKind: 'number', points: 20 },
+    ],
   },
-  "tasks": [
-   {
-    "id": "t1",
-    "prompt": "What SNI does the beacon stream use?",
-    "answerKind": "text",
-    "points": 20
-   },
-   {
-    "id": "t2",
-    "prompt": "How many unique subdomains in one hour? Number only.",
-    "answerKind": "number",
-    "points": 20
-   },
-   {
-    "id": "t3",
-    "prompt": "What parent domain is used for tunnelling?",
-    "answerKind": "text",
-    "points": 20
-   },
-   {
-    "id": "t4",
-    "prompt": "How many MB were uploaded in the flow? Number only.",
-    "answerKind": "number",
-    "points": 20
-   },
-   {
-    "id": "t5",
-    "prompt": "How many SYN-ACKs returned for SMB attempts? Number only.",
-    "answerKind": "number",
-    "points": 20
-   }
-  ]
- }
 ]
 
 export function artifactPackById(id: string): ArtifactPack | undefined {
