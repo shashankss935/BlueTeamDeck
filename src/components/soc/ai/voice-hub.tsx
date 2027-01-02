@@ -51,7 +51,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { FloatSlot } from '../float-slot'
-import { AudioLines, Gauge, Maximize2, Mic, Minimize2, Move, Settings2, ShieldAlert, Sparkles, Square, Volume2, X } from 'lucide-react'
+import { AudioLines, Gauge, Maximize2, Mic, Minimize2, Move, RotateCcw, Settings2, ShieldAlert, Sparkles, Square, Volume2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSoc, type SocView } from '@/store/soc-client'
 import { useShallow } from 'zustand/react/shallow'
@@ -69,7 +69,7 @@ import { useVoiceRecorder, type RecorderTake } from '../interview/voice'
 import type { AskQuestionData, VoiceCommandData, ProfessorData, ProfessorGradeData } from '@/lib/soc/ai-tasks'
 import {
   readVoiceSettings, writeVoiceSettings, VOICE_PRESETS, SPEED_FLOOR, SPEED_CAP,
-  RECOGNITION_ACCENTS, clampRecognitionLang,
+  RECOGNITION_ACCENTS, clampRecognitionLang, tutorSpeed,
   type VoiceSettings,
 } from '@/lib/soc/tutor-voice'
 // v206 VOICE-FALLBACK: browser-native speechSynthesis TTS + the server-route
@@ -88,7 +88,7 @@ import {
   vulnWalkthroughSteps, ioaWalkthroughSteps, playbookWalkthroughSteps, incidentWalkthroughSteps,
 } from '@/lib/soc/walkthrough'
 import { splitSpokenSentences, spokenLetterToIndex, stripSpokenFillers, repairAsrUtterance } from '@/lib/soc/voice-pipeline'
-import { readHubLayout, writeHubLayout, DEFAULT_HUB_LAYOUT, type HubLayout } from '@/lib/soc/hub-layout'
+import { readHubLayout, writeHubLayout, clampHubToViewport, DEFAULT_HUB_LAYOUT, type HubLayout } from '@/lib/soc/hub-layout'
 import { isBargeIn, partialLooksEcho } from '@/lib/soc/barge-in'
 import { storedGuideMode, GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 
@@ -111,6 +111,7 @@ export type VoiceHubState =
   | 'error'
 
 export interface Turn {
+  id?: number
   role: 'you' | 'assistant'
   text: string
   /** live partial while the user is still speaking (not persisted) */
@@ -132,6 +133,9 @@ export interface VoiceAssistant {
   /** v133: the mic is live and will route whatever you say (panel open) */
   micLive: boolean
   lastError: string | null
+  recLevel: number
+  recError: string | null
+  recElapsedSec: number
   open: () => void
   close: () => void
   /** v133: open() starts live capture; close() releases it */
@@ -339,6 +343,7 @@ export function useVoiceAssistant(): VoiceAssistant {
     const claim = claimSpeech(text, { owner: 'voice-hub', force: opts?.force, onSuperseded: () => { speakSeqRef.current += 1; if (stateRef.current === 'speaking') setState(micLiveRef.current ? 'open' : 'idle') } })
     if (!claim) return true
     haltRef.current = false // v141: a fresh speak retires any prior halt
+    bargedRef.current = false // clear any stale barge-in latch
     echoStreakRef.current = 0 // v142: fresh sentence, fresh barge-in bar
     setState('speaking')
     // v138: track what is being said — the barge-in echo filter reads it,
@@ -348,6 +353,8 @@ export function useVoiceAssistant(): VoiceAssistant {
     // v137: the learner's persona + speed ride on EVERY TTS request —
     // changing the settings changes the next sentence, live.
     const vs = voiceRef.current
+    const kind = opts?.kind ?? 'ack'
+    const browserRate = tutorSpeed(kind, vs.speed)
     const mySeq = ++speakSeqRef.current
     const ctrl = new AbortController()
     speakAbortRef.current = ctrl // a stop() aborts the in-flight fetch too
@@ -360,49 +367,39 @@ export function useVoiceAssistant(): VoiceAssistant {
 
     // v139: sentence chunks — first audio fast, each next chunk prefetches
     const chunks = splitSpokenSentences(text)
-    if (!chunks.length) { setNowSpeaking(null); return true }
+    if (!chunks.length) {
+      claim.finish()
+      setNowSpeaking(null)
+      if (stateRef.current === 'speaking') setState(micLiveRef.current ? 'open' : 'idle')
+      return true
+    }
     setNowSpeaking({ text, sentence: chunks[0]!, index: 0, total: chunks.length, paused: false })
     let outcome: 'spoken' | 'halted' | 'failed' = 'spoken'
 
     const fetchChunk = async (c: string): Promise<Blob | null> => {
-      // v206 VOICE-FALLBACK: the health flag says the route just failed (the
-      // keyless 503 etc.) — skip the doomed request for the cooldown window;
-      // isServerTtsDown() auto-expires the flag so a later call re-probes.
       if (isServerTtsDown()) return null
       try {
         const res = await fetch('/api/soc/tutor/voice', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: c, kind: opts?.kind ?? 'ack', voice: vs.voice, speed: vs.speed }),
+          headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: storedGuideMode() },
+          body: JSON.stringify({ text: c, kind, voice: vs.voice, speed: vs.speed }),
           signal: ctrl.signal,
         })
-        // v206 VOICE-FALLBACK: ANY non-2xx (the not-configured 503 first of
-        // all) marks the route down — the pipeline falls back to the browser
-        // engine instead of eating a 503 round-trip per sentence.
         if (!res.ok) { markServerTtsDown(`voice route ${res.status}`); return null }
         const blob = await res.blob()
-        // A 200 that is not real audio (proxy error page, empty body)
-        // must fall back to browser speech, not play silence and read
-        // as 'ended' — that truncated answers after sentence one.
         const ctype = res.headers.get('content-type') ?? ''
         if (blob.size < 1000 || (ctype && !ctype.includes('audio') && !ctype.includes('octet-stream'))) {
           markServerTtsDown('voice route non-audio')
           return null
         }
-        resetServerTtsHealth() // v206 VOICE-FALLBACK: route answered — alive again
+        resetServerTtsHealth()
         return blob
       } catch (e) {
-        // v206 VOICE-FALLBACK: a real transport failure marks the route down —
-        // EXCEPT a deliberate stop()/barge-in abort: that is the USER talking,
-        // not the route failing, and marking down on it would skip a healthy
-        // server for 10 minutes after every interrupt.
         if (!(e instanceof DOMException && e.name === 'AbortError')) markServerTtsDown('fetch threw')
         return null
       }
     }
     const playBlob = (blob: Blob, chunkText: string): Promise<'ended' | 'halted' | 'error'> => new Promise((resolve) => {
-      // Late Magpie audio for a superseded utterance (browser
-      // fallback or a newer answer already spoke) is discarded.
       if (shouldDiscardLateAudio(claim.id)) { resolve('halted'); return }
       claim.setSource('magpie')
       const url = URL.createObjectURL(blob)
@@ -414,18 +411,12 @@ export function useVoiceAssistant(): VoiceAssistant {
       const done = () => { window.clearTimeout(watchdog); URL.revokeObjectURL(url); el.onended = null; el.onerror = null }
       el.onended = () => { done(); resolve(alive() ? 'ended' : 'halted') }
       el.onerror = () => { done(); resolve(alive() ? 'error' : 'halted') }
-      // STALL WATCHDOG: a truncated/stalled blob can leave the element
-      // neither ended nor errored — the pipeline then waits forever
-      // and the rest of the paragraph never speaks. Generous bound
-      // from chunk length; on expiry kill the element and report
-      // 'error' so remaining sentences finish via browser TTS.
       watchdog = window.setTimeout(() => {
         done()
         try { el.pause() } catch { /* already dead */ }
         try { el.src = '' } catch { /* read-only in tests */ }
         resolve(alive() ? 'error' : 'halted')
       }, Math.max(9000, chunkText.length * 170 + 6000))
-      // a barge-in/stop clears el.src → the error path resolves 'halted'
       void el.play().catch(() => { done(); resolve(alive() ? 'error' : 'halted') })
     })
 
@@ -439,17 +430,10 @@ export function useVoiceAssistant(): VoiceAssistant {
       // prefetch the NEXT sentence while this one plays
       next = i + 1 < chunks.length ? fetchChunk(chunks[i + 1]!) : Promise.resolve(null)
       if (!blob) {
-        // v206 VOICE-FALLBACK: the route is down and NOTHING has played yet —
-        // speak ALL remaining chunks through the browser engine so the
-        // assistant is never mute on a keyless host. Fail-open by design: no
-        // speechSynthesis → 'spoken', teaching chains keep walking. If server
-        // chunks ALREADY played, do NOT splice a second voice mid-answer
-        // (jarring): the partial speech reads as complete and the next speak()
-        // re-probes the route once the cooldown window expires.
         // Completeness beats voice purity: even if server chunks already
         // played, speak ALL remaining chunks via browser instead of
         // truncating the answer after its first sentence.
-        const r = await speakSentenceQueueBrowser(chunks.slice(i), { rate: vs.speed, isAlive: alive, onStart: (idx?: number) => setNowSpeaking({ text, sentence: chunks[i + (idx ?? 0)] ?? chunks[i]!, index: i + (idx ?? 0), total: chunks.length, paused: false }), claim })
+        const r = await speakSentenceQueueBrowser(chunks.slice(i), { rate: browserRate, isAlive: alive, onStart: (idx?: number) => setNowSpeaking({ text, sentence: chunks[i + (idx ?? 0)] ?? chunks[i]!, index: i + (idx ?? 0), total: chunks.length, paused: false }), claim })
         outcome = r === 'halted' ? 'halted' : 'spoken'
         if (r === 'spoken') anyPlayed = true
         break
@@ -459,9 +443,7 @@ export function useVoiceAssistant(): VoiceAssistant {
       if (r === 'ended' && i + 1 < chunks.length && alive()) await new Promise((res) => setTimeout(res, 140))
       if (r === 'halted') { outcome = 'halted'; break }
       if (r === 'error') {
-        // Audio element failed while still alive (not a user stop):
-        // finish this and all remaining sentences via browser TTS.
-        const br = await speakSentenceQueueBrowser(chunks.slice(i), { rate: vs.speed, isAlive: alive, onStart: (idx?: number) => setNowSpeaking({ text, sentence: chunks[i + (idx ?? 0)] ?? chunks[i]!, index: i + (idx ?? 0), total: chunks.length, paused: false }), claim })
+        const br = await speakSentenceQueueBrowser(chunks.slice(i), { rate: browserRate, isAlive: alive, onStart: (idx?: number) => setNowSpeaking({ text, sentence: chunks[i + (idx ?? 0)] ?? chunks[i]!, index: i + (idx ?? 0), total: chunks.length, paused: false }), claim })
         outcome = br === 'halted' ? 'halted' : 'spoken'
         if (br === 'spoken') anyPlayed = true
         break
@@ -470,28 +452,15 @@ export function useVoiceAssistant(): VoiceAssistant {
     }
     if (outcome === 'halted') halt()
     try { if (speakAbortRef.current === ctrl) speakAbortRef.current = null } catch { /* already detached */ }
-    // v206 VOICE-FALLBACK: the fallback above makes 'failed' unreachable —
-    // control-flow analysis even narrows it out of the union — but the v138
-    // return-false contract stays ARMED for any future pipeline change that
-    // reintroduces a hard failure; the deliberate widen keeps the literal
-    // comparison honest for the compiler.
     if ((outcome as 'spoken' | 'halted' | 'failed') === 'failed') {
-      // v138 contract preserved: TTS down → false so teaching chains park
       return false
     }
-    // v141 STOP FIX: 'halted' must NOT read as success — chains were
-    // advancing to the next part/step right after a STOP because this
-    // returned true. The void return keeps callers' types simple; chains
-    // gate their auto-advance on haltRef below.
     haltRef.current = outcome === 'halted'
-    // v133: speech done → the mic (if live) picks up immediately. If the
-    // engine DIED while the turn was busy (onend during speaking — Chrome
-    // ends sessions at its own pace), re-arm it NOW: the conversation
-    // must never dead-end just because an answer was playing.
     if (micLiveRef.current && !srRef.current) startLiveRef.current()
     claim.finish()
     setNowSpeaking(null)
     if (stateRef.current === 'speaking') setState(micLiveRef.current ? 'open' : 'idle')
+    void anyPlayed
     return true
   }, [])
 
@@ -1072,9 +1041,10 @@ export function useVoiceAssistant(): VoiceAssistant {
     mentorAbortRef.current = ctrl
     setState('thinking')
     try {
+      const history = readAssistantHistory().slice(-8)
       const res = await fetch('/api/soc/tutor/stream', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: storedGuideMode() },
         body: JSON.stringify({
           question,
           view: viewRef.current,
@@ -1085,6 +1055,8 @@ export function useVoiceAssistant(): VoiceAssistant {
           difficulty: mentorLevel,
           step: mentorStep,
           sessionId: sessionIdRef.current,
+          prevSpoken: lastSpokenRef.current ?? undefined,
+          history,
           voice: { voice: voiceRef.current.voice, recognitionLang: voiceRef.current.recognitionLang },
         }),
         signal: ctrl.signal,
@@ -1096,9 +1068,28 @@ export function useVoiceAssistant(): VoiceAssistant {
       let spokenFull = ''
       let displayFull = ''
       let done = false
-      // sentence-wise TTS: speak what arrived, keep reading — the first
-      // sentence plays while the rest still streams
+      let savedTurn = false
       let spokenCursor = 0
+      // Non-blocking sequential TTS queue: reading the SSE stream continues
+      // immediately while sentences play in order.
+      let ttsChain: Promise<void> = Promise.resolve()
+      const enqueueSpeech = (sentence: string) => {
+        const trimmed = sentence.trim()
+        if (!trimmed) return
+        ttsChain = ttsChain.then(async () => {
+          if (ctrl.signal.aborted || haltRef.current) return
+          await speak(trimmed, { kind: 'lecture' })
+        })
+      }
+      const persistTurn = (finalSpoken: string) => {
+        if (savedTurn || !finalSpoken) return
+        savedTurn = true
+        lastSpokenRef.current = finalSpoken
+        lastAsk.current = { q: question, a: finalSpoken }
+        appendAssistantTurn({ role: 'user', content: question })
+        appendAssistantTurn({ role: 'assistant', content: finalSpoken, provider: 'mentor' })
+        setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: finalSpoken }])
+      }
       for (;;) {
         const { value, done: rdDone } = await reader.read()
         if (rdDone) break
@@ -1111,46 +1102,64 @@ export function useVoiceAssistant(): VoiceAssistant {
           try { ev = JSON.parse(line.slice(6)) as Record<string, unknown> } catch { continue }
           if (ev.type === 'spoken_delta') {
             spokenFull += String(ev.text ?? '')
-            // speak every newly COMPLETE sentence as it lands
-            const known = spokenFull.slice(0, spokenCursor)
-            const fresh = spokenFull.slice(spokenCursor)
-            const m = /^(?:[\s\S]*?[.!?…])[\s]*/.exec(fresh)
-            if (m && m[1]) {
-              spokenCursor = known.length + m[0].length
-              // sentence by sentence through the existing speak pipeline
-              await speak(m[1].trim(), { kind: 'lecture' })
+            lastSpokenRef.current = spokenFull.trim()
+            // queue every newly COMPLETE sentence non-blockingly as it lands
+            let fresh = spokenFull.slice(spokenCursor)
+            let m = /^([\s\S]*?[.!?…])[\s]*/.exec(fresh)
+            while (m && m[1]) {
+              spokenCursor += m[0].length
+              enqueueSpeech(m[1])
+              fresh = spokenFull.slice(spokenCursor)
+              m = /^([\s\S]*?[.!?…])[\s]*/.exec(fresh)
             }
           } else if (ev.type === 'display_delta') {
             displayFull += String(ev.text ?? '')
           } else if (ev.type === 'tool_call') {
+            const argsObj = (ev.args ?? {}) as Record<string, unknown>
             if (ev.tier === 2 && typeof ev.confirmationId === 'string') {
               setPendingConfirm({
                 id: ev.confirmationId,
                 tool: String(ev.tool ?? ''),
-                target: String((ev.args as Record<string, unknown>)?.target ?? ''),
+                target: String(argsObj.target ?? argsObj.targetId ?? ''),
                 prompt: String(ev.confirmPrompt ?? 'This action needs your confirmation.'),
               })
             } else {
-              const summary = await execTier1Tool(String(ev.tool ?? ''), (ev.args ?? {}) as Record<string, string | number | boolean>)
+              const summary = await execTier1Tool(String(ev.tool ?? ''), argsObj as Record<string, string | number | boolean>)
               setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: `· ${summary}` }])
+            }
+          } else if (ev.type === 'tool_result') {
+            const ok = ev.ok !== false
+            const summary = String(ev.summary ?? '')
+            const rows = (ev.detail as { rows?: unknown[] } | undefined)?.rows
+            const snippet = Array.isArray(rows) && rows.length
+              ? `\n${rows.slice(0, 3).map((r) => JSON.stringify(r).slice(0, 140)).join('\n')}`
+              : ''
+            if (summary) {
+              setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: `${ok ? '✓' : '⚠'} ${String(ev.tool ?? 'tool')}: ${summary}${snippet}` }])
             }
           } else if (ev.type === 'response_complete') {
             done = true
             setLastLatencyMs(typeof ev.firstSpokenMs === 'number' ? ev.firstSpokenMs : null)
             setMentorDisplay(String(ev.display ?? displayFull))
+            const fullSpoken = String(ev.spoken ?? spokenFull).trim()
+            persistTurn(fullSpoken)
           } else if (ev.type === 'error') {
             throw new Error(String(ev.message ?? 'the mentor errored'))
           }
         }
       }
-      // whatever spoken text never hit a sentence boundary, speak the tail
+      // queue any trailing spoken text without a final sentence terminator
       if (spokenCursor < spokenFull.length) {
         const tail = spokenFull.slice(spokenCursor).trim()
-        if (tail) await speak(tail, { kind: 'lecture' })
+        if (tail) enqueueSpeech(tail)
         spokenCursor = spokenFull.length
       }
       if (!done && !displayFull && !spokenFull) throw new Error('the mentor stream closed without an answer')
       if (displayFull) setMentorDisplay(displayFull)
+      const finalSpoken = spokenFull.trim()
+      persistTurn(finalSpoken)
+      await ttsChain
+      if (finalSpoken) lastSpokenRef.current = finalSpoken
       return true
     } catch (e) {
       if ((e as Error).name === 'AbortError') return false
@@ -1454,16 +1463,17 @@ export function useVoiceAssistant(): VoiceAssistant {
     const Ctor = getSRCtor()
     if (!Ctor) return false
     if (srRef.current) return true // already live — idempotent
-    // v145 throttle: burst of 5, then at most one restart per second —
-    // a dead speech service cannot spin the tab with restart loops
+    // v145 throttle with exponential backoff against the most recent restart:
+    // burst of 5, then 1s → 2s → 4s → 8s cap so a dead speech service
+    // cannot spin the tab with tight restart loops.
     const now = Date.now()
-    restartsRef.current = restartsRef.current.filter((t) => now - t < 10000)
-    if (restartsRef.current.length >= 5 && now - (restartsRef.current[0] ?? 0) < 1000) return false
+    restartsRef.current = restartsRef.current.filter((t) => now - t < 15000)
+    const count = restartsRef.current.length
+    const lastAt = restartsRef.current.at(-1) ?? 0
+    const backoffMs = count >= 5 ? Math.min(8000, 1000 * Math.pow(2, count - 5)) : 0
+    if (backoffMs > 0 && now - lastAt < backoffMs) return false
     restartsRef.current.push(now)
     // v145 watchdog: the engine is (re)arming — ensure the dog runs.
-    // It barks while micLive is true but no engine is alive: any death
-    // path that skipped onend (hidden tab, device churn, hung start)
-    // heals within 5 s instead of staying dead air forever.
     if (!watchdogRef.current && typeof window !== 'undefined') {
       watchdogRef.current = setInterval(() => {
         if (!micLiveRef.current) return // mic off — the dog sleeps
@@ -1474,103 +1484,86 @@ export function useVoiceAssistant(): VoiceAssistant {
     const r = new Ctor()
     r.continuous = true
     r.interimResults = true
-    // v160 ACCENT-AWARE RECOGNITION: the locale selects the accent
-    // model the engine loads. Read from the learner's persisted settings
-    // (default en-IN per the Priority-1 ask: Indian English first);
-    // the en-US hardcode made every Indian-accented utterance fight
-    // the wrong accent model. Changing the setting re-arms the engine
-    // (startLive restarts on next turn), so it takes effect live.
     r.lang = clampRecognitionLang(voiceRef.current.recognitionLang)
+    const normSaid = (s: string) => repairAsrUtterance(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
     r.onresult = (e: SREvent) => {
-      // collect the final + interim text of this event
-      let finalTxt = ''
-      let interimTxt = ''
+      // collect the final + interim chunks cleanly with spaces (no word mashing)
+      const finalParts: string[] = []
+      const interimParts: string[] = []
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i]
-        const t = res?.[0]?.transcript ?? ''
+        const t = res?.[0]?.transcript?.trim() ?? ''
         if (!t) continue
-        if (res.isFinal) finalTxt += t
-        else interimTxt += t
+        if (res.isFinal) finalParts.push(t)
+        else interimParts.push(t)
       }
+      const finalTxt = finalParts.join(' ')
+      const interimTxt = interimParts.join(' ')
+      const combinedTxt = [finalTxt, interimTxt].filter(Boolean).join(' ')
       // v143b: the DISPLAYED transcript gets the same ASR repairs as the
-      // router — the mic heard "fishing in Alexis", the screen reads
-      // "phishing analysis": what you SAID, not what the engine
-      // mis-heard. The turn keeps routing through routeVoiceCommand's
-      // own repairs either way.
-      const said = repairAsrUtterance((finalTxt || interimTxt).replace(WAKE_PREFIX_RE, '').replace(/\s+/g, ' ').trim())
-      // live partial → the transcript (the mic-hears-you proof)
+      // router — keep both final + interim visible live while speaking.
+      const said = repairAsrUtterance(combinedTxt.replace(WAKE_PREFIX_RE, '').replace(/\s+/g, ' ').trim())
       if (said && !busyRef.current) {
+        const saidNorm = normSaid(said)
         setTurns((ts) => {
           const last = ts[ts.length - 1]
           if (last?.role === 'you' && last.partial) {
             const next = ts.slice(0, -1)
-            next.push({ role: 'you', text: said, partial: true })
+            next.push({ ...last, text: said, partial: true })
             return next
           }
-          if (last?.role === 'you' && last.text === said) return ts // no dup
-          return [...ts.slice(-9), { role: 'you', text: said, partial: !finalTxt }]
+          if (last?.role === 'you' && normSaid(last.text) === saidNorm) return ts // no dup
+          return [...ts.slice(-9), { role: 'you', text: said, partial: !finalTxt || Boolean(interimTxt) }]
         })
         if (finalTxt) setState('listening')
       }
-      // v142 BARGE-IN, PHASE 1 — INTERIM speech reacts while the
-      // assistant talks. Final results arrive 1-2 s late; by then the
-      // engine has talked over the user. Here a PARTIAL that classifies
-      // as a real interruption (control verb, or a burst of fresh
-      // vocabulary; echo streak raises the bar so the speaker's own echo
-      // never trips it) cuts playback IMMEDIATELY. The engine still
-      // finalizes the utterance behind this and routes it below.
+      // v142 BARGE-IN, PHASE 1 — INTERIM speech reacts while the assistant talks.
       if (interimTxt && busyRef.current && stateRef.current === 'speaking' && !finalRef.current) {
-        const partial = interimTxt.replace(WAKE_PREFIX_RE, '').replace(/\s+/g, ' ').trim()
+        const partial = repairAsrUtterance(interimTxt.replace(WAKE_PREFIX_RE, '').replace(/\s+/g, ' ').trim())
         if (partial && isBargeIn({ partial, speaking: lastSpokenRef.current, echoStreak: echoStreakRef.current })) {
           echoStreakRef.current = 0
           bargedRef.current = true
-          // floor to the user: kill playback + retire the sentence pipeline
           speakSeqRef.current += 1
-          stopAllSpeech() // barge-in: one voice only — kill audio + browser + pending TTS
+          stopAllSpeech()
           chimeListen()
           setState('listening')
-          // the partial lands visibly; the final below replaces it
           setTurns((ts) => {
             const last = ts[ts.length - 1]
             if (last?.role === 'you' && last.partial) {
               const next = ts.slice(0, -1)
-              next.push({ role: 'you', text: partial, partial: true })
+              next.push({ ...last, text: partial, partial: true })
               return next
             }
             return [...ts.slice(-9), { role: 'you', text: partial, partial: true }]
           })
         } else if (partial && partialLooksEcho(partial, lastSpokenRef.current)) {
-          echoStreakRef.current += 1 // this speech turn has heard echoes
+          echoStreakRef.current += 1
         }
       }
       // v138/v142 BARGE-IN, PHASE 2 — the FINAL result routes the turn.
-      // Two entry states, one outcome:
-      //  • still 'speaking' (phase 1 never tripped): the v138 echo
-      //    filter (midSpeechInterject) decides — echoes never route.
-      //  • phase 1 latched a bargedRef interrupt (audio already cut,
-      //    state already 'listening'): the user has the floor, so the
-      //    finalized words ROUTE unconditionally — re-testing the echo
-      //    filter here would drop the interrupt we already honored.
       if (finalTxt && busyRef.current && !finalRef.current
           && (stateRef.current === 'speaking' || bargedRef.current)) {
         const fromLatch = bargedRef.current
-        bargedRef.current = false // served either way; do not latch twice
+        bargedRef.current = false
         const clean = finalTxt.replace(WAKE_PREFIX_RE, '').replace(/\s+/g, ' ').trim()
         if (clean && (fromLatch || midSpeechInterject(clean, lastSpokenRef.current))) {
-          // duck the audio NOW — the person gets the floor (v139: the
-          // sentence pipeline retires too; queued chunks never play)
           echoStreakRef.current = 0
           speakSeqRef.current += 1
-          stopAllSpeech() // barge-in: one voice only — kill audio + browser + pending TTS
+          stopAllSpeech()
           chimeListen()
-          setTurns((ts) => [...ts.slice(-9), { role: 'you', text: clean }])
+          const displayClean = repairAsrUtterance(clean) || clean
+          setTurns((ts) => {
+            const last = ts[ts.length - 1]
+            if (last?.role === 'you' && last.partial) {
+              return [...ts.slice(0, -1), { ...last, text: displayClean, partial: false }]
+            }
+            return [...ts.slice(-9), { role: 'you', text: displayClean }]
+          })
           void handleUtteranceRef.current?.(clean)
         }
         return // echoes never route
       }
-      // a FINAL result is a turn — route it now (while the mic keeps
-      // running). handleUtterance replaces the live partial with the
-      // final 'you' turn, so this only chimes and dispatches.
+      // a FINAL result is a turn — route it now (while the mic keeps running).
       if (finalTxt && !busyRef.current) {
         const clean = finalTxt.replace(WAKE_PREFIX_RE, '').replace(/\s+/g, ' ').trim()
         if (clean) {
@@ -1580,18 +1573,10 @@ export function useVoiceAssistant(): VoiceAssistant {
       }
     }
     r.onerror = (e: Event & { error?: string }) => {
-      // no-speech between turns is NORMAL — clear the partial and keep
-      // listening. Real failures (not-allowed / service-not-allowed /
-      // audio-capture) surface once and fall back to typed input.
       const kind = e.error ?? ''
+      bargedRef.current = false
       setTurns((ts) => (ts[ts.length - 1]?.partial ? ts.slice(0, -1) : ts))
       if (kind === 'not-allowed' || kind === 'service-not-allowed' || kind === 'audio-capture') {
-        // v157 FIX (phone audit IMG_0061): the error path called stopLive()
-        // but never cleared the micLive REACT state — the panel kept the
-        // rose "The mic is live — just talk" line above a dead mic, the
-        // ERROR badge, AND the raw 'service-not-allowed' code. Three
-        // contradictions in one panel. Now: the state flag clears with
-        // the ref, and the message is human guidance, not an API code.
         setMicLiveS(false)
         const hint = kind === 'audio-capture'
           ? 'no microphone was found — connect one, then tap the orb to try again'
@@ -1599,53 +1584,47 @@ export function useVoiceAssistant(): VoiceAssistant {
         setLastError(hint)
         stopLive()
         setState('error')
+      } else if (kind === 'language-not-supported') {
+        setMicLiveS(false)
+        setLastError('this browser does not support the selected recognition accent — pick another accent in Voice settings, or type below')
+        stopLive()
+        setState('error')
+      } else if (kind === 'network') {
+        setLastError('speech recognition hit a network error — retrying automatically, or type below')
       }
-      // 'network' during a live session → the onend restart heals it
     }
     r.onend = () => {
-      // Chrome ends recognition after ~60 s of continuous audio or on
-      // its own silence timeouts — if the mic should still be live,
-      // restart a FRESH instance immediately. This is the fix for the
-      // v130 "stuck on Listening forever with nothing running": the
-      // engine can never die while the panel is open.
-      // detach THIS instance first: it is dead, its handlers must go with
-      // it (leaving them set is a leak — nothing could ever detach them).
       r.onresult = null
       r.onerror = null
       r.onend = null
       srRef.current = null
-      // v145 ALWAYS-RESTART: while the mic is live the engine comes
-      // back, busy turn or not. The old !busyRef gate starved the mic for
-      // the WHOLE answer (Chrome ends the engine on its ~60 s cap or a
-      // silence timeout mid-answer; the gate kept it dead until the turn
-      // ended) — "it only hears for 2-3 seconds": you talk, one turn
-      // routes, and the engine never returns until the answer finishes.
-      // Results arriving mid-busy are already gated by busyRef inside
-      // onresult (interim barge-in + the busy hold-off), and
-      // handleUtterance's finally is still the second re-arm point.
+      bargedRef.current = false
       if (micLiveRef.current) {
-        // startLiveRef() is idempotent and builds a CLEAN instance with its
-        // own handlers (copying closures onto a hand-made instance could
-        // leak an orphaned engine nothing could stop — v133b lesson).
         startLiveRef.current()
       }
     }
     srRef.current = r
-    try { r.start() } catch { /* already started */ }
-    // v142 TEST BRIDGE — drive the SAME onresult path the engine uses,
-    // from tests/e2e (no mic in headless browsers). Feeding an event
-    // here exercises the real barge-in classifiers, refs and routing;
-    // nothing else in the app reads it.
+    try {
+      r.start()
+    } catch (err) {
+      const name = (err as { name?: string } | null)?.name ?? ''
+      if (name !== 'InvalidStateError') {
+        r.onresult = null
+        r.onerror = null
+        r.onend = null
+        srRef.current = null
+        setLastError(err instanceof Error ? `could not start speech recognition: ${err.message}` : 'could not start speech recognition — type below instead')
+        return false
+      }
+    }
+    // v142 TEST BRIDGE
     const w = window as unknown as { __socVoiceDebug?: {
       feed: (o: { interim?: string; final?: string }) => void
-      kill: () => void // e2e: simulate Chrome ending the engine (onend fires, as in real timeouts)
-      alive: () => boolean // e2e: is an engine instance alive right now
-      dump: () => unknown // e2e: inspect the lecture session (step idx, awaiting, kc)
+      kill: () => void
+      alive: () => boolean
+      dump: () => unknown
     } }
     w.__socVoiceDebug = {
-      // e2e: end the engine the way Chrome does — handlers run, onend
-      // fires, the restart path executes. This is EXACTLY the death the
-      // v145 always-restart gate must heal (not a fake state flip).
       kill: () => { try { r.stop() } catch { try { r.abort() } catch { /* already dead */ } } },
       alive: () => !!srRef.current,
       dump: () => {
@@ -1670,8 +1649,7 @@ export function useVoiceAssistant(): VoiceAssistant {
     const r = srRef.current
     srRef.current = null
     micLiveRef.current = false // a racing onend must not restart the engine
-    // v145: the mic is going dark — the watchdog sleeps (and the
-    // throttle history clears so the next session restarts freely)
+    bargedRef.current = false
     if (watchdogRef.current) { clearInterval(watchdogRef.current); watchdogRef.current = null }
     restartsRef.current = []
     if (!r) return
@@ -1713,14 +1691,6 @@ export function useVoiceAssistant(): VoiceAssistant {
     const utterance = raw.trim()
     if (!utterance) return
     setState('thinking')
-    const followupAnswer = voiceFollowupAnswer(utterance, { guideMode: storedGuideMode(), alertId: useSoc.getState().selectedAlertId ?? undefined, view: viewRef.current, stage: mentorStep, last: lastSpokenRef.current ?? undefined })
-    if (followupAnswer) {
-      appendAssistantTurn({ role: 'user', content: utterance })
-      appendAssistantTurn({ role: 'assistant', content: followupAnswer, provider: 'deterministic' })
-      setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: followupAnswer }])
-      await speak(followupAnswer, { kind: 'lecture' })
-      return
-    }
 
     // 1. deterministic hop — lazy-loaded curriculum index
     const tracks = await loadAcademyTracks()
@@ -1744,6 +1714,15 @@ export function useVoiceAssistant(): VoiceAssistant {
       if (cmd.intent === 'stop') {
         speakSeqRef.current += 1
         stopAllSpeech()
+        if (pendingConfirm) {
+          setPendingConfirm(null)
+          const msg = `Stopped and cancelled — ${pendingConfirm.tool.replace('_', ' ')} did not execute.`
+          appendAssistantTurn({ role: 'user', content: utterance })
+          appendAssistantTurn({ role: 'assistant', content: msg, provider: 'deterministic' })
+          setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: msg }])
+          await speak('Stopped and cancelled.', { kind: 'ack' })
+          return
+        }
       }
       writeAssistantDialogueState(cmd.dialogueState)
       appendAssistantTurn({ role: 'user', content: utterance })
@@ -1820,7 +1799,7 @@ export function useVoiceAssistant(): VoiceAssistant {
 
     // 2c. v161: a pending Tier-2 confirmation card — the next utterance
     //     is its YES or NO (a clearly matched voice confirmation settles
-    //     through the server; anything else just dismisses the card and
+    //     through the server; anything else just keeps the card open and
     //     routes normally). The server still validates the pending
     //     record: a wrong phrase never executes anything.
     if (pendingConfirm) {
@@ -1837,9 +1816,28 @@ export function useVoiceAssistant(): VoiceAssistant {
       setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: '(the confirmation card stays open — say yes to execute it, no to cancel)' }])
     }
 
-    // 2d. v161: the MENTOR path — an investigation-shaped question about
-    //     the live selection runs the dual-channel SSE mentor turn.
-    if (!lec && /\b(this alert|this incident|teach me about this)\b/i.test(utterance)) { const a = voiceFollowupAnswer(utterance, { guideMode: storedGuideMode(), alertId: useSoc.getState().selectedAlertId ?? undefined, view: viewRef.current, stage: mentorStep }); if (a) { setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: a }]); await speak(a, { kind: 'lecture' }); return } }
+    // 2d. v161: active investigation/mentor follow-up shortcuts — ONLY fire
+    //     when actually inside an investigation/mentor context (so ordinary
+    //     conversation questions containing "more", "brief", "example",
+    //     "next", "continue" still reach the LLM).
+    const activeSel = useSoc.getState().selectedAlertId
+    const inInvestigationCtx = Boolean(lec || activeSel || viewRef.current === 'triage' || viewRef.current === 'incidents' || /\b(this alert|this incident|teach me about this)\b/i.test(utterance))
+    if (inInvestigationCtx) {
+      const followupAnswer = voiceFollowupAnswer(utterance, {
+        guideMode: storedGuideMode(),
+        alertId: activeSel ?? undefined,
+        view: viewRef.current,
+        stage: mentorStep,
+        last: lastSpokenRef.current ?? undefined,
+      })
+      if (followupAnswer) {
+        appendAssistantTurn({ role: 'user', content: utterance })
+        appendAssistantTurn({ role: 'assistant', content: followupAnswer, provider: 'deterministic' })
+        setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: followupAnswer }])
+        await speak(followupAnswer, { kind: 'lecture' })
+        return
+      }
+    }
     if (!lec && await tryMentorTurn(utterance)) return
 
     // 3. fuzzy hop — short command-like utterances the router read as
@@ -2106,15 +2104,23 @@ export function useVoiceAssistant(): VoiceAssistant {
     if (!utterance) return
     stopAllSpeech() // a new question takes the floor — old voice stops now
     busyRef.current = true // one turn at a time — live results hold off
-    // the final text replaces any live partial for this turn
+    // the final text replaces any live partial for this turn using
+    // repaired/normalized comparison so partial → final never duplicates
+    const norm = (s: string) => repairAsrUtterance(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+    const displayFinal = repairAsrUtterance(utterance) || utterance
     setTurns((ts) => {
       const last = ts[ts.length - 1]
-      if (last?.role === 'you' && last.partial && utterance.startsWith(last.text.slice(0, 12))) {
-        const next = ts.slice(0, -1)
-        next.push({ role: 'you', text: utterance })
-        return next
+      if (last?.role === 'you') {
+        const lNorm = norm(last.text)
+        const uNorm = norm(displayFinal)
+        if (last.partial && (!lNorm || uNorm.startsWith(lNorm.slice(0, 12)) || lNorm.startsWith(uNorm.slice(0, 12)))) {
+          const next = ts.slice(0, -1)
+          next.push({ ...last, text: displayFinal, partial: false })
+          return next
+        }
+        if (!last.partial && lNorm === uNorm) return ts
       }
-      return [...ts.slice(-9), { role: 'you', text: utterance }]
+      return [...ts.slice(-9), { role: 'you', text: displayFinal }]
     })
     try {
       await routeTurn(utterance)
@@ -2138,7 +2144,7 @@ export function useVoiceAssistant(): VoiceAssistant {
     try {
       const res = await fetch('/api/soc/tutor/ask', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: storedGuideMode() },
         body: JSON.stringify({ audio_base64: take.wavBase64 }),
       })
       const j = (await res.json()) as { ok: boolean; text?: string; message?: string; code?: string }
@@ -2146,14 +2152,8 @@ export function useVoiceAssistant(): VoiceAssistant {
       // heard nothing — re-sending the same audio can never succeed, and the
       // orb surfaces the real cause instead of a misleading retry hint.
       if (!j.ok || !j.text) {
-        // v206 VOICE-FALLBACK: no AI key on this host (503 'not-configured')
-        // — a retry of the SAME take can never succeed, so instead of a
-        // dead "Tap to retry" the panel lands back OPEN with a hint: the
-        // typed-input path stays one tap away. The cooldown flag keeps
-        // the next take from paying the same 503 round-trip.
         if (j.code === 'not-configured') {
-          markServerTtsDown('not-configured')
-          setLastError('voice AI is not configured on this host — type your question instead')
+          setLastError('voice transcription is not configured on this host — type your question instead')
           setState('open')
           return
         }
@@ -2220,6 +2220,11 @@ export function useVoiceAssistant(): VoiceAssistant {
   const close = useCallback(() => {
     setMicLiveS(false)
     micLiveRef.current = false
+    mentorAbortRef.current?.abort()
+    mentorAbortRef.current = null
+    speakAbortRef.current?.abort()
+    speakAbortRef.current = null
+    rec.cancel()
     stopLive()
     speakSeqRef.current += 1 // retire any in-flight sentence pipeline
     stopAllSpeech() // closing the hub kills every voice
@@ -2229,9 +2234,10 @@ export function useVoiceAssistant(): VoiceAssistant {
     const lec = lectureRef.current
     if (lec?.walkthrough) lec.interrupted = true
     busyRef.current = false
+    bargedRef.current = false
     setNowSpeaking(null)
     setState('idle')
-  }, [stopLive])
+  }, [stopLive, rec])
 
   const stopEverything = useCallback(() => {
     // v137: a REAL stop — kills the in-flight TTS fetch, the playing
@@ -2239,8 +2245,11 @@ export function useVoiceAssistant(): VoiceAssistant {
     // silence + a clean slate, not "finish what you were saying".
     // v139: halts the sentence pipeline too — later chunks never play.
     speakSeqRef.current += 1
+    mentorAbortRef.current?.abort()
+    mentorAbortRef.current = null
     speakAbortRef.current?.abort()
     speakAbortRef.current = null
+    rec.cancel()
     stopAllSpeech() // STOP means silence: audio + browser + pending TTS, app-wide
     const lec = lectureRef.current
     if (lec) {
@@ -2264,25 +2273,34 @@ export function useVoiceAssistant(): VoiceAssistant {
     walkGenRef.current += 1
     setNowSpeaking(null)
     setState('idle')
-  }, [stopLive])
+  }, [stopLive, rec])
+
+  const accentRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const recCancelRef = useRef(rec.cancel)
+  recCancelRef.current = rec.cancel
 
   /** v137: persist the learner's persona/speed pick; takes effect on
    *  the NEXT spoken sentence (no re-fetch of anything already playing).
    *  v160: an accent (recognitionLang) change ALSO re-arms the live
-   *  engine — the SR locale can only be set at construction, so the
-   *  engine is stopped and restarted (if the mic is live) to load the
-   *  new accent model immediately, not on the next open(). */
+   *  engine — the SR locale can only be set at construction, so detach
+   *  all handlers, abort, clear srRef, and wait briefly before re-arming. */
   const setVoiceSettings = useCallback((s: VoiceSettings) => {
     const prevLang = voiceRef.current.recognitionLang
     const clean = writeVoiceSettings(s)
     voiceRef.current = clean
     setVoiceSettingsS(clean)
     if (clean.recognitionLang !== prevLang && micLiveRef.current && srRef.current) {
-      // rebuild the recognizer under the new locale: stop() runs the
-      // onend auto-restart guard off, then startLive() re-arms fresh.
-      try { srRef.current.onend = null; srRef.current.onresult = null; srRef.current.stop() } catch { /* already dead */ }
+      const prev = srRef.current
       srRef.current = null
-      startLiveRef.current()
+      prev.onresult = null
+      prev.onerror = null
+      prev.onend = null
+      try { prev.abort() } catch { /* already dead */ }
+      if (accentRestartTimerRef.current) clearTimeout(accentRestartTimerRef.current)
+      accentRestartTimerRef.current = setTimeout(() => {
+        accentRestartTimerRef.current = null
+        if (micLiveRef.current && !srRef.current) startLiveRef.current()
+      }, 80)
     }
   }, [])
 
@@ -2300,11 +2318,19 @@ export function useVoiceAssistant(): VoiceAssistant {
     return () => { handleUtteranceRef.current = null }
   }, [handleUtterance])
 
-  // release the mic + audio on unmount
+  // release the mic + stream + recorder + audio on unmount
   useEffect(() => {
-    micLiveRef.current = false // ensure the SR onend restart lets go
-    stopLive()
     return () => {
+      micLiveRef.current = false // ensure the SR onend restart lets go
+      if (accentRestartTimerRef.current) { clearTimeout(accentRestartTimerRef.current); accentRestartTimerRef.current = null }
+      mentorAbortRef.current?.abort()
+      mentorAbortRef.current = null
+      speakSeqRef.current += 1
+      speakAbortRef.current?.abort()
+      speakAbortRef.current = null
+      stopAllSpeech()
+      stopLive()
+      recCancelRef.current()
       if (watchdogRef.current) { clearInterval(watchdogRef.current); watchdogRef.current = null }
       if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' }
     }
@@ -2324,6 +2350,9 @@ export function useVoiceAssistant(): VoiceAssistant {
 
   return {
     state, turns, srAvailable, micLive, lastError,
+    recLevel: rec.level,
+    recError: rec.error,
+    recElapsedSec: rec.elapsedSec,
     nowSpeaking, pauseSpeech, resumeSpeech, repeatLast,
     open, close, setMicLive, press, stopEverything,
     say: (u: string) => { void handleUtterance(u) },
@@ -2423,45 +2452,204 @@ export function VoiceHub(): React.ReactElement | null {
     const id = requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }))
     return () => cancelAnimationFrame(id)
   }, [a.turns, a.mentorDisplay, a.state, a.nowSpeaking?.sentence])
-  // v146 DRAGGABLE + MINIMIZABLE — the hub window is a floating panel,
-  // not a corner fixture: pointer-drag it anywhere (position persisted
-  // per-browser), and minimize it to a mini-pill while the session keeps
-  // running (mic stays live, teaching keeps talking, transcript waits).
+  // stable monotonic keys for rendered turns (never bare array index)
+  const turnKeyMapRef = useRef(new WeakMap<Turn, number>())
+  const turnKeySeqRef = useRef(1)
+  const getTurnKey = (t: Turn): string => {
+    if (typeof t.id === 'number') return `turn-${t.id}`
+    let k = turnKeyMapRef.current.get(t)
+    if (k === undefined) {
+      k = turnKeySeqRef.current++
+      turnKeyMapRef.current.set(t, k)
+    }
+    return `turn-ref-${k}`
+  }
+
+  // v146 DRAGGABLE + MINIMIZABLE — smooth rAF direct-DOM dragging with
+  // viewport clamping on mount, resize, orientationchange, ResizeObserver,
+  // and toggleMinimize.
   const [hubLayout, setHubLayout] = useState<HubLayout>(() => readHubLayout())
   const layoutRef = useRef(hubLayout)
   useEffect(() => { layoutRef.current = hubLayout }, [hubLayout])
-  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const dragRef = useRef<{
+    startX: number
+    startY: number
+    origX: number
+    origY: number
+    pointerId: number
+    captureEl: HTMLElement | null
+    moved: boolean
+    isMini: boolean
+  } | null>(null)
+  const pendingPosRef = useRef<{ x: number; y: number } | null>(null)
+  const rafDragRef = useRef<number | null>(null)
+  const suppressMiniClickRef = useRef(false)
   const hubRef = useRef<HTMLDivElement | null>(null)
-  const onDragStart = (e: React.PointerEvent) => {
-    // drag from the header bar only (buttons stay clickable); the panel
-    // becomes inert while dragged so no click fires on drop
-    if ((e.target as HTMLElement).closest('button, input, a, [role="button"]')) return
+
+  const clampElLayout = useCallback((base: HubLayout): HubLayout => {
+    if (base.x < 0 || base.y < 0) return base
+    const el = hubRef.current
+    const fallbackW = base.minimized ? 44 : Math.min(440, typeof window !== 'undefined' ? window.innerWidth * 0.94 : 440)
+    const fallbackH = base.minimized ? 44 : 360
+    const boxW = el?.offsetWidth || fallbackW
+    const boxH = el?.offsetHeight || fallbackH
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 720
+    return clampHubToViewport(base, boxW, boxH, vw, vh, 12)
+  }, [])
+
+  const applyClampedIfChanged = useCallback((persist = false) => {
+    const cur = layoutRef.current
+    if (cur.x < 0 || cur.y < 0) return
+    const next = clampElLayout(cur)
+    if (next.x !== cur.x || next.y !== cur.y) {
+      layoutRef.current = next
+      setHubLayout(next)
+      if (persist) writeHubLayout(next)
+    }
+  }, [clampElLayout])
+
+  // Clamp saved position on mount after hydrating from localStorage
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const hydrated = readHubLayout()
+      const next = clampElLayout(hydrated)
+      const cur = layoutRef.current
+      if (next.x !== cur.x || next.y !== cur.y || next.minimized !== cur.minimized) {
+        layoutRef.current = next
+        setHubLayout(next)
+      }
+      if (next.x !== hydrated.x || next.y !== hydrated.y) writeHubLayout(next)
+    }, 0)
+    return () => window.clearTimeout(t)
+  }, [clampElLayout])
+
+  // Clamp on viewport resize / orientationchange
+  useEffect(() => {
+    const onResize = () => applyClampedIfChanged(true)
+    window.addEventListener('resize', onResize)
+    window.addEventListener('orientationchange', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('orientationchange', onResize)
+    }
+  }, [applyClampedIfChanged])
+
+  // Clamp when the panel/pill size changes (e.g. content expands, settings open)
+  useEffect(() => {
+    const el = hubRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => {
+      if (dragRef.current) return
+      applyClampedIfChanged(false)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [a.state, hubLayout.minimized, applyClampedIfChanged])
+
+  // Clean up any pending rAF drag frame on unmount
+  useEffect(() => () => {
+    if (rafDragRef.current !== null) {
+      cancelAnimationFrame(rafDragRef.current)
+      rafDragRef.current = null
+    }
+  }, [])
+
+  const beginDrag = (e: React.PointerEvent, isMini: boolean) => {
+    if (!isMini && (e.target as HTMLElement).closest('button, input, a, [role="button"]')) return
     const el = hubRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
-    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: rect.left, origY: rect.top }
-    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+    const captureEl = e.currentTarget as HTMLElement
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: rect.left,
+      origY: rect.top,
+      pointerId: e.pointerId,
+      captureEl,
+      moved: false,
+      isMini,
+    }
+    pendingPosRef.current = { x: rect.left, y: rect.top }
+    try { captureEl.setPointerCapture?.(e.pointerId) } catch { /* noop */ }
+  }
+  const onDragStart = (e: React.PointerEvent) => beginDrag(e, false)
+  const onMiniDragStart = (e: React.PointerEvent) => {
+    suppressMiniClickRef.current = false
+    beginDrag(e, true)
   }
   const onDragMove = (e: React.PointerEvent) => {
     const d = dragRef.current
+    const el = hubRef.current
+    if (!d || !el) return
+    const dx = e.clientX - d.startX
+    const dy = e.clientY - d.startY
+    if (!d.moved && Math.hypot(dx, dy) > 4) {
+      d.moved = true
+      setDragging(true)
+    }
+    if (!d.moved) return
+    const clamped = clampHubToViewport(
+      { ...layoutRef.current, x: d.origX + dx, y: d.origY + dy },
+      el.offsetWidth || (d.isMini ? 44 : 420),
+      el.offsetHeight || (d.isMini ? 44 : 300),
+      window.innerWidth,
+      window.innerHeight,
+      12,
+    )
+    pendingPosRef.current = { x: clamped.x, y: clamped.y }
+    if (rafDragRef.current === null) {
+      rafDragRef.current = requestAnimationFrame(() => {
+        rafDragRef.current = null
+        const p = pendingPosRef.current
+        const target = hubRef.current
+        if (!p || !target) return
+        target.style.left = `${p.x}px`
+        target.style.top = `${p.y}px`
+        target.style.right = 'auto'
+        target.style.bottom = 'auto'
+      })
+    }
+  }
+  const finishDrag = (isMini: boolean) => {
+    const d = dragRef.current
     if (!d) return
-    setHubLayout({ ...layoutRef.current, ...clampHub(d.origX + (e.clientX - d.startX), d.origY + (e.clientY - d.startY), hubRef.current) })
-  }
-  const onDragEnd = () => {
-    if (!dragRef.current) return
     dragRef.current = null
-    setHubLayout((l) => {
-      // clamp on drop too — the persisted position must re-open the
-      // panel fully inside the viewport next session, on any screen
-      const clean = { ...l, ...clampHub(l.x, l.y, hubRef.current) }
-      writeHubLayout(clean) // persist the dropped position
-      return clean
-    })
+    if (rafDragRef.current !== null) {
+      cancelAnimationFrame(rafDragRef.current)
+      rafDragRef.current = null
+    }
+    try { d.captureEl?.releasePointerCapture?.(d.pointerId) } catch { /* already released */ }
+    setDragging(false)
+    if (!d.moved) {
+      pendingPosRef.current = null
+      return
+    }
+    if (isMini) suppressMiniClickRef.current = true
+    const finalPos = pendingPosRef.current
+    pendingPosRef.current = null
+    if (!finalPos) return
+    const clean = clampElLayout({ ...layoutRef.current, x: finalPos.x, y: finalPos.y })
+    layoutRef.current = clean
+    setHubLayout(clean)
+    writeHubLayout(clean)
   }
-  // v146: a tiny threshold before a press counts as a drag vs. a click —
-  // the header's click targets (minimize etc.) must stay tappable.
+  const onDragEnd = () => finishDrag(false)
+  const onMiniDragEnd = () => finishDrag(true)
+
+  const resetHubPosition = () => {
+    const next: HubLayout = { ...layoutRef.current, x: -1, y: -1 }
+    layoutRef.current = next
+    setHubLayout(next)
+    writeHubLayout(next)
+  }
+
   const toggleMinimize = () => {
-    const next = { ...layoutRef.current, minimized: !layoutRef.current.minimized }
+    const nextRaw: HubLayout = { ...layoutRef.current, minimized: !layoutRef.current.minimized }
+    const next = clampElLayout(nextRaw)
+    layoutRef.current = next
     setHubLayout(next)
     writeHubLayout(next)
   }
@@ -2470,23 +2658,16 @@ export function VoiceHub(): React.ReactElement | null {
   useEffect(() => {
     const open = () => {
       if (!layoutRef.current.minimized) return
-      const next = { ...layoutRef.current, minimized: false }
+      const next = clampElLayout({ ...layoutRef.current, minimized: false })
+      layoutRef.current = next
       setHubLayout(next)
       writeHubLayout(next)
     }
     window.addEventListener('soc:voice-open', open)
     return () => window.removeEventListener('soc:voice-open', open)
-  }, [setHubLayout])
-  const [recLevel, setRecLevel] = useState(0)
+  }, [clampElLayout])
   // v137: the voice settings popover (persona + speed)
   const [showSettings, setShowSettings] = useState(false)
-  // the fallback recorder exposes a level — animate the ring with it
-  // (reset happens in the cleanup, when capture ends)
-  useEffect(() => {
-    if (a.state !== 'recording') return
-    const t = setInterval(() => setRecLevel(Math.random()), 180)
-    return () => { clearInterval(t); setRecLevel(0) }
-  }, [a.state])
 
   const pendingCardOpen = !!a.pendingConfirm
   const listening = a.state === 'listening' || a.state === 'recording' || (a.state === 'open' && a.micLive)
@@ -2494,7 +2675,7 @@ export function VoiceHub(): React.ReactElement | null {
     idle: 'Voice assistant — tap to talk',
     open: a.micLive ? 'Listening — just talk, no wake word needed' : 'Tap to talk',
     listening: 'Heard you…',
-    recording: 'Recording… tap to send',
+    recording: `Recording… ${a.recElapsedSec}s — tap to send`,
     thinking: 'Thinking…',
     speaking: 'Speaking… tap to barge in',
     error: 'Tap to retry',
@@ -2505,10 +2686,8 @@ export function VoiceHub(): React.ReactElement | null {
       onClick={() => (a.state === 'idle' ? a.open() : a.press())}
       aria-label={orbLabel[a.state]}
       data-testid="voice-hub-orb"
-      // v152: below sm the combined FAB owns this corner — the direct orb
-      // would duplicate/overlap it. sm+ keeps the classic voice orb.
       className={cn(
-        'group relative hidden h-12 w-12 items-center justify-center rounded-full border shadow-lg transition-all duration-300 sm:flex',
+        'pointer-events-auto group relative hidden h-12 w-12 items-center justify-center rounded-full border shadow-lg transition-all duration-300 sm:flex',
         a.state === 'idle' && 'border-sd-cobalt/40 bg-sd-surface/90 text-sd-cobalt-text hover:border-sd-cobalt-deep hover:shadow-sd-cobalt/20',
         (a.state === 'listening' || a.state === 'recording' || (a.state === 'open' && a.micLive)) && 'border-sd-sevcrit bg-sd-sevcrit-btn/15 text-sd-sevcrit-soft scale-110',
         a.state === 'thinking' && 'border-sd-sevhigh/60 bg-sd-surface/90 text-sd-sevhigh',
@@ -2517,11 +2696,11 @@ export function VoiceHub(): React.ReactElement | null {
         a.state === 'open' && !a.micLive && 'border-sd-cobalt/60 bg-sd-surface/90 text-sd-cobalt-pale',
       )}
     >
-      {/* ambient pulse rings */}
+      {/* ambient pulse rings — real mic level when recording */}
       {listening ? (
         <span
           className={cn('absolute inset-0 rounded-full border-2 animate-ping', a.state === 'open' ? 'border-sd-sevcrit-btn/40' : 'border-sd-sevcrit/60')}
-          style={recLevel ? { transform: `scale(${1 + recLevel * 0.35})` } : undefined}
+          style={a.state === 'recording' && a.recLevel > 0 ? { transform: `scale(${1 + a.recLevel * 0.45})` } : undefined}
         />
       ) : null}
       {a.state === 'speaking' ? <span className="absolute inset-0 animate-ping rounded-full border-2 border-sd-cobalt-deep/40" /> : null}
@@ -2544,9 +2723,9 @@ export function VoiceHub(): React.ReactElement | null {
   // never stack; sm+ keeps the direct voice orb (the copilot has its own
   // corner there).
   if (!panelOpen) {
-    return createPortal(
+    return (
       <FloatSlot>
-        <div className="flex justify-start sm:justify-end">
+        <div className="pointer-events-none flex justify-start sm:justify-end">
           {orb}
           <PhoneFabChooser
             openVoice={() => (a.state === 'idle' ? a.open() : a.press())}
@@ -2555,38 +2734,41 @@ export function VoiceHub(): React.ReactElement | null {
             onLectureLive={a.lectureLive || a.walkthroughLive}
           />
         </div>
-      </FloatSlot>,
-      document.body,
+      </FloatSlot>
     )
   }
 
   // v146: MINIMIZED — the session stays alive (mic, teaching, quiz
   // gates) behind a mini-pill: a tap restores the full panel exactly
-  // where it was. Closing/killing is the X button, as before.
-  // v191 FIX (phone audit): when NO drag position was stored (x/y = -1)
-  // the pill rendered with NO positioning at all — it fell into the
-  // document flow at the body bottom = y=viewport-height, i.e. fully
-  // OFF-SCREEN. Minimizing on a phone made the assistant vanish with
-  // no way back (the FAB branch is not rendered while a session is
-  // live). Now the un-dragged pill anchors to the bottom-right corner
-  // like the panel itself, above the phone tab bar + safe area.
+  // where it was, and dragging repositions the pill cleanly inside the
+  // viewport. Closing/killing is the X button, as before.
   if (hubLayout.minimized) {
     const pos = hubLayout.x >= 0 && hubLayout.y >= 0 ? { left: hubLayout.x, top: hubLayout.y } : undefined
     return createPortal(
       <div
-        className="va-sheet-min flex justify-end"
+        ref={hubRef}
+        className="va-sheet-min fixed z-[92] flex justify-end"
         style={pos
-          ? { position: 'fixed', left: pos.left, top: pos.top, bottom: 'auto', right: 'auto', zIndex: 80 }
-          : { position: 'fixed', bottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))', right: '1.25rem', zIndex: 80 }}
+          ? { left: pos.left, top: pos.top, bottom: 'auto', right: 'auto' }
+          : { bottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))', right: '1.25rem' }}
         data-testid="voice-hub"
       >
         <button
-          onClick={toggleMinimize}
-          title="Voice assistant is minimized — tap to restore the panel"
+          type="button"
+          onPointerDown={onMiniDragStart}
+          onPointerMove={onDragMove}
+          onPointerUp={onMiniDragEnd}
+          onPointerCancel={onMiniDragEnd}
+          onClick={() => {
+            if (suppressMiniClickRef.current) { suppressMiniClickRef.current = false; return }
+            toggleMinimize()
+          }}
+          title="Voice assistant is minimized — tap to restore or drag to move"
           aria-label="Restore the voice assistant panel"
           data-testid="voice-hub-mini"
+          style={{ touchAction: 'none', cursor: dragging ? 'grabbing' : 'grab' }}
           className={cn(
-            'group flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md shadow-lg transition-all duration-200',
+            'group relative flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md shadow-lg transition-colors duration-200',
             listening ? 'border-sd-sevcrit bg-sd-sevcrit-btn/15 text-sd-sevcrit-soft' : 'border-sd-line-soft bg-sd-surface/85 text-sd-cobalt-text opacity-85 hover:opacity-100 hover:border-sd-cobalt/60',
           )}
         >
@@ -2600,47 +2782,41 @@ export function VoiceHub(): React.ReactElement | null {
   }
 
   // v146: position from the LAST DRAG (persisted); no drag yet = the
-  // classic bottom-right corner via the CSS classes
-  // v191 PHONE SHEET: below sm the panel is a bottom SHEET — anchored
-  // ABOVE the phone tab bar (56px + safe area), full 94vw width, max
-  // 55vh tall — not a desktop corner widget that squats over the tab
-  // bar and the last list rows. sm+ keeps the draggable corner panel.
-  // (CSSProperties rejects @media keys, so the phone twin is a class.)
-  const posStyle = hubLayout.x >= 0 && hubLayout.y >= 0
+  // classic bottom-right corner via the CSS classes. On mobile (<640px)
+  // .va-sheet anchors cleanly ABOVE MobileTabBar.
+  const hasCustomPos = hubLayout.x >= 0 && hubLayout.y >= 0
+  const posStyle = hasCustomPos
     ? { left: hubLayout.x, top: hubLayout.y, right: 'auto', bottom: 'auto' }
     : undefined
   return createPortal(
     <div
       ref={hubRef}
-      className="fixed va-sheet flex flex-col items-end gap-3 max-[639px]:items-stretch"
-      // v157 FIX (phone audit): the panel bottom sat at 1.25rem — inside
-      // the browser's bottom toolbar on phones, covering the typed-input
-      // row and the send button. calc() + safe-area-inset-bottom lifts
-      // the whole panel above the browser chrome (0 in browsers without
-      // the inset).
-      style={posStyle ? posStyle : { bottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))', right: '1.25rem', zIndex: 80 }}
+      role="dialog"
+      aria-label="SOC Voice Assistant"
+      className="va-sheet fixed z-[92] flex flex-col items-end gap-3 max-[639px]:items-stretch"
+      style={posStyle ? posStyle : { bottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))', right: '1.25rem' }}
       data-testid="voice-hub"
     >
-      {/* transcript panel — v191: phone sheet width 94vw + 55vh cap */}
-      <div className="flex max-h-[82vh] w-[min(94vw,440px)] flex-col overflow-hidden rounded-lg border border-sd-line bg-sd-surface shadow-lg max-[639px]:max-h-[78vh]">
+      {/* transcript panel — v191: phone sheet full width via .va-sheet */}
+      <div
+        data-va-card="true"
+        className="flex max-h-[82vh] w-[min(94vw,440px)] flex-col overflow-hidden rounded-lg border border-sd-line bg-sd-surface shadow-lg max-[639px]:max-h-[calc(100dvh-5.5rem-env(safe-area-inset-bottom,0px))]"
+      >
         <div
           className="flex items-center gap-1.5 border-b border-sd-line/80 px-2.5 py-2 sm:gap-2 sm:px-3.5"
           onPointerDown={onDragStart}
           onPointerMove={onDragMove}
           onPointerUp={onDragEnd}
           onPointerCancel={onDragEnd}
-          style={{ touchAction: 'none', cursor: 'grab' }}
-          title="Drag to move the assistant anywhere on screen"
+          onDoubleClick={(e) => {
+            if ((e.target as HTMLElement).closest('button, input, a, [role="button"]')) return
+            resetHubPosition()
+          }}
+          style={{ touchAction: 'none', cursor: dragging ? 'grabbing' : 'grab' }}
+          title="Drag to move · double-click to reset position"
         >
           <AudioLines className="h-4 w-4 shrink-0 text-sd-cobalt-text" aria-hidden />
-          {/* v157 FIX (phone audit): the title wrapped to two lines on
-              phones, pushing the header row tall and squeezing the six
-              controls into wrapped, overlapping rows. Single-line ellipsis
-              + a shorter xs label keeps one compact row. */}
           <span className="truncate text-xs font-bold tracking-wide text-sd-ink">SOC Voice Assistant</span>
-          {/* v141: LIVE STATE MACHINE — the visual feedback every
-              production voice agent shows: listening (pulsing ring) /
-              thinking (spinner) / speaking (equalizer bars) / error. */}
           <span
             data-testid="voice-state"
             className={cn(
@@ -2668,20 +2844,12 @@ export function VoiceHub(): React.ReactElement | null {
             ) : null}
             {a.state}
           </span>
-          {/* v157 FIX (phone audit): the walkthrough / lecture badges join
-              the "ask anytime" chip as sm+ only — six shrinking controls in
-              a ~370px header wrapped rows; phones carry the info in the
-              state badge + the walk tracker below. */}
           {a.walkthroughLive ? <span className="hidden rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-sd-cobalt-fixed-text sm:inline">guided walkthrough</span> : null}
           {a.lectureLive && !a.walkthroughLive ? <span className="hidden rounded border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-sd-sevhigh sm:inline">professor lecture live</span> : null}
           {a.interruptible && a.lectureLive ? <span className="hidden rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[9px] text-sd-cobalt-text sm:inline">ask anytime — I resume after</span> : null}
-          {/* v137: STOP — kills speech (fetch + audio) and clears quiz gates.
-              v157 FIX (phone audit): hidden in the error state — an ERROR
-              badge + an active STOP button reads as two live signals at
-              once; in error nothing is playing, so STOP is a no-op that
-              only deepens the contradiction. */}
           {a.state !== 'error' ? (
           <button
+            type="button"
             onClick={a.stopEverything}
             title="Stop speaking now — aborts the current sentence, pauses the lecture, clears any pending quiz answer"
             aria-label="Stop speaking"
@@ -2697,18 +2865,33 @@ export function VoiceHub(): React.ReactElement | null {
             <Square className="h-2.5 w-2.5 fill-current" aria-hidden /> Stop
           </button>
           ) : null}
-          {/* v146: MINIMIZE — collapse to the mini-pill; the session
-              (mic, teaching, quiz) keeps running behind it. */}
+          {hasCustomPos ? (
+            <button
+              type="button"
+              onClick={resetHubPosition}
+              title="Reset position to bottom-right"
+              aria-label="Reset panel position"
+              data-testid="voice-reset-pos"
+              className="shrink-0 rounded p-1 text-sd-sec-mid transition-colors hover:text-sd-cobalt-text"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
           <button
+            type="button"
             onClick={toggleMinimize}
             title="Minimize — the assistant keeps listening; tap the pill to restore"
             aria-label="Minimize the voice assistant"
             data-testid="voice-minimize"
-            className="shrink-0 rounded p-1 text-sd-sec-mid transition-colors hover:text-sd-cobalt-text"
+            className={cn(
+              'shrink-0 rounded p-1 text-sd-sec-mid transition-colors hover:text-sd-cobalt-text',
+              a.state === 'error' && !hasCustomPos && 'ml-auto',
+            )}
           >
             <Minimize2 className="h-3.5 w-3.5" />
           </button>
           <button
+            type="button"
             onClick={() => setShowSettings((v) => !v)}
             title="Voice settings — persona and talking speed"
             aria-label="Voice settings"
@@ -2717,7 +2900,13 @@ export function VoiceHub(): React.ReactElement | null {
           >
             <Settings2 className="h-3.5 w-3.5" />
           </button>
-          <button onClick={a.close} title="Close the assistant" className="shrink-0 rounded p-1 text-sd-sec-mid hover:text-sd-sec-strong">
+          <button
+            type="button"
+            onClick={a.close}
+            title="Close the assistant"
+            aria-label="Close voice assistant"
+            className="shrink-0 rounded p-1 text-sd-sec-mid hover:text-sd-sec-strong"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -2760,8 +2949,6 @@ export function VoiceHub(): React.ReactElement | null {
               />
               <span className="w-10 text-right font-mono text-[10px] font-bold text-sd-cobalt-text">{a.voiceSettings.speed.toFixed(2)}×</span>
             </div>
-            {/* v160: the recognition-accent picker — which accent model
-                the speech recognizer loads. Default Indian English. */}
             <div className="mt-3 border-t border-sd-line/60 pt-2.5">
               <div className="font-mono text-[9px] uppercase tracking-wider text-sd-sec-mid">Understands my accent</div>
               <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Recognition accent">
@@ -2792,9 +2979,7 @@ export function VoiceHub(): React.ReactElement | null {
           </div>
         ) : null}
 
-        {/* v138 STEP TRACKER — the walkthrough's progress, visible as a
-            progress rail: done segments dim, the CURRENT segment bright,
-            upcoming dark. Click the arrows or say next / previous / repeat. */}
+        {/* v138 STEP TRACKER */}
         {a.walkState ? (() => { const ws = a.walkState; return (
           <div className="border-b border-sd-line/80 px-3.5 py-3" data-testid="walk-tracker">
             <div className="flex items-center justify-between gap-2">
@@ -2824,8 +3009,7 @@ export function VoiceHub(): React.ReactElement | null {
           </div>
         ); })() : null}
 
-        {/* v161 V4 MENTOR ROW — guided/hands-on toggle + teaching level +
-            the methodology step. Compact, one row, no layout change. */}
+        {/* v161 V4 MENTOR ROW */}
         <div className="flex flex-wrap items-center gap-1.5 border-b border-sd-line/80 px-3.5 py-2" data-testid="mentor-controls">
           <button
             type="button"
@@ -2863,11 +3047,7 @@ export function VoiceHub(): React.ReactElement | null {
           ) : null}
         </div>
 
-        {/* v161 V4 TIER-2 CONFIRMATION CARD — a state-changing action the
-            mentor requested. Nothing has executed: the server holds a
-            short-lived, single-use pending record bound to this session +
-            action + target, and ONLY the button below (or a clearly matched
-            spoken yes) settles it. Cancel discards the record. */}
+        {/* v161 V4 TIER-2 CONFIRMATION CARD */}
         {pendingCardOpen ? (() => { const pc = a.pendingConfirm!; return (
           <div className="border-b border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/[0.06] px-3.5 py-3" data-testid="tier2-confirm">
             <div className="flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-sd-sevhigh">
@@ -2894,15 +3074,13 @@ export function VoiceHub(): React.ReactElement | null {
           </div>
         ); })() : null}
 
-        {/* v161 V4 DISPLAY CHANNEL — the mentor's detailed markdown body
-            (queries, evidence rows, IOCs, checklists) rendered under the
-            spoken answer; collapses away when the next turn starts. */}
+        {/* v161 V4 DISPLAY CHANNEL */}
         {a.mentorDisplay && !pendingCardOpen ? (
-          <details className="max-h-[18vh] shrink-0 overflow-y-auto border-b border-sd-line/80 bg-sd-surface/40 px-3.5 py-2" open={a.state !== "speaking"}>
+          <details className="max-h-[18vh] shrink-0 overflow-y-auto border-b border-sd-line/80 bg-sd-surface/40 px-3.5 py-2" open={a.state !== 'speaking'}>
             <summary className="mb-1 cursor-pointer font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-sd-cobalt-text">Mentor notes — tap to expand</summary>
             <div className="space-y-1 text-[11px] leading-relaxed text-sd-sec-strong">
               {a.mentorDisplay.split('\n').filter((ln) => ln.trim()).slice(0, 40).map((ln, i) => (
-                <p key={i} className={ln.startsWith('**') ? 'font-semibold text-sd-ink-2' : undefined}>
+                <p key={`${i}-${ln.slice(0, 16)}`} className={ln.startsWith('**') ? 'font-semibold text-sd-ink-2' : undefined}>
                   {ln.replace(/\*\*/g, '').replace(/^- /, '· ')}
                 </p>
               ))}
@@ -2913,10 +3091,18 @@ export function VoiceHub(): React.ReactElement | null {
         {/* live speaking / listening bar */}
         <div className="shrink-0 border-b border-sd-line/80 bg-sd-surface/50 px-3.5 py-2" aria-live="polite" data-testid="voice-live-bar">
           <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider">
-            <span className={cn('h-2 w-2 rounded-full', a.state==='speaking' ? 'animate-pulse bg-sd-cobalt-mid' : a.state==='thinking' ? 'animate-pulse bg-sd-sevhigh' : a.micLive ? 'animate-pulse bg-sd-mint' : 'bg-sd-sec-dim')} />
-            <span>{a.nowSpeaking?.paused ? 'Paused' : a.state==='speaking' ? 'Speaking now' : a.state==='thinking' ? 'Thinking…' : a.micLive ? 'Listening — just talk' : 'Ready'}</span>
+            <span className={cn('h-2 w-2 rounded-full', a.state==='speaking' ? 'animate-pulse bg-sd-cobalt-mid' : a.state==='thinking' ? 'animate-pulse bg-sd-sevhigh' : a.state==='recording' ? 'animate-pulse bg-sd-sevcrit' : a.micLive ? 'animate-pulse bg-sd-mint' : 'bg-sd-sec-dim')} />
+            <span>{a.nowSpeaking?.paused ? 'Paused' : a.state==='speaking' ? 'Speaking now' : a.state==='thinking' ? 'Thinking…' : a.state==='recording' ? `Recording… ${a.recElapsedSec}s` : a.micLive ? 'Listening — just talk' : 'Ready'}</span>
             {a.nowSpeaking ? <span className="ml-auto flex gap-1 normal-case tracking-normal">{a.nowSpeaking.paused ? <button type="button" onClick={a.resumeSpeech} className="rounded border border-sd-line px-2 py-0.5 text-[10px]">Resume</button> : <button type="button" onClick={a.pauseSpeech} className="rounded border border-sd-line px-2 py-0.5 text-[10px]">Pause</button>}<button type="button" onClick={a.repeatLast} className="rounded border border-sd-line px-2 py-0.5 text-[10px]">Repeat</button></span> : null}
           </div>
+          {a.state === 'recording' ? (
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-sd-line" aria-label="Microphone level">
+              <div
+                className="h-full rounded-full bg-sd-sevcrit transition-[width] duration-75"
+                style={{ width: `${Math.min(100, Math.round(a.recLevel * 100))}%` }}
+              />
+            </div>
+          ) : null}
           {a.nowSpeaking ? <p className="mt-1 text-[11px] leading-relaxed text-sd-sec-strong"><mark className="rounded bg-sd-cobalt/25 px-1 text-sd-ink-2">{a.nowSpeaking.sentence}</mark> <span className="font-mono text-[9px] text-sd-sec-dim">{a.nowSpeaking.index+1}/{a.nowSpeaking.total}</span></p> : null}
         </div>
 
@@ -2925,7 +3111,6 @@ export function VoiceHub(): React.ReactElement | null {
           ref={scrollRef}
           onScroll={(e) => {
             const el = e.currentTarget
-            // near-bottom (< 40px up) = pinned; deliberate upward scroll unpins
             const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80; pinnedRef.current = near; setPinned(near)
           }}
           className="min-h-[180px] flex-1 space-y-2.5 overflow-y-auto scroll-smooth px-3.5 py-3"
@@ -2947,20 +3132,20 @@ export function VoiceHub(): React.ReactElement | null {
               {a.micLive ? <p className="text-sd-mint-text">Mic is live — just talk, no wake word needed.</p> : !a.srAvailable ? <p>Type below, or use press-to-talk.</p> : null}
             </div>
           ) : (
-            a.turns.map((t, i) => (
-              <div key={i} className={cn('max-w-[92%] rounded-xl px-3 py-2 text-[11px] leading-relaxed', t.role === 'you' ? 'ml-auto bg-sd-cobalt/15 text-sd-cobalt-text' : 'bg-sd-line/70 text-sd-ink-2', t.partial && 'border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/10 text-sd-sevcrit-soft/90')}>
+            a.turns.map((t) => (
+              <div key={getTurnKey(t)} className={cn('max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2 text-[11px] leading-relaxed', t.role === 'you' ? 'ml-auto bg-sd-cobalt/15 text-sd-cobalt-text' : 'bg-sd-line/70 text-sd-ink-2', t.partial && 'border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/10 text-sd-sevcrit-soft/90')}>
                 {t.text}{t.partial ? <span className="ml-0.5 inline-block h-3 w-1.5 animate-pulse bg-sd-sevcrit-soft align-middle" /> : null}
                 {t.study?.length ? (
                   <div className="mt-1.5 flex flex-wrap gap-1">
-                    {t.study.map((s, k) => (
-                      <span key={k} className="rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[9px] text-sd-cobalt-text">{s.course} · {s.lesson}</span>
+                    {t.study.map((s) => (
+                      <span key={`${s.course}-${s.lesson}`} className="rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[9px] text-sd-cobalt-text">{s.course} · {s.lesson}</span>
                     ))}
                   </div>
                 ) : null}
                 {t.terms?.length ? (
                   <ul className="mt-1.5 space-y-1">
-                    {t.terms.map((tm, k) => (
-                      <li key={k} className="text-[10px] text-sd-sec"><span className="font-semibold text-sd-sec-strong">{tm.term}</span> — {tm.def}</li>
+                    {t.terms.map((tm) => (
+                      <li key={tm.term} className="text-[10px] text-sd-sec"><span className="font-semibold text-sd-sec-strong">{tm.term}</span> — {tm.def}</li>
                     ))}
                   </ul>
                 ) : null}
@@ -2969,7 +3154,7 @@ export function VoiceHub(): React.ReactElement | null {
                   <div className="mt-2 grid gap-1">
                     {t.options.map((o, k) => (
                       <button
-                        key={k}
+                        key={`${k}-${o.slice(0, 20)}`}
                         onClick={() => a.say(String(k))}
                         className="rounded-lg border border-sd-line-soft bg-sd-surface/80 px-2.5 py-1.5 text-left text-[11px] text-sd-sec-strong hover:border-sd-cobalt/50 hover:text-sd-cobalt-pale"
                       >
@@ -2986,22 +3171,16 @@ export function VoiceHub(): React.ReactElement | null {
           )}
           {a.state === 'listening' || a.state === 'recording' || (a.state === 'open' && a.micLive) ? (
             <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-sd-sevcrit-soft">
-              <span className="flex h-2 w-2 animate-pulse rounded-full bg-sd-sevcrit" /> {a.state === 'open' ? 'Live — just talk' : orbLabel[a.state]}
+              <span className="flex h-2 w-2 animate-pulse rounded-full bg-sd-sevcrit" /> {a.state === 'open' ? 'Live — just talk' : a.state === 'recording' ? `Recording… ${a.recElapsedSec}s — tap to send` : orbLabel[a.state]}
             </div>
           ) : null}
           {a.lastError ? <p className="text-[10px] text-sd-sevcrit">{a.lastError}</p> : null}
+          {a.recError && a.recError !== a.lastError ? <p className="text-[10px] text-sd-sevcrit">{a.recError}</p> : null}
         </div>
 
         {!pinned ? <button type="button" onClick={() => scrollToLatest()} className="mx-auto -mt-1 mb-1 shrink-0 rounded-full border border-sd-cobalt/50 bg-sd-cobalt/15 px-3 py-1 text-[10px] font-bold text-sd-cobalt-text">↓ Jump to latest</button> : null}
-        {/* v133 controls: the mic toggle (the ONLY mode control now —
-            hands-free wake + conversation checkboxes are gone with the
-            wake word) + a typed fallback for silent environments.
-            v137: the typed fallback is now ALWAYS rendered (not just
-            no-SR browsers) — a quiet room, a shared office or a broken
-            mic must never lock the learner out of the assistant. */}
         <div className="flex flex-wrap items-center gap-2 border-t border-sd-line/80 px-3.5 pt-2 text-[9px] font-mono uppercase tracking-wider text-sd-sec-dim">
           <span>Voice ready · Nemotron{pp?.configured ? ' + PersonaPlex' : ''}</span>
-          
           {pp?.blockedReason === 'guide-off' ? <span>PersonaPlex coaching off (Guide OFF)</span> : null}
           {pp?.sessionUrl ? (
             <button onClick={tryPersonaPlex} className="rounded border border-sd-cobalt/50 bg-sd-cobalt/10 px-2 py-0.5 font-bold text-sd-cobalt-text">
@@ -3011,7 +3190,7 @@ export function VoiceHub(): React.ReactElement | null {
         </div>
         <div className="flex flex-wrap items-center gap-2 px-3.5 py-2.5">
           {a.state === 'recording' ? (
-            <button onClick={a.press} className="rounded-lg border border-sd-sevcrit-btn/50 bg-sd-sevcrit-btn/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sevcrit-soft">Send question</button>
+            <button onClick={a.press} className="rounded-lg border border-sd-sevcrit-btn/50 bg-sd-sevcrit-btn/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sevcrit-soft">Send ({a.recElapsedSec}s)</button>
           ) : (
             <button
               onClick={() => a.setMicLive(!a.micLive)}

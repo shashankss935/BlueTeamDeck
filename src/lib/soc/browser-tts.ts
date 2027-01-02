@@ -34,6 +34,7 @@
 // ============================================================
 
 import { claimSpeech, stopAllSpeech, type SpeechClaim } from './speech-arbiter'
+import { spokenForTts } from './voice/spoken-normalizer'
 
 export { stopAllSpeech }
 
@@ -47,10 +48,9 @@ let serverTtsDownAt: number | null = null
 let serverTtsDownReason: string | null = null
 
 /** How long a failed route stays black-holed before one probe fetch
- *  goes through again. 10 minutes: long enough that a keyless
- *  production host never spams 503s sentence-by-sentence, short
- *  enough that a key added mid-session recovers within one lesson. */
-const SERVER_TTS_COOLDOWN_MS = 10 * 60 * 1000
+ *  goes through again. 60 seconds: avoids spamming a dead route
+ *  sentence-by-sentence while recovering quickly after a transient blip. */
+const SERVER_TTS_COOLDOWN_MS = 60 * 1000
 
 /** Mark the server TTS route unhealthy — the next fetches are
  *  skipped for SERVER_TTS_COOLDOWN_MS and callers fall back to the
@@ -136,14 +136,15 @@ export function resumeBrowserTts(): void {
  */
 export function speakViaBrowser(text: string, opts?: { rate?: number; pitch?: number; onStart?: () => void; claim?: SpeechClaim }): Promise<'spoken' | 'cancelled'> {
   return new Promise<'spoken' | 'cancelled'>((resolve) => {
+    const normalized = spokenForTts(text)
     // FAIL-OPEN: no window (SSR import), no engine (Firefox Android),
     // nothing to say → 'spoken'. Callers treat the turn as served;
     // teaching chains keep walking instead of parking on a mute bug.
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !normalized) {
       resolve('spoken')
       return
     }
-    const claim = opts?.claim ?? claimSpeech(text, { owner: 'browser-tts' })
+    const claim = opts?.claim ?? claimSpeech(normalized, { owner: 'browser-tts' })
     if (!claim) { resolve('cancelled'); return }
     claim.setSource('browser')
     const engine = window.speechSynthesis
@@ -167,7 +168,7 @@ export function speakViaBrowser(text: string, opts?: { rate?: number; pitch?: nu
     let attempts = 0
     const attempt = (): void => {
     attempts += 1
-    const u = new SpeechSynthesisUtterance(text)
+    const u = new SpeechSynthesisUtterance(normalized)
     // rate clamped to a usable band (0.5–1.6, default 1): the learner's
     // slider is already 0.7–1.3, but this helper is shared — clamp HERE
     // so no caller can hand the engine a broken speed.
@@ -204,7 +205,7 @@ export function speakViaBrowser(text: string, opts?: { rate?: number; pitch?: nu
     // remote-voice cutoff). Bail out after a generous worst-case
     // duration — text.length * 120ms + 3s — so the queue can never
     // hang a chapter/answer forever.
-    safety = window.setTimeout(() => settle('spoken'), text.length * 120 + 3000)
+    safety = window.setTimeout(() => settle('spoken'), normalized.length * 120 + 3000)
     if (attempts === 1) { try { opts?.onStart?.() } catch { /* a broken UI hook must never kill speech */ } }
     if (!claim.isCurrent()) { settle('cancelled'); return }
     try { if (engine.paused) engine.resume() } catch { /* wedged pause: speak anyway */ }
@@ -232,11 +233,13 @@ export async function speakSentenceQueueBrowser(
   chunks: string[],
   opts: { rate?: number; isAlive?: () => boolean; onStart?: (index: number) => void; claim?: SpeechClaim },
 ): Promise<'spoken' | 'halted'> {
+  const normalizedChunks = chunks.map((c) => spokenForTts(c)).filter(Boolean)
+  if (normalizedChunks.length === 0) return 'spoken'
   // Two-voices fix: browser speech runs under the single speech
   // arbiter. Callers that already claimed (voice hub / narration)
   // pass their claim; otherwise claim here, which silences any
   // Magpie audio still playing. Duplicate text is dropped.
-  const claim = opts.claim ?? claimSpeech(chunks.join(' '), { owner: 'browser-tts' })
+  const claim = opts.claim ?? claimSpeech(normalizedChunks.join(' '), { owner: 'browser-tts' })
   if (!claim) return 'halted'
   claim.setSource('browser')
   const alive0 = opts.isAlive
@@ -247,8 +250,8 @@ export async function speakSentenceQueueBrowser(
   // fallback utterance (see CANCEL-RACE RETRY above).
   const eng = synth()
   if (eng && (eng.speaking || eng.pending)) stopBrowserTts()
-  for (let i = 0; i < chunks.length; i++) {
-    const c = chunks[i]!
+  for (let i = 0; i < normalizedChunks.length; i++) {
+    const c = normalizedChunks[i]!
     const wanted = opts.isAlive?.() ?? true
     if (!wanted) { stopBrowserTts(); return 'halted' } // retired → kill the engine + drop the rest
     // CRITICAL: pass the queue's claim through. Without it each sentence

@@ -78,8 +78,25 @@ const INVALID_TOPICS = new Set([
   'something else', 'anything else', 'whatever', 'unknown', 'soc', 'security',
 ])
 
+const HARD_META_RE = /\b(i have not mentioned|i haven't mentioned|have not mentioned yet|haven't mentioned yet|not mentioned yet|i will mention|i want to mention|let me mention|correct myself|no not that)\b/
+const CONVERSATIONAL_OPENER_RE = /^(?:wait|hold on|i mean|i meant|actually|no not|not that|correction|first let me|before that)\b/
 const META_RE = /\b(i have not mentioned|i haven't mentioned|have not mentioned yet|haven't mentioned yet|not mentioned yet|i will mention|i want to mention|let me mention|wait|not that|no not|i mean|i meant|correction|correct myself|hold on|first let me|before that)\b/
+const REAL_QUESTION_RE = /\b(what|how|why|when|where|who|which|explain|tell me|teach|learn|understand|study|can you|could you|would you|does|is|are)\b/
 const LEARN_RE = /\b(i want to learn|want to learn|learn about|teach me|explain|tell me about|study|understand)\b/
+const VOWELLESS_SOC_ACRONYMS = /\b(soc|siem|dns|ioc|ioa|mfa|edr|ndr|xdr|waf|cve|cvss|spf|dkim|dmarc|kql|spl|smb|rdp|ssh|tls|ssl|tcp|udp|icmp|bgp|http|https|sql|xss|api|iam|vpn|ttp|jwt|ntlm|ldap|pdf|dll|exe|sys|pcap|l1|l2|l3|c2)\b/g
+
+function stripConversationalOpeners(u: string): string {
+  let out = u.trim()
+  for (let i = 0; i < 3; i++) {
+    const next = out
+      .replace(/^(?:hey|hi|hello|okay|ok|so|well|wait|hold on|actually|i mean|i meant|sorry|please|no not|not that|correction)\s+/, '')
+      .replace(/^(?:can you|could you|would you|please)\s+/, '')
+      .trim()
+    if (next === out) break
+    out = next
+  }
+  return out
+}
 
 export function normalizeAssistantDialogue(raw: string): string {
   let u = raw.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9&' ]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -123,19 +140,22 @@ function cleanTopic(topic: string): string {
 
 export function extractValidTopic(raw: string): string | null {
   const u = normalizeAssistantDialogue(raw)
-  if (!u || META_RE.test(u)) return null
+  if (!u || HARD_META_RE.test(u)) return null
+  const stripped = stripConversationalOpeners(u)
+  if (!stripped || CONVERSATIONAL_OPENER_RE.test(stripped) && stripped.split(' ').length <= 3) return null
+  const wordCount = stripped.split(' ').length
   for (const [re, topic] of KNOWN_TOPICS) {
-    // A bare known-topic answer counts; a long sentence only counts
-    // when it is actually asking to learn/explain that topic.
-    if (re.test(u) && (u.split(' ').length <= 5 || LEARN_RE.test(u) || /^(what is|what are|how does|how do)\b/.test(u))) return topic
+    // Allow bare known-topic answers and natural multi-word SOC questions (up to ~12 words).
+    if (re.test(stripped) && (wordCount <= 8 || LEARN_RE.test(stripped) || REAL_QUESTION_RE.test(stripped))) return topic
   }
-  const m = u.match(/\b(?:i want to learn about|learn about|teach me about|teach me|explain|tell me about|study|understand|what is|what are|how does)\s+(.+)$/)
-    ?? u.match(/^(?:topic is|i choose|choose|let us learn|lets learn|let's learn)\s+(.+)$/)
-  const candidate = cleanTopic(m?.[1] ?? (u.split(' ').length <= 4 ? u : ''))
+  const m = stripped.match(/\b(?:i want to learn about|learn about|teach me about|teach me|explain|tell me about|study|understand|what is|what are|how does|how do|how to|why does|why is|why do)\s+(.+)$/)
+    ?? stripped.match(/^(?:topic is|i choose|choose|let us learn|lets learn|let's learn)\s+(.+)$/)
+  const rawCandidate = m?.[1] ?? (wordCount <= 4 ? stripped : '')
+  const candidate = cleanTopic(rawCandidate.replace(/^(?:what is|what are|how does|how do|how to|why does|why is|why do|about)\s+/, ''))
   if (!candidate || INVALID_TOPICS.has(candidate)) return null
-  if (candidate.split(' ').length > 5) return null
-  if (/\b(i|you|want|mention|mentioned|ask|asked|learn|teach|say|said|yet|when|what|how|please)\b/.test(candidate)) return null
-  if (!/[aeiou]/.test(candidate.replace(/\b(siem|dns|ioc|mfa|edr|cve)\b/g, 'a'))) return null
+  if (candidate.split(' ').length > 12) return null
+  if (/\b(i|you|want|mention|mentioned|ask|asked|learn|teach|say|said|yet)\b/.test(candidate)) return null
+  if (!/[aeiou]/.test(candidate.replace(VOWELLESS_SOC_ACRONYMS, 'a'))) return null
   return candidate
 }
 
@@ -214,7 +234,14 @@ export function analyzeAssistantDialogue(
   opts?: { state?: AssistantDialogueState; history?: AssistantHistoryTurn[] },
 ): AssistantDialogueResult {
   const normalized = normalizeAssistantDialogue(raw)
-  const prior: AssistantDialogueState = { ...stateFromHistory(opts?.history), ...(opts?.state ?? {}) }
+  const historyState = stateFromHistory(opts?.history)
+  const definedOptState: AssistantDialogueState = {}
+  if (opts?.state) {
+    for (const [k, v] of Object.entries(opts.state)) {
+      if (v !== undefined) (definedOptState as Record<string, unknown>)[k] = v
+    }
+  }
+  const prior: AssistantDialogueState = { ...historyState, ...definedOptState }
   const detectedLevel = detectAssistantLevel(raw)
   const level = detectedLevel ?? prior.level ?? 'fresher'
   const baseState: AssistantDialogueState = { ...prior, level, updatedAt: Date.now() }
@@ -240,16 +267,33 @@ export function analyzeAssistantDialogue(
   }
 
   // Corrections/meta instructions update state; never become topics.
-  if (META_RE.test(normalized)) {
-    const correctionTopic = normalized.match(/\bi mean\s+(.+)$/)?.[1]
-    const topic = correctionTopic ? extractValidTopic(correctionTopic) : null
-    if (topic) {
-      return { kind: 'learn-topic', normalized, topic, level, stage: 1, deterministic: true, ack: `Understood — ${topic}. ${teachingAnswer(topic, level, 1)}`, state: { ...baseState, pending: null, topic, stage: 1 } }
-    }
+  // Conversational openers like "Wait, what is Kerberoasting?", "Hold on,
+  // explain SPF", or "I mean how does Kerberos work?" fall through when they
+  // carry a real question or topic.
+  if (HARD_META_RE.test(normalized)) {
     return {
       kind: 'correction', normalized, level, stage: 1, deterministic: true,
       ack: `You are right — you have not mentioned the topic yet. What topic do you want to learn: ${TOPIC_CHOICES}?`,
       state: { ...baseState, pending: 'topic', topic: undefined, stage: 1 },
+    }
+  }
+  if (META_RE.test(normalized)) {
+    const correctionTopic = normalized.match(/\bi mean(?:t)?\s+(.+)$/)?.[1]
+    const stripped = stripConversationalOpeners(normalized)
+    const hasRealQuestion = REAL_QUESTION_RE.test(stripped)
+      && (extractValidTopic(stripped) !== null || /\b(?:what|how|why|when|where|who|which)\s+(?:is|are|do|does|did|can|could|should|would|will)\b/.test(stripped))
+    if (correctionTopic && !REAL_QUESTION_RE.test(correctionTopic)) {
+      const topic = extractValidTopic(correctionTopic)
+      if (topic) {
+        return { kind: 'learn-topic', normalized, topic, level, stage: 1, deterministic: true, ack: `Understood — ${topic}. ${teachingAnswer(topic, level, 1)}`, state: { ...baseState, pending: null, topic, stage: 1 } }
+      }
+    }
+    if (!hasRealQuestion) {
+      return {
+        kind: 'correction', normalized, level, stage: 1, deterministic: true,
+        ack: `You are right — you have not mentioned the topic yet. What topic do you want to learn: ${TOPIC_CHOICES}?`,
+        state: { ...baseState, pending: 'topic', topic: undefined, stage: 1 },
+      }
     }
   }
 

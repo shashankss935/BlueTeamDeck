@@ -66,7 +66,8 @@ async function transcribeSegment(wav: Buffer, index: number, total: number): Pro
     ).catch(() => null)
     if (nv?.ok) {
       const text = nv.data.text.replace(/\s+/g, ' ').trim()
-      return { text, ok: text.length > 0, empty: text.length === 0 }
+      if (text.length > 0) return { text, ok: true }
+      // Parakeet returned empty text — fall through to ZAI ASR.
     }
   }
   const zai = await getZai()
@@ -168,7 +169,7 @@ export async function POST(req: NextRequest) {
         { status: 200 },
       )
     }
-    return NextResponse.json({ ok: true, text, parts: { total, done: total - failed, failed }, segments: total, durationSec })
+    return NextResponse.json({ ok: true, text, parts: { total, done: total - failed - noSpeech, failed }, segments: total, durationSec })
   } catch (e) {
     if (e instanceof ZaiNotConfiguredError) {
       // v204: expected/handled condition → warn, not error (Vercel error-group noise)

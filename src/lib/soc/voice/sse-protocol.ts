@@ -229,7 +229,7 @@ export function clampSpokenWords(text: string, max = SPOKEN_MAX_WORDS): { text: 
   // cut at the last sentence terminator INSIDE the budget when there is
   // one (speech stops cleanly), else hard at the budget
   const budget = words.slice(0, max).join(' ')
-  const cut = /^(?:[\s\S]*?[.!?…])/.exec(budget)
-  const text2 = cut && cut[1].length > 20 ? cut[1] : words.slice(0, max - 1).join(' ') + ' —'
+  const cut = /^([\s\S]*[.!?…])/.exec(budget)
+  const text2 = cut && cut[1] && cut[1].length > 20 ? cut[1] : words.slice(0, max - 1).join(' ') + ' —'
   return { text: text2.trim(), truncated: true }
 }

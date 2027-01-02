@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AudioLines, Mic, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { toggleCopilot } from './copilot'
@@ -14,6 +14,7 @@ export function PhoneFabChooser({
   openVoice,
   voiceLabel,
   voiceBusy,
+  onLectureLive,
 }: {
   openVoice: () => void
   voiceLabel: string
@@ -21,12 +22,12 @@ export function PhoneFabChooser({
   onLectureLive?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (!open) return
     const onDoc = (e: PointerEvent) => {
-      const root = document.getElementById('phone-fab-root')
-      if (root?.contains(e.target as HTMLElement)) return
+      if (rootRef.current?.contains(e.target as Node)) return
       setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
@@ -39,7 +40,7 @@ export function PhoneFabChooser({
   }, [open])
 
   return (
-    <div id="phone-fab-root" className="relative ml-auto mr-3 flex w-fit justify-end sm:hidden">
+    <div ref={rootRef} id="phone-fab-root" className="pointer-events-auto relative ml-auto mr-3 flex w-fit justify-end sm:hidden">
       {open ? (
         <div
           role="dialog"
@@ -86,6 +87,12 @@ export function PhoneFabChooser({
         )}
       >
         {voiceBusy ? <AudioLines className="h-4 w-4" aria-hidden /> : <Sparkles className="h-4 w-4 text-sd-cobalt" aria-hidden />}
+        {onLectureLive ? (
+          <span
+            aria-hidden
+            className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-sd-surface bg-sd-cobalt-mid"
+          />
+        ) : null}
       </button>
     </div>
   )

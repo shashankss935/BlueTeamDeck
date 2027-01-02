@@ -97,7 +97,7 @@ export function speakEventId(id: string): string {
 export function normalizeEventIds(text: string): string {
   return text
     .replace(/\b(?:event|eventid|event id|event-id)\s*(?:no\.?\s*)?(\d{4,6})\b/gi, (_m, id: string) => `event ${speakEventId(id)}`)
-    .replace(/\b(?<!\d)(4624|4625|4628|4634|4647|4648|4672|4688|4702|4100|4104|5140|5145|7045|7046|1102|4720|4726|3)(?!\d)\b/g, (m) => m.split('').join(' '))
+    .replace(/\b(?<!\d)(4624|4625|4628|4634|4647|4648|4672|4688|4702|4100|4104|5140|5145|7045|7046|1102|4720|4726)(?!\d)\b/g, (m) => m.split('').join(' '))
 }
 
 /** IPv4: speak at readable pace — dot-separated octets each spoken
@@ -144,7 +144,7 @@ export function stripMarkdown(text: string): string {
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/^\s*[-*•]\s+/gm, ' ')
     .replace(/^\s*>\s?/gm, '')
-    .replace(/\|[^|\n]*\|/g, ' ')
+    .replace(/^\s*\|.*\|\s*$/gm, ' ')
     .replace(/`{2,}/g, ' ')
 }
 
@@ -165,6 +165,7 @@ export function spokenForTts(raw: string): string {
   t = stripUrls(t)
   t = shortenHashes(t)
   t = normalizeIps(t)
+  t = normalizeCves(t)
   t = normalizeEventIds(t)
   t = normalizeAcronyms(t)
   return t.replace(/\s+/g, ' ').trim()

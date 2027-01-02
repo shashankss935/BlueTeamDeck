@@ -41,6 +41,32 @@ export function readHubLayout(): HubLayout {
   }
 }
 
+/** Clamp a HubLayout coordinate strictly inside the current viewport.
+ *  Preserves the -1/-1 default-corner sentinel. */
+export function clampHubToViewport(
+  layout: HubLayout,
+  boxW: number,
+  boxH: number,
+  vw: number,
+  vh: number,
+  margin = 12,
+): HubLayout {
+  const minimized = layout.minimized === true
+  if (layout.x < 0 || layout.y < 0) return { x: -1, y: -1, minimized }
+  const safeMargin = Number.isFinite(margin) && margin >= 0 ? margin : 12
+  const safeVw = Number.isFinite(vw) && vw > 0 ? vw : 1280
+  const safeVh = Number.isFinite(vh) && vh > 0 ? vh : 720
+  const safeW = Number.isFinite(boxW) && boxW > 0 ? boxW : 0
+  const safeH = Number.isFinite(boxH) && boxH > 0 ? boxH : 0
+  const maxX = Math.max(safeMargin, safeVw - safeW - safeMargin)
+  const maxY = Math.max(safeMargin, safeVh - safeH - safeMargin)
+  return {
+    x: Math.round(clamp(layout.x, safeMargin, maxX)),
+    y: Math.round(clamp(layout.y, safeMargin, maxY)),
+    minimized,
+  }
+}
+
 /** Persist (best-effort). Returns the CLEAN row that was stored. */
 export function writeHubLayout(l: Partial<HubLayout>): HubLayout {
   const clean: HubLayout = {

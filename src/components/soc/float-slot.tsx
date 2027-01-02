@@ -50,7 +50,7 @@ export function FloatSlot({ children }: { children: React.ReactNode }): React.Re
       // is a full-width band) but its DIRECT children are interactive
       // again. LiveStreamDrawer manages its own pointer-events and keeps
       // working: its own none/auto chain ends in auto, which still wins.
-      className="pointer-events-none fixed bottom-[max(env(safe-area-inset-bottom),5.25rem)] left-0 right-0 z-[70] max-[639px]:bottom-[max(env(safe-area-inset-bottom),4.75rem)] sm:bottom-4 [&>*]:pointer-events-auto"
+      className="pointer-events-none fixed bottom-[max(env(safe-area-inset-bottom),5.25rem)] left-0 right-0 z-[70] max-[639px]:bottom-[max(env(safe-area-inset-bottom),4.75rem)] sm:bottom-4"
     >
       {children}
     </div>,

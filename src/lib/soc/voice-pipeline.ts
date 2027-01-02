@@ -130,11 +130,18 @@ export function spokenLetterToIndex(utterance: string): number | null {
  *  "um what is a SIEM" → "what is a SIEM". Pure; collapses the spaces. */
 export function stripSpokenFillers(utterance: string): string {
   let u = utterance.toLowerCase()
-  // remove filler words as standalone tokens (with adjacent commas).
+  // True non-lexical disfluencies anywhere (with adjacent commas).
   // \b anchors keep mid-word hits out: "never" must not lose its "er".
   for (let i = 0; i < 3; i++) {
     const before = u
-    u = u.replace(/[,\s]*\b(?:uh+|um+|erm+|er+|hmm+|hm+|ah+|oh+|like|you know|i mean|so|well|okay|ok|right)\b[,\s]*/g, ' ')
+    u = u.replace(/[,\s]*\b(?:uh+|um+|erm+|er+|hmm+|hm+|ah+|oh+|you know|i mean)\b[,\s]*/g, ' ')
+    if (u === before) break
+  }
+  // Discourse markers only at the start — mid-sentence "like", "right",
+  // "ok", "well", "so" carry meaning ("looks like phishing", "right click").
+  for (let i = 0; i < 3; i++) {
+    const before = u
+    u = u.replace(/^[,\s]*(?:(?:like|so|well|okay|ok)\b|right\s*,)[,\s]*/g, '')
     if (u === before) break
   }
   // orphan punctuation from removed fillers

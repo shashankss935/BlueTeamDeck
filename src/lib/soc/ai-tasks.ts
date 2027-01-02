@@ -1175,13 +1175,13 @@ export interface CopilotData { reply: string; provider?: string; intent?: string
 function cleanDialogueState(raw: unknown): AssistantDialogueState | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const s = raw as Record<string, unknown>
-  return {
-    pending: s.pending === 'topic' || s.pending === 'level' || s.pending === 'asr-clarify' ? s.pending : null,
-    level: s.level === 'fresher' || s.level === 'l1' || s.level === 'l2' || s.level === 'l3' ? s.level : undefined,
-    topic: typeof s.topic === 'string' ? s.topic.slice(0, 80) : undefined,
-    stage: typeof s.stage === 'number' ? Math.max(1, Math.min(3, Math.round(s.stage))) : undefined,
-    lastLesson: typeof s.lastLesson === 'string' ? s.lastLesson.slice(0, 120) : undefined,
-  }
+  const out: AssistantDialogueState = {}
+  if (s.pending === 'topic' || s.pending === 'level' || s.pending === 'asr-clarify') out.pending = s.pending
+  if (s.level === 'fresher' || s.level === 'l1' || s.level === 'l2' || s.level === 'l3') out.level = s.level
+  if (typeof s.topic === 'string' && s.topic.trim()) out.topic = s.topic.slice(0, 80)
+  if (typeof s.stage === 'number' && Number.isFinite(s.stage)) out.stage = Math.max(1, Math.min(3, Math.round(s.stage)))
+  if (typeof s.lastLesson === 'string' && s.lastLesson.trim()) out.lastLesson = s.lastLesson.slice(0, 120)
+  return Object.keys(out).length > 0 ? out : undefined
 }
 
 function cleanHistory(raw: unknown): AssistantHistoryTurn[] {
@@ -2229,9 +2229,16 @@ ${JSON.stringify(d)}`,
           seat: typeof p.seat === 'string' ? p.seat.slice(0, 20) : undefined,
           dialogueState: cleanDialogueState((p as { dialogueState?: unknown }).dialogueState),
         }
-        // Conversational turns first: no provider, no DB context build.
+        // Pure control / clarification intents answer immediately with no LLM call.
+        // Open learning/investigation/follow-up questions go to the LLM FIRST
+        // with the deterministic dialogue/flow script kept as the offline fallback.
         const conv = conversationalCommand(clean.question, { dialogueState: clean.dialogueState, history: clean.history })
-        if (conv) {
+        const isPureControl = (intent: string, q: string) =>
+          intent === 'hearing-check' || intent === 'greeting' || intent === 'repeat'
+          || intent === 'clarify' || intent === 'stop' || intent === 'thanks'
+          || intent === 'correction' || intent === 'clarify-asr'
+          || (intent === 'clarify-topic' && q.trim().split(/\s+/).filter(Boolean).length <= 6)
+        if (conv && isPureControl(conv.intent, clean.question)) {
           const lastAssistant = [...(clean.history ?? [])].reverse().find((m) => m.role === 'assistant')?.content
           const reply = conv.intent === 'repeat'
             ? (lastAssistant ?? 'I have not said anything yet in this conversation. Ask me a SOC question.')
@@ -2246,11 +2253,11 @@ ${JSON.stringify(d)}`,
           }
         }
         const route = routeAssistant(clean.question, { view: clean.view, guideMode: guide.mode, seat: clean.seat, alertId: clean.alertId, postVerdict: guide.postVerdict, dialogueState: clean.dialogueState, history: clean.history })
-        if (route.ack && ['clarify-topic', 'correction', 'clarify-asr', 'follow-up', 'learn-topic', 'fresher-roadmap', 'teach-investigation'].includes(route.intent)) {
-          return { ok: true, source: 'fallback', data: { reply: route.ack, provider: 'deterministic', intent: route.intent, dialogueState: route.dialogueState } }
-        }
         if (route.intent === 'navigate' && route.module) {
           return { ok: true, source: 'fallback', data: { reply: route.ack, provider: 'deterministic', intent: 'navigate', navigate: route.module.view, model: 'router' } }
+        }
+        if (route.ack && isPureControl(route.intent, clean.question)) {
+          return { ok: true, source: 'fallback', data: { reply: route.ack, provider: 'deterministic', intent: route.intent, dialogueState: route.dialogueState } }
         }
         const decision = assistantGuideDecision(clean.question, { view: clean.view, guideMode: guide.mode, alertId: clean.alertId, postVerdict: guide.postVerdict })
         if (decision.refuse) {
@@ -2258,8 +2265,10 @@ ${JSON.stringify(d)}`,
           // General roadmap/method/topic/navigation above stays allowed.
           return { ok: true, source: 'fallback', data: { reply: GUIDE_OFF_REPLY, provider: 'guide-off', intent: 'guide-off' } }
         }
+        const outIntent = conv?.intent ?? route.intent
+        const outDialogueState = conv?.dialogueState ?? route.dialogueState
         const { system, user } = await copilotContext(clean)
-        const guideSystem = `${system}\n- Unified assistant route: ${route.intent}${route.module ? ` (${route.module.label})` : ''}; seat ${clean.seat ?? 'mixed'}; modules you can open by name: ${ASSISTANT_MODULES.map((m) => m.label).join(', ')}. Answer anything asked within SOC/cyber/IT learning and this project; if outside scope, redirect kindly to a SOC learning angle.\n- Guide Mode ${guide.off ? 'is OFF for general learning only: teach method/roadmap/topic, give NO hint about any active alert/case/exam' : `is ON (${guide.mode ?? 'guided'}): teach Socratically with concise evidence pivots and questions`}. You are AI enrichment only, never ground truth. NEVER reveal or imply a verdict/disposition before the learner submits it.`
+        const guideSystem = `${system}\n- You are a natural, direct, conversational senior SOC analyst. Answer what the user actually asked first in plain, helpful English — no robotic refusal templates, no lecturing before answering. Keep replies concise and scannable (2-4 sentences for simple questions, deeper detail when they ask for it).\n- Unified assistant route: ${outIntent}${route.module ? ` (${route.module.label})` : ''}; seat ${clean.seat ?? 'mixed'}; modules you can open by name: ${ASSISTANT_MODULES.map((m) => m.label).join(', ')}. Answer anything within SOC/cyber/IT learning and this project naturally; if totally off-topic, give a brief friendly answer and pivot back to a SOC angle when helpful.\n- Dialogue context: ${JSON.stringify(clean.dialogueState ?? {})}. Use conversation history naturally for follow-ups.\n- Guide Mode ${guide.off ? 'is OFF for general learning only: teach method/roadmap/topic freely, give NO hint about any active alert/case/exam' : `is ON (${guide.mode ?? 'guided'}): teach clearly and practically, using evidence pivots and a brief follow-up question when it genuinely helps`}. You are AI enrichment only, never ground truth. NEVER reveal or imply a verdict/disposition before the learner submits it.`
         const r = await aiChatDetailed({
           system: guideSystem, user,
           prefer: 'nvidia-voice', timeoutMs: 25_000,
@@ -2267,11 +2276,16 @@ ${JSON.stringify(d)}`,
           userId: ctx?.actorId, userRole: ctx?.actorRole, isGuest: ctx?.actorIsGuest, budgetChecked: ctx?.budgetChecked,
         })
         if (!r.text) {
-          // Answer-anything fallback: deterministic teaching answer,
-          // never a dead end, labelled with the real provider error.
-          return { ok: true, source: 'fallback', data: { reply: deterministicAssistantAnswer(clean.question, { view: clean.view, guideMode: guide.mode, seat: clean.seat, dialogueState: clean.dialogueState, history: clean.history }).slice(0, 4000), provider: 'deterministic', intent: route.intent, providerError: r.providerError?.message, dialogueState: route.dialogueState } }
+          // Answer-anything fallback: prefer the matching flow/dialogue script,
+          // then deterministic teaching answer — never a dead end.
+          const fallbackReply = (conv?.ack && ['fresher-roadmap', 'teach-investigation', 'learn-topic', 'follow-up'].includes(conv.intent))
+            ? conv.ack
+            : (route.ack && ['clarify-topic', 'correction', 'clarify-asr', 'follow-up', 'learn-topic', 'fresher-roadmap', 'teach-investigation'].includes(route.intent))
+              ? route.ack
+              : deterministicAssistantAnswer(clean.question, { view: clean.view, guideMode: guide.mode, seat: clean.seat, dialogueState: clean.dialogueState, history: clean.history }).slice(0, 4000)
+          return { ok: true, source: 'fallback', data: { reply: fallbackReply, provider: 'deterministic', intent: outIntent, providerError: r.providerError?.message, dialogueState: outDialogueState } }
         }
-        return { ok: true, source: 'ai', data: { reply: r.text.slice(0, 4000), provider: r.provider ?? undefined, intent: route.intent, model: r.model ?? undefined, dialogueState: route.dialogueState } }
+        return { ok: true, source: 'ai', data: { reply: r.text.slice(0, 4000), provider: r.provider ?? undefined, intent: outIntent, model: r.model ?? undefined, dialogueState: outDialogueState } }
       }
 
       /* ---------- v129: ask-question (voice tutor Q&A) ---------- */
@@ -2283,59 +2297,50 @@ ${JSON.stringify(d)}`,
         if (question.length < 3) {
           return { ok: false, source: 'error', data: null, error: 'ask-question payload: {question} required (3+ chars)' }
         }
-        // Conversational turns first: hearing/greeting/repeat/stop/thanks
-        // never reach AI, lessons, or glossary. The FLOW intents
-        // (fresher-roadmap / teach-investigation scripts) answer
-        // deterministically too, but they still carry the REAL ranked
-        // lessons + glossary as study context (v255: the v129 contract —
-        // "how do I investigate an alert in depth" surfaces its SOC-201
-        // lessons alongside the script answer).
+        // Pure control / clarification intents answer immediately with no LLM call.
+        // Open questions (including learn-topic, teach-investigation, follow-up,
+        // fresher-roadmap, and longer clarify-topic utterances) go to the LLM FIRST
+        // with structured context + history; deterministic scripts serve as fallback.
         const conv = conversationalCommand(question, { dialogueState, history })
-        if (conv) {
-          const isFlow = conv.intent === 'fresher-roadmap' || conv.intent === 'teach-investigation' || conv.intent === 'learn-topic' || conv.intent === 'follow-up'
-          let flowStudy: Array<{ course: string; lesson: string }> = []
-          let flowTerms: Array<{ term: string; def: string }> = []
-          if (isFlow) {
-            const topic = conv.topic ?? (conv.intent === 'teach-investigation' ? 'investigation' : undefined)
-            const ranked = retrieveLessonContent(question, 2, topic)
-            const grounding = buildStudyGrounding(topic ?? question)
-            flowStudy = ranked.map((r) => ({ course: r.course, lesson: r.lesson }))
-            flowTerms = grounding.glossary.slice(0, 4).map((g) => ({ term: g.term, def: g.def }))
-          }
+        const isPureControl = (intent: string, q: string) =>
+          intent === 'hearing-check' || intent === 'greeting' || intent === 'repeat'
+          || intent === 'clarify' || intent === 'stop' || intent === 'thanks'
+          || intent === 'correction' || intent === 'clarify-asr'
+          || (intent === 'clarify-topic' && q.trim().split(/\s+/).filter(Boolean).length <= 6)
+        if (conv && isPureControl(conv.intent, question)) {
+          const lastAssistant = [...history].reverse().find((m) => m.role === 'assistant')?.content
           const answer = conv.intent === 'repeat'
-            ? 'I have not said anything yet in this conversation. Ask me a SOC question.'
+            ? (lastAssistant ?? 'I have not said anything yet in this conversation. Ask me a SOC question.')
             : conv.ack
-          const nextState = conv.dialogueState
-            ? { ...conv.dialogueState, lastLesson: flowStudy[0] ? `${flowStudy[0].course} ${flowStudy[0].lesson}` : conv.dialogueState.lastLesson }
-            : undefined
-          return { ok: true, source: 'fallback', data: { answer, study: flowStudy, terms: flowTerms, provider: 'deterministic', intent: conv.intent, dialogueState: nextState } }
+          return { ok: true, source: 'fallback', data: { answer, study: [], terms: [], provider: 'deterministic', intent: conv.intent, dialogueState: conv.dialogueState } }
         }
         const guide = guideFor(payload, ctx)
         const actx = { view: typeof p?.view === 'string' ? p.view : undefined, guideMode: guide.mode, seat: typeof p?.seat === 'string' ? p.seat : undefined, alertId: typeof p?.alertId === 'string' ? p.alertId : undefined, postVerdict: guide.postVerdict, dialogueState, history }
         const route = routeAssistant(question, actx)
-        if (route.ack && ['clarify-topic', 'correction', 'clarify-asr', 'follow-up', 'learn-topic'].includes(route.intent)) {
-          const ranked = route.topic ? retrieveLessonContent(question, 2, route.topic) : []
-          const grounding = route.topic ? buildStudyGrounding(route.topic) : { glossary: [] as Array<{ term: string; def: string }> }
-          return { ok: true, source: 'fallback', data: { answer: route.ack, study: ranked.map((r) => ({ course: r.course, lesson: r.lesson })), terms: grounding.glossary.slice(0, 4), provider: 'deterministic', intent: route.intent, dialogueState: route.dialogueState } }
-        }
         if (route.intent === 'navigate' && route.module) {
           return { ok: true, source: 'fallback', data: { answer: route.ack, study: [], terms: [], provider: 'deterministic', intent: 'navigate', navigate: route.module.view, model: 'router' } }
+        }
+        if (route.ack && isPureControl(route.intent, question)) {
+          return { ok: true, source: 'fallback', data: { answer: route.ack, study: [], terms: [], provider: 'deterministic', intent: route.intent, dialogueState: route.dialogueState } }
         }
         if (assistantGuideDecision(question, actx).refuse) {
           return { ok: true, source: 'fallback', data: { answer: GUIDE_OFF_REPLY, study: [], terms: [], provider: 'guide-off', intent: 'guide-off' } }
         }
+        const outIntent = conv?.intent ?? route.intent
+        const outTopic = conv?.topic ?? route.topic ?? (outIntent === 'teach-investigation' ? 'investigation' : undefined)
+        const outDialogueState = conv?.dialogueState ?? route.dialogueState
         const qctx = (p && typeof p.context === 'object' && p.context !== null ? p.context : undefined) as { q?: string; a?: string } | undefined
-        const study = buildStudyGrounding(route.topic ?? question)
-        const rankedForPrompt = retrieveLessonContent(question, 2, route.topic)
+        const study = buildStudyGrounding(outTopic ?? question)
+        const rankedForPrompt = retrieveLessonContent(question, 2, outTopic)
         const prompt = [
           `Learner question (transcribed speech, may be rough): "${question}"`,
           qctx?.q ? `Context: ${String(qctx.q).slice(0, 400)}` : '',
-          `Unified route: ${route.intent}${route.module ? ` (${route.module.label})` : ''}; current view ${actx.view ?? 'unknown'}; seat ${actx.seat ?? 'mixed'}; dialogue state ${JSON.stringify(dialogueState ?? {})}; history ${JSON.stringify(history.slice(-6))}`,
-          `Study grounding (REAL courses — cite only these): ${JSON.stringify({ courses: study.courses.slice(0, 3).map((c) => ({ code: c.code, lessons: c.lessons.slice(0, 6).map((l) => l.title) })), glossary: study.glossary.slice(0, 6), relevantLessons: rankedForPrompt })}`,
-          'Answer in 2-4 plain spoken sentences (no markdown, no lists), Socratically where it helps. Only list study picks and glossary terms that are genuinely relevant to the question; use empty arrays otherwise.',
+          `Unified route: ${outIntent}${route.module ? ` (${route.module.label})` : ''}; current view ${actx.view ?? 'unknown'}; seat ${actx.seat ?? 'mixed'}; dialogue state ${JSON.stringify(dialogueState ?? {})}; recent history ${JSON.stringify(history.slice(-6))}`,
+          `Study grounding (REAL courses — cite only these when genuinely relevant): ${JSON.stringify({ courses: study.courses.slice(0, 3).map((c) => ({ code: c.code, lessons: c.lessons.slice(0, 6).map((l) => l.title) })), glossary: study.glossary.slice(0, 6), relevantLessons: rankedForPrompt })}`,
+          'Respond in 2-4 natural spoken sentences (plain English, no markdown, no bullet lists, no code blocks) unless the learner explicitly asks for more detail. Answer what they actually asked first. Only include study picks and glossary terms that are genuinely relevant; use empty arrays otherwise.',
         ].filter(Boolean).join('\n')
         const { data: res, provider, model: servedModel, providerError } = await aiJsonDetailed<AskQuestionData>({
-          system: 'You are the ONE BlueTeamDeck assistant (voice + Copilot, same brain). Answer anything asked within SOC/cyber/IT learning and this project, and name the module to open when useful. Guide rules apply: concise Socratic help, evidence pivots, never reveal or imply a verdict/disposition before submission. You are AI enrichment only, not ground truth. Output JSON: {"answer": string, "study": [{course, lesson}], "terms": [{term, def}]}.',
+          system: 'You are the ONE BlueTeamDeck voice and text assistant — a natural, direct, conversational senior SOC analyst. Answer what the user actually asked first in clear spoken English (concise 2-4 sentences for voice, deeper if they ask for details), with zero robotic refusal templates. Use conversation history and dialogue state seamlessly for follow-ups. Name the relevant BlueTeamDeck module to open when helpful. Guide rules apply: never reveal or imply a verdict/disposition on an active alert/case/exam before submission; teach general SOC/cyber/IT topics freely. You are AI enrichment only, not ground truth. Output JSON: {"answer": string, "study": [{course, lesson}], "terms": [{term, def}]}.',
           user: prompt,
           prefer: 'nvidia-voice', timeoutMs: 15_000,
           guideMode: guide.mode, postVerdict: guide.postVerdict,
@@ -2343,31 +2348,41 @@ ${JSON.stringify(d)}`,
         })
         if (res && typeof res.answer === 'string' && res.answer.trim()) {
           const data: AskQuestionData = {
-            answer: String(res.answer).slice(0, 600),
+            answer: String(res.answer).slice(0, 900),
             study: relevantStudyPicks(question, Array.isArray(res.study)
               ? (res.study as Array<{ course?: unknown; lesson?: unknown }>).filter((x) => typeof x?.course === 'string' && typeof x?.lesson === 'string').slice(0, 4)
                   .map((x) => ({ course: String(x.course).slice(0, 12), lesson: String(x.lesson).slice(0, 80) }))
-              : undefined, route.topic),
+              : undefined, outTopic),
             terms: Array.isArray(res.terms)
               ? (res.terms as Array<{ term?: unknown; def?: unknown }>).filter((t) => typeof t?.term === 'string' && typeof t?.def === 'string').slice(0, 6)
                   .map((t) => ({ term: String(t.term).slice(0, 60), def: String(t.def).slice(0, 200) }))
               : undefined,
-            provider: provider ?? undefined, intent: route.intent, model: servedModel ?? undefined, dialogueState: route.dialogueState,
+            provider: provider ?? undefined, intent: outIntent, model: servedModel ?? undefined, dialogueState: outDialogueState,
           }
           return { ok: true, source: 'ai', data }
         }
-        // Learn-topic deterministic script fallback (provider failed):
-        // conversational lesson start, labelled with the real error.
+        // Offline / LLM failure fallback: use matching flow/dialogue scripts
+        // with real ranked study grounding, never a dead end.
+        if (conv && (conv.intent === 'fresher-roadmap' || conv.intent === 'teach-investigation' || conv.intent === 'learn-topic' || conv.intent === 'follow-up')) {
+          const flowStudy = rankedForPrompt.map((r) => ({ course: r.course, lesson: r.lesson }))
+          const flowTerms = study.glossary.slice(0, 4).map((g) => ({ term: g.term, def: g.def }))
+          const nextState = conv.dialogueState
+            ? { ...conv.dialogueState, lastLesson: flowStudy[0] ? `${flowStudy[0].course} ${flowStudy[0].lesson}` : conv.dialogueState.lastLesson }
+            : undefined
+          return { ok: true, source: 'fallback', data: { answer: conv.ack, study: flowStudy, terms: flowTerms, provider: 'deterministic', intent: conv.intent, providerError: providerError?.message, dialogueState: nextState } }
+        }
+        if (route.ack && ['clarify-topic', 'correction', 'clarify-asr', 'follow-up', 'learn-topic'].includes(route.intent)) {
+          return { ok: true, source: 'fallback', data: { answer: route.ack, study: rankedForPrompt.map((r) => ({ course: r.course, lesson: r.lesson })), terms: study.glossary.slice(0, 4).map((g) => ({ term: g.term, def: g.def })), provider: 'deterministic', intent: route.intent, providerError: providerError?.message, dialogueState: route.dialogueState } }
+        }
         const learnFlow = voiceFlowCommand(question, { dialogueState, history })
         if (learnFlow?.intent === 'learn-topic') {
           return { ok: true, source: 'fallback', data: { answer: learnFlow.ack, study: rankedForPrompt.map((r) => ({ course: r.course, lesson: r.lesson })), terms: study.glossary.slice(0, 4).map((g) => ({ term: g.term, def: g.def })), provider: 'deterministic', intent: 'learn-topic', providerError: providerError?.message, dialogueState: learnFlow.dialogueState } }
         }
         // Answer-anything deterministic fallback — a real teaching
         // answer for every reasonable question, never a dead end.
-        const ranked = rankedForPrompt
         const data: AskQuestionData = {
           answer: deterministicAssistantAnswer(question, actx).slice(0, 900),
-          study: ranked.map((r) => ({ course: r.course, lesson: r.lesson })),
+          study: rankedForPrompt.map((r) => ({ course: r.course, lesson: r.lesson })),
           terms: study.glossary.slice(0, 4).map((g) => ({ term: g.term, def: g.def })),
           provider: 'deterministic', intent: route.intent, providerError: providerError?.message, dialogueState: route.dialogueState,
         }

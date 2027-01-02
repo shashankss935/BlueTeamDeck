@@ -493,7 +493,12 @@ export function useVoiceRecorder(): VoiceRecorder {
         cal.n += 1
         if (rms < cal.minRms) cal.minRms = rms
       } else if (cal.n > 0) {
-        thresholdRef.current = Math.max(VAD_MIN, Math.min(VAD_MAX, cal.minRms * VAD_FLOOR_MULT))
+        // Guard: if speech started immediately during calibration (no quiet
+        // floor observed), keep the default threshold instead of spiking to
+        // VAD_MAX and cutting off quieter words.
+        if (!speechRef.current || cal.minRms < SPEECH_THRESHOLD * 1.5) {
+          thresholdRef.current = Math.max(VAD_MIN, Math.min(VAD_MAX, cal.minRms * VAD_FLOOR_MULT))
+        }
         cal.n = 0
       }
       const thr = thresholdRef.current
@@ -595,7 +600,13 @@ export function useVoiceRecorder(): VoiceRecorder {
             window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
           const ctx = new Ctor()
           ctxRef.current = ctx
-          if (ctx.state === 'suspended') void ctx.resume().catch(() => {}) // mic grant should unlock it; belt & braces
+          if (ctx.state === 'suspended') {
+            try { await ctx.resume() } catch { /* autoplay policy / restricted env — proceed with capture */ }
+          }
+          if (stateRef.current !== 'requesting') {
+            teardown()
+            return
+          }
           const rate = ctx.sampleRate
           const src = ctx.createMediaStreamSource(stream)
           srcRef.current = src
