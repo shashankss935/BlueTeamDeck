@@ -6,7 +6,8 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test'
 import {
   describeZaiConfigGap,
-  getZai,
+  glmWebSearch,
+  DEFAULT_ZAI_BASE_URL,
   ZaiNotConfiguredError,
   setZaiConfigPathsForTest,
   resetZaiForTest,
@@ -37,26 +38,28 @@ afterEach(() => {
 })
 
 describe('describeZaiConfigGap — exact missing piece, by name only', () => {
-  test('production gap: GLM_API_KEY present, ZAI_BASE_URL missing', async () => {
+  test('production gap fixed: GLM_API_KEY present, ZAI_BASE_URL missing uses official default', async () => {
     process.env.GLM_API_KEY = 'test-key'
     const gap = describeZaiConfigGap()
     expect(gap.keyPresent).toBe(true)
     expect(gap.keySource).toBe('GLM_API_KEY')
-    expect(gap.baseUrlPresent).toBe(false)
-    expect(gap.missing).toEqual(['ZAI_BASE_URL (or GLM_BASE_URL)'])
-    expect(gap.message).toContain('ZAI_BASE_URL is missing')
-    expect(gap.message).toContain('Vercel')
+    expect(gap.baseUrlPresent).toBe(true)
+    expect(gap.baseUrlSource).toBe('default')
+    expect(gap.baseUrl).toBe(DEFAULT_ZAI_BASE_URL)
+    expect(gap.missing).toEqual([])
     expect(gap.message).not.toContain('test-key')
-
-    let caught: unknown = null
-    try { await getZai() } catch (e) { caught = e }
-    expect(caught instanceof ZaiNotConfiguredError).toBe(true)
-    expect((caught as Error).message).toContain('ZAI_BASE_URL is missing')
-    expect((caught as ZaiNotConfiguredError).gap.missing).toEqual(['ZAI_BASE_URL (or GLM_BASE_URL)'])
+    const fakeFetch = async (url: string, init: any) => {
+      expect(url).toBe(`${DEFAULT_ZAI_BASE_URL}/web_search`)
+      expect(init.headers.Authorization).toBe('Bearer test-key')
+      expect(JSON.parse(init.body).search_engine).toBe('search-prime')
+      return new Response(JSON.stringify({ search_result: [{ title: 'CVE exploited', link: 'https://example.com/a', media: 'example.com', publish_date: '2027-01-02', content: 'Fresh.' }] }), { status: 200 })
+    }
+    const hits = await glmWebSearch('critical CVE exploited', 5, fakeFetch as never)
+    expect(hits).toEqual([{ title: 'CVE exploited', url: 'https://example.com/a', host: 'example.com', date: '2027-01-02', snippet: 'Fresh.' }])
   })
 
   test('both missing names both; both present names none', () => {
-    expect(describeZaiConfigGap().missing.length).toBe(2)
+    expect(describeZaiConfigGap().missing).toEqual(['ZAI_API_KEY (or GLM_API_KEY)'])
     process.env.ZAI_API_KEY = 'k'
     process.env.ZAI_BASE_URL = 'https://ai.example.com/v1'
     const gap = describeZaiConfigGap()

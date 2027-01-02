@@ -37,13 +37,17 @@ import fs from 'fs/promises'
 import path from 'path'
 import os from 'os'
 
+export const DEFAULT_ZAI_BASE_URL = 'https://api.z.ai/api/paas/v4'
+
 export interface ZaiConfigGap {
   /** a key is present via ZAI_API_KEY or its GLM_API_KEY alias */
   keyPresent: boolean
   /** which env var supplies the key (name only, never the value) */
   keySource: 'ZAI_API_KEY' | 'GLM_API_KEY' | null
-  /** a base URL is present via ZAI_BASE_URL or its GLM_BASE_URL alias */
+  /** a base URL is present via env, or the official default applies */
   baseUrlPresent: boolean
+  baseUrlSource: 'ZAI_BASE_URL' | 'GLM_BASE_URL' | 'default' | null
+  baseUrl: string
   /** exact env names still missing (empty when env-configured) */
   missing: string[]
   /** one-line, deployment-aware explanation of the gap */
@@ -59,32 +63,39 @@ export interface ZaiConfigGap {
  * pooled key, and pointing it at a guessed z.ai endpoint would turn
  * a clear config gap into an opaque auth failure.
  */
+export function resolveZaiBaseUrl(): { url: string; source: 'ZAI_BASE_URL' | 'GLM_BASE_URL' | 'default' } {
+  if (process.env.ZAI_BASE_URL?.trim()) return { url: process.env.ZAI_BASE_URL.trim().replace(/\/$/, ''), source: 'ZAI_BASE_URL' }
+  if (process.env.GLM_BASE_URL?.trim()) return { url: process.env.GLM_BASE_URL.trim().replace(/\/$/, ''), source: 'GLM_BASE_URL' }
+  return { url: DEFAULT_ZAI_BASE_URL, source: 'default' }
+}
+
 export function describeZaiConfigGap(): ZaiConfigGap {
   const keySource = resolveGlmKeySource()
-  const baseUrlPresent = Boolean(process.env.ZAI_BASE_URL?.trim() || process.env.GLM_BASE_URL?.trim())
+  const base = resolveZaiBaseUrl()
   const missing: string[] = []
   if (!keySource) missing.push('ZAI_API_KEY (or GLM_API_KEY)')
-  if (!baseUrlPresent) missing.push('ZAI_BASE_URL (or GLM_BASE_URL)')
-  let message: string
-  if (!missing.length) {
-    message = 'ZAI is configured via environment variables.'
-  } else if (keySource && !baseUrlPresent) {
-    message =
-      `ZAI key is present (${keySource}) but ZAI_BASE_URL is missing. ` +
-      'Set ZAI_BASE_URL (or GLM_BASE_URL) in the deployment environment (Vercel → Settings → Environment Variables, Production + Preview) and redeploy. ' +
-      'Locally, a `.z-ai-config` file (see .z-ai-config.example) also works.'
-  } else if (!keySource && baseUrlPresent) {
-    message =
-      'ZAI_BASE_URL is present but no ZAI key is set. ' +
-      'Set ZAI_API_KEY (or GLM_API_KEY) in the deployment environment (Vercel → Settings → Environment Variables, Production + Preview) and redeploy. ' +
-      'Locally, a `.z-ai-config` file (see .z-ai-config.example) also works.'
-  } else {
-    message =
-      'ZAI is not configured: ZAI_API_KEY (or GLM_API_KEY) and ZAI_BASE_URL (or GLM_BASE_URL) are both missing. ' +
-      'Set them in the deployment environment (Vercel → Settings → Environment Variables, Production + Preview) and redeploy. ' +
-      'Locally, a `.z-ai-config` file (see .z-ai-config.example) also works.'
-  }
-  return { keyPresent: Boolean(keySource), keySource, baseUrlPresent, missing, message }
+  const message = keySource
+    ? `ZAI/GLM configured via ${keySource} + ${base.source === 'default' ? `official default base URL ${base.url}` : base.source}.`
+    : 'ZAI/GLM key missing. Set GLM_API_KEY (or ZAI_API_KEY) in Vercel Production + Preview and redeploy; ZAI_BASE_URL is optional (official default applies).'
+  return { keyPresent: Boolean(keySource), keySource, baseUrlPresent: true, baseUrlSource: base.source, baseUrl: base.url, missing, message }
+}
+
+export interface GlmWebSearchHit { title: string; url: string; host: string; date: string; snippet: string }
+
+/** Direct official GLM web_search using the existing GLM/ZAI key. */
+export async function glmWebSearch(query: string, count = 5, fetchFn: typeof fetch = fetch): Promise<GlmWebSearchHit[]> {
+  const key = process.env.ZAI_API_KEY?.trim() || process.env.GLM_API_KEY?.trim()
+  if (!key) throw new ZaiNotConfiguredError()
+  const base = resolveZaiBaseUrl().url
+  const endpoint = base.endsWith('/web_search') ? base : `${base}/web_search`
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 20000)
+  try {
+    const r = await fetchFn(endpoint, { method: 'POST', signal: ctl.signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ search_engine: 'search-prime', search_query: query, count: Math.min(50, Math.max(1, count)), search_recency_filter: 'oneMonth' }) })
+    if (!r.ok) throw new Error(`GLM web_search HTTP ${r.status}`)
+    const j: any = await r.json()
+    const rows = Array.isArray(j?.search_result) ? j.search_result : []
+    return rows.map((x: any) => { const url = String(x.link ?? x.url ?? ''); let host = String(x.media ?? x.host_name ?? ''); if (!host) { try { host = new URL(url).hostname.replace(/^www\./, '') } catch { host = 'web' } } return { title: String(x.title ?? x.name ?? '').slice(0,220), url, host, date: String(x.publish_date ?? x.date ?? ''), snippet: String(x.content ?? x.snippet ?? '').slice(0,400) } }).filter((x: GlmWebSearchHit) => x.url && x.title)
+  } finally { clearTimeout(t) }
 }
 
 /** Thrown when neither env vars nor a config file provided
@@ -154,8 +165,8 @@ export function resolveGlmKeySource(): 'ZAI_API_KEY' | 'GLM_API_KEY' | null {
 async function loadZaiConfig(): Promise<ZaiConfig | null> {
   // 1. environment variables (ZAI_API_KEY or alias GLM_API_KEY + ZAI_BASE_URL or alias GLM_BASE_URL)
   const envKey = process.env.ZAI_API_KEY?.trim() || process.env.GLM_API_KEY?.trim()
-  const envUrl = process.env.ZAI_BASE_URL?.trim() || process.env.GLM_BASE_URL?.trim()
-  if (envKey && envUrl) {
+  const envUrl = resolveZaiBaseUrl().url
+  if (envKey) {
     return {
       baseUrl: envUrl,
       apiKey: envKey,
