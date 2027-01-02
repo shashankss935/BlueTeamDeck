@@ -116,6 +116,9 @@ export function impactScoreFor(t: AlertTemplate, mitreTactic: string): number {
   if (['Impact', 'Exfiltration', 'Credential Access', 'Privilege Escalation', 'Lateral Movement', 'Persistence'].includes(mitreTactic)) s += 1
   if (/ransom|wiper|dcsync|golden|exfil|payment fraud|swift|container escape|domain dominance/.test(type)) s += 1
   if (/recon|scan|discovery|policy|awareness|hygiene|vulnerability/.test(type)) s -= 1
+  // Preparatory tactics have lower immediate blast radius than
+  // execution/impact on a live asset, whatever the truth is.
+  if (['Resource Development', 'Discovery', 'Reconnaissance'].includes(mitreTactic)) s -= 1
   return s
 }
 
@@ -139,6 +142,35 @@ export function recalibrateSeveritiesToImpact(): number {
     t.severity = sev
     const gen = t.gen
     t.gen = (ctx) => ({ ...gen(ctx), severity: sev })
+    changed++
+  }
+  // Paired-story clamp: impact recalibration must not reopen the
+  // severity tell inside a rule-paired TP/benign story. The benign
+  // twin stays at its TP's severity or one step below it — never
+  // above (that would tip the other way) and never further below.
+  const byRule = new Map<string, AlertTemplate[]>()
+  for (const t of ALERT_TEMPLATES) {
+    const rule = metaForKey(t.key)?.rule
+    if (!rule) continue
+    byRule.set(rule, [...(byRule.get(rule) ?? []), t])
+  }
+  for (const group of byRule.values()) {
+    if (group.length !== 2) continue
+    const a = group[0]!, b = group[1]!
+    const aCls = truthClassOf(a.gen(undefined).groundTruth)
+    const bCls = truthClassOf(b.gen(undefined).groundTruth)
+    if (aCls === bCls) continue
+    const tp = aCls === 'TP' ? a : b
+    const twin = aCls === 'TP' ? b : a
+    const tpIdx = IMPACT_LADDER.indexOf(tp.gen(undefined).severity as typeof IMPACT_LADDER[number])
+    const twinIdx = IMPACT_LADDER.indexOf(twin.gen(undefined).severity as typeof IMPACT_LADDER[number])
+    if (tpIdx < 0 || twinIdx < 0) continue
+    const clamped = Math.max(tpIdx - 1, Math.min(tpIdx, twinIdx))
+    if (clamped === twinIdx) continue
+    const sev = IMPACT_LADDER[clamped]!
+    twin.severity = sev
+    const gen = twin.gen
+    twin.gen = (ctx) => ({ ...gen(ctx), severity: sev })
     changed++
   }
   return changed

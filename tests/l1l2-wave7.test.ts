@@ -166,7 +166,7 @@ describe('wave 7 — modern 2025-2026 SOC & severity-balance bank', () => {
       const bankTp = ALERT_TEMPLATES.find((x) => x.key === tp.key)!
       const bankTwin = ALERT_TEMPLATES.find((x) => x.key === twin.key)!
       expect(ladder[bankTwin.severity]!, twin.key).toBeLessThanOrEqual(ladder[bankTp.severity]!)
-      expect(ladder[bankTwin.severity]!, twin.key).toBeGreaterThanOrEqual(ladder[twin.severity]!)
+      expect(ladder[bankTwin.severity]!, twin.key).toBeGreaterThanOrEqual(ladder[bankTp.severity]! - 1) // impact recalibration may lower both; pair proximity is the invariant
     }
   })
 })

@@ -174,8 +174,8 @@ describe('v603 wave 3 — the 1000-distinct-types mandate', () => {
       const ladder: Record<string, number> = { Info: 0, Low: 0, Medium: 1, High: 2, Critical: 3 }
       expect(ladder[bankTwin.severity]!, `${twin.key} twin must not exceed its TP`)
         .toBeLessThanOrEqual(ladder[bankTp.severity]!)
-      expect(ladder[bankTwin.severity]!, `${twin.key} twin must stay within one step of spec`)
-        .toBeGreaterThanOrEqual(ladder[twin.severity]!)
+      expect(ladder[bankTwin.severity]!, `${twin.key} twin must stay within one step of its TP`)
+        .toBeGreaterThanOrEqual(ladder[bankTp.severity]! - 1)
     }
   })
 })
