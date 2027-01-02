@@ -82,20 +82,174 @@ export function describeZaiConfigGap(): ZaiConfigGap {
 
 export interface GlmWebSearchHit { title: string; url: string; host: string; date: string; snippet: string }
 
-/** Direct official GLM web_search using the existing GLM/ZAI key. */
-export async function glmWebSearch(query: string, count = 5, fetchFn: typeof fetch = fetch): Promise<GlmWebSearchHit[]> {
-  const key = process.env.ZAI_API_KEY?.trim() || process.env.GLM_API_KEY?.trim()
-  if (!key) throw new ZaiNotConfiguredError()
+/** Coding Plan search lives on the remote MCP server; the REST
+ *  /web_search endpoint is a separate pay-per-use product. A Coding
+ *  Plan key sent to REST returns HTTP 429 code 1113 ("Insufficient
+ *  balance or no resource package") even with search quota left —
+ *  that was production's masked "returned no results". Search order:
+ *  MCP (plan quota) → REST search-prime (API balance) → caller feeds. */
+export const GLM_SEARCH_MCP_URL = 'https://api.z.ai/api/mcp/web_search_prime/mcp'
+
+export class GlmWebSearchError extends Error {
+  readonly fatal: boolean
+  constructor(message: string, fatal = false) {
+    super(message)
+    this.name = 'GlmWebSearchError'
+    this.fatal = fatal
+  }
+}
+
+function normalizeSearchRows(rows: unknown, count: number): GlmWebSearchHit[] {
+  if (!Array.isArray(rows)) return []
+  return rows.map((raw) => {
+    const x = (raw ?? {}) as Record<string, unknown>
+    const url = String(x.link ?? x.url ?? '')
+    let host = String(x.media ?? x.host_name ?? x.host ?? '')
+    if (!host) { try { host = new URL(url).hostname.replace(/^www\./, '') } catch { host = 'web' } }
+    return {
+      title: String(x.title ?? x.name ?? '').slice(0, 220),
+      url,
+      host,
+      date: String(x.publish_date ?? x.date ?? ''),
+      snippet: String(x.content ?? x.snippet ?? x.summary ?? '').slice(0, 400),
+    }
+  }).filter((x) => x.url && x.title).slice(0, count)
+}
+
+/** Extract rows from REST JSON, MCP structuredContent, or MCP text
+ *  content (JSON array/object, sometimes double-encoded). */
+export function extractGlmSearchRows(payload: unknown): unknown[] {
+  if (Array.isArray(payload)) return payload
+  if (!payload || typeof payload !== 'object') return []
+  const o = payload as Record<string, unknown>
+  if (Array.isArray(o.search_result)) return o.search_result
+  if (Array.isArray(o.results)) return o.results
+  if (o.structuredContent) return extractGlmSearchRows(o.structuredContent)
+  if (o.result) return extractGlmSearchRows(o.result)
+  if (Array.isArray(o.content)) {
+    for (const part of o.content) {
+      const text = (part as Record<string, unknown>)?.text
+      if (typeof text !== 'string' || !text.trim()) continue
+      try { const rows = extractGlmSearchRows(JSON.parse(text)); if (rows.length) return rows } catch { /* plain text */ }
+    }
+  }
+  return []
+}
+
+function providerError(label: string, status: number, body: unknown): GlmWebSearchError {
+  const err = (body as { error?: { code?: unknown; message?: unknown } })?.error
+  const code = err?.code !== undefined ? ` code ${String(err.code)}` : ''
+  const msg = typeof err?.message === 'string' ? `: ${err.message.slice(0, 160)}` : ''
+  const fatal = status === 401 || status === 403 || String(err?.code) === '1113'
+  return new GlmWebSearchError(`${label} HTTP ${status}${code}${msg}`, fatal)
+}
+
+async function readJsonOrText(r: Response): Promise<unknown> {
+  const text = await r.text()
+  if (!text.trim()) return null
+  // Streamable HTTP may answer as SSE: take the last data: JSON frame.
+  const frames = text.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).filter((l) => l && l !== '[DONE]')
+  const candidate = frames.length ? frames[frames.length - 1] : text
+  try { return JSON.parse(candidate) } catch { return { error: { message: candidate.slice(0, 160) } } }
+}
+
+type FetchFn = typeof fetch
+
+async function glmMcpSearch(key: string, query: string, count: number, fetchFn: FetchFn): Promise<GlmWebSearchHit[]> {
+  const url = process.env.ZAI_SEARCH_MCP_URL?.trim() || GLM_SEARCH_MCP_URL
+  let sessionId = ''
+  let rpcId = 0
+  const call = async (method: string, params?: Record<string, unknown>, notification = false): Promise<unknown> => {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30000)
+    try {
+      const r = await fetchFn(url, {
+        method: 'POST', signal: ctl.signal,
+        headers: {
+          Authorization: `Bearer ${key}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          'MCP-Protocol-Version': '2025-03-26',
+          ...(sessionId ? { 'Mcp-Session-Id': sessionId } : {}),
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', ...(notification ? {} : { id: ++rpcId }), method, ...(params ? { params } : {}) }),
+      })
+      sessionId = r.headers.get('mcp-session-id') || sessionId
+      const body = await readJsonOrText(r)
+      if (!r.ok) throw providerError('GLM MCP search', r.status, body)
+      const rpcErr = (body as { error?: { code?: unknown; message?: unknown } })?.error
+      if (rpcErr) throw new GlmWebSearchError(`GLM MCP search error ${String(rpcErr.code ?? '')}: ${String(rpcErr.message ?? '').slice(0, 160)}`)
+      return (body as { result?: unknown })?.result ?? body
+    } finally { clearTimeout(t) }
+  }
+  await call('initialize', {
+    protocolVersion: '2025-03-26',
+    capabilities: {},
+    clientInfo: { name: 'blueteamdeck-world-watch', version: '1.0.0' },
+  })
+  await call('notifications/initialized', undefined, true).catch(() => undefined)
+  const listed = await call('tools/list') as { tools?: Array<{ name?: string }> }
+  const toolName = listed?.tools?.map((t) => t.name).find((n) => n === 'webSearchPrime' || n === 'web_search_prime') ?? 'webSearchPrime'
+  const result = await call('tools/call', {
+    name: toolName,
+    arguments: {
+      search_query: query.slice(0, 180),
+      location: 'us',
+      content_size: 'medium',
+      search_recency_filter: 'oneMonth',
+    },
+  }) as { isError?: boolean; content?: Array<{ text?: string }> }
+  if (result?.isError) {
+    const text = result.content?.map((c) => c.text ?? '').join(' ').slice(0, 200)
+    throw new GlmWebSearchError(`GLM MCP search tool error${text ? `: ${text}` : ''}`)
+  }
+  return normalizeSearchRows(extractGlmSearchRows(result), count)
+}
+
+async function glmRestSearch(key: string, query: string, count: number, fetchFn: FetchFn): Promise<GlmWebSearchHit[]> {
   const base = resolveZaiBaseUrl().url
   const endpoint = base.endsWith('/web_search') ? base : `${base}/web_search`
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 20000)
   try {
-    const r = await fetchFn(endpoint, { method: 'POST', signal: ctl.signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ search_engine: 'search-prime', search_query: query, count: Math.min(50, Math.max(1, count)), search_recency_filter: 'oneMonth' }) })
-    if (!r.ok) throw new Error(`GLM web_search HTTP ${r.status}`)
-    const j = (await r.json()) as { search_result?: Array<Record<string, unknown>> }
-    const rows = Array.isArray(j?.search_result) ? j.search_result : []
-    return rows.map((x) => { const url = String(x.link ?? x.url ?? ''); let host = String(x.media ?? x.host_name ?? ''); if (!host) { try { host = new URL(url).hostname.replace(/^www\./, '') } catch { host = 'web' } } return { title: String(x.title ?? x.name ?? '').slice(0,220), url, host, date: String(x.publish_date ?? x.date ?? ''), snippet: String(x.content ?? x.snippet ?? '').slice(0,400) } }).filter((x: GlmWebSearchHit) => x.url && x.title)
+    // Minimal documented body only: count/recency/domain are noted as
+    // search_pro_jina-only in the official reference, so sending them
+    // to search-prime can only hurt. Slice locally instead.
+    const r = await fetchFn(endpoint, {
+      method: 'POST', signal: ctl.signal,
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Accept-Language': 'en-US,en' },
+      body: JSON.stringify({ search_engine: 'search-prime', search_query: query }),
+    })
+    const body = await readJsonOrText(r)
+    if (!r.ok) throw providerError('GLM REST web_search', r.status, body)
+    return normalizeSearchRows(extractGlmSearchRows(body), count)
   } finally { clearTimeout(t) }
+}
+
+/** GLM web search across both entitlements: Coding Plan MCP first,
+ *  REST search-prime second. Throws GlmWebSearchError naming both
+ *  failures (status/code only, never the key) when neither answers;
+ *  returns [] only when a provider answered with genuinely no hits. */
+export async function glmWebSearch(query: string, count = 5, fetchFn: FetchFn = fetch): Promise<GlmWebSearchHit[]> {
+  const key = process.env.ZAI_API_KEY?.trim() || process.env.GLM_API_KEY?.trim()
+  if (!key) throw new ZaiNotConfiguredError()
+  const n = Math.min(50, Math.max(1, count))
+  const failures: string[] = []
+  let answeredEmpty = false
+  let fatal = false
+  for (const attempt of [glmMcpSearch, glmRestSearch]) {
+    try {
+      const hits = await attempt(key, query, n, fetchFn)
+      if (hits.length) return hits
+      answeredEmpty = true
+    } catch (e) {
+      if (e instanceof GlmWebSearchError) { failures.push(e.message); fatal = fatal || e.fatal }
+      else failures.push(e instanceof Error ? e.message.slice(0, 160) : 'unknown error')
+    }
+  }
+  // Pure empty from both providers is a genuine no-results. Empty from
+  // one plus an error from the other is NOT: MCP can answer [] silently
+  // when quota/balance routing fails, so surface the real error.
+  if (answeredEmpty && !failures.length) return []
+  throw new GlmWebSearchError(failures.join(' · ') || 'GLM web search failed', fatal)
 }
 
 /** Thrown when neither env vars nor a config file provided
