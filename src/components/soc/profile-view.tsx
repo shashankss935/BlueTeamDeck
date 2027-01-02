@@ -31,7 +31,7 @@ import {
 
 import type { ProfileSlice, PublicSection } from '@/lib/soc/profile-shared'
 import { PUBLIC_SECTIONS } from '@/lib/soc/profile-shared'
-import { clearAccountBrowserCache, profileBelongsToAccount, PERSONAL_SCOPE_LABEL, SHARED_FLOOR_LABEL } from '@/lib/soc/account-scope'
+import { instantLogout, profileBelongsToAccount, PERSONAL_SCOPE_LABEL, SHARED_FLOOR_LABEL } from '@/lib/soc/account-scope'
 
 /* ---------------- types ---------------- */
 
@@ -165,13 +165,7 @@ function IdentityHeader({ profile, msg, post, isGuest = false }: { profile: Prof
     if (okName && okAvatar) setEditing(false)
   }
 
-  const logout = () => {
-    void fetch('/api/soc/auth', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ action: 'logout' }),
-    }).finally(() => { clearAccountBrowserCache(); window.location.href = '/login' })
-  }
+  const logout = () => instantLogout('/login')
 
   return (
     <Panel

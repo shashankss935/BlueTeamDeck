@@ -43,7 +43,7 @@ import {
 import { cn } from '@/lib/utils'
 import { fmtDur, Spark } from './bits'
 import { alertMetrics, metricsDenominator } from '@/lib/soc/shared/floor-counts'
-import { clearAccountBrowserCache, SHARED_FLOOR_LABEL } from '@/lib/soc/account-scope'
+import { instantLogout, SHARED_FLOOR_LABEL } from '@/lib/soc/account-scope'
 import { RangeMark } from './logo'
 import { BootSplash } from './boot-splash'
 import { ModuleBoundary } from './module-boundary'
@@ -840,13 +840,7 @@ export function SocApp() {
           </button>
           {user ? (
             <button
-              onClick={() => {
-                void fetch('/api/soc/auth', {
-                  method: 'POST',
-                  headers: { 'content-type': 'application/json' },
-                  body: JSON.stringify({ action: 'logout' }),
-                }).finally(() => { clearAccountBrowserCache(); window.location.href = '/login' })
-              }}
+              onClick={() => instantLogout('/login')}
               aria-label="Log out"
               data-tip="Log out"
               data-testid="topbar-logout"

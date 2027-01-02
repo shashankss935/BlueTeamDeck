@@ -27,7 +27,7 @@ import { RangeMark } from './logo'
 import { PointerRimTracker, ScrollProgressBar, ScrollRevealObserver } from './motion-engine'
 import { cn } from '@/lib/utils'
 import {
-  bindAccountBrowserCache, clearAccountBrowserCache, signedInAsLabel,
+  bindAccountBrowserCache, instantLogout, signedInAsLabel,
   type AccountIdentity,
 } from '@/lib/soc/account-scope'
 
@@ -314,17 +314,9 @@ export function LandingView() {
 
 export function SignedInAccountPanel({ user, compact = false }: { user: AccountIdentity; compact?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null)
-  const switchAccount = async (next: '/login' | '/signup') => {
+  const switchAccount = (next: '/login' | '/signup') => {
     setBusy(next)
-    try {
-      await fetch('/api/soc/auth', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'logout' }),
-      })
-    } catch { /* cookie clearing is best-effort; cache clear still runs */ }
-    clearAccountBrowserCache()
-    window.location.href = next
+    instantLogout(next)
   }
   return (
     <div className={compact ? 'rounded-lg border border-sd-line-soft bg-sd-surface px-3 py-3 text-[12px]' : 'space-y-3'} role="status" data-testid="signed-in-account-panel">
@@ -477,6 +469,7 @@ export function LoginView({ currentUser = null }: { currentUser?: AccountIdentit
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null)
   const urlError = params.get('error')
+  const justLoggedOut = params.get('loggedOut') === '1'
   useEffect(() => {
     if (urlError) setMsg({ kind: 'error', text: urlError })
   }, [urlError])
@@ -511,7 +504,7 @@ export function LoginView({ currentUser = null }: { currentUser?: AccountIdentit
 
   return (
     <AuthShell mode="login" title="Log in" subtitle="Continue your SOC training. You will stay signed in for at least 10 days.">
-      {currentUser ? <SignedInAccountPanel user={currentUser} /> : (<>
+      {currentUser && !justLoggedOut ? <SignedInAccountPanel user={currentUser} /> : (<>
       <form onSubmit={submit} className="space-y-3.5" noValidate>
         <label className="block">
           <span className="mb-1.5 block font-semibold">Email</span>
@@ -564,6 +557,8 @@ export function LoginView({ currentUser = null }: { currentUser?: AccountIdentit
 
 export function SignupView({ currentUser = null }: { currentUser?: AccountIdentity | null } = {}) {
   const providers = useProviders()
+  const params = useSearchParams()
+  const justLoggedOut = params.get('loggedOut') === '1'
   const [email, setEmail] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [password, setPassword] = useState('')
@@ -605,7 +600,7 @@ export function SignupView({ currentUser = null }: { currentUser?: AccountIdenti
 
   return (
     <AuthShell mode="signup" title="Create account" subtitle="Email + password (10+ characters). Your Academy progress, exam attempts and certificates save to your account.">
-      {currentUser ? <SignedInAccountPanel user={currentUser} /> : (<>
+      {currentUser && !justLoggedOut ? <SignedInAccountPanel user={currentUser} /> : (<>
       <form onSubmit={submit} className="space-y-3.5" noValidate>
         <label className="block">
           <span className="mb-1.5 block font-semibold">Email</span>

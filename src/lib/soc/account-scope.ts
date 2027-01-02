@@ -107,6 +107,41 @@ export function clearAccountBrowserCache(): void {
   clearAccountStorage(browserStorage('sessionStorage'))
 }
 
+export interface InstantLogoutDeps {
+  fetchFn?: typeof fetch
+  clearCache?: () => void
+  navigate?: (href: string) => void
+}
+
+let logoutInFlight = false
+
+/**
+ * Optimistic logout: start the server session revoke with keepalive,
+ * clear account-owned browser state, and navigate in the SAME click
+ * handler. The UI must never wait on the database-backed revoke
+ * (cold serverless + pool waits made this take 10-15s). keepalive lets
+ * the revoke finish after navigation; ?loggedOut=1 stops the login /
+ * signup page flashing the still-revoking session as signed in.
+ */
+export function instantLogout(next: '/login' | '/signup' = '/login', deps: InstantLogoutDeps = {}): boolean {
+  if (logoutInFlight) return false
+  logoutInFlight = true
+  const fetchFn = deps.fetchFn ?? (typeof fetch !== 'undefined' ? fetch : undefined)
+  try {
+    void fetchFn?.('/api/soc/auth', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+      keepalive: true,
+    }).catch(() => { /* server revoke is best-effort; UI already left */ })
+  } catch { /* ignore — navigation below still runs */ }
+  ;(deps.clearCache ?? clearAccountBrowserCache)()
+  const href = `${next}?loggedOut=1`
+  if (deps.navigate) deps.navigate(href)
+  else if (typeof window !== 'undefined') window.location.href = href
+  return true
+}
+
 export function cachedAccountOwner(storage: AccountStorage | null | undefined = browserStorage('localStorage')): string | null {
   try { return storage?.getItem(ACCOUNT_OWNER_KEY) ?? null } catch { return null }
 }

@@ -18,6 +18,7 @@ import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { LogIn, LogOut, ShieldCheck, UserRound } from 'lucide-react'
+import { instantLogout } from '@/lib/soc/account-scope'
 
 export function AcademyAccountBar() {
   const { user, setUser, refresh } = useSoc(useShallow((s) => ({ user: s.user, setUser: s.setUser, refresh: s.refresh })))
@@ -59,22 +60,10 @@ export function AcademyAccountBar() {
     }
   }
 
-  const signOut = async () => {
-    setBusy(true)
-    try {
-      const r = await fetch('/api/soc/auth', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'logout' }),
-      })
-      if (r.ok) {
-        setUser(null)
-        setOpen(false)
-        void refresh() // back to the shared singleton experience
-      }
-    } finally {
-      setBusy(false)
-    }
+  const signOut = () => {
+    setUser(null)
+    setOpen(false)
+    instantLogout('/login')
   }
 
   if (user) {

@@ -93,7 +93,7 @@ describe('signed-in public profile and home identity', () => {
     expect(src('src/lib/soc/account-scope.ts')).toContain('You are signed in as')
     expect(wall).toContain('Switch account')
     expect(wall).toContain('Log out, then create learner account')
-    expect(wall).toContain('clearAccountBrowserCache')
+    expect(wall).toContain('instantLogout(next)')
   })
   test('login/signup do not silently redirect signed-in browsers; /home respects session', () => {
     expect(src('src/app/login/page.tsx')).toContain('currentUser={actor}')
