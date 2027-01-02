@@ -48,6 +48,8 @@
     "db-backups",
     "overlay-v209",
     "overlay-v220",
+    "v210-out",
+    "archive",
     "mini-services"
   ]
 }

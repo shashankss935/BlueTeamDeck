@@ -57,6 +57,8 @@ const nextConfig: NextConfig = {
       "./.agent-state/**",
       "./overlay-v223/**",
       "./overlay-v224/**",
+      "./v210-out/**",
+      "./archive/**",
       "./upload/**",
       "./skills/**",
     ],
