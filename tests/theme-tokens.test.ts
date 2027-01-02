@@ -44,7 +44,7 @@ const ALLOWED: Record<string, number> = {
   'soc/auth-wall.tsx': 4, // Google G logo brand colors (provider trademark — fixed identity, both themes)
   'soc/aar-view.tsx': 103, // fixed-light paper document (see header) — v222 P0-8: +1 hex for the zero-data honesty line (unscored-decision note reuses the paper's #526579 ink)
   'soc/terminal-view.tsx': 31, // CRT console identity: monitor frame + per-command inks
-  'soc/link-analysis/palette.tsx': 0, // migrated to theme CSS tokens
+  'soc/link-analysis/palette.tsx': 24, // WCAG-verified fixed-dark canvas graph palette (pinned by v170-link-contrast.test.ts)
   'soc/link-analysis/graph-canvas.tsx': 0, // migrated to theme CSS tokens
   'soc/network-view.tsx': 0, // migrated Live Log Stream to theme CSS tokens
   'soc/intel-view.tsx': 2,

@@ -3,10 +3,9 @@
 // public (server-enforced projection — this page cannot over-render).
 // Sharing off / slug regenerated = 404, no-store (no cached copies).
 //
-// Calls the server-only loadPublicProfileBySlug helper directly (no
-// fragile HTTP loopback self-fetch). Shared types come from
-// profile-shared (client-safe). Search engines stay blocked via
-// metadata robots noindex, nofollow.
+// Fetches the redacted public API projection so this page never imports
+// server-only profile/exam modules (enforced by U3 bundle scan). Search
+// engines stay blocked via metadata robots noindex, nofollow.
 import { cache } from 'react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
@@ -14,7 +13,6 @@ import Link from 'next/link'
 import { LandingShell, SignedInAccountPanel } from '@/components/soc/auth-wall'
 import { actorFromCookies } from '@/lib/soc/actor-page'
 import { RangeMark } from '@/components/soc/logo'
-import { loadPublicProfileBySlug } from '@/lib/soc/public-profile-loader'
 import type { ProfileActivityDay, ProfileSkillSummary } from '@/lib/soc/profile-shared'
 
 export const dynamic = 'force-dynamic'
@@ -40,10 +38,21 @@ interface PublicView {
 
 const getPublicProfile = cache(async (slug: string): Promise<PublicView | null> => {
   if (!slug || slug.length < 8) return null
-  const raw = await loadPublicProfileBySlug(slug)
-  if (!raw) return null
-  const view = raw as unknown as PublicView
-  return view.enabled ? view : null
+  const host = process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : `http://${process.env.HOSTNAME || '127.0.0.1'}:${process.env.PORT || '3000'}`
+  try {
+    const r = await fetch(`${host}/api/soc/profile/public/${encodeURIComponent(slug)}`, {
+      cache: 'no-store',
+      headers: { 'x-internal': 'public-page-render' },
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!r.ok) return null
+    const view = (await r.json()) as PublicView
+    return view.enabled ? view : null
+  } catch {
+    return null
+  }
 })
 
 function activityTone(count: number): string {

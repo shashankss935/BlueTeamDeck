@@ -507,24 +507,27 @@ function IncidentDetail({ inc, owner, onReassignOwner }: { inc: Incident; owner:
               </div>
             ) : null}
           </div>
-          {visibleAlerts.map((a) => (
-            <button
-              key={a.id}
-              onClick={() => openInTriage(a.id)}
-              className="flex w-full flex-wrap items-center gap-2 rounded border border-sd-line bg-sd-surface/50 px-2.5 py-2 text-left text-[11px] transition-colors hover:border-sd-cobalt/40 hover:bg-sd-cobalt/5"
-            >
-              <span className="font-mono text-[10px] text-sd-sec-mid">{a.id}</span>
-              <SeverityBadge s={a.severity} />
-              <span className="truncate text-sd-sec-strong">{a.title}</span>
-              <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                <span className={cn('font-mono text-[9px]', 'text-sd-sec-dim')}>{a.source}</span>
-                {a.status === 'Resolved'
-                  ? <span className="rounded border border-sd-mint/30 bg-sd-mint/10 px-1 text-[9px] font-bold uppercase text-sd-mint-text">resolved</span>
-                  : <span className="rounded border border-sd-line-soft bg-sd-line px-1 text-[9px] font-bold uppercase text-sd-sec">{a.status}</span>}
-                <ChevronRight className="h-3 w-3 text-sd-sec-dim" />
-              </span>
-            </button>
-          ))}
+          {(() => {
+            const renderAlertRow = (a: AlertView) => (
+              <button
+                key={a.id}
+                onClick={() => openInTriage(a.id)}
+                className="flex w-full flex-wrap items-center gap-2 rounded border border-sd-line bg-sd-surface/50 px-2.5 py-2 text-left text-[11px] transition-colors hover:border-sd-cobalt/40 hover:bg-sd-cobalt/5"
+              >
+                <span className="font-mono text-[10px] text-sd-sec-mid">{a.id}</span>
+                <SeverityBadge s={a.severity} />
+                <span className="truncate text-sd-sec-strong">{a.title}</span>
+                <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                  <span className="font-mono text-[9px] text-sd-sec-dim">{a.source}</span>
+                  {a.status === 'Resolved'
+                    ? <span className="rounded border border-sd-mint/30 bg-sd-mint/10 px-1 text-[9px] font-bold uppercase text-sd-mint-text">resolved</span>
+                    : <span className="rounded border border-sd-line-soft bg-sd-line px-1 text-[9px] font-bold uppercase text-sd-sec">{a.status}</span>}
+                  <ChevronRight className="h-3 w-3 text-sd-sec-dim" />
+                </span>
+              </button>
+            )
+            return showAllAlerts ? related.map(renderAlertRow) : related.slice(0, 25).map(renderAlertRow)
+          })()}
         </TabsContent>
 
         {/* ---------- Entities: aggregate + pivot ---------- */}
@@ -722,10 +725,8 @@ function NewIncidentForm({ onDone, onCreated }: { onDone: () => void; onCreated:
       // silently selected the wrong case). List order is not a
       // selection contract.
       const resolvedOwner = owner.trim() || OWNER_PRESETS[0]
-      if (r.incidentId) {
-        onCreated(r.incidentId, resolvedOwner)
-        selectIncident(r.incidentId)
-      }
+      if (r.incidentId) onCreated(r.incidentId, resolvedOwner)
+      if (r.incidentId) selectIncident(r.incidentId)
       onDone()
     }
   }
