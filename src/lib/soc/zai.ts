@@ -37,14 +37,65 @@ import fs from 'fs/promises'
 import path from 'path'
 import os from 'os'
 
+export interface ZaiConfigGap {
+  /** a key is present via ZAI_API_KEY or its GLM_API_KEY alias */
+  keyPresent: boolean
+  /** which env var supplies the key (name only, never the value) */
+  keySource: 'ZAI_API_KEY' | 'GLM_API_KEY' | null
+  /** a base URL is present via ZAI_BASE_URL or its GLM_BASE_URL alias */
+  baseUrlPresent: boolean
+  /** exact env names still missing (empty when env-configured) */
+  missing: string[]
+  /** one-line, deployment-aware explanation of the gap */
+  message: string
+}
+
+/**
+ * Describe exactly which half of the ZAI config is missing, by NAME
+ * only. Production failure this fixes: GLM_API_KEY was present but
+ * ZAI_BASE_URL was not, and the old message told the owner to create
+ * a local `.z-ai-config` file and "restart" — meaningless on Vercel.
+ * No default base URL is invented: a GLM_API_KEY may be an NVIDIA
+ * pooled key, and pointing it at a guessed z.ai endpoint would turn
+ * a clear config gap into an opaque auth failure.
+ */
+export function describeZaiConfigGap(): ZaiConfigGap {
+  const keySource = resolveGlmKeySource()
+  const baseUrlPresent = Boolean(process.env.ZAI_BASE_URL?.trim() || process.env.GLM_BASE_URL?.trim())
+  const missing: string[] = []
+  if (!keySource) missing.push('ZAI_API_KEY (or GLM_API_KEY)')
+  if (!baseUrlPresent) missing.push('ZAI_BASE_URL (or GLM_BASE_URL)')
+  let message: string
+  if (!missing.length) {
+    message = 'ZAI is configured via environment variables.'
+  } else if (keySource && !baseUrlPresent) {
+    message =
+      `ZAI key is present (${keySource}) but ZAI_BASE_URL is missing. ` +
+      'Set ZAI_BASE_URL (or GLM_BASE_URL) in the deployment environment (Vercel → Settings → Environment Variables, Production + Preview) and redeploy. ' +
+      'Locally, a `.z-ai-config` file (see .z-ai-config.example) also works.'
+  } else if (!keySource && baseUrlPresent) {
+    message =
+      'ZAI_BASE_URL is present but no ZAI key is set. ' +
+      'Set ZAI_API_KEY (or GLM_API_KEY) in the deployment environment (Vercel → Settings → Environment Variables, Production + Preview) and redeploy. ' +
+      'Locally, a `.z-ai-config` file (see .z-ai-config.example) also works.'
+  } else {
+    message =
+      'ZAI is not configured: ZAI_API_KEY (or GLM_API_KEY) and ZAI_BASE_URL (or GLM_BASE_URL) are both missing. ' +
+      'Set them in the deployment environment (Vercel → Settings → Environment Variables, Production + Preview) and redeploy. ' +
+      'Locally, a `.z-ai-config` file (see .z-ai-config.example) also works.'
+  }
+  return { keyPresent: Boolean(keySource), keySource, baseUrlPresent, missing, message }
+}
+
 /** Thrown when neither env vars nor a config file provided
- *  credentials. Routes catch it and return setup guidance. */
+ *  credentials. Routes catch it and return setup guidance. The
+ *  message names the exact missing piece (see describeZaiConfigGap). */
 export class ZaiNotConfiguredError extends Error {
-  constructor() {
-    super(
-      'AI is not configured on this copy. Create a `.z-ai-config` file in the project root (see .z-ai-config.example) with your `baseUrl` and `apiKey`, or set ZAI_API_KEY / ZAI_BASE_URL environment variables, then restart.',
-    )
+  readonly gap: ZaiConfigGap
+  constructor(gap: ZaiConfigGap = describeZaiConfigGap()) {
+    super(gap.message)
     this.name = 'ZaiNotConfiguredError'
+    this.gap = gap
   }
 }
 
