@@ -221,7 +221,7 @@ export const DEPTH_CTI401_LESSONS: TrackLesson[] = [
    {
     "label": "OpenCTI graph extract for campaign modelling",
     "source": "OpenCTI export (SIMULATED training data) \u2014 synthetic training data",
-    "kind": "stix",
+    "kind": "other",
     "content": "intrusion-set=FIN-8841 --uses--> malware=LoaderX v2.4 --indicates--> domain cdn-files.example\ncampaign=Payroll Lure Jan --targets--> sector Finance --uses--> attack-pattern T1566.001\nobservable ip 203.0.113.66 confidence=75 marking=TLP:AMBER provenance=internal case XDR-8812",
     "proves": "Typed relationships with confidence and provenance model the campaign.",
     "doesNotProve": "Graph links do not prove actor identity behind the intrusion set."
