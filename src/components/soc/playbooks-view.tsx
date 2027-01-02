@@ -29,11 +29,11 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   BookOpen, CheckCircle2, Circle, CircleDot, Plus, Trash2, Pen, ListChecks, Lightbulb,
-  Search, History, Link2, Timer, TrendingUp, Workflow, ArrowRight,
-  ArrowUp, ArrowDown, FilePlus2, LayoutList, Download, FlaskConical,
+  Search, History, Link2, Timer, TrendingUp, Workflow, ChevronDown,
+  ArrowUp, ArrowDown, FilePlus2, LayoutList, Download, FlaskConical, Copy, Check,
+  Server, User, Globe, Terminal, ExternalLink,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -110,13 +110,16 @@ interface SocStoreWithPlaybookSteps {
 
 export function PlaybooksView() {
   const desk = useDeskDialog()
-  const { playbooks, act, alerts, setView, setQueueSearch, serverStepState } = useSoc(
+  const { playbooks, act, alerts, setView, setQueueSearch, openEntityPivot, setIntelSeed, guideMode, serverStepState } = useSoc(
     useShallow((s) => ({
       playbooks: s.playbooks,
       act: s.act,
       alerts: s.alerts,
       setView: s.setView,
       setQueueSearch: s.setQueueSearch,
+      openEntityPivot: s.openEntityPivot,
+      setIntelSeed: s.setIntelSeed,
+      guideMode: s.guideMode,
       serverStepState: (s as unknown as SocStoreWithPlaybookSteps).playbookStepState,
     })),
   )
@@ -125,12 +128,28 @@ export function PlaybooksView() {
   const advisor = useAiTask<PlaybookAdvisorData>('playbook-advisor')
   const [libraryTab, setLibraryTab] = useState<'soar' | 'investigation'>('soar')
   const [selected, setSelected] = useState<string | null>(null)
+  const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null)
+  const [copiedAlertId, setCopiedAlertId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [desc, setDesc] = useState('')
   const [busy, setBusy] = useState(false)
   const [query, setQuery] = useState('')
   const [sevFilter, setSevFilter] = useState<'all' | 'Critical' | 'High' | 'Medium'>('all')
+  const copyTimerRef = useRef<number | null>(null)
+
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+  }, [])
+
+  const copyRawLog = (alertId: string, text: string) => {
+    if (typeof navigator === 'undefined' || !navigator.clipboard) return
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopiedAlertId(alertId)
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = window.setTimeout(() => setCopiedAlertId(null), 1600)
+    }).catch(() => { /* clipboard blocked */ })
+  }
 
   // v14 run history (localStorage — SSR-safe hydration on mount)
   const [runs, setRuns] = useState<Record<string, RunRecord>>({})
@@ -681,9 +700,9 @@ export function PlaybooksView() {
         </div>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-[290px_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[290px_minmax(0,1fr)]">
         {/* library */}
-        <div data-soc-guide="playbooks.library" className="space-y-2">
+        <div data-soc-guide="playbooks.library" className="space-y-2 lg:sticky lg:top-4">
           <div className="flex gap-1.5">
             <div className="relative flex-1">
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sd-sec-dim" />
@@ -704,14 +723,14 @@ export function PlaybooksView() {
               </button>
             ))}
           </div>
-          <div className="max-h-[calc(100vh-330px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface/40">
+          <div className="max-h-[calc(100vh-220px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface/40">
             {filtered.map((p) => {
               const pbSteps = stepsById.get(p.id) ?? []
               const doneN = validDoneForSteps(completed[p.id], pbSteps).length
               return (
                 <button
                   key={p.id}
-                  onClick={() => setSelected(p.id)}
+                  onClick={() => { setSelected(p.id); setExpandedAlertId(null) }}
                   data-pb-id={p.id}
                   className={cn(
                     'w-full border-b border-sd-line/70 border-l-2 px-3 py-3 text-left transition-colors',
@@ -719,9 +738,9 @@ export function PlaybooksView() {
                   )}
                 >
                   <div className="flex items-center gap-2">
-                    {p.isCustom ? <LayoutList className="h-3.5 w-3.5 text-sd-cobalt-text" /> : <BookOpen className="h-3.5 w-3.5 text-sd-sevhigh/80" />}
-                    <span className="text-xs font-semibold text-sd-ink-2">{p.title}</span>
-                    {p.isCustom ? <span className="rounded bg-sd-cobalt/15 px-1 text-[8px] font-bold uppercase text-sd-cobalt-text">authored</span> : null}
+                    {p.isCustom ? <LayoutList className="h-3.5 w-3.5 shrink-0 text-sd-cobalt-text" /> : <BookOpen className="h-3.5 w-3.5 shrink-0 text-sd-sevhigh/80" />}
+                    <span className="truncate text-xs font-semibold text-sd-ink-2">{p.title}</span>
+                    {p.isCustom ? <span className="shrink-0 rounded bg-sd-cobalt/15 px-1 text-[8px] font-bold uppercase text-sd-cobalt-text">authored</span> : null}
                   </div>
                   <div className="mt-1 flex items-center gap-1.5">
                     <SeverityBadge s={p.severity} />
@@ -741,7 +760,7 @@ export function PlaybooksView() {
         </div>
 
         {/* detail */}
-        <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
+        <div className="min-w-0 rounded-lg border border-sd-line bg-sd-surface/40 p-4">
           {!live || !pbTitle ? (
             <EmptyState icon={<BookOpen className="h-10 w-10" />} title="Select a playbook" hint="Run it against a matching live alert in the triage queue — check off steps as you would execute them." />
           ) : (
@@ -805,28 +824,264 @@ export function PlaybooksView() {
                 </div>
               ) : null}
 
-              {/* v14: matched live alerts */}
+              {/* v14: matched live alerts — open slides down in-place so learners study right inside Playbooks */}
               <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-3">
-                <div className="mb-1.5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">
+                <div className="mb-2 flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">
                   <Workflow className="h-3.5 w-3.5 text-sd-sevhigh/80" /> Live queue matches
-                  <span className="font-normal normal-case text-sd-sec-dim">open alerts this runbook applies to</span>
+                  <span className="font-normal normal-case text-sd-sec-dim">open any alert inline to inspect and learn how this runbook applies</span>
                 </div>
                 {matchedAlerts.length ? (
-                  <div className="space-y-1">
-                    {matchedAlerts.map((a) => (
-                      <div key={a.id} className="flex items-center gap-2 rounded border border-sd-line/70 bg-sd-surface/70 px-2 py-1.5">
-                        <SeverityBadge s={a.severity} />
-                        <span className="min-w-0 flex-1 truncate text-[11px] text-sd-sec-strong">{a.title}</span>
-                        <span className="shrink-0 font-mono text-[9px] text-sd-sec-dim">{a.id}</span>
-                        <Button
-                          size="sm" variant="ghost"
-                          className="h-6 shrink-0 gap-1 px-2 text-[10px] text-sd-sevhigh hover:bg-sd-sevhigh-btn/10 hover:text-sd-sevhigh-text"
-                          onClick={() => { setQueueSearch(a.id); setView('triage') }}
+                  <div className="space-y-1.5">
+                    {matchedAlerts.map((a) => {
+                      const isExpanded = expandedAlertId === a.id
+                      const hasExternalSrc = Boolean(a.srcIP && !/^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(a.srcIP))
+                      const allowGuide = guideMode !== 'solo'
+                      const contextualHints = [
+                        a.hostname ? `Host ${a.hostname}` : null,
+                        a.username ? `User ${a.username}` : null,
+                        a.srcIP ? `Source ${a.srcIP}${a.srcPort ? `:${a.srcPort}` : ''}` : null,
+                        a.dstIP ? `Dest ${a.dstIP}${a.dstPort ? `:${a.dstPort}` : ''}` : null,
+                      ].filter((x): x is string => Boolean(x))
+                      return (
+                        <div
+                          key={a.id}
+                          className={cn(
+                            'overflow-hidden rounded-md border transition-colors',
+                            isExpanded
+                              ? 'border-sd-cobalt/50 bg-sd-surface shadow-sm'
+                              : 'border-sd-line/70 bg-sd-surface/70 hover:border-sd-line-soft',
+                          )}
                         >
-                          open <ArrowRight className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    ))}
+                          <div className="flex flex-wrap items-center gap-2 px-2.5 py-2">
+                            <SeverityBadge s={a.severity} />
+                            <button
+                              type="button"
+                              onClick={() => setExpandedAlertId((cur) => (cur === a.id ? null : a.id))}
+                              className="min-w-0 flex-1 truncate text-left text-[11px] font-medium text-sd-sec-strong hover:text-sd-ink"
+                              aria-expanded={isExpanded}
+                            >
+                              {a.title}
+                            </button>
+                            <span className="shrink-0 font-mono text-[9px] text-sd-sec-dim">{a.id}</span>
+                            <Button
+                              size="sm"
+                              variant={isExpanded ? 'secondary' : 'ghost'}
+                              aria-expanded={isExpanded}
+                              aria-controls={`pb-alert-drawer-${a.id}`}
+                              data-pb-alert-toggle={a.id}
+                              className={cn(
+                                'h-6 shrink-0 gap-1 px-2 text-[10px] font-semibold transition-colors',
+                                isExpanded
+                                  ? 'bg-sd-cobalt/15 text-sd-cobalt-text hover:bg-sd-cobalt/20'
+                                  : 'text-sd-sevhigh hover:bg-sd-sevhigh-btn/10 hover:text-sd-sevhigh-text',
+                              )}
+                              onClick={() => setExpandedAlertId((cur) => (cur === a.id ? null : a.id))}
+                            >
+                              {isExpanded ? 'close' : 'open'}
+                              <ChevronDown
+                                className={cn(
+                                  'h-3 w-3 transition-transform duration-200',
+                                  isExpanded && 'rotate-180',
+                                )}
+                              />
+                            </Button>
+                          </div>
+
+                          {/* Smooth CSS slide-down learning drawer */}
+                          <div
+                            id={`pb-alert-drawer-${a.id}`}
+                            aria-hidden={!isExpanded}
+                            className={cn(
+                              'grid transition-[grid-template-rows,opacity] duration-300 ease-out',
+                              isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
+                            )}
+                          >
+                            <div className="overflow-hidden">
+                              <div className="space-y-3 border-t border-sd-line bg-sd-surface2/60 p-3">
+                                {/* Metadata badges */}
+                                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                                  <Badge variant="outline" className="border-sd-line-soft bg-sd-surface text-[9px] text-sd-sec-strong">{a.type}</Badge>
+                                  <Badge variant="outline" className="border-sd-line-soft bg-sd-surface text-[9px] text-sd-sec">{a.source}</Badge>
+                                  {a.category ? <Badge variant="outline" className="border-sd-line-soft bg-sd-surface text-[9px] text-sd-sec">{a.category}</Badge> : null}
+                                  <Badge variant="outline" className="border-sd-line-soft bg-sd-surface text-[9px] text-sd-sec">{a.status}</Badge>
+                                  {a.detectionRule ? <span className="rounded bg-sd-line/70 px-1.5 py-0.5 font-mono text-[9px] text-sd-sec-strong">{a.detectionRule}</span> : null}
+                                  {a.mitreId ? (
+                                    <span className="rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-sd-cobalt-text">
+                                      {a.mitreId}{a.mitreName ? ` · ${a.mitreName}` : ''}
+                                    </span>
+                                  ) : null}
+                                  <span className="ml-auto text-[9px] text-sd-sec-dim">{timeAgo(a.createdAt)}</span>
+                                </div>
+
+                                {/* What happened */}
+                                <div className="space-y-1">
+                                  <div className="text-[9.5px] font-bold uppercase tracking-wider text-sd-sec-mid">What this alert is reporting</div>
+                                  <p className="text-[11.5px] leading-relaxed text-sd-ink-2">{a.description}</p>
+                                </div>
+
+                                {/* Affected context (clickable pivots stay in-module via drawer) */}
+                                <div className="grid gap-2 sm:grid-cols-3">
+                                  <div className="rounded border border-sd-line/80 bg-sd-surface/80 p-2">
+                                    <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">
+                                      <Server className="h-3 w-3" /> Host / Asset
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => a.hostname && openEntityPivot({ kind: 'host', value: a.hostname })}
+                                      disabled={!a.hostname}
+                                      className="mt-1 block truncate font-mono text-[11px] font-semibold text-sd-ink-2 hover:text-sd-cobalt-text hover:underline disabled:no-underline"
+                                    >
+                                      {a.hostname || '—'}
+                                    </button>
+                                    {a.assetRole ? <div className="truncate text-[9.5px] text-sd-sec-dim">{a.assetRole}</div> : null}
+                                  </div>
+                                  <div className="rounded border border-sd-line/80 bg-sd-surface/80 p-2">
+                                    <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">
+                                      <User className="h-3 w-3" /> Account
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => a.username && openEntityPivot({ kind: 'user', value: a.username })}
+                                      disabled={!a.username}
+                                      className="mt-1 block truncate font-mono text-[11px] font-semibold text-sd-ink-2 hover:text-sd-cobalt-text hover:underline disabled:no-underline"
+                                    >
+                                      {a.username || '—'}
+                                    </button>
+                                    {a.networkZone ? <div className="truncate text-[9.5px] text-sd-sec-dim">Zone: {a.networkZone}</div> : null}
+                                  </div>
+                                  <div className="rounded border border-sd-line/80 bg-sd-surface/80 p-2">
+                                    <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">
+                                      <Globe className="h-3 w-3" /> Network Flow
+                                    </div>
+                                    <div className="mt-1 flex flex-wrap items-center gap-1 font-mono text-[10.5px] font-semibold text-sd-ink-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => a.srcIP && openEntityPivot({ kind: 'ip', value: a.srcIP })}
+                                        disabled={!a.srcIP}
+                                        className="hover:text-sd-cobalt-text hover:underline disabled:no-underline"
+                                      >
+                                        {a.srcIP || '—'}
+                                      </button>
+                                      <span className="text-sd-sec-dim">→</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => a.dstIP && openEntityPivot({ kind: 'ip', value: a.dstIP })}
+                                        disabled={!a.dstIP}
+                                        className="hover:text-sd-cobalt-text hover:underline disabled:no-underline"
+                                      >
+                                        {a.dstIP || '—'}
+                                      </button>
+                                    </div>
+                                    <div className="text-[9.5px] text-sd-sec-dim">
+                                      {a.protocol || '—'}{a.dstPort ? ` · port ${a.dstPort}` : ''}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Raw telemetry snippet */}
+                                {a.rawLog ? (
+                                  <div className="space-y-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider text-sd-sec-mid">
+                                        <Terminal className="h-3 w-3" /> Raw telemetry sample
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => copyRawLog(a.id, a.rawLog)}
+                                        className="inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec hover:border-sd-cobalt/50 hover:text-sd-ink"
+                                      >
+                                        {copiedAlertId === a.id ? <Check className="h-2.5 w-2.5 text-sd-mint" /> : <Copy className="h-2.5 w-2.5" />}
+                                        {copiedAlertId === a.id ? 'Copied' : 'Copy'}
+                                      </button>
+                                    </div>
+                                    <pre className="max-h-36 overflow-auto whitespace-pre-wrap break-all rounded border border-sd-line bg-sd-surface p-2 font-mono text-[10px] leading-relaxed text-sd-sec-strong">
+                                      {a.rawLog}
+                                    </pre>
+                                  </div>
+                                ) : null}
+
+                                {/* Guided analyst briefing (spoiler-free, hidden in Solo mode) */}
+                                {allowGuide && a.triageGuide ? (
+                                  <div className="flex items-start gap-2 rounded border border-sd-mint/25 bg-sd-mint/5 p-2.5 text-[11px] leading-relaxed text-sd-sec-strong">
+                                    <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-mint" />
+                                    <div>
+                                      <div className="text-[9.5px] font-bold uppercase tracking-wider text-sd-mint-text">What to check first</div>
+                                      <p className="mt-0.5">{a.triageGuide}</p>
+                                    </div>
+                                  </div>
+                                ) : null}
+
+                                {/* How this runbook walks through THIS alert */}
+                                <div className="space-y-1.5 rounded border border-sd-line bg-sd-surface/80 p-2.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-1">
+                                    <span className="text-[9.5px] font-bold uppercase tracking-wider text-sd-sec-mid">
+                                      How “{pbTitle}” applies to {a.id}
+                                    </span>
+                                    {contextualHints.length ? (
+                                      <span className="font-mono text-[9px] text-sd-sec-dim">
+                                        {contextualHints.slice(0, 3).join(' · ')}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <ol className="space-y-1.5">
+                                    {steps.map((st, idx) => {
+                                      const stDone = doneList.includes(st.id)
+                                      return (
+                                        <li key={st.id} className="flex items-start gap-2 text-[10.5px]">
+                                          <button
+                                            type="button"
+                                            disabled={stDone || busy}
+                                            onClick={() => !stDone && void run({ type: 'playbook-step', playbookId: live.id, stepId: st.id })}
+                                            className="mt-0.5 shrink-0"
+                                            aria-label={stDone ? 'Step complete' : `Complete step ${idx + 1}`}
+                                          >
+                                            {stDone
+                                              ? <CheckCircle2 className="h-3.5 w-3.5 text-sd-mint" />
+                                              : <Circle className="h-3.5 w-3.5 text-sd-sec-dim hover:text-sd-cobalt-text" />}
+                                          </button>
+                                          <div className="min-w-0">
+                                            <span className="mr-1.5 font-mono text-[9.5px] font-bold text-sd-sevhigh/80">{String(idx + 1).padStart(2, '0')}</span>
+                                            <span className={cn('font-semibold', stDone ? 'text-sd-sec-mid line-through' : 'text-sd-ink-2')}>{st.title}:</span>{' '}
+                                            <span className="text-sd-sec-mid">{st.description}</span>
+                                          </div>
+                                        </li>
+                                      )
+                                    })}
+                                  </ol>
+                                </div>
+
+                                {/* Optional secondary links (never forced redirect) */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sd-line/70 pt-2">
+                                  <span className="text-[10px] text-sd-sec-dim">
+                                    Verify evidence before deciding — this panel stays neutral and never reveals the verdict.
+                                  </span>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {hasExternalSrc ? (
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-6 gap-1 border-sd-line-soft bg-sd-surface px-2 text-[10px] text-sd-sec-strong hover:border-sd-cobalt/50 hover:text-sd-cobalt-text"
+                                        onClick={() => { setIntelSeed({ value: a.srcIP, from: a.id }); setView('intel') }}
+                                      >
+                                        <Globe className="h-3 w-3" /> Check {a.srcIP} in Intel
+                                      </Button>
+                                    ) : null}
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-6 gap-1 px-2 text-[10px] text-sd-sec-mid hover:text-sd-ink"
+                                      onClick={() => { setQueueSearch(a.id); setView('triage') }}
+                                    >
+                                      Go to Alert Triage <ExternalLink className="h-2.5 w-2.5" />
+                                    </Button>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 text-[11px] text-sd-sec-dim">
@@ -866,76 +1121,72 @@ export function PlaybooksView() {
                 <Progress value={pct} className="h-1.5 bg-sd-line" />
               </div>
 
-              <ScrollArea data-soc-guide="playbooks.steps" className="max-h-[calc(100vh-560px)] pr-1">
-                <div className="space-y-1.5">
-                  {steps.map((s, i) => {
-                    const done = doneList.includes(s.id)
-                    const canMove = s.amended
-                    // v222 P1-11: three visible step states — done (mint),
-                    // NEXT UP (cobalt accent: the first undone step is where
-                    // the run resumes), pending (muted). failed/needs-approval
-                    // have no backing data in the run model yet — deferred
-                    // honestly, never faked.
-                    const nextUp = !done && steps.findIndex((x) => !doneList.includes(x.id)) === i
-                    return (
-                      <div key={s.id} className={cn('flex gap-3 rounded-lg border p-3 transition-colors',
-                        done ? 'border-sd-mint/25 bg-sd-mint/5'
-                          : nextUp ? 'border-sd-cobalt-deep/40 bg-sd-cobalt/[0.06]'
-                            : 'border-sd-line bg-sd-surface/50')}>
-                        <button
-                          onClick={() => !done && void run({ type: 'playbook-step', playbookId: live.id, stepId: s.id })}
-                          disabled={done || busy}
-                          className="mt-0.5 shrink-0"
-                          aria-label={done ? 'Step complete' : 'Mark step complete'}
-                        >
-                          {done ? <CheckCircle2 className="h-4 w-4 text-sd-mint" /> : nextUp ? <CircleDot className="h-4 w-4 text-sd-cobalt-text" /> : <Circle className="h-4 w-4 text-sd-sec-dim hover:text-sd-sevhigh" />}
-                        </button>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className={cn('font-mono text-[10px] font-bold', done ? 'text-sd-sec-dim' : nextUp ? 'text-sd-cobalt-text' : 'text-sd-sevhigh/80')}>{String(i + 1).padStart(2, '0')}</span>
-                            <span className={cn('text-xs font-semibold', done ? 'text-sd-sec-mid' : 'text-sd-ink-2')}>{s.title}</span>
-                            {nextUp ? <span className="rounded border border-sd-cobalt-deep/40 bg-sd-cobalt/10 px-1 font-mono text-[8px] font-bold uppercase tracking-wider text-sd-cobalt-text">next up</span> : null}
-                            {s.amended ? (
-                              <Badge variant="outline" className="border-sd-mint/40 text-[8px] uppercase text-sd-mint-text">authored</Badge>
-                            ) : null}
-                          </div>
-                          <div className="mt-0.5 text-[11px] leading-relaxed text-sd-sec-mid">{s.description}</div>
+              {/* Natural flowing steps list — fixes the fixed max-h overflow collision with Library coverage */}
+              <div data-soc-guide="playbooks.steps" className="space-y-1.5">
+                {steps.map((s, i) => {
+                  const done = doneList.includes(s.id)
+                  const canMove = s.amended
+                  // v222 P1-11: three visible step states — done (mint),
+                  // NEXT UP (cobalt accent), pending (muted).
+                  const nextUp = !done && steps.findIndex((x) => !doneList.includes(x.id)) === i
+                  return (
+                    <div key={s.id} className={cn('flex gap-3 rounded-lg border p-3 transition-colors',
+                      done ? 'border-sd-mint/25 bg-sd-mint/5'
+                        : nextUp ? 'border-sd-cobalt-deep/40 bg-sd-cobalt/[0.06]'
+                          : 'border-sd-line bg-sd-surface/50')}>
+                      <button
+                        onClick={() => !done && void run({ type: 'playbook-step', playbookId: live.id, stepId: s.id })}
+                        disabled={done || busy}
+                        className="mt-0.5 shrink-0"
+                        aria-label={done ? 'Step complete' : 'Mark step complete'}
+                      >
+                        {done ? <CheckCircle2 className="h-4 w-4 text-sd-mint" /> : nextUp ? <CircleDot className="h-4 w-4 text-sd-cobalt-text" /> : <Circle className="h-4 w-4 text-sd-sec-dim hover:text-sd-sevhigh" />}
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={cn('font-mono text-[10px] font-bold', done ? 'text-sd-sec-dim' : nextUp ? 'text-sd-cobalt-text' : 'text-sd-sevhigh/80')}>{String(i + 1).padStart(2, '0')}</span>
+                          <span className={cn('text-xs font-semibold', done ? 'text-sd-sec-mid' : 'text-sd-ink-2')}>{s.title}</span>
+                          {nextUp ? <span className="rounded border border-sd-cobalt-deep/40 bg-sd-cobalt/10 px-1 font-mono text-[8px] font-bold uppercase tracking-wider text-sd-cobalt-text">next up</span> : null}
+                          {s.amended ? (
+                            <Badge variant="outline" className="border-sd-mint/40 text-[8px] uppercase text-sd-mint-text">authored</Badge>
+                          ) : null}
                         </div>
-                        {canMove ? (
-                          <div className="flex shrink-0 flex-col gap-0.5">
-                            <button
-                              onClick={() => void moveStep(s.id, 'up')}
-                              disabled={busy}
-                              className="text-sd-sec-dim transition-colors hover:text-sd-cobalt-text disabled:opacity-30"
-                              title="Move authored step up"
-                              aria-label={`Move step ${i + 1} up`}
-                            >
-                              <ArrowUp className="h-3 w-3" />
-                            </button>
-                            <button
-                              onClick={() => void moveStep(s.id, 'down')}
-                              disabled={busy}
-                              className="text-sd-sec-dim transition-colors hover:text-sd-cobalt-text disabled:opacity-30"
-                              title="Move authored step down"
-                              aria-label={`Move step ${i + 1} down`}
-                            >
-                              <ArrowDown className="h-3 w-3" />
-                            </button>
-                            <button
-                              onClick={() => void run({ type: 'playbook-remove-step', stepId: s.id })}
-                              disabled={busy}
-                              className="text-sd-sec-dim transition-colors hover:text-sd-sevcrit disabled:opacity-30"
-                              title="Remove authored step"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
-                          </div>
-                        ) : null}
+                        <div className="mt-0.5 text-[11px] leading-relaxed text-sd-sec-mid">{s.description}</div>
                       </div>
-                    )
-                  })}
-                </div>
-              </ScrollArea>
+                      {canMove ? (
+                        <div className="flex shrink-0 flex-col gap-0.5">
+                          <button
+                            onClick={() => void moveStep(s.id, 'up')}
+                            disabled={busy}
+                            className="text-sd-sec-dim transition-colors hover:text-sd-cobalt-text disabled:opacity-30"
+                            title="Move authored step up"
+                            aria-label={`Move step ${i + 1} up`}
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            onClick={() => void moveStep(s.id, 'down')}
+                            disabled={busy}
+                            className="text-sd-sec-dim transition-colors hover:text-sd-cobalt-text disabled:opacity-30"
+                            title="Move authored step down"
+                            aria-label={`Move step ${i + 1} down`}
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                          </button>
+                          <button
+                            onClick={() => void run({ type: 'playbook-remove-step', stepId: s.id })}
+                            disabled={busy}
+                            className="text-sd-sec-dim transition-colors hover:text-sd-sevcrit disabled:opacity-30"
+                            title="Remove authored step"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
 
               <div className="flex items-start gap-2 border-t border-sd-line pt-3 text-[10px] leading-relaxed text-sd-sec-dim">
                 <Plus className="mt-0.5 h-3 w-3 shrink-0" />
@@ -957,7 +1208,7 @@ export function PlaybooksView() {
             const doneN = validDoneForSteps(completed[p.id], pbSteps).length
             const pct2 = Math.round((doneN / Math.max(p.steps, 1)) * 100)
             return (
-              <button key={p.id} onClick={() => setSelected(p.id)} data-pb-cover={p.id} className="rounded border border-sd-line bg-sd-surface/60 p-2.5 text-left transition-colors hover:border-sd-sevhigh-btn/40">
+              <button key={p.id} onClick={() => { setSelected(p.id); setExpandedAlertId(null) }} data-pb-cover={p.id} className="rounded border border-sd-line bg-sd-surface/60 p-2.5 text-left transition-colors hover:border-sd-sevhigh-btn/40">
                 <div className="flex items-center justify-between gap-1">
                   <span className="truncate text-[10px] font-semibold text-sd-sec-strong">{p.title}{p.isCustom ? <span className="ml-1 text-sd-cobalt-text">✎</span> : null}</span>
                   <span className={cn('shrink-0 font-mono text-[10px] font-bold', pct2 === 100 ? 'text-sd-mint' : pct2 > 0 ? 'text-sd-sevhigh' : 'text-sd-sec-dim')}>{pct2}%</span>

@@ -364,7 +364,7 @@ export function NetworkView() {
     >
       <div
         ref={logRef}
-        className={cn('overflow-y-auto rounded-md border border-sd-line bg-sd-surface-deep p-2 font-mono text-[10px] leading-relaxed', tall ? 'max-h-[560px]' : 'max-h-80')}
+        className={cn('overflow-y-auto rounded-md border border-sd-line bg-sd-surface2 p-2 font-mono text-[10px] leading-relaxed', tall ? 'max-h-[560px]' : 'max-h-80')}
       >
         {filteredLogs.length ? (
           filteredLogs.map((l, i) => {
