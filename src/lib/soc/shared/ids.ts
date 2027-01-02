@@ -830,6 +830,30 @@ export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, cl
           return p
         })
       }
+      // Deep upgrade: packet prose must not re-introduce what redactAlert
+      // stripped — intel verdicts, change-ticket coverage, template actions.
+      if (Array.isArray(pk.enrichment)) {
+        pk.enrichment = pk.enrichment.map((e) => typeof e === 'string'
+          ? e.replace(/:\s*(malicious|clean|benign|suspicious|phishing)\b[^)]*(\)|$)/gi, ': verdict hidden until you classify — search the indicator yourself')
+          : e)
+      }
+      if (pk.baseline && typeof pk.baseline === 'object') {
+        const bl = { ...(pk.baseline as Record<string, unknown>) }
+        if (typeof bl.changeCheck === 'string') bl.changeCheck = 'Search change records for this host, account and time window — does an approved ticket cover this activity? Record the ticket ID you find, or that none covers it.'
+        pk.baseline = bl
+      }
+      if (Array.isArray(pk.falsification)) {
+        pk.falsification = pk.falsification.map((f) => typeof f === 'string'
+          ? f.replace(/no matching change ticket covers this event[^.]*\./gi, 'Check whether a change ticket covers this event.').replace(/its scope does not match this activity[^.]*\./gi, 'Compare the ticket scope with this activity.')
+          : f)
+      }
+      if (pk.tierActions && typeof pk.tierActions === 'object') {
+        const ta = { ...(pk.tierActions as Record<string, unknown>) }
+        for (const k of Object.keys(ta)) {
+          if (Array.isArray(ta[k])) ta[k] = (ta[k] as unknown[]).filter((x) => !(typeof x === 'string' && /proportionate first step/i.test(x)))
+        }
+        pk.tierActions = ta
+      }
       out.packet = pk
     }
   }

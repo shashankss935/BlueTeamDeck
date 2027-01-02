@@ -276,7 +276,7 @@ export function GuideLoopPanel({ alert }: { alert: AlertView }) {
 
   // solo = clean console; review = debrief only (no hints)
   const spec = GUIDE_MODE_SPECS[mode]
-  if (mode === 'solo' && !alert.classification) return null
+  if ((mode === 'solo' || mode === 'review') && !alert.classification) return null
 
   const usage = alert.guide
   const debrief = alert.guideDebrief ?? null

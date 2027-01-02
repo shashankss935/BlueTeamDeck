@@ -124,7 +124,7 @@ export async function GET(req: Request): Promise<Response> {
             sentIds.add(a.id)
             // same wire diet as the state route: no evidence blob, no
             // hidden grading truth — full detail comes on open
-            fresh.push(redactAlert({ ...a, evidence: undefined }))
+            fresh.push(redactAlert({ ...a, evidence: undefined, packet: undefined } as never))
           }
           for (const a of fresh) emit('alert', a)
         }

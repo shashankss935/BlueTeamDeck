@@ -106,7 +106,7 @@ export const WORKED_EXAMPLES: WorkedExample[] = [
     alert: {
       id: 'EXAMPLE-AUTH-01', title: 'Impossible travel: Frankfurt sign-in 40 min after Osaka',
       description: 'Successful MFA sign-in from 185.220.101.7 (DE) 40 minutes after a sign-in from Osaka on the same account.',
-      source: 'Entra ID · Identity', severity: 'Medium', category: 'auth-anomalies',
+      source: 'Identity Vault · Identity', severity: 'Medium', category: 'auth-anomalies',
       username: 'k.suzuki',
       entities: [{ value: 'k.suzuki', type: 'account' }, { value: '185.220.101.7', type: 'ip' }],
       createdAt: '2026-11-18T07:55:00Z',

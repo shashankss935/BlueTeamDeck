@@ -102,7 +102,7 @@ export const GUEST_MODULE_OF_ROUTE: Record<string, string> = {
   // Threat Intel watchlists + lookup
   'intel-keys': 'intel', 'intel-keys-post': 'intel', 'intel-keys-put': 'intel', 'intel-lookup': 'intel',
   // Vulnerabilities export
-  'vuln-export': 'vulns',
+  'vuln-export': 'vulns', 'vuln-id': 'vulns', catalogue: 'frameworks', insights: 'career', leaderboard: 'career',
   // After-Action Report
   aar: 'aar',
   // triage workbench investigation sessions

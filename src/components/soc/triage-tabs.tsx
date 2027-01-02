@@ -21,6 +21,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { TabsList } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
+import { useSoc } from '@/store/soc-client'
 import {
   Globe, ShieldAlert, Fingerprint, GitBranch, Clock, FolderOpen, Server,
   KeyRound, Smartphone, ShieldCheck, Link2, AlertTriangle, CircleCheck, CircleX,
@@ -1152,6 +1153,7 @@ export function HuntTab({ a }: { a: AlertView }) {
 // ---------- AI analyst ----------
 
 export function AiAnalystTab({ a, initialLevel }: { a: AlertView; initialLevel?: 'L1' | 'L2' | 'L3' }) {
+  const guideMode = useSoc((s) => s.guideMode)
   const [reply, setReply] = useState<string | null>(null)
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1179,7 +1181,7 @@ export function AiAnalystTab({ a, initialLevel }: { a: AlertView; initialLevel?:
     try {
       const r = await fetch('/api/soc/ai-assist', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-btd-guide-mode': guideMode || 'guided' },
         body: JSON.stringify({ alertId: a.id, question: q, level }),
       })
       const d = (await r.json()) as { reply?: string; error?: string }

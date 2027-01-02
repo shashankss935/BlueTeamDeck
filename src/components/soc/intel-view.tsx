@@ -1243,7 +1243,7 @@ export function WorldWatchPanel({ onOpenAlert }: { onOpenAlert: (id: string) => 
     try {
       const r = await fetch('/api/soc/ai-assist', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-btd-guide-mode': useSoc.getState().guideMode || 'guided' },
         body: JSON.stringify({ mode: 'landscape', question: q }),
       })
       const d = await r.json()
