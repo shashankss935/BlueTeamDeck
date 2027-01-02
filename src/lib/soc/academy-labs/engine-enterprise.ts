@@ -18,10 +18,10 @@ export interface SigmaParsedLike {
 }
 
 const KQL_FIELD_MAP: Record<string, string> = {
-  Image: 'InitiatingProcessFolderPath',
-  ParentImage: 'InitiatingProcessParentFileName',
+  Image: 'FolderPath',
+  ParentImage: 'InitiatingProcessFolderPath',
   CommandLine: 'ProcessCommandLine',
-  OriginalFileName: 'InitiatingProcessVersionInfoOriginalFileName',
+  OriginalFileName: 'FileName',
   TargetFilename: 'FolderPath',
   DestinationIp: 'RemoteIP',
   DestinationPort: 'RemotePort',
@@ -46,8 +46,14 @@ function clauseToSpl(field: string, op: string, values: string[]): string {
   return parts.length > 1 ? `(${parts.join(' OR ')})` : (parts[0] ?? '')
 }
 
-function clauseToKql(field: string, op: string, values: string[]): string {
-  const kqlField = KQL_FIELD_MAP[field] ?? field
+function clauseToKql(field: string, op: string, values: string[], kqlTable = 'DeviceProcessEvents'): string {
+  const kqlField = kqlTable === 'SecurityEvent' && field === 'User'
+    ? 'Account'
+    : kqlTable === 'SecurityEvent' && field === 'Host'
+      ? 'Computer'
+      : kqlTable === 'SigninLogs' && field === 'User'
+        ? 'UserPrincipalName'
+        : (KQL_FIELD_MAP[field] ?? field)
   const parts = values.map((raw) => {
     const v = escapeQueryStr(raw)
     if (op === 'contains') return `${kqlField} contains "${v}"`
@@ -61,9 +67,10 @@ function clauseToKql(field: string, op: string, values: string[]): string {
 function selectionToQuery(
   fields: Array<[string, string, string[]]>,
   target: 'spl' | 'kql',
+  kqlTable = 'DeviceProcessEvents',
 ): string {
   const clauses = fields
-    .map(([f, op, vals]) => (target === 'spl' ? clauseToSpl(f, op, vals) : clauseToKql(f, op, vals)))
+    .map(([f, op, vals]) => (target === 'spl' ? clauseToSpl(f, op, vals) : clauseToKql(f, op, vals, kqlTable)))
     .filter(Boolean)
   return clauses.join(target === 'spl' ? ' ' : ' and ')
 }
@@ -79,10 +86,6 @@ export function transpileSigma(
   if (!mainFields || !mainFields.length) {
     return { ok: false, error: `Selection "${mainName}" not found in rule.` }
   }
-  const mainExpr = selectionToQuery(mainFields, target)
-  const filterName = notMatch?.[1]
-  const filterFields = filterName ? rule.selections[filterName] : undefined
-  const filterExpr = filterFields?.length ? selectionToQuery(filterFields, target) : ''
 
   const prod = rule.logsource?.product?.toLowerCase() ?? 'windows'
   const cat = rule.logsource?.category?.toLowerCase() ?? ''
@@ -96,18 +99,32 @@ export function transpileSigma(
             : prod === 'azure' || prod === 'entra' ? 'SigninLogs'
               : 'DeviceProcessEvents'
 
+  const mainExpr = selectionToQuery(mainFields, target, kqlTable)
+  const filterName = notMatch?.[1]
+  const filterFields = filterName ? rule.selections[filterName] : undefined
+  const filterExpr = filterFields?.length ? selectionToQuery(filterFields, target, kqlTable) : ''
+
   if (target === 'spl') {
     const body = filterExpr ? `${mainExpr} NOT (${filterExpr})` : mainExpr
+    const splCols = svc === 'security' || svc === 'adcs' || svc === 'system'
+      ? '_time host EventCode Account TargetUserName'
+      : cat === 'network_connection'
+        ? '_time host src_ip dest_ip dest_port Image'
+        : '_time host user Image ParentImage CommandLine'
     return {
       ok: true,
       target: 'spl',
-      query: `index=${prod} sourcetype=${splSource} ${body} | table _time host user Image ParentImage CommandLine`,
+      query: `index=${prod} sourcetype=${splSource} ${body} | table ${splCols}`,
     }
   }
   const where = filterExpr ? `where (${mainExpr}) and not (${filterExpr})` : `where ${mainExpr}`
-  const projectCols = kqlTable === 'SecurityEvent'
-    ? 'TimeGenerated, Computer, Account, EventID, Activity'
-    : 'Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine'
+  const projectCols =
+    kqlTable === 'SecurityEvent' ? 'TimeGenerated, Computer, Account, EventID, Activity'
+      : kqlTable === 'DeviceNetworkEvents' ? 'Timestamp, DeviceName, RemoteIP, RemotePort, InitiatingProcessFileName'
+        : kqlTable === 'DeviceFileEvents' ? 'Timestamp, DeviceName, AccountName, FolderPath, FileName'
+          : kqlTable === 'DnsEvents' ? 'TimeGenerated, Computer, Name, IPAddresses, QueryType'
+            : kqlTable === 'SigninLogs' ? 'TimeGenerated, UserPrincipalName, IPAddress, ResultType, AppDisplayName'
+              : 'Timestamp, DeviceName, AccountName, FolderPath, ProcessCommandLine'
   return {
     ok: true,
     target: 'kql',

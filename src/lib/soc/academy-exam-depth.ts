@@ -4,19 +4,14 @@
 //
 // +10 original scenario MCQs per certification bank (70 total),
 // appended AFTER the SC-200 upgrade overlay so its index-based
-// patches never shift. Purpose: deepen every practice/cert pool
-// toward mode separation. Honest state after this wave: banks
-// hold 120 (easy/wire/cloud/det/cti) or 125 (medium/hard) MCQs.
-// A 60-question paper drawn from 120 could in principle be
-// disjoint, but the serving contract also requires the C4
-// no-repeat margin (half >= 110, see pbq/serve.ts), so practice
-// and certification STILL share one pool and the UI copy says
-// so. This wave cuts the minimum possible overlap and the
-// repeat rate; it does not claim separate banks.
+// patches never shift. Combined with the separation wave, banks
+// hold 220 (easy/wire/cloud/det/cti) or 225 (medium/hard) MCQs,
+// clearing the serving split contract (half >= 110) with truly
+// disjoint practice and certification base pools.
 //
 // Specialist depth is pitched at L3 topics: L2 variant papers
 // already fill their above-pitch slice from existing stock, so
-// only wire@L3 grows (79 -> 89 knowledge questions).
+// only wire@L3 grows (+10 knowledge questions).
 //
 // Answer positions are authored spread across A-D (no shuffle
 // pass: balanceExam is not idempotent on already-balanced
@@ -262,7 +257,7 @@ export const EXAM_DEPTH_QUESTIONS: Record<SocExam['id'], ExamQuestion[]> = {
       options: [
         "Reconnaissance, Resource Development, then Impact on the file server",
         "Initial Access, Lateral Movement, then Collection before Exfiltration",
-        "Defense Evasion only, because valid credentials hide every later action",
+        "Stealth / Defense Impairment only (formerly Defense Evasion), because valid credentials hide every later action",
         "Persistence, Privilege Escalation, then Discovery of the archive tool",
       ],
       answer: 1,

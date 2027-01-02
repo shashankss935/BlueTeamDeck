@@ -465,13 +465,30 @@ export function runSpl(query: string, dataset: LabDataset): RunResult {
       const f = m[2]
       rows = [...rows].sort((a, b) => dir * (Number(a[f]) - Number(b[f]) || String(a[f]).localeCompare(String(b[f]))))
     } else if ((m = /^head\s+(\d+)$/i.exec(s))) rows = rows.slice(0, Number(m[1]))
-    else if ((m = /^dedup\s+([\w.]+)$/i.exec(s))) {
+    else if ((m = /^tail\s+(\d+)$/i.exec(s))) {
+      const n = Number(m[1])
+      rows = n <= 0 ? [] : rows.slice(-n)
+    } else if ((m = /^top\s+(?:limit=)?(\d+)\s+([\w.]+)$/i.exec(s))) {
+      const n = Number(m[1])
+      const f = m[2]
+      const total = Math.max(1, rows.length)
+      rows = statsBy(rows, f)
+        .slice(0, Math.max(0, n))
+        .map((r) => ({ [f]: r[f], count: r.count, percent: Number(((Number(r.count) / total) * 100).toFixed(1)) }))
+    } else if ((m = /^rename\s+([\w.]+)\s+as\s+([\w.]+)$/i.exec(s))) {
+      const [, from, to] = m
+      rows = rows.map((r) => {
+        const next: LabRow = {}
+        for (const [k, v] of Object.entries(r)) next[k === from ? to : k] = v
+        return next
+      })
+    } else if ((m = /^dedup\s+([\w.]+)$/i.exec(s))) {
       const seen = new Set<string>()
       rows = rows.filter((r) => { const k = String(r[m![1]] ?? ''); if (seen.has(k)) return false; seen.add(k); return true })
     } else if ((m = /^table\s+(.+)$/i.exec(s))) {
       const cols = m[1].split(/[,\s]+/).map((c) => c.trim()).filter(Boolean)
       rows = rows.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? ''])))
-    } else return fail(`Unsupported SPL stage: "${s}". Supported: stats count by, where, sort, head, dedup, table.`)
+    } else return fail(`Unsupported SPL stage: "${s}". Supported: stats count by, top, where, sort, head, tail, dedup, rename, table.`)
   }
   return ok(rows)
 }
@@ -520,14 +537,32 @@ export function runKql(query: string, dataset: LabDataset): RunResult {
       const r = kqlWhere(rows, s.replace(/^where\s+/i, ''))
       if (typeof r === 'string') return fail(r)
       rows = r
-    } else if ((m = /^summarize\s+count\(\)\s+by\s+([\w.]+)$/i.exec(s))) {
-      rows = statsBy(rows, m[1]).map((r) => ({ [m![1]]: r[m![1]], count_: r.count }))
-    } else if ((m = /^sort\s+by\s+([\w.]+)(\s+(desc|asc))?$/i.exec(s))) {
+    } else if ((m = /^summarize\s+(?:([\w.]+)\s*=\s*)?count\(\)\s+by\s+([\w.]+)$/i.exec(s))) {
+      const alias = m[1] ?? 'count_'
+      const field = m[2]
+      rows = statsBy(rows, field).map((r) => ({ [field]: r[field], [alias]: r.count }))
+    } else if ((m = /^(?:sort|order)\s+by\s+([\w.]+)(\s+(desc|asc))?$/i.exec(s))) {
       const dir = (m[3] ?? 'desc').toLowerCase() === 'desc' ? -1 : 1
       const f = m[1]
       rows = [...rows].sort((a, b) => dir * (Number(a[f]) - Number(b[f]) || String(a[f]).localeCompare(String(b[f]))))
+    } else if ((m = /^top\s+(\d+)\s+by\s+([\w.]+)(\s+(desc|asc))?$/i.exec(s))) {
+      const n = Number(m[1])
+      const f = m[2]
+      const dir = (m[4] ?? 'desc').toLowerCase() === 'desc' ? -1 : 1
+      rows = [...rows]
+        .sort((a, b) => dir * (Number(a[f]) - Number(b[f]) || String(a[f]).localeCompare(String(b[f]))))
+        .slice(0, Math.max(0, n))
     } else if ((m = /^(take|limit)\s+(\d+)$/i.exec(s))) rows = rows.slice(0, Number(m[2]))
-    else if ((m = /^project\s+(.+)$/i.exec(s))) {
+    else if ((m = /^extend\s+([\w.]+)\s*=\s*(.+)$/i.exec(s))) {
+      const col = m[1]
+      const rawExpr = m[2].trim()
+      const isQuoted = /^["'].*["']$/.test(rawExpr)
+      const isNum = /^-?\d+(?:\.\d+)?$/.test(rawExpr)
+      rows = rows.map((r) => ({
+        ...r,
+        [col]: isQuoted ? stripQuotes(rawExpr) : isNum ? Number(rawExpr) : (r[rawExpr] ?? rawExpr),
+      }))
+    } else if ((m = /^project\s+(.+)$/i.exec(s))) {
       const cols = m[1].split(',').map((c) => c.trim()).filter(Boolean)
       rows = rows.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? ''])))
     } else if ((m = /^distinct\s+([\w.]+)$/i.exec(s))) {
@@ -535,7 +570,7 @@ export function runKql(query: string, dataset: LabDataset): RunResult {
       rows = rows.filter((r) => { const k = String(r[m![1]] ?? ''); if (seen.has(k)) return false; seen.add(k); return true })
         .map((r) => ({ [m![1]]: r[m![1]] }))
     } else if (/^count$/i.test(s)) rows = [{ Count: rows.length }]
-    else return fail(`Unsupported KQL operator: "${s}". Supported: where, summarize count() by, sort by, take, project, distinct, count.`)
+    else return fail(`Unsupported KQL operator: "${s}". Supported: where, summarize [alias=]count() by, sort/order by, top N by, take/limit, extend, project, distinct, count.`)
   }
   return ok(rows)
 }

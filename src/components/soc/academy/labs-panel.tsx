@@ -21,8 +21,8 @@ import { cn } from '@/lib/utils'
 import { ArtifactPackRunner, ArtifactPacksSection, loadPackBest } from './artifact-packs-panel'
 import { Panel } from '../bits'
 import {
-  Award, CheckCircle2, ChevronLeft, Clock, FlaskConical, Lightbulb,
-  Play, Send, ShieldAlert, TerminalSquare, XCircle,
+  Award, CheckCircle2, ChevronLeft, Clock, Copy, FlaskConical, Lightbulb,
+  Play, RotateCcw, Send, ShieldAlert, TerminalSquare, XCircle,
 } from 'lucide-react'
 
 interface GradeResponse {
@@ -52,31 +52,60 @@ function saveBest(id: string, score: number) {
 }
 
 async function postLabs(body: Record<string, unknown>, guideMode: string): Promise<GradeResponse> {
-  const res = await fetch('/api/soc/academy/labs', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-btd-guide-mode': guideMode },
-    body: JSON.stringify(body),
-  })
-  return (await res.json()) as GradeResponse
+  try {
+    const res = await fetch('/api/soc/academy/labs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-btd-guide-mode': guideMode },
+      body: JSON.stringify(body),
+    })
+    const data = (await res.json()) as Partial<GradeResponse>
+    return {
+      ok: Boolean(res.ok && data.ok),
+      error: data.error ?? (!res.ok ? `Lab server returned HTTP ${res.status}.` : undefined),
+      score: Number(data.score ?? 0),
+      passed: Boolean(data.passed),
+      checks: Array.isArray(data.checks) ? data.checks : [],
+      feedback: String(data.feedback ?? data.error ?? 'No response from grading service.'),
+      feedbackSource: String(data.feedbackSource ?? 'system'),
+      guideOff: data.guideOff,
+      integrity: data.integrity,
+      certGate: data.certGate,
+      aiJudge: data.aiJudge,
+    }
+  } catch {
+    return {
+      ok: false,
+      error: 'Network error reaching the grading service. Your work is still in the editor — retry in a moment.',
+      score: 0,
+      passed: false,
+      checks: [],
+      feedback: 'Network error reaching the grading service. Your work is still in the editor — retry in a moment.',
+      feedbackSource: 'offline',
+    }
+  }
 }
 
 function ResultTable({ run }: { run: RunResult }) {
-  if (!run.ok) return <p className="rounded-lg border border-sd-line bg-sd-base/60 px-3 py-2 font-mono text-[12px] text-sd-sec">{run.error}</p>
-  if (!run.rows.length) return <p className="font-mono text-[12px] text-sd-sec-mid">0 results — the query ran, nothing matched. Loosen a filter.</p>
-  const cols = run.columns.slice(0, 6)
+  if (!run.ok) return <p className="rounded-lg border border-sd-sevcrit-btn-soft/30 bg-sd-base/60 px-3 py-2 font-mono text-[12px] text-sd-sevcrit">{run.error}</p>
+  if (!run.rows.length) return <p className="rounded-lg border border-sd-line bg-sd-base/40 px-3 py-2 font-mono text-[12px] text-sd-sec-mid">0 results — the query ran cleanly, nothing matched. Loosen a filter or click a column chip above to verify field names.</p>
+  const cols = run.columns.slice(0, 10)
   return (
     <div className="overflow-x-auto rounded-lg border border-sd-line">
+      <div className="flex items-center justify-between border-b border-sd-line bg-sd-surface2/40 px-2.5 py-1 font-mono text-[10.5px] text-sd-sec-mid">
+        <span>{run.rows.length} row{run.rows.length === 1 ? '' : 's'} · {run.columns.length} column{run.columns.length === 1 ? '' : 's'}</span>
+        {run.columns.length > cols.length ? <span>Showing first {cols.length} cols</span> : null}
+      </div>
       <table className="w-full text-left font-mono text-[11px]">
-        <thead><tr className="border-b border-sd-line bg-sd-base/60">{cols.map((c) => <th key={c} className="px-2.5 py-1.5 font-semibold text-sd-sec">{c}</th>)}</tr></thead>
+        <thead><tr className="border-b border-sd-line bg-sd-base/60">{cols.map((c) => <th key={c} className="whitespace-nowrap px-2.5 py-1.5 font-semibold text-sd-sec">{c}</th>)}</tr></thead>
         <tbody>
-          {run.rows.slice(0, 25).map((r, i) => (
-            <tr key={i} className="border-b border-sd-line/50 last:border-0">
+          {run.rows.slice(0, 40).map((r, i) => (
+            <tr key={i} className="border-b border-sd-line/50 last:border-0 hover:bg-sd-surface2/30">
               {cols.map((c) => <td key={c} className="max-w-[280px] truncate px-2.5 py-1.5 text-sd-ink-2" title={String(r[c] ?? '')}>{String(r[c] ?? '')}</td>)}
             </tr>
           ))}
         </tbody>
       </table>
-      {run.rows.length > 25 ? <p className="px-2.5 py-1.5 text-[11px] text-sd-sec-mid">Showing 25 of {run.rows.length} rows.</p> : null}
+      {run.rows.length > 40 ? <p className="px-2.5 py-1.5 text-[11px] text-sd-sec-mid">Showing 40 of {run.rows.length} rows — narrow with filters or add take/head.</p> : null}
     </div>
   )
 }
@@ -120,25 +149,64 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
   const [findings, setFindings] = useState('')
   const [run, setRun] = useState<RunResult | null>(null)
   const [transpiled, setTranspiled] = useState<{ label: string; text: string } | null>(null)
+  const [copiedTranspiled, setCopiedTranspiled] = useState(false)
   const [grade, setGrade] = useState<GradeResponse | null>(null)
   const [busy, setBusy] = useState(false)
   const [hints, setHints] = useState<string[]>([])
+  const [hintBusy, setHintBusy] = useState(false)
   const [vm, setVm] = useState<VmState>({ cwd: '/home/analyst', history: [] })
+  const [histIdx, setHistIdx] = useState<number | null>(null)
   const [termLines, setTermLines] = useState<string[]>(['BlueTeamDeck lab VM (simulated). Type "help". Evidence is under /cases.'])
   const [termCmd, setTermCmd] = useState('')
   const termRef = useRef<HTMLDivElement>(null)
   const dataset = LAB_DATASETS[lab.datasetId]
+  const schemaCols = useMemo(() => (dataset?.rows[0] ? Object.keys(dataset.rows[0]) : []), [dataset])
+  const opSnippets = useMemo(() => {
+    if (lab.tool === 'kql') return ['| where ', '| summarize cnt = count() by ', '| top 10 by ', '| order by ', '| extend ', '| project ', '| distinct ', '| take 10']
+    if (lab.tool === 'spl') return ['| where ', '| stats count by ', '| top 10 ', '| sort - ', '| head 10', '| tail 10', '| dedup ', '| rename ', '| table ']
+    if (lab.tool === 'pcap') return ['&& ', '|| ', 'contains ', '== ', '!']
+    return []
+  }, [lab.tool])
 
   useEffect(() => { termRef.current?.scrollTo({ top: termRef.current.scrollHeight }) }, [termLines])
+
+  const insertSnippet = (snippet: string) => {
+    setInput((prev) => {
+      if (!prev.trim()) return snippet.trimStart()
+      const sep = snippet.startsWith('|') ? ' ' : (prev.endsWith(' ') || prev.endsWith('\n') ? '' : ' ')
+      return `${prev}${sep}${snippet}`
+    })
+  }
+
+  const execQuery = () => setRun(runLabTool(lab.tool, input, lab.datasetId))
 
   const execTerm = () => {
     const cmd = termCmd.trim()
     if (!cmd) return
     const r = runShell(cmd, vm)
     setVm(r.state)
+    setHistIdx(null)
     setTermLines((lines) => r.clear ? [] : [...lines, `analyst@lab-vm:${vm.cwd}$ ${cmd}`, ...(r.output ? [r.output] : [])])
     setInput((prev) => (prev.trim() ? `${prev.trim()}\n${cmd}` : cmd))
     setTermCmd('')
+  }
+
+  const onTermKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') { execTerm(); return }
+    const hist = vm.history
+    if (!hist.length) return
+    if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      const next = histIdx === null ? hist.length - 1 : Math.max(0, histIdx - 1)
+      setHistIdx(next)
+      setTermCmd(hist[next] ?? '')
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      if (histIdx === null) return
+      const next = histIdx + 1
+      if (next >= hist.length) { setHistIdx(null); setTermCmd('') }
+      else { setHistIdx(next); setTermCmd(hist[next] ?? '') }
+    }
   }
 
   const submit = async () => {
@@ -154,13 +222,18 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
   }
 
   const nextHint = async () => {
-    const res = await fetch('/api/soc/academy/labs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-btd-guide-mode': guideMode },
-      body: JSON.stringify({ action: 'hint', labId: lab.id, hintIndex: hints.length }),
-    })
-    const data = (await res.json()) as { ok: boolean; hint?: string; error?: string }
-    setHints((h) => [...h, data.ok && data.hint ? data.hint : (data.error ?? 'No hint available.')])
+    setHintBusy(true)
+    try {
+      const res = await fetch('/api/soc/academy/labs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-btd-guide-mode': guideMode },
+        body: JSON.stringify({ action: 'hint', labId: lab.id, hintIndex: hints.length }),
+      })
+      const data = (await res.json()) as { ok: boolean; hint?: string; error?: string }
+      setHints((h) => [...h, data.ok && data.hint ? data.hint : (data.error ?? `Hint request failed (HTTP ${res.status}).`)])
+    } catch {
+      setHints((h) => [...h, 'Network error fetching hint — try again in a moment.'])
+    } finally { setHintBusy(false) }
   }
 
   return (
@@ -192,8 +265,8 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
                 </p>
               ))}
               {hints.length < 3 ? (
-                <button onClick={() => void nextHint()} className="flex items-center gap-1.5 rounded-lg border border-sd-line px-3 py-1.5 text-[12px] font-semibold text-sd-ink hover:border-sd-cobalt/60">
-                  <Lightbulb className="h-3.5 w-3.5 text-sd-cobalt-text" /> {hints.length ? 'Next hint' : 'Get a hint'}
+                <button disabled={hintBusy} onClick={() => void nextHint()} className="flex items-center gap-1.5 rounded-lg border border-sd-line px-3 py-1.5 text-[12px] font-semibold text-sd-ink hover:border-sd-cobalt/60 disabled:opacity-50">
+                  <Lightbulb className="h-3.5 w-3.5 text-sd-cobalt-text" /> {hintBusy ? 'Loading hint…' : hints.length ? 'Next hint' : 'Get a hint'}
                 </button>
               ) : null}
             </div>
@@ -210,37 +283,80 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
             <span className="flex items-center font-mono text-[12px] text-sd-sec-mid">{vm.cwd}$</span>
             <input
               value={termCmd} onChange={(e) => setTermCmd(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') execTerm() }}
-              placeholder="ls /cases" aria-label="Terminal command"
+              onKeyDown={onTermKey}
+              placeholder="ls /cases (↑/↓ for history)" aria-label="Terminal command"
               className="min-w-0 flex-1 rounded-lg border border-sd-line bg-sd-surface px-3 py-2 font-mono text-[12.5px] text-sd-ink outline-none focus:border-sd-cobalt/60"
             />
             <button onClick={execTerm} className="flex items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-3 py-2 text-[12px] font-semibold text-sd-on-cobalt">
               <TerminalSquare className="h-4 w-4" /> Run
             </button>
           </div>
-          <p className="mt-2 text-[11.5px] text-sd-sec-mid">Commands you run are collected below as your submission transcript — edit it before submitting if needed.</p>
+          <p className="mt-2 text-[11.5px] text-sd-sec-mid">Commands you run are collected below as your submission transcript — use ↑/↓ for command history and edit before submitting if needed.</p>
         </Panel>
       ) : null}
 
       <Panel title={isShell ? 'Submission transcript' : 'Your query / rule'}>
+        {!isShell && schemaCols.length ? (
+          <div className="mb-2 flex flex-wrap items-center gap-1">
+            <span className="mr-1 font-mono text-[10px] font-bold uppercase tracking-wide text-sd-sec-dim">Columns:</span>
+            {schemaCols.map((col) => (
+              <button
+                key={col} type="button" onClick={() => insertSnippet(col)}
+                className="rounded border border-sd-line bg-sd-base/60 px-1.5 py-0.5 font-mono text-[10.5px] text-sd-sec hover:border-sd-cobalt/50 hover:text-sd-ink"
+                title={`Insert column "${col}"`}
+              >
+                {col}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {opSnippets.length ? (
+          <div className="mb-2 flex flex-wrap items-center gap-1">
+            <span className="mr-1 font-mono text-[10px] font-bold uppercase tracking-wide text-sd-sec-dim">Operators:</span>
+            {opSnippets.map((op) => (
+              <button
+                key={op} type="button" onClick={() => insertSnippet(op)}
+                className="rounded border border-sd-cobalt/30 bg-sd-cobalt/5 px-1.5 py-0.5 font-mono text-[10.5px] text-sd-cobalt-text hover:bg-sd-cobalt/15"
+                title={`Insert "${op.trim()}"`}
+              >
+                {op.trim()}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <textarea
-          value={input} onChange={(e) => setInput(e.target.value)} rows={isShell ? 5 : 8} spellCheck={false}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !isShell) { e.preventDefault(); execQuery() } }}
+          rows={isShell ? 5 : 8} spellCheck={false}
           aria-label="Lab submission"
           className="w-full rounded-lg border border-sd-line bg-sd-surface px-3 py-2 font-mono text-[12.5px] leading-relaxed text-sd-ink outline-none focus:border-sd-cobalt/60"
         />
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setRun(runLabTool(lab.tool, input, lab.datasetId))}
+            onClick={execQuery}
             className="flex items-center gap-1.5 rounded-lg border border-sd-line px-3 py-2 text-[12px] font-semibold text-sd-ink hover:border-sd-cobalt/60"
           >
             <Play className="h-4 w-4 text-sd-cobalt-text" /> Run in lab VM
+            {!isShell ? <span className="ml-1 hidden font-mono text-[10px] text-sd-sec-dim sm:inline">Ctrl+Enter</span> : null}
           </button>
+          {!guideOff && lab.starter ? (
+            <button
+              type="button"
+              onClick={() => { setInput(lab.starter); setRun(null) }}
+              className="flex items-center gap-1 rounded-lg border border-sd-line px-2.5 py-2 text-[12px] font-semibold text-sd-sec hover:border-sd-cobalt/60 hover:text-sd-ink"
+              title="Restore the starter template"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Reset starter
+            </button>
+          ) : null}
           {lab.tool === 'sigma' ? (
             <>
               <button
                 type="button"
                 onClick={() => {
                   const res = convertSigmaToQuery(input, 'spl')
+                  setCopiedTranspiled(false)
                   setTranspiled({ label: 'Transpiled Splunk SPL', text: res.ok ? res.query : res.error })
                 }}
                 className="rounded-lg border border-sd-line px-3 py-2 text-[12px] font-semibold text-sd-sec hover:border-sd-cobalt/60 hover:text-sd-ink"
@@ -251,6 +367,7 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
                 type="button"
                 onClick={() => {
                   const res = convertSigmaToQuery(input, 'kql')
+                  setCopiedTranspiled(false)
                   setTranspiled({ label: 'Transpiled Sentinel KQL', text: res.ok ? res.query : res.error })
                 }}
                 className="rounded-lg border border-sd-line px-3 py-2 text-[12px] font-semibold text-sd-sec hover:border-sd-cobalt/60 hover:text-sd-ink"
@@ -264,7 +381,19 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
           <div className="mt-3 rounded-lg border border-sd-line bg-sd-base/60 p-3">
             <div className="mb-1 flex items-center justify-between gap-2">
               <span className="font-mono text-[10.5px] font-bold uppercase tracking-wide text-sd-cobalt-text">{transpiled.label}</span>
-              <button type="button" onClick={() => setTranspiled(null)} className="text-[11px] text-sd-sec-mid hover:text-sd-ink">Hide</button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(transpiled.text)
+                    setCopiedTranspiled(true)
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-sd-sec hover:text-sd-ink"
+                >
+                  <Copy className="h-3 w-3" /> {copiedTranspiled ? 'Copied' : 'Copy'}
+                </button>
+                <button type="button" onClick={() => setTranspiled(null)} className="text-[11px] text-sd-sec-mid hover:text-sd-ink">Hide</button>
+              </div>
             </div>
             <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed text-sd-ink-2">{transpiled.text}</pre>
           </div>
@@ -318,7 +447,9 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
       const data = (await res.json()) as { ok: boolean; attemptToken?: string; deadlineAt?: number; error?: string }
       if (data.ok && data.attemptToken && data.deadlineAt) {
         setAttemptToken(data.attemptToken); setDeadlineAt(data.deadlineAt); setCertMode(true); setGrade(null)
-      } else setAttemptError(data.error ?? 'Could not start the timed attempt.')
+      } else setAttemptError(data.error ?? `Could not start the timed attempt (HTTP ${res.status}).`)
+    } catch {
+      setAttemptError('Network error starting timed attempt — retry in a moment.')
     } finally { setBusy(false) }
   }
   const submit = async () => {
@@ -451,7 +582,7 @@ export function AcademyLabsPanel() {
   const pack = ARTIFACT_PACKS.find((p) => p.id === packId)
   if (pack) return <ArtifactPackRunner pack={pack} guideMode={guideMode} onBack={() => { setPackId(null); setPackBest(loadPackBest()) }} />
   const capstone = ACADEMY_CAPSTONES.find((c) => c.id === capstoneId)
-  if (capstone) return <CapstoneRunner capstone={capstone} guideOff={guideOff} guideMode={guideMode} onBack={() => { setCapstoneId(null); setBest(loadBest()) }} />
+  if (capstone) return <CapstoneRunner key={`${capstone.id}:${guideOff}`} capstone={capstone} guideOff={guideOff} guideMode={guideMode} onBack={() => { setCapstoneId(null); setBest(loadBest()) }} />
 
   const totalPackTasks = ARTIFACT_PACKS.reduce((s, p) => s + p.tasks.length, 0)
 
