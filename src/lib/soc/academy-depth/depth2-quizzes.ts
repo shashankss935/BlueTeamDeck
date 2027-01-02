@@ -14,7 +14,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Inconclusive for DNS beyond 14 days; state the blind spot"
     ],
     "answer": 3,
-    "explain": "Negatives only count inside coverage.",
+    "explain": "Negatives only count inside coverage. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Hunt Engineering: Hypothesis, Telemetry Gaps and Negative Results' and weigh which option the evidence pattern supports."
    },
    {
@@ -26,7 +26,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Logs look suspicious in every incident in all cases as a blanket rule"
     ],
     "answer": 0,
-    "explain": "Behaviour + telemetry + window can be refuted.",
+    "explain": "Behaviour + telemetry + window can be refuted. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Hunt Engineering: Hypothesis, Telemetry Gaps and Negative Results' and weigh which option the evidence pattern supports."
    },
    {
@@ -38,7 +38,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Only on Fridays without evidence in every incident"
     ],
     "answer": 1,
-    "explain": "FP economics gate detection conversion.",
+    "explain": "FP economics gate detection conversion. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Hunt Engineering: Hypothesis, Telemetry Gaps and Negative Results' and weigh which option the evidence pattern supports."
    },
    {
@@ -50,7 +50,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Screenshot immediately on title alone"
     ],
     "answer": 2,
-    "explain": "Reproducibility makes negatives findings.",
+    "explain": "Reproducibility makes negatives findings. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Hunt Engineering: Hypothesis, Telemetry Gaps and Negative Results' and weigh which option the evidence pattern supports."
    },
    {
@@ -62,7 +62,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "When it changes scope, containment or detection"
     ],
     "answer": 3,
-    "explain": "Pivots serve decisions.",
+    "explain": "Pivots serve decisions. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Hunt Engineering: Hypothesis, Telemetry Gaps and Negative Results' and weigh which option the evidence pattern supports."
    }
   ]
@@ -79,7 +79,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Is persistence eradicated and backup integrity proven?"
     ],
     "answer": 3,
-    "explain": "Restore into compromise re-encrypts.",
+    "explain": "Restore into compromise re-encrypts. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Ransomware DFIR: Encryption Timeline, Shadow Copies and Recovery Decisions' and weigh which option the evidence pattern supports."
    },
    {
@@ -91,7 +91,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "User error with no checks estate-wide"
     ],
     "answer": 0,
-    "explain": "Shadow deletion is ransomware staging.",
+    "explain": "Shadow deletion is ransomware staging. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Ransomware DFIR: Encryption Timeline, Shadow Copies and Recovery Decisions' and weigh which option the evidence pattern supports."
    },
    {
@@ -103,7 +103,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "RPO is zero in every incident in all cases"
     ],
     "answer": 1,
-    "explain": "Only restore tests prove recovery.",
+    "explain": "Only restore tests prove recovery. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Ransomware DFIR: Encryption Timeline, Shadow Copies and Recovery Decisions' and weigh which option the evidence pattern supports."
    },
    {
@@ -115,7 +115,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Hide exfiltration proof without evidence in every incident"
     ],
     "answer": 2,
-    "explain": "Decisions sit with executives/counsel/insurers.",
+    "explain": "Decisions sit with executives/counsel/insurers. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Ransomware DFIR: Encryption Timeline, Shadow Copies and Recovery Decisions' and weigh which option the evidence pattern supports."
    },
    {
@@ -127,7 +127,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Data-loss window between last clean backup and incident"
     ],
     "answer": 3,
-    "explain": "RPO is acceptable data loss.",
+    "explain": "RPO is acceptable data loss. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Ransomware DFIR: Encryption Timeline, Shadow Copies and Recovery Decisions' and weigh which option the evidence pattern supports."
    }
   ]
@@ -144,7 +144,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Original login identity across sudo/su"
     ],
     "answer": 3,
-    "explain": "auid attributes root actions to a login.",
+    "explain": "auid attributes root actions to a login. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Linux DFIR: Journal, Auditd, Cron and SSH Persistence' and weigh which option the evidence pattern supports."
    },
    {
@@ -156,7 +156,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "A detection with no checks estate-wide immediately"
     ],
     "answer": 0,
-    "explain": "Persistence is a catalogue.",
+    "explain": "Persistence is a catalogue. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Linux DFIR: Journal, Auditd, Cron and SSH Persistence' and weigh which option the evidence pattern supports."
    },
    {
@@ -168,7 +168,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Attacker was root as a blanket rule with no checks"
     ],
     "answer": 1,
-    "explain": "Use auditd/journal instead.",
+    "explain": "Use auditd/journal instead. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Linux DFIR: Journal, Auditd, Cron and SSH Persistence' and weigh which option the evidence pattern supports."
    },
    {
@@ -180,7 +180,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Delete logs on title alone"
     ],
     "answer": 2,
-    "explain": "Termination destroys evidence.",
+    "explain": "Termination destroys evidence. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Linux DFIR: Journal, Auditd, Cron and SSH Persistence' and weigh which option the evidence pattern supports."
    },
    {
@@ -192,7 +192,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Possible key-based persistence — scope fleet-wide"
     ],
     "answer": 3,
-    "explain": "Correlate fingerprint and account.",
+    "explain": "Correlate fingerprint and account. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Linux DFIR: Journal, Auditd, Cron and SSH Persistence' and weigh which option the evidence pattern supports."
    }
   ]
@@ -209,7 +209,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Wait for expiry in all cases"
     ],
     "answer": 1,
-    "explain": "Stolen cookies survive password resets.",
+    "explain": "Stolen cookies survive password resets. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Entra ID Protection: Risk, Conditional Access Evaluation and Token Replay' and weigh which option the evidence pattern supports."
    },
    {
@@ -221,7 +221,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Disable CA on title alone without evidence"
     ],
     "answer": 2,
-    "explain": "Risk combines with outcome.",
+    "explain": "Risk combines with outcome. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Entra ID Protection: Risk, Conditional Access Evaluation and Token Replay' and weigh which option the evidence pattern supports."
    },
    {
@@ -233,7 +233,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "It bypasses MFA/CA richness"
     ],
     "answer": 3,
-    "explain": "Block legacy authentication.",
+    "explain": "Block legacy authentication. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Entra ID Protection: Risk, Conditional Access Evaluation and Token Replay' and weigh which option the evidence pattern supports."
    },
    {
@@ -245,7 +245,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Device serial in all cases as a blanket rule"
     ],
     "answer": 0,
-    "explain": "Read evaluation for bypass analysis.",
+    "explain": "Read evaluation for bypass analysis. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Entra ID Protection: Risk, Conditional Access Evaluation and Token Replay' and weigh which option the evidence pattern supports."
    },
    {
@@ -257,7 +257,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "CA exemption forever in every incident in all cases"
     ],
     "answer": 1,
-    "explain": "Exclusions are attack targets.",
+    "explain": "Exclusions are attack targets. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Entra ID Protection: Risk, Conditional Access Evaluation and Token Replay' and weigh which option the evidence pattern supports."
    }
   ]
@@ -274,7 +274,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "GuardDuty action estate-wide"
     ],
     "answer": 1,
-    "explain": "Logging tampering signals compromise.",
+    "explain": "Logging tampering signals compromise. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'AWS Control Plane: CloudTrail, IAM Persistence and GuardDuty Triage' and weigh which option the evidence pattern supports."
    },
    {
@@ -286,7 +286,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Compliance in all cases as a blanket rule"
     ],
     "answer": 2,
-    "explain": "Persistence catalogue required.",
+    "explain": "Persistence catalogue required. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'AWS Control Plane: CloudTrail, IAM Persistence and GuardDuty Triage' and weigh which option the evidence pattern supports."
    },
    {
@@ -298,7 +298,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Potential exfiltration channel"
     ],
     "answer": 3,
-    "explain": "Sharing moves data without hosts.",
+    "explain": "Sharing moves data without hosts. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'AWS Control Plane: CloudTrail, IAM Persistence and GuardDuty Triage' and weigh which option the evidence pattern supports."
    },
    {
@@ -310,7 +310,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Payment with no checks estate-wide immediately"
     ],
     "answer": 0,
-    "explain": "Findings are leads.",
+    "explain": "Findings are leads. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'AWS Control Plane: CloudTrail, IAM Persistence and GuardDuty Triage' and weigh which option the evidence pattern supports."
    },
    {
@@ -322,7 +322,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Billing data in all cases as a blanket rule"
     ],
     "answer": 1,
-    "explain": "Attribution survives containment.",
+    "explain": "Attribution survives containment. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'AWS Control Plane: CloudTrail, IAM Persistence and GuardDuty Triage' and weigh which option the evidence pattern supports."
    }
   ]
@@ -339,7 +339,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Health checks in every incident in all cases"
     ],
     "answer": 1,
-    "explain": "IR-relevant verbs.",
+    "explain": "IR-relevant verbs. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Kubernetes and Container IR: Audit Logs, Image Provenance and Runtime Escape' and weigh which option the evidence pattern supports."
    },
    {
@@ -351,7 +351,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Safe image without evidence in every incident"
     ],
     "answer": 2,
-    "explain": "Provenance needs digest.",
+    "explain": "Provenance needs digest. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Kubernetes and Container IR: Audit Logs, Image Provenance and Runtime Escape' and weigh which option the evidence pattern supports."
    },
    {
@@ -363,7 +363,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Node escape"
     ],
     "answer": 3,
-    "explain": "Escape configuration.",
+    "explain": "Escape configuration. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Kubernetes and Container IR: Audit Logs, Image Provenance and Runtime Escape' and weigh which option the evidence pattern supports."
    },
    {
@@ -375,7 +375,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Node estate-wide immediately"
     ],
     "answer": 0,
-    "explain": "Preserve before evict.",
+    "explain": "Preserve before evict. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Kubernetes and Container IR: Audit Logs, Image Provenance and Runtime Escape' and weigh which option the evidence pattern supports."
    },
    {
@@ -387,7 +387,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Secrets only in all cases"
     ],
     "answer": 1,
-    "explain": "Metadata pivot escalates.",
+    "explain": "Metadata pivot escalates. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Kubernetes and Container IR: Audit Logs, Image Provenance and Runtime Escape' and weigh which option the evidence pattern supports."
    }
   ]
@@ -404,7 +404,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Benign lookalikes do not fire"
     ],
     "answer": 3,
-    "explain": "Precision needs negatives.",
+    "explain": "Precision needs negatives. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Detection-as-Code: Sigma Lifecycle, Tests and CI Gates' and weigh which option the evidence pattern supports."
    },
    {
@@ -416,7 +416,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Licence cost without evidence"
     ],
     "answer": 0,
-    "explain": "Promote on evidence.",
+    "explain": "Promote on evidence. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Detection-as-Code: Sigma Lifecycle, Tests and CI Gates' and weigh which option the evidence pattern supports."
    },
    {
@@ -428,7 +428,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Alert more with no checks estate-wide"
     ],
     "answer": 1,
-    "explain": "Ownership is lifecycle.",
+    "explain": "Ownership is lifecycle. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Detection-as-Code: Sigma Lifecycle, Tests and CI Gates' and weigh which option the evidence pattern supports."
    },
    {
@@ -440,7 +440,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Colour in every incident in all cases"
     ],
     "answer": 2,
-    "explain": "Converted logic must match.",
+    "explain": "Converted logic must match. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Detection-as-Code: Sigma Lifecycle, Tests and CI Gates' and weigh which option the evidence pattern supports."
    },
    {
@@ -452,7 +452,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "False coverage maps"
     ],
     "answer": 3,
-    "explain": "Retire or rework.",
+    "explain": "Retire or rework. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Detection-as-Code: Sigma Lifecycle, Tests and CI Gates' and weigh which option the evidence pattern supports."
    }
   ]
@@ -469,7 +469,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Encoded-command detection"
     ],
     "answer": 3,
-    "explain": "Fields decide coverage.",
+    "explain": "Fields decide coverage. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Telemetry Engineering: Coverage, Cost and Data Quality' and weigh which option the evidence pattern supports."
    },
    {
@@ -481,7 +481,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Normal estate-wide immediately on title alone"
     ],
     "answer": 0,
-    "explain": "Outages blind the SOC.",
+    "explain": "Outages blind the SOC. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Telemetry Engineering: Coverage, Cost and Data Quality' and weigh which option the evidence pattern supports."
    },
    {
@@ -493,7 +493,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Safety with no checks estate-wide immediately"
     ],
     "answer": 1,
-    "explain": "Retention from threat model.",
+    "explain": "Retention from threat model. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Telemetry Engineering: Coverage, Cost and Data Quality' and weigh which option the evidence pattern supports."
    },
    {
@@ -505,7 +505,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Testing as a blanket rule with no checks"
     ],
     "answer": 2,
-    "explain": "Document and bound exclusions.",
+    "explain": "Document and bound exclusions. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Telemetry Engineering: Coverage, Cost and Data Quality' and weigh which option the evidence pattern supports."
    },
    {
@@ -517,7 +517,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Detection bugs"
     ],
     "answer": 3,
-    "explain": "Test parsers in CI.",
+    "explain": "Test parsers in CI. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Telemetry Engineering: Coverage, Cost and Data Quality' and weigh which option the evidence pattern supports."
    }
   ]
@@ -534,7 +534,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Failed end-to-end validation"
     ],
     "answer": 3,
-    "explain": "Routing is part of detection.",
+    "explain": "Routing is part of detection. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Efficacy: Purple-Team Validation, False-Positive Economics and Tuning' and weigh which option the evidence pattern supports."
    },
    {
@@ -546,7 +546,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Severity colour without evidence in every incident"
     ],
     "answer": 0,
-    "explain": "Analyst minutes are currency.",
+    "explain": "Analyst minutes are currency. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Efficacy: Purple-Team Validation, False-Positive Economics and Tuning' and weigh which option the evidence pattern supports."
    },
    {
@@ -558,7 +558,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Speed with no checks"
     ],
     "answer": 1,
-    "explain": "Narrow, signed, expiring.",
+    "explain": "Narrow, signed, expiring. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Efficacy: Purple-Team Validation, False-Positive Economics and Tuning' and weigh which option the evidence pattern supports."
    },
    {
@@ -570,7 +570,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Ingestion in all cases as a blanket rule"
     ],
     "answer": 2,
-    "explain": "Parser changes break rules.",
+    "explain": "Parser changes break rules. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Efficacy: Purple-Team Validation, False-Positive Economics and Tuning' and weigh which option the evidence pattern supports."
    },
    {
@@ -582,7 +582,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Weekly tuning backlog"
     ],
     "answer": 3,
-    "explain": "Close the loop.",
+    "explain": "Close the loop. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Efficacy: Purple-Team Validation, False-Positive Economics and Tuning' and weigh which option the evidence pattern supports."
    }
   ]
@@ -599,7 +599,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Least inconsistent evidence"
     ],
     "answer": 3,
-    "explain": "Disconfirmation is the engine.",
+    "explain": "Disconfirmation is the engine. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Structured Analysis: ACH, Key Assumptions and Bias Control' and weigh which option the evidence pattern supports."
    },
    {
@@ -611,7 +611,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Replaces evidence immediately on title alone"
     ],
     "answer": 0,
-    "explain": "Hidden assumptions cause confident errors.",
+    "explain": "Hidden assumptions cause confident errors. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Structured Analysis: ACH, Key Assumptions and Bias Control' and weigh which option the evidence pattern supports."
    },
    {
@@ -623,7 +623,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Forbidden estate-wide immediately on title alone"
     ],
     "answer": 1,
-    "explain": "Calibrated language matters.",
+    "explain": "Calibrated language matters. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Structured Analysis: ACH, Key Assumptions and Bias Control' and weigh which option the evidence pattern supports."
    },
    {
@@ -635,7 +635,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Base rates in all cases as a blanket rule"
     ],
     "answer": 2,
-    "explain": "Seek disconfirming evidence.",
+    "explain": "Seek disconfirming evidence. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Structured Analysis: ACH, Key Assumptions and Bias Control' and weigh which option the evidence pattern supports."
    },
    {
@@ -647,7 +647,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "The decision, deadline and audience"
     ],
     "answer": 3,
-    "explain": "No decision, no value.",
+    "explain": "No decision, no value. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Structured Analysis: ACH, Key Assumptions and Bias Control' and weigh which option the evidence pattern supports."
    }
   ]
@@ -664,7 +664,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Weak — clusters innocents"
     ],
     "answer": 3,
-    "explain": "Weight by rarity.",
+    "explain": "Weight by rarity. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Infrastructure Pivoting: Certificates, DNS History and Clustering' and weigh which option the evidence pattern supports."
    },
    {
@@ -676,7 +676,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Replace DNS in every incident in all cases"
     ],
     "answer": 0,
-    "explain": "Early warning.",
+    "explain": "Early warning. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Infrastructure Pivoting: Certificates, DNS History and Clustering' and weigh which option the evidence pattern supports."
    },
    {
@@ -688,7 +688,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Content immediately on title alone"
     ],
     "answer": 1,
-    "explain": "History tells the story.",
+    "explain": "History tells the story. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Infrastructure Pivoting: Certificates, DNS History and Clustering' and weigh which option the evidence pattern supports."
    },
    {
@@ -700,7 +700,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Actor name with no checks estate-wide"
     ],
     "answer": 2,
-    "explain": "Merge/split as evidence changes.",
+    "explain": "Merge/split as evidence changes. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Infrastructure Pivoting: Certificates, DNS History and Clustering' and weigh which option the evidence pattern supports."
    },
    {
@@ -712,7 +712,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Sightings to raise/split confidence"
     ],
     "answer": 3,
-    "explain": "Operationalise with feedback.",
+    "explain": "Operationalise with feedback. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Infrastructure Pivoting: Certificates, DNS History and Clustering' and weigh which option the evidence pattern supports."
    }
   ]
@@ -729,7 +729,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Not necessarily same affiliate"
     ],
     "answer": 3,
-    "explain": "Track TTPs/infrastructure.",
+    "explain": "Track TTPs/infrastructure. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Ransomware Ecosystem: Affiliates, Leak Sites and Negotiation Intel Ethics' and weigh which option the evidence pattern supports."
    },
    {
@@ -741,7 +741,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Victim paid in all cases as a blanket rule"
     ],
     "answer": 0,
-    "explain": "Marketing until verified.",
+    "explain": "Marketing until verified. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Ransomware Ecosystem: Affiliates, Leak Sites and Negotiation Intel Ethics' and weigh which option the evidence pattern supports."
    },
    {
@@ -753,7 +753,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Nothing on title alone without evidence"
     ],
     "answer": 1,
-    "explain": "Sector warning value.",
+    "explain": "Sector warning value. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Ransomware Ecosystem: Affiliates, Leak Sites and Negotiation Intel Ethics' and weigh which option the evidence pattern supports."
    },
    {
@@ -765,7 +765,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Contacting actor with no checks estate-wide"
     ],
     "answer": 2,
-    "explain": "Lawful observation only.",
+    "explain": "Lawful observation only. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Ransomware Ecosystem: Affiliates, Leak Sites and Negotiation Intel Ethics' and weigh which option the evidence pattern supports."
    },
    {
@@ -777,7 +777,7 @@ export const DEPTH2_LESSON_QUIZZES: QuizBankEntry[] = [
      "Controls: edge patching, hunts, backup tests"
     ],
     "answer": 3,
-    "explain": "Defensive translation.",
+    "explain": "Defensive translation. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Ransomware Ecosystem: Affiliates, Leak Sites and Negotiation Intel Ethics' and weigh which option the evidence pattern supports."
    }
   ]
@@ -797,7 +797,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Raise severity automatically with no checks estate-wide"
     ],
     "answer": 2,
-    "explain": "Negatives only count inside coverage.",
+    "explain": "Negatives only count inside coverage. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Hunt, Ransomware and Linux DFIR Depth' and weigh which option the evidence pattern supports."
    },
    {
@@ -809,7 +809,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "No — tune first or keep hunt-only with FP estimate"
     ],
     "answer": 3,
-    "explain": "FP economics gate detection conversion.",
+    "explain": "FP economics gate detection conversion. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Hunt, Ransomware and Linux DFIR Depth' and weigh which option the evidence pattern supports."
    },
    {
@@ -821,7 +821,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Reimage everything now in all cases as a blanket rule"
     ],
     "answer": 0,
-    "explain": "Restore into compromise re-encrypts.",
+    "explain": "Restore into compromise re-encrypts. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Hunt, Ransomware and Linux DFIR Depth' and weigh which option the evidence pattern supports."
    },
    {
@@ -833,7 +833,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "RPO is zero on title alone without evidence"
     ],
     "answer": 1,
-    "explain": "Only restore tests prove recovery.",
+    "explain": "Only restore tests prove recovery. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Hunt, Ransomware and Linux DFIR Depth' and weigh which option the evidence pattern supports."
    },
    {
@@ -845,7 +845,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Process name with no checks estate-wide"
     ],
     "answer": 2,
-    "explain": "auid attributes root actions to a login.",
+    "explain": "auid attributes root actions to a login. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Hunt, Ransomware and Linux DFIR Depth' and weigh which option the evidence pattern supports."
    }
   ]
@@ -862,7 +862,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Wait for expiry without evidence"
     ],
     "answer": 0,
-    "explain": "Stolen cookies survive password resets.",
+    "explain": "Stolen cookies survive password resets. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Identity, AWS and Container IR Depth' and weigh which option the evidence pattern supports."
    },
    {
@@ -874,7 +874,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "It logs too much with no checks"
     ],
     "answer": 1,
-    "explain": "Block legacy authentication.",
+    "explain": "Block legacy authentication. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Identity, AWS and Container IR Depth' and weigh which option the evidence pattern supports."
    },
    {
@@ -886,7 +886,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "GuardDuty action on title alone"
     ],
     "answer": 2,
-    "explain": "Logging tampering signals compromise.",
+    "explain": "Logging tampering signals compromise. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Identity, AWS and Container IR Depth' and weigh which option the evidence pattern supports."
    },
    {
@@ -898,7 +898,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Potential exfiltration channel"
     ],
     "answer": 3,
-    "explain": "Sharing moves data without hosts.",
+    "explain": "Sharing moves data without hosts. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Identity, AWS and Container IR Depth' and weigh which option the evidence pattern supports."
    },
    {
@@ -910,7 +910,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Health checks in every incident in all cases"
     ],
     "answer": 0,
-    "explain": "IR-relevant verbs.",
+    "explain": "IR-relevant verbs. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Identity, AWS and Container IR Depth' and weigh which option the evidence pattern supports."
    }
   ]
@@ -927,7 +927,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Conversion works estate-wide"
     ],
     "answer": 2,
-    "explain": "Precision needs negatives.",
+    "explain": "Precision needs negatives. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Detection Engineering Depth: Code, Telemetry, Efficacy' and weigh which option the evidence pattern supports."
    },
    {
@@ -939,7 +939,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Decay when telemetry changes"
     ],
     "answer": 3,
-    "explain": "Ownership is lifecycle.",
+    "explain": "Ownership is lifecycle. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Detection Engineering Depth: Code, Telemetry, Efficacy' and weigh which option the evidence pattern supports."
    },
    {
@@ -951,7 +951,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "File detection immediately"
     ],
     "answer": 0,
-    "explain": "Fields decide coverage.",
+    "explain": "Fields decide coverage. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Detection Engineering Depth: Code, Telemetry, Efficacy' and weigh which option the evidence pattern supports."
    },
    {
@@ -963,7 +963,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Safety as a blanket rule with no checks"
     ],
     "answer": 1,
-    "explain": "Retention from threat model.",
+    "explain": "Retention from threat model. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Detection Engineering Depth: Code, Telemetry, Efficacy' and weigh which option the evidence pattern supports."
    },
    {
@@ -975,7 +975,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Vendor fault without evidence"
     ],
     "answer": 2,
-    "explain": "Routing is part of detection.",
+    "explain": "Routing is part of detection. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Detection Engineering Depth: Code, Telemetry, Efficacy' and weigh which option the evidence pattern supports."
    }
   ]
@@ -992,7 +992,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Highest confidence as a blanket rule"
     ],
     "answer": 2,
-    "explain": "Disconfirmation is the engine.",
+    "explain": "Disconfirmation is the engine. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Analysis, Pivoting and Ecosystem Depth' and weigh which option the evidence pattern supports."
    },
    {
@@ -1004,7 +1004,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Coherent — confidence and probability differ"
     ],
     "answer": 3,
-    "explain": "Calibrated language matters.",
+    "explain": "Calibrated language matters. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Analysis, Pivoting and Ecosystem Depth' and weigh which option the evidence pattern supports."
    },
    {
@@ -1016,7 +1016,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Attribution on title alone"
     ],
     "answer": 0,
-    "explain": "Weight by rarity.",
+    "explain": "Weight by rarity. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Analysis, Pivoting and Ecosystem Depth' and weigh which option the evidence pattern supports."
    },
    {
@@ -1028,7 +1028,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Content as a blanket rule with no checks"
     ],
     "answer": 1,
-    "explain": "History tells the story.",
+    "explain": "History tells the story. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Analysis, Pivoting and Ecosystem Depth' and weigh which option the evidence pattern supports."
    },
    {
@@ -1040,7 +1040,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
      "Safe without evidence in every incident"
     ],
     "answer": 2,
-    "explain": "Track TTPs/infrastructure.",
+    "explain": "Track TTPs/infrastructure. The evidence pattern in the lesson shows why the other readings fail.",
     "hint": "Revisit 'Analysis, Pivoting and Ecosystem Depth' and weigh which option the evidence pattern supports."
    }
   ]

@@ -191,7 +191,7 @@ export const DEPTH2_SOC301_LESSONS: TrackLesson[] = [
    "Advising payment as an analyst"
   ],
   "practice": {
-   "guided": "Build the encryption timeline from the artefact extract.",
+   "guided": "Build the encryption timeline from the artefact extract, writing down each pivot and the evidence that justified it.",
    "challenge": "Decide restore order and defend it. Defend the verdict with evidence."
   },
   "takeaway": "Ransomware response is timeline, eradication and proven recovery — in that order.",
@@ -315,7 +315,7 @@ export const DEPTH2_SOC301_LESSONS: TrackLesson[] = [
    "Terminating cloud VMs before snapshot"
   ],
   "practice": {
-   "guided": "Enumerate persistence on the artefact extract host.",
+   "guided": "Enumerate persistence on the artefact extract host, writing down each pivot and the evidence that justified it.",
    "challenge": "Attribute the root actions. Defend the verdict with evidence."
   },
   "takeaway": "Linux DFIR is auid attribution plus a complete persistence catalogue — partial eradication is re-compromise.",
@@ -442,8 +442,8 @@ export const DEPTH2_CLOUD401_LESSONS: TrackLesson[] = [
    "Ignoring CA exclusions"
   ],
   "practice": {
-   "guided": "Evaluate the sign-in extract against CA policy.",
-   "challenge": "Decide revoke vs monitor. Defend the verdict with evidence."
+   "guided": "Evaluate the sign-in extract against CA policy, writing down each pivot and the evidence that justified it.",
+   "challenge": "Decide revoke vs monitor. Defend the verdict with evidence, then defend the conclusion against the strongest alternative explanation."
   },
   "takeaway": "Identity response is sessions and policy evaluation — passwords are only one factor.",
   "intro": "Entra ID Protection and Conditional Access decide who gets in; token replay decides who stays in.",
@@ -566,7 +566,7 @@ export const DEPTH2_CLOUD401_LESSONS: TrackLesson[] = [
    "Trusting finding count over privilege"
   ],
   "practice": {
-   "guided": "Sequence the CloudTrail extract.",
+   "guided": "Sequence the CloudTrail extract, writing down each pivot and the evidence that justified it.",
    "challenge": "List persistence to remove. Defend the verdict with evidence."
   },
   "takeaway": "AWS IR is CloudTrail truth plus a complete IAM persistence sweep.",
@@ -690,8 +690,8 @@ export const DEPTH2_CLOUD401_LESSONS: TrackLesson[] = [
    "Ignoring service-account identity"
   ],
   "practice": {
-   "guided": "Read the audit extract and scope the escape.",
-   "challenge": "Order containment steps. Defend the verdict with evidence."
+   "guided": "Read the audit extract and scope the escape, writing down each pivot and the evidence that justified it.",
+   "challenge": "Order containment steps. Defend the verdict with evidence, then defend the conclusion against the strongest alternative explanation."
   },
   "takeaway": "Container IR is audit verbs, provenance and escape paths — preserve before evicting.",
   "intro": "Kubernetes compromise escalates pod to node to cloud; audit logs and provenance prove each hop.",
@@ -817,8 +817,8 @@ export const DEPTH2_DET401_LESSONS: TrackLesson[] = [
    "Ownerless rules"
   ],
   "practice": {
-   "guided": "Write fixtures for the certutil rule.",
-   "challenge": "Design its rollout. Defend the verdict with evidence."
+   "guided": "Write fixtures for the certutil rule, writing down each pivot and the evidence that justified it.",
+   "challenge": "Design its rollout. Defend the verdict with evidence, then defend the conclusion against the strongest alternative explanation."
   },
   "takeaway": "Detection-as-code is software engineering applied to adversary behaviour.",
   "intro": "Sigma rules deserve Git, tests, CI and lifecycle review — not wiki pages.",
@@ -941,8 +941,8 @@ export const DEPTH2_DET401_LESSONS: TrackLesson[] = [
    "Retention shorter than dwell"
   ],
   "practice": {
-   "guided": "Map coverage for three techniques.",
-   "challenge": "Propose cost tiers. Defend the verdict with evidence."
+   "guided": "Map coverage for three techniques, writing down each pivot and the evidence that justified it.",
+   "challenge": "Propose cost tiers. Defend the verdict with evidence, then defend the conclusion against the strongest alternative explanation."
   },
   "takeaway": "Telemetry is the detection product — rules are only its interface.",
   "intro": "Coverage, quality, cost and retention decide whether detections can work at all.",
@@ -1065,8 +1065,8 @@ export const DEPTH2_DET401_LESSONS: TrackLesson[] = [
    "Ignoring analyst verdicts"
   ],
   "practice": {
-   "guided": "Design an atomic test for one rule.",
-   "challenge": "Price its FPs. Defend the verdict with evidence."
+   "guided": "Design an atomic test for one rule, writing down each pivot and the evidence that justified it.",
+   "challenge": "Price its FPs. Defend the verdict with evidence, then defend the conclusion against the strongest alternative explanation."
   },
   "takeaway": "Efficacy is measured in the queue, priced in analyst minutes.",
   "intro": "Purple-team validation and FP economics separate detection programmes from rule collections.",
@@ -1192,8 +1192,8 @@ export const DEPTH2_CTI401_LESSONS: TrackLesson[] = [
    "Vague confidence language"
   ],
   "practice": {
-   "guided": "Build an ACH matrix for the cluster.",
-   "challenge": "State assumptions. Defend the verdict with evidence."
+   "guided": "Build an ACH matrix for the cluster, writing down each pivot and the evidence that justified it.",
+   "challenge": "State assumptions. Defend the verdict with evidence, then defend the conclusion against the strongest alternative explanation."
   },
   "takeaway": "Structured analysis makes being wrong harder and changing your mind cheaper.",
   "intro": "ACH, assumptions and bias control turn indicator piles into defensible assessments.",
@@ -1316,8 +1316,8 @@ export const DEPTH2_CTI401_LESSONS: TrackLesson[] = [
    "Pivoting without feedback"
   ],
   "practice": {
-   "guided": "Weight the pivots in the extract.",
-   "challenge": "Decide block vs hunt. Defend the verdict with evidence."
+   "guided": "Weight the pivots in the extract, writing down each pivot and the evidence that justified it.",
+   "challenge": "Decide block vs hunt. Defend the verdict with evidence, then defend the conclusion against the strongest alternative explanation."
   },
   "takeaway": "Infrastructure pivoting is rarity-weighted graph reasoning with feedback.",
   "intro": "Certificates, passive DNS and clustering turn one domain into a campaign picture.",
@@ -1440,8 +1440,8 @@ export const DEPTH2_CTI401_LESSONS: TrackLesson[] = [
    "Purchasing victim data"
   ],
   "practice": {
-   "guided": "Assess the leak claim in the extract.",
-   "challenge": "Translate to controls. Defend the verdict with evidence."
+   "guided": "Assess the leak claim in the extract, writing down each pivot and the evidence that justified it.",
+   "challenge": "Translate to controls. Defend the verdict with evidence, then defend the conclusion against the strongest alternative explanation."
   },
   "takeaway": "Ecosystem intelligence earns its keep by changing controls before encryption.",
   "intro": "Affiliates, brokers and leak sites form an economy; defenders read it to act earlier.",
@@ -1502,3 +1502,4 @@ export const DEPTH2_CTI401_LESSONS: TrackLesson[] = [
   }
  }
 ]
+
