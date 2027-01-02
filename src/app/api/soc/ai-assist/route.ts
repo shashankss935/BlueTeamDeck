@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getZai } from '@/lib/soc/zai'
+import { glmWebSearch } from '@/lib/soc/zai'
 import { aiChatDetailed, isGuideOff } from '@/lib/soc/ai'
 import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 import { getAlertById } from '@/lib/soc/store'
@@ -65,33 +65,33 @@ export async function POST(req: Request) {
       const sources: WebSrc[] = []
       const seen = new Set<string>()
       try {
-        const zai = await getZai()
+        // Same GLM search as World Watch: Coding Plan MCP first, REST
+        // search-prime second. The old SDK functions.invoke('web_search')
+        // path depended on the SDK base URL and silently returned
+        // nothing on the production key.
         const searchPlan = [
           { query: question.slice(0, 180), num: 6 },
           { query: `${question.slice(0, 120)} latest this week SOC`, num: 5 },
         ]
         const settled = await Promise.allSettled(
-          searchPlan.map((s) => zai.functions.invoke('web_search', { ...s, recency_days: 21 })),
+          searchPlan.map((s) => glmWebSearch(s.query, s.num)),
         )
         for (const r of settled) {
-          if (r.status !== 'fulfilled' || !Array.isArray(r.value)) continue
-          for (const item of r.value as Array<{ url?: string; name?: string; snippet?: string; host_name?: string; date?: string }>) {
-            const url = item.url ?? ''
-            if (!url || seen.has(url)) continue
-            seen.add(url)
-            let host = item.host_name ?? ''
-            if (!host) { try { host = new URL(url).hostname.replace(/^www\./, '') } catch { host = 'web' } }
+          if (r.status !== 'fulfilled') continue
+          for (const item of r.value) {
+            if (!item.url || seen.has(item.url)) continue
+            seen.add(item.url)
             sources.push({
-              title: (item.name ?? '').slice(0, 200),
-              url,
-              host,
-              date: item.date ?? '',
-              snippet: (item.snippet ?? '').slice(0, 350),
+              title: item.title.slice(0, 200),
+              url: item.url,
+              host: item.host,
+              date: item.date,
+              snippet: item.snippet.slice(0, 350),
             })
           }
         }
       } catch {
-        // Web search provider not configured — fall through to live model answer with honest ungrounded note
+        // Web search unavailable — fall through to live model answer with honest ungrounded note
       }
       const grounded = sources.length > 0
       const digest = sources.slice(0, 10).map((s, i) =>
@@ -114,7 +114,7 @@ Rules:
       const budget = await checkAndConsumeAiBudget(g.actor)
       if (!budget.allowed) return NextResponse.json(aiBudgetExceededPayload(budget), { status: 429 })
       // Synthesis is Nemotron-first (aiChat ladder); ZAI remains only
-      // for the web_search function above + bounded fallback.
+      // for the GLM search above + bounded fallback.
       const { text: reply, provider, model } = await aiChatDetailed({
         system, user, prefer: 'nvidia', timeoutMs: 45_000,
         userId: g.actor?.id, userRole: g.actor?.role, isGuest: g.actor?.isGuest, budgetChecked: true,
