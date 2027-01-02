@@ -619,6 +619,94 @@ export function runTshark(filter: string, dataset: LabDataset): RunResult {
 }
 
 // ------------------------------------------------------------------
+// CSP-safe boolean expression evaluator (Sigma/YARA conditions).
+// The site CSP has no 'unsafe-eval', so conditions must never be
+// compiled with the Function constructor or eval — in the browser
+// that throws / silently matches nothing while server grading
+// passes, so Run and Submit contradict each other. This small
+// recursive-descent parser covers exactly the substituted
+// condition grammar: true/false, numbers, && || ! (and/or/not),
+// parentheses, and == != >= <= > < comparisons (filesize).
+// Anything outside that grammar throws; callers turn that into a
+// clean no-match (Sigma) or a visible error (YARA).
+// ------------------------------------------------------------------
+
+export function evaluateBooleanExpression(expr: string): boolean {
+  type Value = boolean | number
+  type Tok = { kind: 'value'; value: Value } | { kind: 'op'; value: string }
+  const tokens: Tok[] = []
+  const tokenRe = /\s*(?:(&&|\|\||==|!=|>=|<=|>|<|=|!|\(|\))|(true|false|and|or|not)\b|(-?\d+(?:\.\d+)?))/gy
+  let consumed = 0
+  let m: RegExpExecArray | null
+  while ((m = tokenRe.exec(expr)) !== null) {
+    if (m.index !== consumed) throw new Error(`Unsupported condition near "${expr.slice(consumed, consumed + 16)}".`)
+    consumed = tokenRe.lastIndex
+    if (m[1]) tokens.push({ kind: 'op', value: m[1] === '=' ? '==' : m[1] })
+    else if (m[2]) {
+      const word = m[2].toLowerCase()
+      if (word === 'true' || word === 'false') tokens.push({ kind: 'value', value: word === 'true' })
+      else tokens.push({ kind: 'op', value: word === 'and' ? '&&' : word === 'or' ? '||' : '!' })
+    } else tokens.push({ kind: 'value', value: Number(m[3]) })
+  }
+  if (expr.slice(consumed).trim()) throw new Error(`Unsupported condition near "${expr.slice(consumed).trim().slice(0, 16)}".`)
+  if (!tokens.length) throw new Error('Empty condition.')
+
+  let pos = 0
+  const peekOp = (...ops: string[]) => {
+    const t = tokens[pos]
+    return t?.kind === 'op' && ops.includes(t.value) ? t.value : null
+  }
+  function parseOr(): Value {
+    let left = parseAnd()
+    while (peekOp('||')) { pos++; const right = parseAnd(); left = Boolean(left) || Boolean(right) }
+    return left
+  }
+  function parseAnd(): Value {
+    let left = parseUnary()
+    while (peekOp('&&')) { pos++; const right = parseUnary(); left = Boolean(left) && Boolean(right) }
+    return left
+  }
+  function parseUnary(): Value {
+    if (peekOp('!')) { pos++; return !parseUnary() }
+    return parseComparison()
+  }
+  function parseComparison(): Value {
+    const left = parsePrimary()
+    const op = peekOp('==', '!=', '>=', '<=', '>', '<')
+    if (!op) return left
+    pos++
+    const right = parsePrimary()
+    if (op === '==' || op === '!=') {
+      if (typeof left !== typeof right) throw new Error('Cannot compare a boolean with a number in a condition.')
+      return op === '==' ? left === right : left !== right
+    }
+    if (typeof left !== 'number' || typeof right !== 'number') throw new Error('Relational comparisons need numbers on both sides.')
+    switch (op) {
+      case '>=': return left >= right
+      case '<=': return left <= right
+      case '>': return left > right
+      default: return left < right
+    }
+  }
+  function parsePrimary(): Value {
+    const t = tokens[pos]
+    if (!t) throw new Error('Unexpected end of condition.')
+    if (t.kind === 'op' && t.value === '(') {
+      pos++
+      const v = parseOr()
+      if (!peekOp(')')) throw new Error('Missing closing parenthesis in condition.')
+      pos++
+      return v
+    }
+    if (t.kind === 'value') { pos++; return t.value }
+    throw new Error(`Unexpected "${t.value}" in condition.`)
+  }
+  const result = parseOr()
+  if (pos !== tokens.length) throw new Error('Trailing tokens in condition.')
+  return Boolean(result)
+}
+
+// ------------------------------------------------------------------
 // Sigma subset
 // ------------------------------------------------------------------
 
@@ -711,7 +799,7 @@ export function runSigma(text: string, dataset: LabDataset): RunResult {
       return true
     }
     try {
-      return Boolean(Function(`"use strict"; return (${expr})`)())
+      return evaluateBooleanExpression(expr)
     } catch {
       return false
     }
@@ -798,6 +886,13 @@ export function runYara(text: string, dataset: LabDataset): RunResult {
           : gh >= Number(q)
         return String(okGroup)
       })
+      // Support any/all/N of them inside compound conditions
+      expr = expr.replace(/\b(any|all|\d+)\s+of\s+them\b/gi, (_, q: string) => {
+        const okThem = q.toLowerCase() === 'any' ? hits >= 1
+          : q.toLowerCase() === 'all' ? hits === defs.size
+          : hits >= Number(q)
+        return String(okThem)
+      })
       // Support uint16(0) == 0x5A4D PE magic check
       expr = expr.replace(/uint16\(0\)\s*==\s*0x5a4d/gi, () => String(content.startsWith('MZ')))
       expr = expr.replace(/uint16\(0\)\s*==\s*0x4d5a/gi, () => String(content.startsWith('ZM')))
@@ -806,7 +901,11 @@ export function runYara(text: string, dataset: LabDataset): RunResult {
       expr = expr.replace(/\$(\w+)/g, (_, id: string) => String(hit.get(id) ?? false))
         .replace(/\band\b/gi, '&&').replace(/\bor\b/gi, '||').replace(/\bnot\b/gi, '!')
       if (!/^[truefals\d\s&|!()<>=-]+$/.test(expr)) return fail(`Unsupported YARA condition: "${condition}". Use any/all/N of them, $a and $b, uint16(0) == 0x5A4D, or filesize < N.`)
-      matched = Boolean(Function(`"use strict"; return (${expr})`)())
+      try {
+        matched = evaluateBooleanExpression(expr)
+      } catch {
+        return fail(`Unsupported YARA condition: "${condition}". Use any/all/N of them, $a and $b, uint16(0) == 0x5A4D, or filesize < N.`)
+      }
     }
     if (matched) rows.push({ rule: name, file: file.name, size: fSize, strings_matched: [...hit.entries()].filter(([, v]) => v).map(([k]) => `$${k}`).join(' ') })
   }

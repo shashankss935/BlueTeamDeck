@@ -1,9 +1,11 @@
 // ============================================================
 // BlueTeamDeck SOC Academy — Exam-Readiness Mastery Overlay
-// Client-safe, answer-free study sections appended to the final
-// lesson of all 7 tracks so every exam learning requirement
-// tested by Microsoft SC-200 (Oct 2026), CompTIA CySA+ V4
-// (CS0-004), CompTIA Security+ (SY0-701), BTL1/BTL2, and GIAC
+// Client-safe, answer-free study sections appended to each
+// track's designated anchor lesson (entry.lessonId) so every exam
+// learning requirement tested by Microsoft SC-200 (Oct 2026),
+// CompTIA CySA+ V4 (CS0-004), CompTIA Security+ SY0-801 (V8, the
+// current blueprint since 17 Nov 2026; SY0-701 remains available
+// until 11 Jun 2027), BTL1/BTL2, and GIAC
 // (GCIH / GCFA / GCIA / GCTI) is explicitly taught inside the
 // lessons themselves — with tables, real syntax, and exam traps.
 // ============================================================
@@ -13,8 +15,8 @@ export const EXAM_READINESS_SECTIONS: Record<string, { lessonId: string; section
   'SOC-101': {
     lessonId: 'l1u-02',
     section: {
-      h: 'Exam-Readiness Mastery: Security+ (SY0-701) & SC-200 Foundations',
-      md: `Before sitting the **SOC Foundations Certification**, confirm you can answer every item in this table cold — without guessing.
+      h: 'Exam-Readiness Mastery: Security+ (SY0-801) & SC-200 Foundations',
+      md: `Before sitting the **SOC Foundations Certification**, confirm you can answer every item in this table cold — without guessing. Blueprint note: **SY0-801 (V8)** is the current Security+ exam (General Security Concepts 16% · Threats, Vulnerabilities and Attacks 24% · Security Architecture 19% · Security Operations 27% · Security Program Management and Oversight 14%); the older **SY0-701** remains available until 11 June 2027, and the concepts below serve both.
 
 | Concept / Exam Focus | What to Remember on Shift & Exam Day |
 | --- | --- |
@@ -163,16 +165,31 @@ DeviceProcessEvents
 }
 
 /**
- * Append the Exam-Readiness Mastery section to the designated anchor lesson
- * of each track. Throws loudly if a track or target lesson id drifts.
+ * Append the Exam-Readiness Mastery section to the designated anchor
+ * lesson (entry.lessonId) of each track. Throws loudly if a track or
+ * target lesson id drifts.
+ *
+ * QUALITY FIX (2027-01-02 counts audit, §2): this used to append to
+ * the track's LAST lesson, ignoring entry.lessonId entirely. Once
+ * the depth lessons were appended after the core curriculum, the
+ * "final lesson" became a depth lesson on an unrelated topic — the
+ * Security+/SC-200 table landed on a vulnerability-language lesson.
+ * The anchor ids name the intended capstone lesson of each track;
+ * honour them, and fail loudly (as this docstring always promised)
+ * if an anchor disappears, instead of silently misplacing the
+ * section again.
  */
 export function applyExamReadinessSections(tracks: AcademyTrack[]): AcademyTrack[] {
   return tracks.map((t) => {
     const entry = EXAM_READINESS_SECTIONS[t.code]
-    if (!entry || !t.lessons.length) return t
-    const lastId = t.lessons[t.lessons.length - 1]!.id
+    if (!entry) return t
+    if (!t.lessons.some((l) => l.id === entry.lessonId)) {
+      throw new Error(
+        `exam-readiness overlay: anchor lesson ${entry.lessonId} not found in track ${t.code}`,
+      )
+    }
     const lessons = t.lessons.map((l) => {
-      if (l.id !== lastId) return l
+      if (l.id !== entry.lessonId) return l
       if (l.sections.some((s) => s.h === entry.section.h)) return l
       return { ...l, sections: [...l.sections, entry.section] }
     })

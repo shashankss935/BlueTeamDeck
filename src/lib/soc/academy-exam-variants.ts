@@ -12,8 +12,16 @@
 // single-tier paper IS the certification; the v156 case upgrade for
 // them lives directly in their bank files.
 //
-// Answer-key balance: variant papers are re-balanced through the
-// same balanceExam permutation, so the key stays spread A/B/C/D.
+// Answer-key balance: variant papers are NOT re-balanced (see the
+// note in examVariant) — every source ships already balanced.
+//
+// Practice/cert pools (2027-01-02 counts audit §4): variant pools
+// hold 36–115 questions, below the pbq/serve.ts split contract
+// (half >= 110), so practice and certification draw from the SAME
+// shuffled pool. These papers are honest level checks, not
+// unseen-paper certifications; disjoint pools apply to the 7 core
+// exams only. academy-exam-split.ts audits this per variant, and
+// the blurb below discloses it to the learner.
 // ============================================================
 import type { SocExam, ExamQuestion } from './academy-types'
 import type { ExamLevel } from './academy-exam-level'
@@ -112,7 +120,7 @@ export function examVariant(examId: string, level: ExamLevel): SocExam | undefin
     tier: level,
     difficulty: 'Hard',
     xpPerCorrect: EXAM_LEVEL_XP[level],
-    blurb: `${base.blurb.split(' 70% overall')[0]} — v156: the paper is built at ${level} pitch (hard for ${level}): ${knowledge.length} knowledge questions plus ${cases.length} hands-on investigation cases. 70% overall to pass.`,
+    blurb: `${base.blurb.split(' 70% overall')[0]} — v156: the paper is built at ${level} pitch (hard for ${level}): ${knowledge.length} knowledge questions plus ${cases.length} hands-on investigation cases. Practice and certification for this level paper draw from the same shuffled pool (disjoint practice/cert pools apply to the 7 core exams), so treat it as a level check rather than an unseen-paper certification. Pass line: ${level === 'L1' ? 70 : level === 'L2' ? 60 : 50}% overall plus at least 60% of the hands-on PBQ points.`,
     questions,
   }
 }

@@ -53,7 +53,9 @@ describe('v213 PBQ engine: the 12 scorers', () => {
       rubric: { order: ['a', 'b', 'c', 'd'] },
     })
     expect(gradePbq(p, ['a', 'b', 'c', 'd']).earned).toBe(6)
-    expect(gradePbq(p, ['a', 'b', 'd', 'c']).earned).toBe(5) // 5/6 pairs correct
+    // chance-corrected tau^2: 5/6 pairs → tau 2/3 → (2/3)^2 × 6 = 2.75
+    // (raw pairwise credit paid a random permutation 50% — audit §5)
+    expect(gradePbq(p, ['a', 'b', 'd', 'c']).earned).toBe(2.75)
     expect(gradePbq(p, ['d', 'c', 'b', 'a']).earned).toBe(0)
     expect(gradePbq(p, null).earned).toBe(0)
   })
@@ -92,11 +94,15 @@ describe('v213 PBQ engine: the 12 scorers', () => {
     const p = basePbq({
       id: 't', type: 'contain-decide', points: 6, stem: 's', explain: 'e',
       rows: [{ id: 'actions', label: 'set' }],
+      choices: ['A1', 'A2', 'A3', 'A4', 'A5'].map((id) => ({ id, text: id })),
       rubric: { contain: { actions: ['A1', 'A2', 'A3'] } },
     })
     expect(gradePbq(p, { actions: ['A1', 'A2', 'A3'] }).earned).toBe(6)
     expect(gradePbq(p, { actions: ['A1', 'A2'] }).earned).toBe(4) // 2/3 expected
-    expect(gradePbq(p, { actions: ['A1', 'A2', 'A3', 'A4'] }).earned).toBe(5) // (3 - 0.5)/3 * 6
+    // extra-selection penalty ≥ 1 credit (want/distractors = 3/2 here):
+    // (3 - 1.5)/3 * 6 — the old 0.5 penalty paid select-all 75–90%
+    expect(gradePbq(p, { actions: ['A1', 'A2', 'A3', 'A4'] }).earned).toBe(3)
+    expect(gradePbq(p, { actions: ['A1', 'A2', 'A3', 'A4', 'A5'] }).earned).toBe(0) // select-all
     expect(gradePbq(p, { actions: [] }).earned).toBe(0)
   })
 

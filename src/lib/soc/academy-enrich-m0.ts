@@ -318,7 +318,7 @@ NEXT ACT:  Revoke sessions, check AuditLogs + Purview Audit, confirm out-of-band
     ],
     refs: [
       { label: 'NIST Cybersecurity Framework (CSF) 2.0', note: 'Govern, Identify, Protect, Detect, Respond, Recover — the shared security vocabulary.' },
-      { label: 'CompTIA Security+ (SY0-701) Domain 1 & 2', note: 'Control categories (preventive, detective, corrective, compensating) mapped cleanly.' },
+      { label: 'CompTIA Security+ (SY0-801) Domain 1 & 2', note: 'Control categories (preventive, detective, corrective, compensating) mapped cleanly. SY0-801 (V8) is the current blueprint; SY0-701 remains available until 11 Jun 2027.' },
     ],
     summary: {
       keyPoints: [

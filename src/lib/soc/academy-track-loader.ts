@@ -131,10 +131,9 @@ export async function loadAcademyTrack(code: string): Promise<AcademyTrack | nul
       const withNew = mergeEnrich({ ...base, lessons: [...upgradedLessons, ...upgrade.newLessons] }, late)
       const withDepth = [...withNew.lessons, ...depth.lessons]
       const readiness = EXAM_READINESS_SECTIONS[code]
-      const lastId = withDepth[withDepth.length - 1]?.id
-      const finalLessons = readiness && lastId
+      const finalLessons = readiness
         ? withDepth.map((l) =>
-            l.id === lastId && !l.sections.some((s) => s.h === readiness.section.h)
+            l.id === readiness.lessonId && !l.sections.some((s) => s.h === readiness.section.h)
               ? { ...l, sections: [...l.sections, readiness.section] }
               : l,
           )

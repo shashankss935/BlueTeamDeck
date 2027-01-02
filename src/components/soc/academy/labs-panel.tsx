@@ -58,13 +58,18 @@ async function postLabs(body: Record<string, unknown>, guideMode: string): Promi
       headers: { 'Content-Type': 'application/json', 'x-btd-guide-mode': guideMode },
       body: JSON.stringify(body),
     })
-    const data = (await res.json()) as Partial<GradeResponse>
+    // Non-OK / non-JSON responses (AI budget, rate limit, expired
+    // token, proxy error page) must degrade to a readable error,
+    // never crash the panel on grade.checks.
+    const data = (await res.json().catch(() => ({}))) as Partial<GradeResponse>
     return {
       ok: Boolean(res.ok && data.ok),
       error: data.error ?? (!res.ok ? `Lab server returned HTTP ${res.status}.` : undefined),
       score: Number(data.score ?? 0),
       passed: Boolean(data.passed),
-      checks: Array.isArray(data.checks) ? data.checks : [],
+      checks: Array.isArray(data.checks)
+        ? data.checks.filter((chk) => chk && typeof chk.id === 'string' && typeof chk.label === 'string')
+        : [],
       feedback: String(data.feedback ?? data.error ?? 'No response from grading service.'),
       feedbackSource: String(data.feedbackSource ?? 'system'),
       guideOff: data.guideOff,
@@ -85,15 +90,69 @@ async function postLabs(body: Record<string, unknown>, guideMode: string): Promi
   }
 }
 
+/** Fields that usually decide a lab verdict; shown first so the
+ *  decisive evidence is never scrolled off behind index/sourcetype. */
+const DECISIVE_COLUMNS = [
+  'dns.qry.name', 'http.host', 'http.request.method', 'tls.handshake.extensions_server_name',
+  'auth_dmarc', 'dmarc', 'attachment', 'url_domain', 'sender_domain', 'replyTo', 'from',
+  'EventCode', 'EventID', 'action', 'user', 'UserPrincipalName', 'src_ip', 'IPAddress', 'Country',
+  'RiskLevel', 'ResultType', 'Image', 'ParentImage', 'CommandLine', 'Computer', 'Account',
+  'epss', 'kev', 'cvss', 'bytes_out', 'dst_ip', 'dest_host', 'dst_port', 'frame.len',
+  'Operation', 'OperationName', 'Parameters', 'Caller', 'plugin', 'pid', 'name', 'anomaly', 'detail',
+  'lagMin', 'status', 'kind', 'component', 'warninglist', 'decayScore', 'confidence', 'expires_days',
+  'count', 'count_', 'file', 'strings_matched', 'host', 'cve', 'exposure',
+]
+
+function orderedColumns(run: RunResult): string[] {
+  const all = Array.isArray(run.columns) ? run.columns : []
+  const rank = (col: string, idx: number) => {
+    const decisive = DECISIVE_COLUMNS.indexOf(col)
+    // Constant columns (index, sourcetype, …) discriminate nothing:
+    // push them last. Mostly-empty columns go after populated ones.
+    const values = new Set(run.rows.map((r) => String(r[col] ?? '')))
+    const constant = run.rows.length > 1 && values.size <= 1
+    const mostlyEmpty = run.rows.length > 0
+      && run.rows.filter((r) => String(r[col] ?? '') === '').length > run.rows.length / 2
+    return (decisive >= 0 ? decisive : 1000 + idx) + (constant ? 100000 : 0) + (mostlyEmpty ? 10000 : 0)
+  }
+  return all
+    .map((col, idx) => ({ col, score: rank(col, idx) }))
+    .sort((a, b) => a.score - b.score)
+    .map((x) => x.col)
+}
+
 function ResultTable({ run }: { run: RunResult }) {
-  if (!run.ok) return <p className="rounded-lg border border-sd-sevcrit-btn-soft/30 bg-sd-base/60 px-3 py-2 font-mono text-[12px] text-sd-sevcrit">{run.error}</p>
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
+  if (!run || !run.ok) return <p className="rounded-lg border border-sd-sevcrit-btn-soft/30 bg-sd-base/60 px-3 py-2 font-mono text-[12px] text-sd-sevcrit">{run?.error ?? 'The query could not run.'}</p>
   if (!run.rows.length) return <p className="rounded-lg border border-sd-line bg-sd-base/40 px-3 py-2 font-mono text-[12px] text-sd-sec-mid">0 results — the query ran cleanly, nothing matched. Loosen a filter or click a column chip above to verify field names.</p>
-  const cols = run.columns.slice(0, 10)
+  // ALL columns are shown by default (decisive/varying first,
+  // constant columns last); the picker only hides on request.
+  const ordered = orderedColumns(run)
+  const cols = ordered.filter((c) => !hidden.has(c))
+  const toggle = (col: string) => setHidden((prev) => {
+    const next = new Set(prev)
+    if (next.has(col)) next.delete(col)
+    else if (cols.length > 1) next.add(col)
+    return next
+  })
   return (
     <div className="overflow-x-auto rounded-lg border border-sd-line">
-      <div className="flex items-center justify-between border-b border-sd-line bg-sd-surface2/40 px-2.5 py-1 font-mono text-[10.5px] text-sd-sec-mid">
-        <span>{run.rows.length} row{run.rows.length === 1 ? '' : 's'} · {run.columns.length} column{run.columns.length === 1 ? '' : 's'}</span>
-        {run.columns.length > cols.length ? <span>Showing first {cols.length} cols</span> : null}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sd-line bg-sd-surface2/40 px-2.5 py-1 font-mono text-[10.5px] text-sd-sec-mid">
+        <span>{run.rows.length} row{run.rows.length === 1 ? '' : 's'} · {ordered.length} column{ordered.length === 1 ? '' : 's'}{hidden.size ? ` · ${hidden.size} hidden` : ' · all shown, decisive first'}</span>
+        <details className="w-full">
+          <summary className="cursor-pointer select-none font-semibold text-sd-sec">Columns</summary>
+          <div className="mt-1 flex max-h-40 flex-wrap gap-x-3 gap-y-1 overflow-y-auto rounded-lg border border-sd-line bg-sd-surface p-2">
+            {ordered.map((c) => (
+              <label key={c} className="flex cursor-pointer items-center gap-1.5 px-1 py-0.5 text-[11px] text-sd-sec hover:text-sd-ink">
+                <input type="checkbox" checked={!hidden.has(c)} onChange={() => toggle(c)} className="h-3.5 w-3.5" />
+                <span>{c}</span>
+              </label>
+            ))}
+            {hidden.size ? (
+              <button type="button" onClick={() => setHidden(new Set())} className="px-1 text-[11px] font-semibold text-sd-cobalt-text">Show all columns</button>
+            ) : null}
+          </div>
+        </details>
       </div>
       <table className="w-full text-left font-mono text-[11px]">
         <thead><tr className="border-b border-sd-line bg-sd-base/60">{cols.map((c) => <th key={c} className="whitespace-nowrap px-2.5 py-1.5 font-semibold text-sd-sec">{c}</th>)}</tr></thead>
@@ -111,6 +170,22 @@ function ResultTable({ run }: { run: RunResult }) {
 }
 
 function GradeBlock({ grade }: { grade: GradeResponse }) {
+  // Crash guard: a non-OK grade (AI budget / rate limit / expired
+  // token / network) may carry no checks array at all. Render the
+  // error, keep the learner's work on screen, never map undefined.
+  const checks = Array.isArray(grade?.checks)
+    ? grade.checks.filter((chk) => chk && typeof chk.label === 'string')
+    : []
+  if (!grade?.ok) {
+    return (
+      <div className="space-y-2 rounded-lg border border-sd-line bg-sd-base/50 p-4" role="alert">
+        <p className="text-[13px] font-semibold text-sd-ink">Grading did not complete</p>
+        <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-sd-sec">
+          {grade?.error ?? grade?.feedback ?? 'The grading service returned an error. Your work is still in the editor — retry in a moment.'}
+        </p>
+      </div>
+    )
+  }
   return (
     <div className="space-y-3 rounded-lg border border-sd-line bg-sd-base/50 p-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -119,7 +194,7 @@ function GradeBlock({ grade }: { grade: GradeResponse }) {
         <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">feedback: {grade.feedbackSource}</span>
       </div>
       <ul className="space-y-1.5">
-        {grade.checks.map((chk) => (
+        {checks.map((chk) => (
           <li key={chk.id} className="flex items-start gap-2 text-[12.5px] text-sd-sec">
             {chk.passed
               ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-sd-mint-text" />

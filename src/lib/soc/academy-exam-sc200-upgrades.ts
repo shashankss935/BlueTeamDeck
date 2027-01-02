@@ -6,7 +6,7 @@
 // across all 7 certification tracks with exhibit-driven scenario +
 // tactical-judgment items matching:
 //   • Microsoft SC-200 (Oct 2026 3-domain blueprint)
-//   • CompTIA CySA+ V4 (CS0-004, June 2026) & Security+ (SY0-701)
+//   • CompTIA CySA+ V4 (CS0-004, June 2026) & Security+ SY0-801 (V8)
 //   • SBT BTL1/BTL2 · GIAC GCIH / GCFA / GCIA / GCTI
 //
 // Guarantees:
