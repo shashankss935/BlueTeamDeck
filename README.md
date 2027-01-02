@@ -11,7 +11,7 @@ A hands-on training platform that teaches a complete fresher to work a real SOC 
 - **Search-and-find investigation** — Identity Vault directory search by name or employee ID, filtered by date, time, and location; proof is found by the learner, never handed over in the alert
 - **FOR / AGAINST / UNKNOWN proof board** — verdicts are proof-gated, with a falsification check before any conclusion unlocks
 - **Guide Mode hard rule** — Guide ON teaches with a Socratic ladder; Guide OFF (Solo/Certification) gives zero hints, coaching, or AI help
-- **Academy** — 7 courses (SOC-101/201/301, NET-401, CLOUD-401, DET-401, CTI-401), 175 lessons, scenario-based hands-on certification exams with PBQs and staged cases
+- **Academy** — 7 courses (SOC-101/201/301, NET-401, CLOUD-401, DET-401, CTI-401), 202 lessons, scenario-based hands-on certification exams with PBQs and staged cases
 - **Voice AI teacher** — ask SOC questions by voice in any module; env-gated NVIDIA Nemotron with honest browser-speech fallback
 - **Sole-admin access model** — one admin, everyone else learner; expiring guest invite links; no public guest button
 
