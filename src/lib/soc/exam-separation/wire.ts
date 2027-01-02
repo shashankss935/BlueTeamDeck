@@ -250,7 +250,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Sinkholing: sinkholes turn attacker infrastructure into a victim census. The evidence described is the defining sign, which separates it from neighbouring concepts in this domain.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "Evidence on shift: TLS clients cluster by handshake features despite encrypted payloads. Which concept does this best match?",
     options: [
       "JA4 fingerprinting",
@@ -262,7 +262,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "JA4 fingerprinting: handshake choices identify software even when content is hidden. The evidence described is the defining sign, which separates it from neighbouring concepts in this domain.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "A case note records that the handshake hostname differs from the certificate presented. What is the analyst looking at?",
     options: [
       "TLS downgrade",
@@ -274,7 +274,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "SNI mismatch: name and certificate disagreement signals spoofing or broken TLS. The evidence described is the defining sign, which separates it from neighbouring concepts in this domain.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "During triage it emerges that a new certificate for the company domain appears in public logs. Which label fits this evidence best?",
     options: [
       "Self-signed certificate",
@@ -286,7 +286,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Certificate transparency: public logs make rogue certificate issuance discoverable quickly. The evidence described is the defining sign, which separates it from neighbouring concepts in this domain.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "The investigation shows a client negotiates an obsolete protocol version with a modern server. Which concept should the report name?",
     options: [
       "JA4 fingerprinting",
@@ -298,7 +298,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "TLS downgrade: weak versions reopen attacks that modern TLS already fixed. The evidence described is the defining sign, which separates it from neighbouring concepts in this domain.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "A colleague flags that browser traffic moves to UDP-based HTTP/3 outside proxy inspection. What does this pattern indicate?",
     options: [
       "QUIC visibility gap",
@@ -310,7 +310,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "QUIC visibility gap: new transports bypass controls built only for TCP flows. The evidence described is the defining sign, which separates it from neighbouring concepts in this domain.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "Evidence on shift: the destination hostname is hidden inside the TLS handshake itself. Which concept does this best match?",
     options: [
       "Self-signed certificate",
@@ -322,7 +322,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Encrypted client hello: ECH removes a long-used network visibility signal by design. The evidence described is the defining sign, which separates it from neighbouring concepts in this domain.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "A case note records that an internal service presents a certificate no authority signed. What is the analyst looking at?",
     options: [
       "Encrypted client hello",
@@ -334,7 +334,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Self-signed certificate: unverifiable identity trains users to click through warnings. The evidence described is the defining sign, which separates it from neighbouring concepts in this domain.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "During triage it emerges that encrypted sessions repeat with small random variation all night. Which label fits this evidence best?",
     options: [
       "Encrypted client hello",
@@ -346,7 +346,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Beacon timing analysis: metadata alone can expose command channels without decryption. The evidence described is the defining sign, which separates it from neighbouring concepts in this domain.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "The investigation shows tickets let a client reconnect without full certificate checks. Which concept should the report name?",
     options: [
       "Session resumption abuse",
@@ -358,7 +358,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Session resumption abuse: resumption speeds connections but can outlive intended trust. The evidence described is the defining sign, which separates it from neighbouring concepts in this domain.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "A colleague flags that the handshake advertises an unexpected application protocol value. What does this pattern indicate?",
     options: [
       "TLS downgrade",
@@ -850,7 +850,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Act on sinkholing first: sinkholes turn attacker infrastructure into a victim census. That step addresses the mechanism in the evidence instead of a neighbouring problem.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "Situation: TLS clients cluster by handshake features despite encrypted payloads. What is the strongest next step?",
     options: [
       "Review ticket lifetimes and hunt resumption from new locations",
@@ -862,7 +862,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Act on ja4 fingerprinting first: handshake choices identify software even when content is hidden. That step addresses the mechanism in the evidence instead of a neighbouring problem.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "You inherit a case where the handshake hostname differs from the certificate presented. Which action moves it forward best?",
     options: [
       "Compare against the service profile and inspect the client process",
@@ -874,7 +874,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Act on sni mismatch first: name and certificate disagreement signals spoofing or broken TLS. That step addresses the mechanism in the evidence instead of a neighbouring problem.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "Mid-investigation, a new certificate for the company domain appears in public logs. What should the analyst do next?",
     options: [
       "Verify the issuer and requester, revoking anything unauthorised",
@@ -886,7 +886,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Act on certificate transparency first: public logs make rogue certificate issuance discoverable quickly. That step addresses the mechanism in the evidence instead of a neighbouring problem.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "The queue shows a client negotiates an obsolete protocol version with a modern server. Which response is most defensible?",
     options: [
       "Fingerprint clients and hunt rare hashes against known tooling",
@@ -898,7 +898,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Act on tls downgrade first: weak versions reopen attacks that modern TLS already fixed. That step addresses the mechanism in the evidence instead of a neighbouring problem.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "A handover states browser traffic moves to UDP-based HTTP/3 outside proxy inspection. What is the priority action now?",
     options: [
       "Fingerprint clients and hunt rare hashes against known tooling",
@@ -910,7 +910,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Act on quic visibility gap first: new transports bypass controls built only for TCP flows. That step addresses the mechanism in the evidence instead of a neighbouring problem.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "Situation: the destination hostname is hidden inside the TLS handshake itself. What is the strongest next step?",
     options: [
       "Disable legacy versions and find why the client offered them",
@@ -922,7 +922,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Act on encrypted client hello first: ECH removes a long-used network visibility signal by design. That step addresses the mechanism in the evidence instead of a neighbouring problem.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "You inherit a case where an internal service presents a certificate no authority signed. Which action moves it forward best?",
     options: [
       "Replace it with managed PKI and check who has been trusting it",
@@ -934,7 +934,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Act on self-signed certificate first: unverifiable identity trains users to click through warnings. That step addresses the mechanism in the evidence instead of a neighbouring problem.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "Mid-investigation, encrypted sessions repeat with small random variation all night. What should the analyst do next?",
     options: [
       "Compare against the service profile and inspect the client process",
@@ -946,7 +946,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Act on beacon timing analysis first: metadata alone can expose command channels without decryption. That step addresses the mechanism in the evidence instead of a neighbouring problem.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "The queue shows tickets let a client reconnect without full certificate checks. Which response is most defensible?",
     options: [
       "Fingerprint clients and hunt rare hashes against known tooling",
@@ -958,7 +958,7 @@ export const WIRE_SEPARATION_QUESTIONS: ExamQuestion[] = [
     explain: "Act on session resumption abuse first: resumption speeds connections but can outlive intended trust. That step addresses the mechanism in the evidence instead of a neighbouring problem.",
   },
   {
-    topic: "Encrypted Traffic Analysis",
+    topic: "Encrypted Traffic Craft",
     q: "A handover states the handshake advertises an unexpected application protocol value. What is the priority action now?",
     options: [
       "Decide policy for QUIC and instrument endpoints for visibility",

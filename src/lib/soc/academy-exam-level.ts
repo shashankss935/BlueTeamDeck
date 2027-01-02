@@ -113,7 +113,7 @@ export const TOPIC_LEVELS: Record<string, Record<string, ExamLevel>> = {
     'Cloud & Container Networking': 'L3',
     'Packet Evidence Craft': 'L3',
     'DNS & Egress Analysis': 'L3',
-    // 'Encrypted Traffic Analysis' already pitched L3 above
+    'Encrypted Traffic Craft': 'L3',
     'IDS & Flow Analytics': 'L3',
     'Lateral Movement on the Wire': 'L3',
   },
