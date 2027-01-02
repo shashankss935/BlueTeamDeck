@@ -1074,6 +1074,14 @@ export function guideHint(alertId: string, stage: number, rung: 1 | 2 | 3, mode?
   if (!spec.hints) {
     return { ok: false, kind: 'bad', alert: a, message: m === 'solo' ? 'Solo mode: no hints — the debrief lands after you submit.' : 'Review mode replays a completed attempt; hints are not part of it.' }
   }
+  const alreadyUnlocked = g.hints.some((h) => h.stage === stage && h.rung === rung)
+  if (alreadyUnlocked) {
+    return {
+      ok: true, kind: 'info', xpDelta: 0, alert: a,
+      hint: buildGuideClient(a as never, m).hints[rung],
+      message: `Hint H${rung} (already unlocked — no extra XP charged).`,
+    }
+  }
   let price = 0
   if (spec.pricedLadder) {
     price = HINT_PRICE[rung]
@@ -1264,7 +1272,7 @@ export async function classifyAlert(alertId: string, classification: GroundTruth
     const gMode = resolveGuideMode(guide?.mode)
     const spec = GUIDE_MODE_SPECS[gMode]
     let debriefOnly = false
-    if (a.guide?.surrendered && (gMode === 'learn' || gMode === 'guided')) {
+    if (a.guide?.surrendered) {
       debriefOnly = true
     }
     if (debriefOnly) {

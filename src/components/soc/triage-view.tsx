@@ -640,7 +640,8 @@ function ActionsPane({ alert: a, externalBoard, onExternalBoardChange }: {
   externalBoard?: ProofItem[]
   onExternalBoardChange?: (items: ProofItem[]) => void
 }) {
-  const { act, guideMode } = useSoc(useShallow((s) => ({ act: s.act, guideMode: s.guideMode })))
+  const { act, guideMode, progress } = useSoc(useShallow((s) => ({ act: s.act, guideMode: s.guideMode, progress: s.progress })))
+  const guided = (guideMode === 'learn' || guideMode === 'guided') && (progress?.guidedMode ?? true)
   const [tier, setTier] = useState('1')
   const [note, setNote] = useState('')
   const [newSev, setNewSev] = useState<string>('unchanged')
@@ -799,7 +800,7 @@ function ActionsPane({ alert: a, externalBoard, onExternalBoardChange }: {
             <div className="mb-2">
               <ProofBoardPanel
                 alert={a as unknown as Record<string, any>}
-                guideMode={guideMode || 'guided'}
+                guideMode={guided ? (guideMode || 'guided') : (guideMode === 'review' ? 'review' : 'solo')}
                 confidence={conf}
                 disabled={busy || done}
                 onChange={setProof}
@@ -816,8 +817,8 @@ function ActionsPane({ alert: a, externalBoard, onExternalBoardChange }: {
             {(['True Positive', 'False Positive', 'Benign True Positive'] as GroundTruth[]).map((g) => (
               <Button
                 key={g} variant="outline" size="sm"
-                disabled={busy || done || !!a.classification || !proofGate.ok || ((guideMode === 'learn' || guideMode === 'guided') && !a.guide?.discriminatingEvidence)}
-                title={!proofGate.ok ? `Proof gate: ${proofGate.missing[0] ?? 'pin proof first'}` : ((guideMode === 'learn' || guideMode === 'guided') && !a.guide?.discriminatingEvidence) ? 'Learn/Guided: pass the stage-6 submit gate in the guide panel first' : undefined}
+                disabled={busy || done || !!a.classification || !proofGate.ok || (guided && !a.guide?.discriminatingEvidence)}
+                title={!proofGate.ok ? `Proof gate: ${proofGate.missing[0] ?? 'pin proof first'}` : (guided && !a.guide?.discriminatingEvidence) ? 'Learn/Guided: pass the stage-6 submit gate in the guide panel first' : undefined}
                 className={cn(
                   'h-8 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-xs',
                   g === 'True Positive' && 'hover:border-sd-sevcrit-btn-soft/60 hover:text-sd-sevcrit',

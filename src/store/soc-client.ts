@@ -574,8 +574,10 @@ export const useSoc = create<SocState>((set, get) => ({
     return 'guided'
   })(),
   setGuideMode: (m) => {
-    if (typeof localStorage !== 'undefined') localStorage.setItem('btd-guide-mode', m)
-    set({ guideMode: m })
+    const next = ['learn', 'guided', 'solo', 'review'].includes(m) ? m : 'guided'
+    if (typeof localStorage !== 'undefined') localStorage.setItem('btd-guide-mode', next)
+    lastStateEtag = null
+    set({ guideMode: next })
     void get().refresh()
   },
   streamOnline: false,
