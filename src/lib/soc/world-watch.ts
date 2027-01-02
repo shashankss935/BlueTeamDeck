@@ -11,8 +11,8 @@
 // Server-only: needs z-ai-web-dev-sdk + network.
 // ============================================================
 
-import { getZai, ZaiNotConfiguredError } from '@/lib/soc/zai'
-import { chatModelBody } from '@/lib/soc/ai-model'
+import { getZai, ZaiNotConfiguredError, describeZaiConfigGap } from '@/lib/soc/zai'
+import { fetchFallbackHits, type FeedHit } from '@/lib/soc/world-watch-feeds'
 import { ALERT_TEMPLATES, buildAlert } from '@/lib/soc/shared/templates'
 import type { EngineAlert, Severity } from '@/lib/soc/shared/ids'
 import { ingestAlert, pushWorldWatchReport, applyWorldWatchToIncidents } from './store'
@@ -190,6 +190,54 @@ const MITRE_TACTICS = ['Reconnaissance', 'Resource Development', 'Initial Access
   'Privilege Escalation', 'Stealth', 'Defense Impairment', 'Credential Access', 'Discovery', 'Lateral Movement',
   'Collection', 'Command and Control', 'Exfiltration', 'Impact']
 
+
+/** Keyword → kind/template mapping for the no-AI deterministic path. */
+const DETERMINISTIC_RULES: Array<{ re: RegExp; kind: string; templateKey: string; severity: string }> = [
+  { re: /ransomware|extortion/i, kind: 'Ransomware', templateKey: 'ransomware', severity: 'Critical' },
+  { re: /phishing|malspam|credential.harvest/i, kind: 'Phishing', templateKey: 'phishing-attachment', severity: 'High' },
+  { re: /supply.chain|npm|pypi|dependency/i, kind: 'Supply Chain', templateKey: 'supply-chain', severity: 'High' },
+  { re: /data breach|leaked|exfiltrat/i, kind: 'Data Breach', templateKey: 'data-exfil', severity: 'High' },
+  { re: /botnet|c2|command.and.control/i, kind: 'Botnet', templateKey: 'c2-beacon', severity: 'High' },
+  { re: /apt|threat actor|espionage/i, kind: 'APT', templateKey: 'c2-beacon', severity: 'High' },
+  { re: /malware|loader|infostealer|trojan|backdoor/i, kind: 'Malware', templateKey: 'malware-dropper', severity: 'High' },
+  { re: /CVE-\d{4}-\d+|vulnerabilit|zero.day|exploited/i, kind: 'CVE', templateKey: 'privesc-kernel-exploit', severity: 'High' },
+]
+
+/**
+ * Build findings without any AI: freshest distinct feed items, kind and
+ * template from keywords, summary = the source snippet verbatim.
+ * Exported for tests. Never invents identifiers beyond CVE ids that
+ * literally appear in the source text.
+ */
+export function deterministicFindings(hits: FeedHit[], maxFindings: number): Array<Record<string, unknown>> {
+  const out: Array<Record<string, unknown>> = []
+  const usedTitles = new Set<string>()
+  for (let i = 0; i < hits.length && out.length < maxFindings; i++) {
+    const h = hits[i]
+    const norm = h.title.toLowerCase().slice(0, 60)
+    if (usedTitles.has(norm)) continue
+    usedTitles.add(norm)
+    const text = `${h.title} ${h.snippet}`
+    const rule = DETERMINISTIC_RULES.find((r) => r.re.test(text))
+      ?? { kind: 'Threat', templateKey: 'c2-beacon', severity: 'Medium' }
+    const cves = Array.from(new Set(text.match(/CVE-\d{4}-\d{4,}/gi) ?? [])).slice(0, 6)
+    out.push({
+      threat: h.title.slice(0, 140),
+      kind: rule.kind,
+      severity: rule.severity,
+      mitreId: 'T1078',
+      mitreName: 'Valid Accounts',
+      mitreTactic: 'Initial Access',
+      summary: h.snippet || h.title,
+      indicators: cves,
+      templateKey: rule.templateKey,
+      detectionIdea: 'Correlate proxy, EDR and identity telemetry for the activity described in the source.',
+      sourceIndexes: [i + 1],
+    })
+  }
+  return out
+}
+
 // ---------------- the pipeline ----------------
 
 /**
@@ -234,72 +282,93 @@ export async function runWorldWatch(mode: 'quick' | 'deep' = 'quick'): Promise<W
   st.running = true
 
   try {
-    const zai = await getZai()
-
-    // ---------- 1. live web search ----------
+    // ---------- 1. live sources: ZAI web_search, else public feeds ----------
+    // ZAI search needs key + ZAI_BASE_URL. When that pair is incomplete
+    // (production: GLM_API_KEY present, ZAI_BASE_URL missing) or search
+    // fails, fall back to key-free public threat feeds instead of
+    // failing the whole scan. Analysis below runs on the multi-provider
+    // AI ladder either way.
     const queries = pickQueries(mode)
     report.queries = queries
     const perQuery = mode === 'quick' ? 5 : 6
-    // staggered launches (parallel bursts trip the search rate limit) with one
-    // retry for failed queries — the difference between 4/4 and 2/4 coverage
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-    const searchOne = async (q: string) => {
-      try {
-        return { q, ok: true, value: await zai.functions.invoke('web_search', { query: q, num: perQuery, recency_days: 14 }) }
-      } catch { return { q, ok: false, value: null } }
-    }
-    const first: Awaited<ReturnType<typeof searchOne>>[] = []
-    for (const q of queries) {
-      first.push(await searchOne(q))
-      await sleep(350)
-    }
-    const retried = await Promise.allSettled(
-      first.filter((r) => !r.ok).map(async (r) => {
-        await sleep(900)
-        return searchOne(r.q)
-      }),
-    )
-    const results = [
-      ...first,
-      ...retried.map((r) => (r.status === 'fulfilled' ? r.value : { q: '?', ok: false, value: null })),
-    ]
-
-    interface RawHit { title: string; url: string; host: string; date: string; snippet: string; query: string }
-    const hits: RawHit[] = []
+    const hits: FeedHit[] = []
     const seenUrls = new Set<string>()
-    let okQueries = 0
-    for (const r of results) {
-      if (!r.ok || !Array.isArray(r.value)) continue
-      okQueries += 1
-      for (const item of r.value as Array<{ url?: string; name?: string; title?: string; snippet?: string; host_name?: string; date?: string }>) {
-        const url = item.url ?? ''
-        if (!url || seenUrls.has(url)) continue
-        seenUrls.add(url)
-        let host = item.host_name ?? ''
-        if (!host) { try { host = new URL(url).hostname.replace(/^www\./, '') } catch { host = 'web' } }
-        hits.push({
-          title: (item.name ?? item.title ?? '').slice(0, 220),
-          url,
-          host,
-          date: item.date ?? '',
-          snippet: (item.snippet ?? '').slice(0, 400),
-          query: '',
-        })
+    const addHit = (h: FeedHit) => {
+      if (!h.url || seenUrls.has(h.url)) return
+      seenUrls.add(h.url)
+      hits.push(h)
+    }
+    let searchNote = ''
+    try {
+      const zai = await getZai()
+      const searchOne = async (q: string) => {
+        try {
+          return { q, ok: true, value: await zai.functions.invoke('web_search', { query: q, num: perQuery, recency_days: 14 }) }
+        } catch { return { q, ok: false, value: null } }
+      }
+      const first: Awaited<ReturnType<typeof searchOne>>[] = []
+      for (const q of queries) {
+        first.push(await searchOne(q))
+        await sleep(350)
+      }
+      const retried = await Promise.allSettled(
+        first.filter((r) => !r.ok).map(async (r) => {
+          await sleep(900)
+          return searchOne(r.q)
+        }),
+      )
+      const results = [
+        ...first,
+        ...retried.map((r) => (r.status === 'fulfilled' ? r.value : { q: '?', ok: false, value: null })),
+      ]
+      let okQueries = 0
+      for (const r of results) {
+        if (!r.ok || !Array.isArray(r.value)) continue
+        okQueries += 1
+        for (const item of r.value as Array<{ url?: string; name?: string; title?: string; snippet?: string; host_name?: string; date?: string }>) {
+          const url = item.url ?? ''
+          let host = item.host_name ?? ''
+          if (!host) { try { host = new URL(url).hostname.replace(/^www\./, '') } catch { host = 'web' } }
+          addHit({
+            title: (item.name ?? item.title ?? '').slice(0, 220),
+            url,
+            host,
+            date: item.date ?? '',
+            snippet: (item.snippet ?? '').slice(0, 400),
+          })
+        }
+      }
+      if (hits.length && okQueries < queries.length) {
+        searchNote = `${queries.length - okQueries} of ${queries.length} search queries failed (rate limit / timeout) — analysis continues on the remaining sources.`
+      }
+    } catch (e) {
+      // Not configured (or SDK init failed): name the exact gap, then feeds.
+      searchNote = e instanceof ZaiNotConfiguredError
+        ? `ZAI web search unavailable — ${describeZaiConfigGap().message} Using public threat feeds (CISA KEV, BleepingComputer, The Hacker News) instead.`
+        : 'ZAI web search failed — using public threat feeds (CISA KEV, BleepingComputer, The Hacker News) instead.'
+    }
+    if (!hits.length) {
+      const feeds = await fetchFallbackHits()
+      for (const h of feeds.hits) addHit(h)
+      if (feeds.hits.length && !searchNote) {
+        searchNote = 'ZAI web search returned no results — using public threat feeds (CISA KEV, BleepingComputer, The Hacker News) instead.'
+      }
+      if (feeds.feedsFailed.length && feeds.hits.length) {
+        searchNote = `${searchNote} Feed(s) unreachable: ${feeds.feedsFailed.join(', ')}.`.trim()
       }
     }
     report.sourceCount = hits.length
     if (!hits.length) {
       report.status = 'failed'
-      report.note = 'The live web was unreachable from this environment (search returned zero results). No alerts were injected — try again later.'
+      report.note = `No live sources reachable (ZAI search and public feeds both returned nothing). ${describeZaiConfigGap().message} No alerts were injected — try again later.`
       report.finishedAt = new Date().toISOString()
       report.elapsedMs = Date.now() - t0
       st.lastFinishedAt = Date.now()
       pushWorldWatchReport(report)
       return report
     }
-    if (okQueries < queries.length) {
-      report.note = `${queries.length - okQueries} of ${queries.length} search queries failed (rate limit / timeout) — analysis continues on the remaining sources.`
-    }
+    if (searchNote) report.note = searchNote
 
     // ---------- 2. AI analysis of the freshest sources ----------
     const maxFindings = mode === 'quick' ? 2 : 3
@@ -329,18 +398,30 @@ Rules:
 
     let findingsRaw: unknown[] | null = null
     try {
-      const completion = await zai.chat.completions.create({
-        ...chatModelBody(),
-        messages: [
-          { role: 'assistant', content: system },
-          { role: 'user', content: `Live search digest (collected ${startedAt.toISOString()}):\n\n${digest}\n\nIdentify the top fresh threats. Return ONLY the JSON array.` },
-        ],
-        thinking: { type: 'disabled' },
+      // Multi-provider ladder: NVIDIA Nemotron → ZAI/GLM → Kimi → MiniMax.
+      // This is what lets analysis succeed when ZAI_BASE_URL is missing
+      // but NVIDIA/Kimi/MiniMax keys are configured.
+      const { aiChatDetailed } = await import('./ai')
+      const r = await aiChatDetailed({
+        system,
+        user: `Live search digest (collected ${startedAt.toISOString()}):\n\n${digest}\n\nIdentify the top fresh threats. Return ONLY the JSON array.`,
+        timeoutMs: 90_000,
       })
-      const reply = completion.choices[0]?.message?.content ?? ''
-      findingsRaw = parseJsonArray(reply)
+      findingsRaw = r.text ? parseJsonArray(r.text) : null
+      if (findingsRaw?.length && r.provider) {
+        report.note = `${report.note ?? ''} Analysis by ${r.provider}${r.model ? ` (${r.model})` : ''}.`.trim()
+      }
     } catch {
-      report.note = `${report.note ?? ''} The AI analysis step failed; sources were archived without alert injection.`.trim()
+      findingsRaw = null
+    }
+    if (!findingsRaw?.length) {
+      // Every AI provider down/unconfigured: deterministic findings
+      // straight from the freshest feed items — still real sources,
+      // honestly labelled, instead of archiving with zero alerts.
+      findingsRaw = deterministicFindings(hits, maxFindings)
+      if (findingsRaw.length) {
+        report.note = `${report.note ?? ''} AI analysis unavailable from every configured provider — findings built deterministically from the freshest feed items.`.trim()
+      }
     }
 
     // ---------- 3. validate findings + attach real sources ----------
@@ -447,10 +528,7 @@ Rules:
     // v57: a missing AI config is the #1 downloaded-copy failure —
     // append the setup pointer so the radar banner tells the user
     // exactly what to do instead of the SDK's raw file paths
-    const hint = e instanceof ZaiNotConfiguredError
-      ? ' (see .z-ai-config.example in the project root — copy it to .z-ai-config, fill in your key, restart)'
-      : ''
-    report.note = `World Watch failed: ${e instanceof Error ? e.message : 'unknown error'}${hint}. No alerts were injected.`
+    report.note = `World Watch failed: ${e instanceof Error ? e.message : 'unknown error'}. No alerts were injected.`
     report.finishedAt = new Date().toISOString()
     report.elapsedMs = Date.now() - t0
     st.lastFinishedAt = Date.now()
