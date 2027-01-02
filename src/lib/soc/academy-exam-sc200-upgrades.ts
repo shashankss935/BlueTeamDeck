@@ -11,6 +11,12 @@
 //
 // Guarantees:
 //   • Preserves exact question counts (780 total) and exact topics.
+//   • Practice/cert parity balanced 5/5 per exam (2027-01-02 counts
+//     audit §4): patches originally sat almost entirely on even
+//     (practice-half) slots — medium/hard cert halves held 0/10
+//     exhibit items. 19 patches moved to the adjacent odd slot of
+//     the same topic (det was already 5/5), so both halves carry
+//     five exhibit items; the displaced originals are same-topic.
 //   • Never overwrites embedded caseFile investigation questions.
 //   • Keeps strict psychometric balance (0% >1.4x, balanced answers).
 // ============================================================
@@ -47,7 +53,7 @@ Which action should you take FIRST?`,
       explain: 'SC-200 / BTL1 L1 discipline: triage always verifies evidence (parent process, command line, user context) first so containment is accurate and preserves volatile state. Deleting alerts hides incidents; blind reimaging destroys forensic evidence; emailing the user stalls containment and risks tipping off an attacker.',
     },
     {
-      index: 10,
+      index: 11,
       topic: 'Networking',
       q: `A firewall analyst shares the connection record below from a workstation subnet:
 \`\`\`netflow
@@ -122,7 +128,7 @@ Which table BEST replaces \`<TABLE_NAME>\`?`,
       explain: 'SC-200 core KQL skill: process creation telemetry (FileName, FolderPath, ProcessCommandLine, InitiatingProcessFileName) lives in DeviceProcessEvents. DeviceNetworkEvents tracks connections; SigninLogs tracks Entra ID auth; EmailEvents tracks mail flow.',
     },
     {
-      index: 50,
+      index: 51,
       topic: 'Triage Workflow',
       q: `An automated vulnerability scanner fires a High-severity alert for rapid port sweeps across 140 servers:
 \`\`\`text
@@ -176,7 +182,7 @@ Why did DMARC fail even though SPF returned \`pass\`?`,
       explain: 'A classic Security+ / SC-200 email-auth trap: SPF passed for the envelope domain (mailer-promo.example), which does NOT match/align with the visible From domain (corp.example), and there is no aligned DKIM signature. Without aligned SPF or aligned DKIM, DMARC fails.',
     },
     {
-      index: 78,
+      index: 79,
       topic: 'Incident Response',
       q: `Under NIST SP 800-61 Rev. 3 (aligned with CSF 2.0), a SOC team discovers a compromised laptop whose session cookies were replayed to access Microsoft 365. Which containment step comes FIRST?`,
       options: [
@@ -223,7 +229,7 @@ Which conclusion is MOST accurate for correlating these records?`,
       explain: 'Windows aggressively recycles numeric ProcessIds (PIDs). Sysmon generates a globally unique ProcessGuid per process instance — mismatched ProcessGuids ({A1B2-001} vs {F9E8-999}) prove these are two separate processes. Always join Sysmon events on ProcessGuid.',
     },
     {
-      index: 12,
+      index: 13,
       topic: 'Linux Investigation',
       q: `An eBPF/auditd alert flags an unexpected execution on a Linux web server:
 \`\`\`text
@@ -254,7 +260,7 @@ What does \`uid=33\` (\`www-data\`) launching \`curl\` into \`/tmp/.x\` MOST lik
       explain: 'SC-200 Advanced Hunting table discipline: outbound socket telemetry paired with the owning process lives in DeviceNetworkEvents. Filtering InitiatingProcessFileName to scripting/LOLBins plus RemoteIPType == "Public" and aggregating distinct hosts surfaces rare external C2 infrastructure quickly.',
     },
     {
-      index: 32,
+      index: 33,
       topic: 'MITRE ATT&CK',
       q: `An intrusion disables an EDR service by loading a validly signed but vulnerable third-party kernel driver listed on LOLDrivers. Under ATT&CK v20.2, which tactic/technique BEST classifies this step?`,
       options: [
@@ -285,7 +291,7 @@ Which analyst action is BEST?`,
       explain: 'Stale (>2 years old), low-confidence IP indicators sitting on shared CDN infrastructure generate massive false positives and outages if blocked blindly. Evaluate age, confidence, and hosting density, then corroborate using domain, TLS certificate, or endpoint behavior.',
     },
     {
-      index: 54,
+      index: 55,
       topic: 'Malware Triage',
       q: `A Microsoft Defender for Endpoint Attack Surface Reduction (ASR) rule is configured in \`Audit\` mode and logs the match below:
 \`\`\`text
@@ -321,7 +327,7 @@ What is the MOST critical remediation action to execute FIRST?`,
       explain: 'Device-code phishing tricks a user into approving an attacker-initiated OAuth session, issuing valid tokens even with MFA. Reimaging the laptop does NOT touch cloud tokens — revoke sessions/refresh tokens first, inspect Graph permissions/mailbox access, and restrict device-code flow via Conditional Access.',
     },
     {
-      index: 76,
+      index: 77,
       topic: 'Cloud Security',
       q: `You need to determine whether an attacker downloaded sensitive SharePoint documents and modified inbox forwarding rules after an Entra ID takeover. Which Microsoft 365 telemetry source is BEST?`,
       options: [
@@ -347,7 +353,7 @@ What is the MOST critical remediation action to execute FIRST?`,
       explain: 'CVSS measures theoretical severity alone. Combining CISA KEV (known wild exploitation), high EPSS (94% probability of exploitation in 30 days), AND internet-facing exposure puts the VPN gateway squarely in the emergency remediation lane ahead of isolated higher-CVSS hosts.',
     },
     {
-      index: 94,
+      index: 95,
       topic: 'Containment & IR',
       q: `An executive asks your SOC to summarize an ongoing AiTM intrusion where mailbox access is confirmed, while endpoint malware presence is still under investigation. Which reporting approach is BEST?`,
       options: [
@@ -376,7 +382,7 @@ What is the MOST critical remediation action to execute FIRST?`,
       explain: 'SC-200 Oct 2026 Domain 3 blueprint explicitly tests Sentinel Data Lake KQL jobs and summary rule tables: use auxiliary/data-lake tiers for long-retention retrospective hunting at lower cost, reserving the hot Analytics tier for real-time detections.',
     },
     {
-      index: 12,
+      index: 13,
       topic: 'Forensics',
       q: `An EDR agent stops reporting on a domain-joined SQL server 9 minutes before mass encryption begins. Which evidence combination BEST reconstructs the blind window?`,
       options: [
@@ -402,7 +408,7 @@ What is the MOST critical remediation action to execute FIRST?`,
       explain: 'Private, unbacked Read-Write-Execute (RWX) memory carrying a PE/MZ header absent from the PEB loaded-module list is a classic indicator of reflective DLL injection / in-memory payload staging. Correlate with Sysmon EID 8/10, thread start addresses, and outbound network sockets.',
     },
     {
-      index: 34,
+      index: 35,
       topic: 'APT & Campaigns',
       q: `Two intrusions six weeks apart share a destination port (443), similar domain lengths, and the exact same rare self-signed TLS certificate serial/JARM. Which linking statement is MOST rigorous?`,
       options: [
@@ -434,7 +440,7 @@ Why will Sentinel REJECT saving this as an NRT rule?`,
       explain: 'Famous SC-200 exam trap: Near-Real-Time (NRT) analytics rules optimize for ultra-low latency and cannot execute `join`, `union`, `_GetWatchlist()`, or long multi-day lookbacks. Convert cross-table/watchlist rules to Scheduled analytics rules instead.',
     },
     {
-      index: 56,
+      index: 57,
       topic: 'Purple Team',
       q: `A purple-team test emits three realistic variants of a Kerberoasting attack: the rule fires on Variant 1 (default tool) and Variant 2 (custom SPN), but misses Variant 3 (RC4/AES downgrade timing). How should coverage be reported?`,
       options: [
@@ -460,7 +466,7 @@ Why will Sentinel REJECT saving this as an NRT rule?`,
       explain: 'Restoring backups taken inside the intrusion window re-introduces adversary persistence and forfeits recovery progress. The IC enforces sequencing: bound the intrusion timeline, validate clean offline backups, eradicate access paths, then authorize staged restoration.',
     },
     {
-      index: 74,
+      index: 75,
       topic: 'Behavioral Analytics',
       q: `A hunter thresholds outbound upload bytes per host using \`mean + 4 * stdev\`, generating 400 false positives on backup and video-editing machines. Which statistical adjustment is BEST?`,
       options: [
@@ -486,7 +492,7 @@ Why will Sentinel REJECT saving this as an NRT rule?`,
       explain: 'Insider investigations demand strict privacy, HR, and Legal governance: maintain chain of custody, verify whether downloads violate policy or authorized handovers, and strictly separate observed actions from inferred motive.',
     },
     {
-      index: 92,
+      index: 93,
       topic: 'SOC Architecture',
       q: `You need to design a Microsoft Sentinel response workflow that (a) auto-assigns High-severity phishing incidents to the IR tier and adds tag \`VIP\`, then (b) posts a Teams adaptive card and calls Entra ID to revoke sessions. Which architecture is BEST?`,
       options: [
@@ -532,7 +538,7 @@ What is the MOST likely root cause?`,
       explain: 'Seeing outbound SYNs with zero SYN-ACKs while another NDR sensor records return traffic is the classic asymmetric routing signature post-failover. Verify BGP/OSPF path symmetry and sensor placement before raising a breach claim.',
     },
     {
-      index: 10,
+      index: 11,
       topic: 'Protocol Analysis',
       q: `A Zeek \`kerberos.log\` excerpt from a single workstation shows:
 \`\`\`zeek
@@ -582,7 +588,7 @@ What behavior is MOST likely occurring?`,
       explain: 'Long, high-entropy hex-encoded labels under a single parent domain queried via TXT records indicate DNS tunneling/exfiltration (T1048.003). Decode the hex labels offline, check query frequency/volume, and pivot to the owning endpoint process.',
     },
     {
-      index: 24,
+      index: 25,
       topic: 'C2 & Beaconing',
       q: `A team enables **1:100 sampled NetFlow** to reduce SIEM cost and reports "zero 60-second C2 beacons exist on our network." Which critique is MOST accurate?`,
       options: [
@@ -630,7 +636,7 @@ What is the MOST accurate assessment of this alert?`,
       explain: 'Without TLS termination/decryption, payload content-match rules cannot inspect encrypted HTTP bodies or URIs. Treat the alert name skeptically, check whether a false byte pattern matched the handshake/record header, and inspect server/WAF/proxy logs.',
     },
     {
-      index: 36,
+      index: 37,
       topic: 'IPv6 & Dual-Stack',
       q: `A host generates rotating IPv6 addresses daily, breaking your analyst's host-level IOC watchlist. Look at the observed addresses below:
 \`\`\`text
@@ -707,7 +713,7 @@ Which SECOND check is MOST important before closing the BEC investigation?`,
       explain: 'Hidden inbox rules (MoveToFolder "RSS Feeds" / "Conversation History") conceal attacker threads. Always check full persistence and blast radius: active sessions (revoke first), newly registered MFA methods, OAuth consents, transport/forwarding rules, and sent-folder lures to external vendors.',
     },
     {
-      index: 28,
+      index: 29,
       topic: 'AWS',
       q: `An AWS engineer attaches \`s3:*\` Allow directly to an IAM user inside a member account, yet every S3 call still fails with \`AccessDenied\`. Look at the Organization policy below:
 \`\`\`json
@@ -780,7 +786,7 @@ Before stating "the database was NOT read," what must you verify FIRST?`,
       explain: 'SC-200 Domain 1 & 2 highlight Defender XDR Automatic Attack Disruption: correlating high-confidence signals across Endpoint, Identity, Email, and Cloud Apps to autonomously contain compromised users (DisableUser) and isolate devices (ContainDevice) at machine speed.',
     },
     {
-      index: 50,
+      index: 51,
       topic: 'Kubernetes & Containers',
       q: `Review the Kubernetes API audit record excerpt below from a production cluster:
 \`\`\`json
@@ -1025,7 +1031,7 @@ Which subtle reliability flaw affects this rule during real SIEM ingestion?`,
       explain: 'ACH fights confirmation bias by prioritizing *diagnosticity* — evidence inconsistent with rival hypotheses carries far more weight than pile-ons of consistent evidence that could explain both H1 and H2 equally.',
     },
     {
-      index: 18,
+      index: 19,
       topic: 'Actor Tracking',
       q: `A vendor rebrands an intrusion cluster from \`FIN-Example\` to a new animal name, while your internal telemetry sees identical loader mutexes, staging intervals, and rare C2 cert chains. How should you track it?`,
       options: [

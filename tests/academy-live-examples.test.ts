@@ -22,7 +22,7 @@ const VALID_VIEWS = new Set([
 ])
 
 describe('Academy Live Examples Workbench (214/214 coverage)', () => {
-  test('every lesson across all 7 core tracks has a valid, rich, ATT&CK v20.2-clean live example', async () => {
+  test('every lesson across all 7 core tracks has a valid, rich, ATT&CK v20-clean live example', async () => {
     let total = 0
     let attckTags = 0
     const missing: string[] = []

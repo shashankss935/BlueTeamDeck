@@ -17,7 +17,7 @@ export const DEPTH_NET401_LESSONS: TrackLesson[] = [
    },
    {
     "h": "Session reconstruction",
-    "md": "DNS query/response pairing, TLS ClientHello SNI and certificate, HTTP request/response with headers, and connection duration/byte counts rebuild who talked to whom, when, and how much. Zeek conn/dns/ssl logs summarise the same at scale; PCAP proves the summary when it matters."
+    "md": "DNS query/response pairing, TLS ClientHello SNI (in TLS 1.3 the server certificate is encrypted and not visible in a passive capture), HTTP request/response with headers, and connection duration/byte counts rebuild who talked to whom, when, and how much. Zeek conn/dns/ssl logs summarise the same at scale; PCAP proves the summary when it matters."
    },
    {
     "h": "Beacon quantification",

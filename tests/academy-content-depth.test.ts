@@ -1,5 +1,6 @@
 // Batch B — Academy content-depth regression tests.
-// 39 original lessons / 12 modules closing rating-report gaps, graded
+// 31 depth lessons / 12 modules closing rating-report gaps (8 thin
+// duplicates retired 2027-01-02, merged into core), graded
 // artifact packs for VM-like terminal/labs (Guide OFF), honest counts.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -13,10 +14,10 @@ import { gradeArtifactPack } from '../src/lib/soc/academy-artifact-packs-server'
 import { loadLiveExample } from '../src/lib/soc/academy-live-examples/types'
 
 describe('Batch B content depth', () => {
-  test('214 lessons in 104 modules; depth layers are 39 lessons / 12 modules', () => {
+  test('214 lessons in 104 modules; depth layers are 31 lessons / 12 modules', () => {
     expect(TOTAL_LESSONS).toBe(214)
     expect(allModuleIds().length).toBe(104)
-    expect(DEPTH_LESSON_IDS.length).toBe(39)
+    expect(DEPTH_LESSON_IDS.length).toBe(31)
     expect(Object.values(DEPTH_MODULES).flat().length).toBe(12)
     const counts = Object.fromEntries(ACADEMY_TRACKS.map((t) => [t.code, t.lessons.length]))
     expect(counts).toEqual({

@@ -14,7 +14,7 @@ import {
   toPublicAlert, toGradingRecord, visibilityPolicy, stripGuideMaterial,
 } from '../../src/lib/soc/shared/ids'
 import {
-  ALERT_TEMPLATES, CHAINS, weightedTemplate, buildAlert, templateByKey, TEMPLATE_BY_KEY,
+  ALERT_TEMPLATES, CHAINS, buildAlert, templateByKey, TEMPLATE_BY_KEY,
 } from '../../src/lib/soc/shared/templates'
 import {
   emptyMemory, rememberEncounter, pickReturningAdversary, memoryNote,
@@ -27,7 +27,7 @@ import {
 import {
   INTENSITIES, DEFAULT_INTENSITY, resolveIntensityKey, resolveLaneTier,
   advanceChainPick, ADVANCE_RETURN_CHANCE, allNoiseTemplates,
-  decideNextAlert, pickNoiseTemplate, companyClock, resolveRhythm, withRhythm, REPEAT_EVERY_MS,
+  decideNextAlert, companyClock, resolveRhythm, withRhythm, REPEAT_EVERY_MS,
   type IntensitySpec, type BurstFamily,
 } from '../../src/lib/soc/shared/intensity'
 import { LAB_TRAFFIC_PROFILE, baselineSample, stepTraffic } from '../../src/lib/soc/traffic-profile'
@@ -353,7 +353,7 @@ function estateCtx(): ChainContext | undefined {
 }
 
 // v60 P1.3 (revised): anti-repeat window — the last K single-alert template
-// keys. Passed into weightedTemplate()/pickNoiseTemplate() so recent picks
+// keys. Tracked for burst/chain context so recent picks
 // are down-weighted and learners meet the whole catalogue. Part of engine
 // state, derived only from the seeded draws -> replays stay identical.
 const RECENT_K = 15
@@ -845,35 +845,21 @@ function scheduleNextAlert() {
       } else if (decision.kind === 'burst') {
         lastBurstAt = now
         startBurst(decision.burstFamily!)
-      } else if (decision.kind === 'noise-single') {
-        // v60 P1.10: rng threaded — without it the pick fell back to
-        // Math.random and seeded boots diverged on the first noise alert.
-        // v60 P1.3 (revised): the recent-history window down-weights the
-        // last K singles so the learner meets the whole catalogue.
-        const t = pickNoiseTemplate(decision.prefer, sessionRng, recentKeys)
-        rememberKey(t.key)
-        const a = buildAlert(t)
-        emitAlert(a, { eventKind: 'noise' })
-        if (decision.repeats) scheduleRefires(a, decision.repeats)
       } else {
-        // v215 (A2): the seat lane draws through the shared sampler directly
-        // (avoids wasting RNG/buildAlert work when SEAT_LANE !== 'MIXED').
-        let t: ReturnType<typeof weightedTemplate>
-        let a: EngineAlert
-        if (SEAT_LANE !== 'MIXED') {
-          const draw = drawSeatTemplate({
-            seat: SEAT_LANE, estateMode: ESTATE_LANE, seed: SESSION_SEED,
-            slotIndex: generated, noiseShare: active.noiseShare, noiseTemplates: allNoiseTemplates(),
-            state: seatSampler, rng: sessionRng,
-          })
-          t = draw.template
-          a = buildAlert(t, estateCtx())
-        } else {
-          t = weightedTemplate(sessionRng, recentKeys)
-          a = buildAlert(t)
-        }
+        // Wave-10 ONE generator contract: every single (noise or
+        // attack lane, MIXED included) draws through the shared
+        // seat sampler — same band + TP/BTP/FP truth quotas as the
+        // serverless feed. decideNextAlert still owns tempo and
+        // campaign/burst/refire pacing; it no longer picks truth.
+        const draw = drawSeatTemplate({
+          seat: SEAT_LANE, estateMode: ESTATE_LANE, seed: SESSION_SEED,
+          slotIndex: generated, noiseShare: active.noiseShare, noiseTemplates: allNoiseTemplates(),
+          state: seatSampler, rng: sessionRng,
+        })
+        const t = draw.template
         rememberKey(t.key)
-        emitAlert(a, { eventKind: 'attack-single' })
+        const a = buildAlert(t, estateCtx())
+        emitAlert(a, { eventKind: a.groundTruth === 'True Positive' ? 'attack-single' : 'noise' })
         if (decision.repeats) scheduleRefires(a, decision.repeats)
       }
     } catch (err) {

@@ -61,7 +61,7 @@ export interface LiveExample {
   format: LiveExampleFormat
   source: string
   tier: 'L1' | 'L2' | 'L3' | 'Specialist'
-  /** ATT&CK v20.2 technique/tactic tags (never retired T1562.*) */
+  /** ATT&CK technique/tactic tags (register baseline v20; never retired T1562.*) */
   attck?: string[]
   artifact: string
   spots: LiveExampleSpot[]
@@ -205,7 +205,10 @@ export function scoreSignalChallenge(
  * lesson-example weight lands in the initial app shell or other tracks.
  */
 export async function loadLiveExample(trackCode: string, lessonId: string): Promise<LiveExample | null> {
-  // Batch B depth lessons carry their own live-example shard.
+  // Wired ghost lessons (2027-01-02) and Batch B depth lessons
+  // carry their own live-example shards.
+  const wired = await import('./content-wired')
+  if (wired.WIRED_LIVE_EXAMPLES[lessonId]) return wired.WIRED_LIVE_EXAMPLES[lessonId]
   const depth = await import('./content-depth')
   if (depth.DEPTH_LIVE_EXAMPLES[lessonId]) return depth.DEPTH_LIVE_EXAMPLES[lessonId]
   let mod: { LIVE_EXAMPLES: LiveExampleMap } | null = null

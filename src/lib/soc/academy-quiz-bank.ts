@@ -27,6 +27,21 @@ import { CTIX_KC, CTIX_REWIND } from './academy-quiz-ctix'
 import { UPGRADE_QUIZZES, UPGRADE_REWINDS } from './academy-upgrade/quizzes'
 import { DEPTH_LESSON_QUIZZES, DEPTH_REWIND_QUIZZES } from './academy-depth/quizzes'
 import { DEPTH2_LESSON_QUIZZES, DEPTH2_REWIND_QUIZZES } from './academy-depth/depth2-quizzes'
+import { GCP_QUIZ } from './academy-lessons-gcpx'
+import { SCRIPTING_QUIZZES } from './academy-quiz-scripting'
+import { M17_QUIZ } from './academy-upgrade/m17-payload'
+import { V197_KC } from './academy-quiz-v197'
+
+// 2027-01-02: knowledge checks for the 8 ghost lessons wired into
+// the curriculum by academy-lesson-sequence.ts (the retired thin
+// depth lessons' checks were removed from the depth quiz files,
+// so the bank stays 1:1 with the 214 lessons).
+const WIRED_LESSON_QUIZZES: QuizBankEntry[] = [
+  ...GCP_QUIZ,
+  ...SCRIPTING_QUIZZES,
+  ...M17_QUIZ.filter((e) => e.id === 'l1q-01'),
+  ...V197_KC.filter((e) => ['cloud-19707', 'det-19702', 'cti-19701'].includes(e.id)),
+]
 
 // Deterministic answer-key balancing is applied to EVERY entry (stable,
 // seeded by entry id + question text — see exam-balance.ts) so hand-authored
@@ -41,6 +56,7 @@ export const LESSON_QUIZZES: QuizBankEntry[] = [
   ...UPGRADE_QUIZZES,
   ...DEPTH_LESSON_QUIZZES,
   ...DEPTH2_LESSON_QUIZZES,
+  ...WIRED_LESSON_QUIZZES,
 ].map(balanceQuizEntry)
 
 export const REWIND_QUIZZES: QuizBankEntry[] = [

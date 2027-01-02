@@ -9,6 +9,7 @@
 // the server, and it deliberately contains NO ground-truth field.
 // ============================================================
 import { ALERT_TEMPLATES } from '@/lib/soc/shared/templates'
+import { distinctCounts } from '@/lib/soc/shared/distinctness'
 
 export interface CatalogueTemplateMeta {
   key: string
@@ -22,6 +23,11 @@ export interface CatalogueTemplateMeta {
 export interface CatalogueSummary {
   totalTemplates: number
   totalTypes: number
+  /** Wave-10 honest distinctness: behaviour fingerprints with
+   * and without the free-text type label (audit §1: report
+   * both, never the larger alone). */
+  fingerprintDistinct: number
+  behaviouralDistinct: number
   /** per-template metadata for the frameworks / coverage views */
   templates: CatalogueTemplateMeta[]
   generatedAt: string
@@ -42,9 +48,12 @@ export function catalogueSummary(): CatalogueSummary {
         mitreId: g.mitreId,
       }
     })
+    const distinct = distinctCounts()
     _cache = {
       totalTemplates: ALERT_TEMPLATES.length,
       totalTypes: new Set(ALERT_TEMPLATES.map((t) => t.type)).size,
+      fingerprintDistinct: distinct.fingerprintDistinct,
+      behaviouralDistinct: distinct.behaviouralDistinct,
       templates,
       generatedAt: new Date().toISOString(),
     }

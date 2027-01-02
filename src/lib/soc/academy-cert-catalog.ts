@@ -429,7 +429,7 @@ export const CERT_EXAMS: CertExam[] = [
     slug: 'sc-200',
     name: 'Microsoft SC-200 Security Operations Analyst',
     vendor: 'Microsoft',
-    format: '~60 Qs · 100 min · pass 700/1000 · case studies (Jan 19, 2027 guide)',
+    format: '~60 Qs · 100 min · pass 700/1000 · case studies (Oct 2026 study guide)',
     tracks: ['SOC-101', 'SOC-201', 'SOC-301', 'CLOUD-401'],
     prereq: 'Defender XDR, Sentinel, KQL, Purview & Security Copilot',
     domains: [

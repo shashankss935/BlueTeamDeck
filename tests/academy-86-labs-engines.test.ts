@@ -88,7 +88,11 @@ describe('Upgraded executable tool engines', () => {
     expect(kql.ok).toBe(true)
     if (kql.ok) {
       expect(kql.query).toContain('DeviceProcessEvents')
+      // Image (child) maps to FolderPath; InitiatingProcessFolderPath
+      // is the PARENT and must not appear for an Image-only rule.
       expect(kql.query).toContain('FolderPath endswith')
+      expect(kql.query).not.toContain('InitiatingProcessFolderPath')
+      expect(kql.query).toContain('ProcessCommandLine contains')
       expect(kql.query).toContain('and not (')
     }
   })
@@ -156,10 +160,10 @@ describe('PR #24 audit parity & Identity Vault isolation', () => {
     expect(robots).toContain('Disallow: /login')
     expect(robots).toContain('Disallow: /signup')
     expect(robots).toContain('Sitemap: https://blueteamdeck.vercel.app/sitemap.xml')
-    expect(readFileSync('public/manifest.webmanifest', 'utf8')).toContain('1,135 alert templates')
-    expect(readFileSync('src/app/layout.tsx', 'utf8')).toContain('1,135 alert templates')
+    expect(readFileSync('public/manifest.webmanifest', 'utf8')).toContain('1,247 alert templates')
+    expect(readFileSync('src/app/layout.tsx', 'utf8')).toContain('1,247 alert templates')
     expect(readFileSync('src/components/soc/auth-wall.tsx', 'utf8')).not.toContain('743 templates')
-    expect(readFileSync('src/components/soc/auth-wall.tsx', 'utf8')).toContain('1,135 templates')
+    expect(readFileSync('src/components/soc/auth-wall.tsx', 'utf8')).toContain('1,247 templates')
     expect(readFileSync('README.md', 'utf8')).not.toContain('and sidebar')
     expect(readFileSync('src/components/soc/entra-investigation-panel.tsx', 'utf8')).not.toContain('`entra-')
     expect(readFileSync('src/components/soc/entra-investigation-blades.tsx', 'utf8')).not.toContain('entra.microsoft.com')

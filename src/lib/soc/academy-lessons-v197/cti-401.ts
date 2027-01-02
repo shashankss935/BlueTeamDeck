@@ -1,19 +1,12 @@
 // ============================================================
-// BlueTeamDeck SOC Simulator — v197 DEPTH lessons · CTI-401 (1)
-//
-// The v197 coverage closure for the intel course: the module the
-// partial/gap cert domains map to — m3 (Operationalization and
-// Products) — deepened with one lesson: deception and
-// operationalization at case depth.
-// All evidence artifacts are SYNTHETIC TRAINING DATA.
+// v197 ghost-lesson retirement (2027-01-02 counts-quality fix):
+// the unwired v197 lessons in this file duplicated core lessons
+// at greater length and were retired; the one lesson below
+// filled a real gap and is wired into the curriculum by
+// academy-lesson-sequence.ts. See REPORT (lessons worker).
 // ============================================================
-
 import type { TrackLesson, LessonInsertion } from './v197-index'
 
-// ============================================================
-// cti-19701 — deepens cti401-m3 (Operationalization and
-// Products): Network Deception, Operationalization.
-// ============================================================
 export const CTI_19701: TrackLesson = {
   id: 'cti-19701',
   title: 'Deception engineering and the operationalization loop: tripwires that prove themselves',
@@ -67,11 +60,8 @@ export const CTI_19701: TrackLesson = {
   killChain: ['Reconnaissance', 'Exploitation', 'Command and Control'],
 }
 
-export const CTI_V197_LESSONS: TrackLesson[] = [
-  CTI_19701,
-]
+export const CTI_V197_LESSONS: TrackLesson[] = [CTI_19701]
 
-/** Insertion points — the lesson slots inside cti401-m3's span (cti-07, cti-08). */
 export const CTI_V197_INSERTION: LessonInsertion[] = [
   { after: 'cti-08', lessons: [CTI_19701] },
 ]

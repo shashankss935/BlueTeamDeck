@@ -36,33 +36,33 @@ export const LIVE_EXAMPLES: LiveExampleMap = {
     tryView: { view: 'incidents', label: 'Build timelines in Incidents' },
   },
   'l2-04': {
-    title: 'Mapping telemetry to ATT&CK v20.2 without over-claiming',
+    title: 'Mapping telemetry to ATT&CK v20 without over-claiming',
     format: 'json',
-    source: 'ATT&CK v20.2 Mapping Card (SIMULATED)',
+    source: 'ATT&CK v20 Mapping Card (SIMULATED)',
     tier: 'L2',
-    attck: ['TA0112', 'T1685', 'T1070.001'],
+    attck: ['TA0005', 'T1070', 'T1070.001'],
     artifact: `{
   "observed": "Sysmon EID 6 loaded signed vulnerable driver iqvw64e.sys + EDR heartbeat stopped",
-  "tactic": "TA0112 (Defense Impairment — v20.2 split from Defense Evasion)",
-  "technique": "T1685 (Disable or Modify Tools — ATT&CK v20.2 current ID)",
+  "tactic": "TA0005 (Defense Evasion — defense-impairment behaviour)",
+  "technique": "T1070 (Indicator Removal; verify the current tool-tampering technique id in the ATT&CK release you cite)",
   "not_proven": "No credential dump observed (LSASS access EID 10 absent — blind window!)"
 }`,
     spots: [
-      { field: 'TA0112', value: 'TA0112', tone: 'context', why: 'ATT&CK v20.2 uses Defense Impairment (TA0112) alongside Stealth (TA0005).' },
-      { field: 'T1685', value: 'T1685', tone: 'signal', why: 'Current v20.2 mapping for impairing or disabling security tooling.' },
+      { field: 'TA0005', value: 'TA0005', tone: 'context', why: 'Defense-impairment behaviour maps under Defense Evasion (TA0005) in the register baseline (ATT&CK v20).' },
+      { field: 'T1070', value: 'T1070', tone: 'signal', why: 'Indicator-removal mapping for impairing security tooling; verify ids against the current ATT&CK release before citing.' },
       { field: 'iqvw64e.sys', value: 'iqvw64e.sys', tone: 'signal', why: 'Known LOLDriver abused for kernel-level BYOVD tampering.' },
       { field: 'blind window', value: 'blind window!', tone: 'pivot', why: 'Once EDR died, zero EID 10 rows is a visibility gap — pivot to DC 4624/4769 & NetFlow.' },
     ],
     steps: [
       'Anchor every ATT&CK ID to a concrete observed artifact.',
-      'Use v20.2 taxonomy: TA0005 (Stealth), TA0112 (Defense Impairment), T1685.',
+      'Use the register taxonomy (ATT&CK v20): TA0005 Defense Evasion, T1070 Indicator Removal.',
       'Never map speculative techniques unsupported by logs.',
       'Turn gaps into follow-up hunts and detection backlog items.',
     ],
     baseline: 'Kernel drivers load only via approved vendor/OS updates with signed hashes absent from LOLDrivers.',
     pivotQuery: { dialect: 'KQL', label: 'Hunt BYOVD driver loads across fleet', query: 'DeviceEvents | where ActionType == "DriverLoaded" and FileName in~ ("iqvw64e.sys","RTCore64.sys","dbutil_2_3.sys")' },
     trap: { myth: 'Copy-pasting 15 ATT&CK IDs makes a ticket look thorough.', reality: 'Over-claiming weakens credibility in executive/CDSA report reviews — map only proven procedures.' },
-    takeaway: 'Every technique ID cites proof; use v20.2 TA0112/T1685 for defense impairment.',
+    takeaway: 'Every technique ID cites proof; map defense impairment under TA0005/T1070 and verify ids per release.',
     tryView: { view: 'frameworks', label: 'Open ATT&CK Navigator' },
   },
   'l2-01': {
@@ -125,7 +125,7 @@ SRUM       \\Users\\Public\\rclone.exe      BytesSent=18,420,119,000 (18.4 GB!) 
     format: 'log',
     source: 'Windows EVTX Header Audit · Chainsaw (SIMULATED)',
     tier: 'L2',
-    attck: ['TA0112', 'T1070.001'],
+    attck: ['TA0005', 'T1070.001'],
     artifact: `EventRecordID=88410  2027-01-12T03:11:02Z  EventID=4688  cmd.exe
 EventRecordID=88411  2027-01-12T03:14:55Z  EventID=1102  "The audit log was cleared." SubjectUser=admin_temp
 EventRecordID=88412  2027-01-12T03:15:00Z  EventID=4624  (gap between 88410 and 88411 = 0, prior file lost!)
@@ -442,7 +442,7 @@ random-blog.example            203.0.113.42    AS64512   33f0..12           2019
     format: 'json',
     source: 'AWS CloudTrail Management Events (SIMULATED)',
     tier: 'L2',
-    attck: ['TA0112', 'T1685', 'T1098'],
+    attck: ['TA0005', 'T1070', 'T1098'],
     artifact: `{"eventTime":"2027-01-12T04:01Z","eventName":"StopLogging","userIdentity":{"arn":"arn:aws:sts::111122223333:assumed-role/CI-Deploy/sess1"},"sourceIPAddress":"198.51.100.77"}
 {"eventTime":"2027-01-12T04:01Z","eventName":"CreateAccessKey","userIdentity":{"arn":"arn:aws:iam::111122223333:user/backup_ops"},"sourceIPAddress":"198.51.100.77"}`,
     spots: [
@@ -452,7 +452,7 @@ random-blog.example            203.0.113.42    AS64512   33f0..12           2019
       { field: 'CI-Deploy/sess1', value: 'CI-Deploy/sess1', tone: 'context', why: 'Check which CI workflow/OIDC token assumed this role.' },
     ],
     steps: [
-      'Treat StopLogging / DeleteTrail / UpdateTrail as immediate P1 defense impairment (T1685).',
+      'Treat StopLogging / DeleteTrail / UpdateTrail as immediate P1 defense impairment (indicator removal).',
       'Re-enable CloudTrail and check org-level immutable trails stored in a separate security account.',
       'Revoke the newly minted access key and active STS sessions.',
       'Check VPC Flow Logs + S3 Data Events to cover the gap while management logging stopped.',

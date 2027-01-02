@@ -1,7 +1,7 @@
 {
   "name": "BlueTeamDeck",
   "short_name": "BlueTeamDeck",
-  "description": "Learn the desk. Work the signal. Security Operations Center analyst training across 1,135 alert templates.",
+  "description": "Learn the desk. Work the signal. Security Operations Center analyst training across 1,247 alert templates.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#090D16",

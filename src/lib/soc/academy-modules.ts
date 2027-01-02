@@ -20,6 +20,7 @@
 import type { TrainingSelection } from './training/types'
 import { UPGRADE_MODULES } from './academy-upgrade'
 import { DEPTH_MODULES } from './academy-depth'
+import { sequenceModules } from './academy-lesson-sequence'
 
 export interface AcademyModule {
   /** also the module-assessment (rewind-quiz) id, e.g. 'soc101-m1' */
@@ -67,8 +68,8 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
       {
         id: 'soc101-m1', title: 'Introduction to Security Operations',
         milestone: 'Completes introduction to security operations — ready for shift use',
-        blurb: 'What a SOC does and how it operates, the L1→L2→L3 responsibility ladder, SOC workflows, shifts, escalation and handover, the SIEM/EDR/log-management telemetry stack, severity versus priority, the operational metrics a SOC is judged on — and what an alert can and cannot prove.',
-        lessonIds: ['l1-01', 'l1-02'],
+        blurb: 'What a SOC does and how it operates, the L1→L2→L3 responsibility ladder, SOC workflows, shifts, escalation and handover, severity versus priority, the operational metrics a SOC is judged on — and the daily queue craft that orders the work.',
+        lessonIds: ['l1-01', 'l1-02', 'l1q-01'],
         lab: lab('L1', 'guided', ['phishing'], 'standard', 'quick', 'academy-lab:soc101-m1'),
         labTitle: 'Handle your first real phishing alert in the Training Lab',
       },
@@ -107,8 +108,8 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
       {
         id: 'soc101-m4', title: 'SIEM, EDR, and Security Telemetry',
         milestone: 'Completes siem, edr, and security telemetry — ready for shift use',
-        blurb: 'How security telemetry is collected and normalized, how a SIEM searches and generates alerts, EDR process and endpoint visibility, basic queries, filters and time ranges, telemetry gaps and missing evidence — and how to correlate alerts with supporting logs.',
-        lessonIds: ['l1-07', 'l1-08'],
+        blurb: 'How security telemetry is collected and normalized, how a SIEM searches and generates alerts, EDR process and endpoint visibility, telemetry gaps and missing evidence — and the scripting basics that automate the analyst middle.',
+        lessonIds: ['l1-07', 'l1-08', 'l1x-script'],
         lab: lab('L1', 'guided', ['auth-anomalies'], 'standard', 'standard', 'academy-lab:soc101-m4'),
         labTitle: 'Run SIEM queries to corroborate an alert across log sources',
       },
@@ -399,10 +400,10 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
         labTitle: 'Hunt identity-first across the Entra and AWS control planes',
       },
       {
-        id: 'soc301-m7', title: 'SPL and KQL',
+        id: 'soc301-m7', title: 'SPL, KQL and Hunt Scripting',
         milestone: 'Completes spl and kql — ready for shift use',
         blurb: 'Query structure and syntax, filtering and time windows, grouping, aggregation and correlation, behavioral hunting queries, query interpretation and optimization — with working, explained examples in both Splunk SPL and Microsoft KQL, and the limitations each language imposes.',
-        lessonIds: ['l3-16'],
+        lessonIds: ['l3-16', 'l3x-script'],
         lab: lab('L3', 'hunt', ['c2'], 'advanced', 'standard', 'academy-lab:soc301-m7'),
         labTitle: 'Write behavioral hunt queries against live simulated telemetry',
       },
@@ -469,7 +470,7 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
         id: 'net401-m3', title: 'Protocol Analysis',
         milestone: 'Completes protocol analysis — ready for shift use',
         blurb: 'TCP and UDP in depth, DNS, HTTP and HTTPS, TLS fundamentals and the limits of encrypted-traffic analysis, SMB and Kerberos on the wire — and the protocol-specific evidence plus common misconceptions that mislead analysts.',
-        lessonIds: ['net-04', 'net-06', 'net-13', 'net-14'],
+        lessonIds: ['net-04', 'net-05', 'net-06', 'net-13', 'net-14'],
         lab: lab('L2', 'independent', ['dns-network', 'bruteforce'], 'standard', 'standard', 'academy-lab:net401-m3'),
         labTitle: 'Read protocol evidence across DNS, TLS and auth traffic',
       },
@@ -501,7 +502,7 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
         id: 'net401-m5', title: 'DNS and Outbound Traffic Investigations',
         milestone: 'Completes dns and outbound traffic investigations — ready for shift use',
         blurb: 'Suspicious DNS behavior, unusual domains and query patterns, outbound connections and data-transfer indicators — and the false positives plus legitimate application behavior that mimic all of it.',
-        lessonIds: ['net-05'],
+        lessonIds: ['dnet-02'],
         lab: lab('L2', 'independent', ['dns-network'], 'intermediate', 'standard', 'academy-lab:net401-m5'),
         labTitle: 'Investigate DNS tunneling patterns in outbound traffic',
       },
@@ -597,10 +598,10 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
         labTitle: 'Hunt the identity persistence behind a consent-grant incident',
       },
       {
-        id: 'cloud401-m3', title: 'M365 Forensics and AWS Control-Plane Intrusions',
-        milestone: 'Completes m365 forensics and aws control-plane intrusions — ready for shift use',
-        blurb: 'The M365 unified audit log as forensic record: MailItemsAccessed scoping, the BEC persistence set and the full BEC playbook — then AWS CloudTrail structure, the intrusion eventNames, GuardDuty findings as leads, the anti-forensics set and principal-timeline scoping.',
-        lessonIds: ['cloud-05', 'cloud-06'],
+        id: 'cloud401-m3', title: 'M365 Forensics and BEC Investigations',
+        milestone: 'Completes m365 forensics and bec investigations — ready for shift use',
+        blurb: 'The M365 unified audit log as forensic record: MailItemsAccessed scoping, the BEC persistence set, Purview audit/eDiscovery, and the full BEC playbook.',
+        lessonIds: ['cloud-05'],
         lab: lab('L2', 'ir', ['phishing', 'exfil'], 'intermediate', 'full', 'academy-lab:cloud401-m3'),
         labTitle: 'Run a mailbox-compromise case end to end',
       },
@@ -613,10 +614,10 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
         labTitle: 'Trace a 03:00 deployment back to a leaked credential',
       },
       {
-        id: 'cloud401-m7', title: 'AWS Beyond CloudTrail',
+        id: 'cloud401-m7', title: 'AWS Control Plane and Beyond CloudTrail',
         milestone: 'Completes aws beyond cloudtrail — ready for shift use',
         blurb: 'Where AWS intrusions actually live: data events versus management events (the GetObject blind spot), GuardDuty finding families and honest suppression, assumed-role chains and temporary-credential stealth, the confused deputy problem, and role-jacking containment.',
-        lessonIds: ['cloud-13', 'cloud-14'],
+        lessonIds: ['cloud-06', 'cloud-13', 'cloud-14'],
         lab: lab('L3', 'independent', ['cloud'], 'advanced', 'standard', 'academy-lab:cloud401-m7'),
         labTitle: 'Reconstruct an assumed-role chain from CloudTrail and GuardDuty',
       },
@@ -831,8 +832,9 @@ for (const [code, mod] of Object.entries(UPGRADE_MODULES)) {
   }
 }
 
-// Batch B: content-depth modules append after upgrade modules, matching
-// depth lessons appended at the end of each track (order invariant).
+// Batch B: content-depth modules append after upgrade modules; the
+// sequence layer below then moves every module to its topical
+// position so flattened module order equals lesson order.
 for (const [code, mods] of Object.entries(DEPTH_MODULES)) {
   const tx = ACADEMY_MODULES[code]
   if (tx) {
@@ -845,4 +847,12 @@ for (const [code, mods] of Object.entries(DEPTH_MODULES)) {
 /** All module ids across every track (module-assessment quiz ids). */
 export function allModuleIds(): string[] {
   return Object.values(ACADEMY_MODULES).flatMap((t) => t.modules.map((m) => m.id))
+}
+
+// 2027-01-02 sequence fix: topical module order (depth modules in
+// sequence, NET-401 capstone module last, CLOUD-401 grouped by
+// provider). Throws at load if module order ever drifts from the
+// canonical lesson order in academy-lesson-sequence.ts.
+for (const [code, tx] of Object.entries(ACADEMY_MODULES)) {
+  tx.modules = sequenceModules(code, tx.modules)
 }

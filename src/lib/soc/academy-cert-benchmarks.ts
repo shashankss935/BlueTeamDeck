@@ -2,11 +2,11 @@
 // BlueTeamDeck SOC Academy — Market Certification Benchmarks
 // Client-safe reference data mapping all 7 BlueTeamDeck tracks
 // and certification exams to verified 2026/2027 industry benchmarks:
-//   • Microsoft SC-200 (Jan 19, 2027 3-domain blueprint)
+//   • Microsoft SC-200 (Oct 2026 3-domain blueprint; standards register verified 2026-12-31)
 //   • TryHackMe SAL1 (24h · 80 MCQ + 2 SOC sim) & SAL2 (72h · 12 NCC Group scenarios)
 //   • Centri (formerly Security Blue Team, June 2026) BTL1 (24h) & BTL2 (72h + report) & CDEA
 //   • Hack The Box CDSA (7-day practical, 0 MCQs, commercial report)
-//   • CompTIA CySA+ V4 (CS0-004) & Security+ SY0-801 (V8; SY0-701 until 11 Jun 2027)
+//   • CompTIA CySA+ (CS0-004) & Security+ SY0-801 (V8; SY0-701 until 11 Jun 2027) — register verified 2026-12-31
 //   • GIAC GSEC / GCIH / GCFA / GCIA / GCDA / GCTI
 //
 // Zero exam answers or grading keys live here — safe to import in
@@ -97,10 +97,10 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
     blueprintDate: '2027-01',
     examPool: { mcqPool: 220, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
-      theoryHours: 8.9,
+      theoryHours: 11.0,
       labHours: 16.5,
       examPrepHours: 4.0,
-      totalHours: 29.4,
+      totalHours: 31.5,
       vmLabCount: 12,
       artifactPackCount: 1,
       artifactTaskCount: 5,
@@ -159,10 +159,10 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
     blueprintDate: '2027-01',
     examPool: { mcqPool: 225, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
-      theoryHours: 7.1,
+      theoryHours: 8.7,
       labHours: 21.1,
       examPrepHours: 5.0,
-      totalHours: 33.2,
+      totalHours: 34.8,
       vmLabCount: 13,
       artifactPackCount: 1,
       artifactTaskCount: 5,
@@ -198,7 +198,7 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       { key: 'Sysmon High-Signal IDs', value: '1 (Proc) · 3 (Net) · 6 (Driver/BYOVD) · 7 (DLL) · 8 (Inject) · 10 (LSASS) · 11 (File) · 22 (DNS)' },
       { key: 'Defender XDR / M365', value: 'DeviceFileEvents · IdentityLogonEvents · EmailUrlInfo · UrlClickEvents · CloudAppEvents' },
       { key: 'Purview / Graph Logs', value: 'Purview Audit (Unified Audit Log) · eDiscovery Content Search · MicrosoftGraphActivityLogs' },
-      { key: 'ATT&CK v20.2 Defense Impairment', value: 'TA0112: BYOVD T1685, Indicator Removal T1070 (T1562 retired)' },
+      { key: 'ATT&CK v20 Defense Impairment', value: 'TA0005 Defense Evasion: BYOVD tool tampering, Indicator Removal T1070 (verify ids per ATT&CK release)' },
       { key: 'Windows CLI Triage', value: 'Get-WinEvent -FilterHashtable @{LogName="Security";Id=4624,4625,4688,4698,4769}' },
     ],
     reportRubric: [
@@ -221,10 +221,10 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
     blueprintDate: '2027-01',
     examPool: { mcqPool: 225, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
-      theoryHours: 9.6,
+      theoryHours: 10.2,
       labHours: 26.5,
       examPrepHours: 5.5,
-      totalHours: 41.6,
+      totalHours: 42.2,
       vmLabCount: 14,
       artifactPackCount: 2,
       artifactTaskCount: 9,
@@ -234,7 +234,7 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
     domains: [
       { name: 'Proactive Threat Hunting (KQL/SPL/ELK)', weight: '28%', focus: 'Hypothesis-driven hunts, Sentinel Data Lake KQL jobs, summary rule tables, MCP Server notebooks, hunting graphs' },
       { name: 'DFIR & Malware Analysis Depth', weight: '30%', focus: 'Volatility memory, NTFS MFT/USN, EVTX gaps/carving, PE static triage, dynamic sandbox config extraction, Velociraptor/Chainsaw & BYOVD' },
-      { name: 'Detection Strategy & Purple Team', weight: '22%', focus: 'ATT&CK v20.2 DETxxxx/ANxxxx, DeTTECT & Navigator, CALDERA emulation, behavioral coverage math' },
+      { name: 'Detection Strategy & Purple Team', weight: '22%', focus: 'ATT&CK v20 DETxxxx/ANxxxx, DeTTECT & Navigator, CALDERA emulation, behavioral coverage math' },
       { name: 'Incident Command & SOC Architecture', weight: '20%', focus: 'Major-incident command, Analytics vs Data Lake retention economics, MAD vs z-score statistics, hand-marked reports' },
     ],
     practicalParity: [
@@ -244,7 +244,7 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
         tools: ['Velociraptor', 'Chainsaw', 'RITA', 'YARA/yarGen', 'Sysinternals', 'CALDERA', 'DeTTECT', 'Splunk ThreatHunting'],
       },
       {
-        cert: 'Microsoft SC-200 (Jan 19, 2027)',
+        cert: 'Microsoft SC-200 (Oct 2026 blueprint)',
         format: '~60 Qs · 100 min · pass 700/1000 · case studies, KQL, Data Lake jobs & Security Copilot',
         tools: ['Sentinel Graph', 'Data Lake KQL Jobs', 'Summary Rules', 'Sentinel MCP Notebooks', 'Defender XDR'],
       },
@@ -259,7 +259,7 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
     cheatSheet: [
       { key: 'Sentinel Rule Limits', value: 'NRT: single-table, low-latency, NO join / NO watchlist · Scheduled: joins, lookback up to 14d' },
       { key: 'KQL Hunt Operators', value: 'summarize dcount() by bin(TimeGenerated, 1h) · arg_max() · make_set() · let · join kind=leftanti' },
-      { key: 'Jan 2027 Sentinel Stack', value: 'Sentinel Graph · Data Lake KQL jobs · Summary rule tables · MCP Server Notebooks · SOC Optimization' },
+      { key: 'Sentinel stack (Oct 2026 blueprint)', value: 'Sentinel Graph · Data Lake KQL jobs · Summary rule tables · MCP Server Notebooks · SOC Optimization' },
       { key: 'BTL2 Scale Forensics', value: 'Velociraptor VQL · Chainsaw Sigma/EVTX · Volatility3 · Amcache/SRUM/USN · Sysmon EID 6' },
     ],
     reportRubric: [
@@ -282,10 +282,10 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
     blueprintDate: '2027-01',
     examPool: { mcqPool: 220, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
-      theoryHours: 6.7,
+      theoryHours: 8.8,
       labHours: 17.2,
       examPrepHours: 4.5,
-      totalHours: 28.4,
+      totalHours: 30.5,
       vmLabCount: 11,
       artifactPackCount: 1,
       artifactTaskCount: 5,
@@ -342,10 +342,10 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
     blueprintDate: '2027-01',
     examPool: { mcqPool: 220, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
-      theoryHours: 8.4,
+      theoryHours: 7.0,
       labHours: 20.3,
       examPrepHours: 5.0,
-      totalHours: 33.7,
+      totalHours: 32.3,
       vmLabCount: 12,
       artifactPackCount: 1,
       artifactTaskCount: 5,
@@ -356,11 +356,11 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       { name: 'Sentinel, Defender XDR & KQL Hunting', weight: '32%', focus: 'Sentinel ingestion & Basic/Analytics tiers, NRT/Scheduled rules, automation vs Logic Apps, workbooks, Defender Endpoint/Office/Identity & KQL hunting' },
       { name: 'Entra ID, Tokens & Hybrid Identity', weight: '28%', focus: 'Device-code phishing, AiTM replay, PRT/token theft, Conditional Access report-only, PIM, revoke-before-reset & Sentinel roles' },
       { name: 'M365, Purview, AWS & GCP Planes', weight: '24%', focus: 'Purview Audit & eDiscovery, OAuth consent grants, Graph logs, CloudTrail/S3 data events, SCP caps, GCP Admin vs Data Access' },
-      { name: 'Containers, CI/CD & Secrets', weight: '16%', focus: 'K8s exec/secrets/RBAC audit verbs, pull_request_target PPE (T1677), static key sprawl' },
+      { name: 'Containers, CI/CD & Secrets', weight: '16%', focus: 'K8s exec/secrets/RBAC audit verbs, pull_request_target poisoned pipeline execution, static key sprawl' },
     ],
     practicalParity: [
       {
-        cert: 'Microsoft SC-200 (Jan 19, 2027)',
+        cert: 'Microsoft SC-200 (Oct 2026 blueprint)',
         format: 'Defender XDR custom data collection, email notifications, Purview Audit/eDiscovery, Graph logs, AMA/DCR & Sentinel roles',
         tools: ['Entra ID', 'Defender XDR', 'Purview', 'Microsoft Graph', 'Sentinel'],
       },
@@ -402,10 +402,10 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
     blueprintDate: '2027-01',
     examPool: { mcqPool: 220, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
-      theoryHours: 5.5,
+      theoryHours: 5.6,
       labHours: 17.4,
       examPrepHours: 4.0,
-      totalHours: 26.9,
+      totalHours: 27.0,
       vmLabCount: 12,
       artifactPackCount: 0,
       artifactTaskCount: 0,
@@ -416,7 +416,7 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       { name: 'Sentinel/SIEM Rule Authoring & Limits', weight: '28%', focus: 'Scheduled vs NRT vs Fusion, Automation Rules vs Playbooks, AMA DCRs (Win/WEF/Syslog/CEF), custom log tables, Azure Policy diagnostic settings' },
       { name: 'Sigma, YARA-X & Design Patterns', weight: '24%', focus: 'Portable rule authoring, YARA/yarGen, modifiers (`contains|all`, `endswith`), benign corpus negative tests' },
       { name: 'Telemetry Internals & Schemas', weight: '24%', focus: 'ETW/eBPF, field-population audits (>95%/70–95%/<70%), schema contracts, OCSF/ASIM normalization' },
-      { name: 'Efficacy, Governance & AI-Era Content', weight: '24%', focus: 'ATT&CK v20.2 DETxxxx/ANxxxx, DeTTECT/CALDERA, SOC optimization recommendations, aging clusters, LLM rules' },
+      { name: 'Efficacy, Governance & AI-Era Content', weight: '24%', focus: 'ATT&CK v20 DETxxxx/ANxxxx, DeTTECT/CALDERA, SOC optimization recommendations, aging clusters, LLM rules' },
     ],
     practicalParity: [
       {
@@ -444,7 +444,7 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       { key: 'Ingestion Tier Economics', value: 'Analytics tier (NRT/Scheduled alerts) · Auxiliary/Data Lake tier (KQL jobs, summary rules & compliance)' },
     ],
     reportRubric: [
-      'Rule Spec Card: Hypothesis, ATT&CK v20.2 DET/AN ID, required data components, latency/tier cost.',
+      'Rule Spec Card: Hypothesis, ATT&CK v20 DET/AN ID, required data components, latency/tier cost.',
       'Validation Evidence: Positive variant hit + negative benign-corpus pass + false-positive forecast.',
       'Exclusion Register: Named owner, ticket justification, recall risk, and mandatory expiry date.',
     ],
@@ -462,10 +462,10 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
     blueprintDate: '2027-01',
     examPool: { mcqPool: 220, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
-      theoryHours: 6.0,
+      theoryHours: 5.9,
       labHours: 16.7,
       examPrepHours: 3.8,
-      totalHours: 26.5,
+      totalHours: 26.4,
       vmLabCount: 12,
       artifactPackCount: 1,
       artifactTaskCount: 4,

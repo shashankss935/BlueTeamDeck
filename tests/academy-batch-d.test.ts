@@ -140,8 +140,11 @@ describe('Batch D deeper tracks and honest counts', () => {
       'CLOUD-401': 29, 'DET-401': 22, 'CTI-401': 23,
     })
     const ids = ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => l.id))
-    for (const id of ['d301-07', 'd301-08', 'd301-09', 'dcloud-07', 'dcloud-08', 'dcloud-09',
-      'ddet-01', 'ddet-02', 'ddet-03', 'dcti-03', 'dcti-04', 'dcti-05']) {
+    // 2027-01-02: dcloud-07/08/09, ddet-02, dcti-03 retired as thin
+    // duplicates; GCP/scripting/queue/deception ghosts wired in.
+    for (const id of ['d301-07', 'd301-08', 'd301-09', 'gcpu-01', 'gcpu-02', 'cloud-19707',
+      'ddet-01', 'det-19702', 'ddet-03', 'dcti-04', 'dcti-05', 'cti-19701',
+      'l1q-01', 'l1x-script', 'l3x-script']) {
       expect(ids).toContain(id)
     }
     const readme = readFileSync('README.md', 'utf8')

@@ -170,7 +170,7 @@ export const CURRICULUM_RELEASE = {
   ],
   knownLimitations: [
     'Question-bank totals differ from the blueprint\'s 1,635 figure — the platform counts its own banks and publishes those (see QUESTION_BANK_COUNTS in academy-quiz-meta.ts).',
-    'GCP/Okta remain optional-extension mentions (Option A); no dedicated lessons yet.',
+    'GCP now has dedicated CLOUD-401 lessons (gcpu-01, gcpu-02, cloud-19707, wired 2027-01-02); Okta remains an optional-extension mention.',
     'PDF export pipeline fixes (HTML entities, bookmarks) are engine-side, tracked separately.',
   ],
 } as const

@@ -1,6 +1,6 @@
 // ============================================================
 // Academy Live Examples — CLOUD-401 (20 lessons · Cloud Specialist)
-// Simulated artifacts aligned to SC-200 Jan 2027, SAL2, SC-300 & AWS SCS-C02.
+// Simulated artifacts aligned to SC-200 Oct 2026 blueprint, SAL2, SC-300 & AWS SCS-C02.
 // Lazy-loaded only when a learner opens a CLOUD-401 lesson.
 // ============================================================
 import type { LiveExampleMap } from './types'
@@ -106,7 +106,7 @@ Data         S3 Data Events / Purview / Graph    Who actually read or copied sen
       { field: 'auto_disruption', value: 'ContainDevice', tone: 'normal', why: 'Automatic Attack Disruption correlates cross-workload signals to halt active spread in seconds.' },
       { field: '4 correlated workloads', value: 'Defender for Endpoint', tone: 'context', why: 'Single stitched incident beats 14 disconnected alert tickets — verify stitch logic!' },
       { field: 'DisableUser (m.chen)', value: 'DisableUser', tone: 'signal', why: 'Confirm true positive before re-enabling m.chen; never blindly undo auto-containment.' },
-      { field: 'custom data collection', value: 'custom data collection', tone: 'pivot', why: 'SC-200 Jan 2027 checks custom data collection & email alert notification health.' },
+      { field: 'custom data collection', value: 'custom data collection', tone: 'pivot', why: 'SC-200 Oct 2026 blueprint checks custom data collection & email alert notification health.' },
     ],
     steps: [
       'Review every correlated entity across Email, Identity, Endpoint, and Cloud Apps.',
@@ -193,7 +193,7 @@ Action: [1] RevokeRefreshTokens  [2] Remove MFA backdoors  [3] Reset pwd  [4] Au
 }`,
     spots: [
       { field: 'MoveToFolder=Conversation History', value: 'Conversation History', tone: 'signal', why: 'Hides warning replies from victims inside an ignored folder.' },
-      { field: 'eDiscovery Content search', value: 'eDiscovery', tone: 'normal', why: 'SC-200 Jan 2027 workflow for scoping regulated PII inside exposed mailboxes.' },
+      { field: 'eDiscovery Content search', value: 'eDiscovery', tone: 'normal', why: 'SC-200 Oct 2026 blueprint workflow for scoping regulated PII inside exposed mailboxes.' },
       { field: 'MicrosoftGraphActivityLogs', value: 'GET /v1.0/users/', tone: 'signal', why: 'Exposes silent API-driven search for "wire" invoices beyond basic mailbox logins.' },
       { field: 'FileDownloaded=19', value: 'FileDownloaded=19', tone: 'pivot', why: 'List exact 19 SharePoint/OneDrive files to feed Legal/privacy breach review.' },
     ],
@@ -242,19 +242,19 @@ Action: [1] RevokeRefreshTokens  [2] Remove MFA backdoors  [3] Reset pwd  [4] Au
     format: 'json',
     source: 'AzureActivity · Subscription Prod (SIMULATED)',
     tier: 'Specialist',
-    attck: ['T1098', 'TA0112'],
+    attck: ['T1098', 'TA0005'],
     artifact: `{"op":"Microsoft.Authorization/roleAssignments/write","role":"Owner","scope":"/subscriptions/sub-01","caller":"ops.ext@corp.example","ip":"203.0.113.71"}
 {"op":"Microsoft.Insights/diagnosticSettings/delete","resource":"sub-01-diag","caller":"ops.ext@corp.example"}`,
     spots: [
       { field: 'Owner role assignment', value: 'Owner', tone: 'signal', why: 'Subscription-wide Owner write outside PIM grants full control over every VM and key vault.' },
-      { field: 'diagnosticSettings/delete', value: 'diagnosticSettings/delete', tone: 'signal', why: 'Turns off streaming log collection — classic Azure defense impairment (TA0112)!' },
+      { field: 'diagnosticSettings/delete', value: 'diagnosticSettings/delete', tone: 'signal', why: 'Turns off streaming log collection — classic Azure defense impairment (TA0005)!' },
       { field: 'AzureActivity', value: 'AzureActivity', tone: 'context', why: 'Management-plane control log (pair with AzureDiagnostics/Data Plane for KeyVault reads).' },
       { field: 'ops.ext', value: 'ops.ext', tone: 'pivot', why: 'Trace caller Entra sign-ins and revert rogue Owner assignment + re-enable diag via Azure Policy.' },
     ],
     steps: [
       'Alert on Owner/User Access Administrator RBAC writes outside approved PIM/IaC pipelines.',
       'Detect diagnosticSettings/delete or activityLogAlerts/delete instantly.',
-      'Use Azure Policy (SC-200 Jan 2027) to auto-remediate diagnostic settings across subscriptions.',
+      'Use Azure Policy (SC-200 Oct 2026 blueprint) to auto-remediate diagnostic settings across subscriptions.',
       'Revoke caller sessions and inspect Key Vault/Storage data-plane access logs.',
     ],
     baseline: 'Standing subscription Owner grants are zero; Azure Policy enforces diagnostic forwarding.',
@@ -405,11 +405,11 @@ Posture  NSG allows TCP/22 from 0.0.0.0/0 (exposed!)     Urgent fix   24 hours`,
     tryView: { view: 'vulns', label: 'Audit Supply Chain' },
   },
   'cloud-17': {
-    title: 'Catching GitHub Actions pull_request_target PPE (T1677)',
+    title: 'Catching GitHub Actions pull_request_target PPE (T1195)',
     format: 'yaml',
     source: 'CI/CD Workflow Security Review (SIMULATED)',
     tier: 'Specialist',
-    attck: ['T1677'],
+    attck: ['T1195'],
     artifact: `on:
   pull_request_target:   # <-- RUNS WITH BASE REPO SECRETS!
 jobs:
@@ -420,7 +420,7 @@ jobs:
           ref: \${{ github.event.pull_request.head.sha }}  # <-- UNTRUSTED FORK CODE!
       - run: npm test  # Fork modifies package.json scripts -> exfils PROD_AWS_KEY!`,
     spots: [
-      { field: 'pull_request_target + head.sha', value: 'pull_request_target:', tone: 'signal', why: 'Classic Poisoned Pipeline Execution (T1677): executes untrusted fork code WITH production secrets!' },
+      { field: 'pull_request_target + head.sha', value: 'pull_request_target:', tone: 'signal', why: 'Classic Poisoned Pipeline Execution (T1195): executes untrusted fork code WITH production secrets!' },
       { field: 'head.sha checkout', value: 'head.sha', tone: 'signal', why: 'Checking out PR head code overrides the safe base-branch guarantee.' },
       { field: 'PROD_AWS_KEY', value: 'PROD_AWS_KEY', tone: 'pivot', why: 'Assume every secret mounted in that runner is stolen — rotate immediately!' },
       { field: 'npm test', value: 'npm test', tone: 'context', why: 'Arbitrary scripts inside package.json/Makefile run automatically during tests.' },
@@ -554,7 +554,7 @@ dev-backups-2026        Public List          42 external GetObject   CONFIRMED E
     format: 'json',
     source: 'AI Agent SaaS Consent Audit (SIMULATED)',
     tier: 'Specialist',
-    attck: ['T1528', 'T1698'],
+    attck: ['T1528', 'T1059'],
     artifact: `{
   "app": "AutoInbox-Agent-Bot (third-party SaaS)",
   "scopes": ["Mail.ReadWrite.All", "Sites.FullControl.All", "Directory.ReadWrite.All"],

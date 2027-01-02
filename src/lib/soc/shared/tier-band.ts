@@ -69,6 +69,32 @@ export const L3_BASIC_KEYS: ReadonlySet<string> = new Set([
   'p3-ot-vendor-backdoor-found',
   // supply chain with a clear SCA signature
   'p3-supply-container-baseimage',
+  // wave-10 benign twins of the L3_BASIC stories above (band must
+  // not predict truth: L3_BASIC benign 0/37 -> 24/61)
+  'p3-w10-canary-selftest',
+  'p3-w10-dcsync-dc-promotion',
+  'p3-w10-golden-ticket-krbtgt-rotation',
+  'p3-w10-certutil-sccm-content',
+  'p3-w10-mshta-helpdesk-hta',
+  'p3-w10-container-debug-daemonset',
+  'p3-w10-etcd-backup-read',
+  'p3-w10-signurl-customer-download',
+  'p3-w10-sysmon-config-push',
+  'p3-w10-gmsa-read-service-host',
+  'p3-w10-dnsadmin-plugin-update',
+  'p3-w10-spooler-driver-deploy',
+  'p3-w10-coredns-gitops-edit',
+  'p3-w10-baseimage-rebuild',
+  'p3-w10-ot-vendor-session',
+  'p3-w10-historian-backfill',
+  'p3-w10-safety-scan-inventory',
+  'p3-w10-ai-eval-tool-call',
+  'p3-w10-backup-retention-lifecycle',
+  'p3-w10-quic-telemetry-agent',
+  'p3-w10-agent-staging-pipeline',
+  'p3-w10-unsigned-driver-hardware-rollout',
+  'p3-w10-ntlm-coercion-scanner',
+  'p3-w10-wildcard-dns-split-horizon',
 ])
 
 /** Deterministic tierBand for any template key. */

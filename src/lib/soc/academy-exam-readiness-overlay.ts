@@ -2,12 +2,16 @@
 // BlueTeamDeck SOC Academy — Exam-Readiness Mastery Overlay
 // Client-safe, answer-free study sections appended to each
 // track's designated anchor lesson (entry.lessonId) so every exam
-// learning requirement tested by Microsoft SC-200 (Oct 2026),
-// CompTIA CySA+ V4 (CS0-004), CompTIA Security+ SY0-801 (V8, the
+// learning requirement tested by Microsoft SC-200 (Oct 2026
+// blueprint), CompTIA CySA+ (CS0-004), CompTIA Security+ SY0-801 (V8, the
 // current blueprint since 17 Nov 2026; SY0-701 remains available
 // until 11 Jun 2027), BTL1/BTL2, and GIAC
 // (GCIH / GCFA / GCIA / GCTI) is explicitly taught inside the
 // lessons themselves — with tables, real syntax, and exam traps.
+// Blueprint claims follow academy-standards.ts (SC-200 / CySA+ /
+// Security+ entries verified 2026-12-31; ATT&CK baseline v20).
+// Anything the register does not verify is phrased as a dated or
+// verify-per-release claim, never as fact (2027-01-02 fix).
 // ============================================================
 import type { AcademyTrack, TrackSection } from './academy-types'
 
@@ -51,7 +55,7 @@ DeviceProcessEvents
 | **Automatic Attack Disruption** | Defender XDR correlates cross-workload signals (Endpoint, Identity, Email, Cloud Apps) to automatically contain accounts (\`DisableUser\`) and isolate hosts (\`ContainDevice\`). |
 | **Microsoft Purview & Graph Logs** | Mailbox rules (\`New-InboxRule\`), SharePoint downloads, and Teams edits live in **Microsoft Purview Audit (Unified Audit Log)**, paired with **\`MicrosoftGraphActivityLogs\`** for API-level exfiltration. |
 | **Risk-Based Vuln Triage (SBOM/EPSS/KEV)** | Prioritize **CISA KEV** + **high EPSS** + **internet-facing exposure** + **SBOM** component reachability ahead of isolated higher-CVSS hosts. |
-| **ATT&CK v20.2 Defense Impairment** | Kernel/BYOVD disabling of EDR belongs under **Defense Impairment (\`TA0112\`)** / **\`T1685\`** (check System 7045, Security 4697, and Sysmon Event ID 6 against LOLDrivers). |
+| **ATT&CK v20 Defense Impairment** | Kernel/BYOVD disabling of EDR is defense-impairment behaviour under **Defense Evasion (\`TA0005\`)** / **\`T1070\`** (verify technique ids against the current ATT&CK release) (check System 7045, Security 4697, and Sysmon Event ID 6 against LOLDrivers). |
 | **ELK/Kibana, Splunk & Get-WinEvent** | CDSA & BTL1/BTL2 expect fluency across **Splunk SPL**, **ELK/Kibana KQL**, and PowerShell **\`Get-WinEvent\`** + **ETW** providers for raw Windows host forensics. |
 | **CySA+ V4 Obj 1.6 — AI in the SOC** | AI accelerates triage and correlation, yet introduces **hallucinations**, prompt injection, data exposure, and model poisoning. Verify every AI-generated claim against raw logs before escalating. |
 
@@ -62,7 +66,7 @@ DeviceProcessEvents
 | **Executive Summary** | 2–4 plain-English sentences: verdict, business impact, blast radius, containment status. |
 | **UTC Timeline** | Strictly chronological events anchored to exact sensor/table + Event ID (no mixed time zones). |
 | **Scope & Affected Entities** | Every impacted user, host, cloud role, OAuth app, IP, domain, and SHA-256 (defanged). |
-| **ATT&CK v20.2 Mapping** | Concrete technique IDs tied to observed evidence (never guesswork). |
+| **ATT&CK v20 Mapping** | Concrete technique IDs tied to observed evidence (never guesswork). |
 | **Containment & Eradication** | Session revocation order, host isolation, persistence removal, recovery verification. |
 | **Blind Spots & Unknowns** | Retention limits, missing sensors (same-VLAN SPAN, unenrolled Data Access), next steps. |`,
     },
@@ -71,8 +75,8 @@ DeviceProcessEvents
   'SOC-301': {
     lessonId: 'l3u-02',
     section: {
-      h: 'Exam-Readiness Mastery: SC-200 (Jan 2027), BTL2 & CDSA Specialist Ops',
-      md: `Master these exact **Microsoft SC-200 (Jan 19, 2027)** platform limits, **Centri BTL2** forensic/hunting workflows, and **HTB CDSA** investigation standards before sitting the **SOC Specialist Certification**.
+      h: 'Exam-Readiness Mastery: SC-200 (Oct 2026 blueprint), BTL2 & CDSA Specialist Ops',
+      md: `Master these exact **Microsoft SC-200 (Oct 2026 blueprint)** platform limits, **Centri BTL2** forensic/hunting workflows, and **HTB CDSA** investigation standards before sitting the **SOC Specialist Certification**.
 
 | Capability / Limit | What SC-200, BTL2 & CDSA Expect |
 | --- | --- |
@@ -83,7 +87,7 @@ DeviceProcessEvents
 | **BTL2 Scale Forensics & Emulation** | Pair **Velociraptor** (fleet VQL collection), **Chainsaw** (fast EVTX + Sigma hunting), **Volatility** (memory), **YARA/yarGen**, **RITA** (beaconing), **DeTTECT**, and **CALDERA** adversary emulation. |
 | **Heavy-Tailed Statistics** | Egress bytes and process counts break \`mean + 4σ\` z-scores. Use robust **median / MAD** or percentiles segmented by peer role cohort. |
 | **BYOVD Blind-Window Reconstruction** | When EDR drops dark, combine **7045/4697 + Sysmon Event 6**, DC auth (**4624/4769/4662**), NetFlow, and disk artifacts (**Amcache, SRUM, USN journal**). |
-| **Security Copilot & T1698** | Treat **Security Copilot** / agentic AI summaries as unverified hypotheses. Guard connected tools against **indirect prompt injection (\`T1698\`)** and MCP tool poisoning by stripping untrusted external text from privileged actions. |`,
+| **Security Copilot & prompt injection** | Treat **Security Copilot** / agentic AI summaries as unverified hypotheses. Guard connected tools against **indirect prompt injection** and MCP tool poisoning by stripping untrusted external text from privileged actions. |`,
     },
   },
 
@@ -109,19 +113,19 @@ DeviceProcessEvents
     lessonId: 'cloudu-02',
     section: {
       h: 'Exam-Readiness Mastery: SC-200 Cloud (Jan 2027), SC-300 & SAL2 Multi-Cloud',
-      md: `Every **CLOUD-401** question (aligned to **Microsoft SC-200 Jan 19, 2027**, **TryHackMe SAL2**, **SC-300**, and **AWS SCS-C02**) tests whether you can name the exact cloud plane and table *before* concluding.
+      md: `Every **CLOUD-401** question (aligned to **Microsoft SC-200 Oct 2026 blueprint**, **TryHackMe SAL2**, **SC-300**, and **AWS SCS-C02**) tests whether you can name the exact cloud plane and table *before* concluding.
 
 | Cloud / Identity Surface | Exact Log Family & High-Yield Rule |
 | --- | --- |
 | **Non-Human / App Identities** | Standard \`SigninLogs\` covers interactive users. Monitor **\`AADServicePrincipalSignInLogs\`** + \`AuditLogs\` (new secrets/certs/federated creds) for workload & OAuth token abuse. |
 | **M365, Purview & eDiscovery** | Pivot into **Microsoft Purview Audit (Unified Audit Log)** and **eDiscovery Content search** for \`New-InboxRule\` / \`FileDownloaded\`, paired with **\`MicrosoftGraphActivityLogs\`** for bulk API reads. |
-| **Defender XDR Collection & Alerts** | SC-200 (Jan 2027) covers **custom data collection**, **email notifications in Defender XDR**, and least-privilege **Sentinel roles**. |
+| **Defender XDR Collection & Alerts** | SC-200 (Oct 2026 blueprint) covers **custom data collection**, **email notifications in Defender XDR**, and least-privilege **Sentinel roles**. |
 | **Hybrid Tier-0 Bridges** | Monitor exhaustively (not statistically): Entra Connect sync account, **\`AZUREADSSOACC\`** (Seamless SSO), and **ADFS** token-signing certificates. |
 | **Conditional Access Rollout** | Always deploy new CA policies in **Report-only** mode first and run a **would-block census** covering break-glass accounts and legacy-auth dependencies before enforcing. |
 | **XDR Containment Speed** | **Automatic Attack Disruption** correlates multi-workload signals across Defender XDR to halt compromised accounts and isolate devices in seconds. |
 | **AWS SCP vs IAM** | An Organization **SCP explicit Deny** always overrides an account-level IAM Allow. Management events (\`PutBucketPolicy\`) never log object reads — require **S3 Data Events**. |
 | **GCP Audit Planes** | **Admin Activity** is always-on (free, 400-day retention). **Data Access** is opt-in per service and priced — zero rows on an unenrolled service proves nothing. |
-| **CI/CD PPE (\`T1677\`)** | Workflows using \`pull_request_target\` checking out an external PR head SHA execute untrusted fork code with privileged base-repo secrets and tokens. |`,
+| **CI/CD poisoned pipeline execution** | Workflows using \`pull_request_target\` checking out an external PR head SHA execute untrusted fork code with privileged base-repo secrets and tokens. |`,
     },
   },
 
@@ -138,7 +142,7 @@ DeviceProcessEvents
 | **NRT Rules & Ingestion Lag** | **Near-Real-Time (NRT)** rules forbid \`join\`, \`union\`, and \`_GetWatchlist()\`. On scheduled rules, account for real **ingestion lag** (3–10 min) so tight \`ago(5m)\` windows do not silently drop delayed events. |
 | **Field-Population Gate & Tiers** | **>95%** ship · **70–95%** scope explicitly · **<70%** fix upstream sensor/parser first. Use **SOC optimization recommendations** to tune Analytics vs Auxiliary/Data Lake retention tiers. |
 | **Sigma, YARA-X & yarGen** | Run positive **variant** tests AND negative **benign-corpus** CI tests (backups, CI runners, scanners). Anchor YARA rules on magic bytes (e.g. **\`uint16(0) == 0x5A4D\`**), rare byte/API patterns, and file-size bounds. |
-| **DeTTECT, CALDERA & ATT&CK v20.2** | Map data-source quality and defense-impairment content (**\`TA0112\` / \`T1685\`**) using **DeTTECT**, **ATT&CK Navigator**, **\`DETxxxx\` / \`ANxxxx\`**, and validate end-to-end firing with **CALDERA** adversary emulation. |
+| **DeTTECT, CALDERA & ATT&CK v20** | Map data-source quality and defense-impairment content (**\`TA0005\` / \`T1070\`**, ids verified per ATT&CK release) using **DeTTECT**, **ATT&CK Navigator**, **\`DETxxxx\` / \`ANxxxx\`**, and validate end-to-end firing with **CALDERA** adversary emulation. |
 | **Linux Telemetry Depth** | **eBPF** captures kernel syscalls, \`execve\`, sockets, and container context directly — surviving userspace log truncation (such as cleared \`~/.bash_history\`). |`,
     },
   },

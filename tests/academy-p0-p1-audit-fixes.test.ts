@@ -94,7 +94,7 @@ describe('P0: All 86 lab starters return non-empty rows & Sigma logsource honore
     ].join('\n')
     const spl = convertSigmaToQuery(adcsRule, 'spl')
     expect(spl.ok).toBe(true)
-    if (spl.ok) expect(spl.query).toContain('sourcetype=adcs')
+    if (spl.ok) expect(spl.query).toContain('sourcetype="WinEventLog:Security"')
     const kql = convertSigmaToQuery(adcsRule, 'kql')
     expect(kql.ok).toBe(true)
     if (kql.ok) expect(kql.query).toContain('SecurityEvent')

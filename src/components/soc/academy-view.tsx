@@ -40,7 +40,21 @@ import { LessonStudio } from './academy/lesson-studio'
 import { ExamRunner } from './academy/exam-runner'
 import { CourseCard, ExamCenter, Glossary, PathConsole, PathsTab } from './academy/catalog'
 import { AcademyAccountBar } from './academy/account-bar'
-import { AcademyLabsPanel } from './academy/labs-panel'
+import dynamic from 'next/dynamic'
+
+// Labs panel (~290KB with datasets/engine/packs) loads only when
+// the Labs tab is opened, not with the Academy shell.
+const AcademyLabsPanel = dynamic(
+  () => import('./academy/labs-panel').then((m) => m.AcademyLabsPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <p className="rounded-lg border border-sd-line bg-sd-surface px-4 py-6 text-[12.5px] text-sd-sec-mid" aria-live="polite">
+        Loading labs, artifact packs and capstones…
+      </p>
+    ),
+  },
+)
 import { KC_PASS, REWIND_PASS, pathStatus, moduleOfLesson, type PathStatus } from './academy/bits'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
 import type {  StudyPlanData  } from '@/lib/soc/ai-task-types'

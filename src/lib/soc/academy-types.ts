@@ -240,6 +240,14 @@ export interface ExamQuestion {
   topic: string
   /** v53 — when present the question is a hands-on investigation: scenario + evidence first, analyst call after */
   caseFile?: ExamCaseFile
+  /**
+   * Authored per-item difficulty (1 = foundational, 2 = applied,
+   * 3 = multi-step investigation), where the bank records it.
+   * Server-side only: paper assembly (pbq/serve.ts) stratifies on it
+   * and derives a structural proxy for items that omit it. It is
+   * never sent on the wire (mcqWire builds its view field-by-field).
+   */
+  difficulty?: 1 | 2 | 3
 }
 
 /** A certification exam in the course program (incl. the specialist assessments). */

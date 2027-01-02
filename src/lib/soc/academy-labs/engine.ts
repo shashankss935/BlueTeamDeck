@@ -12,18 +12,30 @@
 //
 // Supported subsets
 //   SPL    index=/sourcetype= terms, field=value / != / > / <,
-//          "*wild*" values, | stats count by f, | where,
-//          | sort [-]f, | head n, | dedup f, | table a,b
-//   KQL    Table | where f ==/!=/contains/startswith/endswith
+//          "*wild*" values, NOT terms, | stats count/sum/avg/
+//          min/max/dc [as x] by f, | where (and/or), | eval,
+//          | fields, | search, | sort [-]f, | head/tail n,
+//          | dedup f, | rename, | table a,b
+//   KQL    Table | where f ==/!= (case-SENSITIVE, as in real
+//          KQL; =~ is the insensitive form) / contains /
+//          startswith / endswith (insensitive; *_cs sensitive)
 //          (and/or), | summarize count() by f, | sort by f
 //          [desc], | take n, | project a,b, | distinct f,
-//          | count
+//          | count. Table names are real Sentinel/Defender
+//          tables where one exists (SigninLogs, SecurityEvent,
+//          DeviceProcessEvents, EmailEvents, AzureActivity,
+//          OfficeActivity, AADUserRiskEvents) and honest
+//          Sentinel custom-log names (*_CL) where none does.
 //   tshark display filters: field ==/!=/>/</>=/<=/contains,
 //          && || ! and parentheses over packet fields
-//   Sigma  title/logsource/detection selection(+filter) maps,
-//          |contains |endswith |startswith modifiers, list
-//          values, condition: selection [and not filter]
-//   YARA   rule name, $id = "text" [nocase], $id = { hex },
+//   Sigma  title/logsource/detection selection(+filter) maps
+//          at any consistent YAML indentation (standard
+//          2-space included), |contains |endswith |startswith
+//          (|all) modifiers, list/inline-list values,
+//          condition: selection [and not filter]
+//   YARA   rule name, $id = "text" [nocase] [wide|ascii]
+//          (wide = UTF-16LE, ascii = plain bytes; both
+//          together = either), $id = { hex },
 //          condition: any|all|N of them, $a and/or $b, not $a
 //   Shell  ls cd pwd cat grep head tail wc find sha256sum
 //          whoami hostname history echo clear help over a
@@ -38,8 +50,12 @@ export type LabTool = 'terminal' | 'spl' | 'kql' | 'pcap' | 'sigma' | 'yara' | '
 export interface LabDataset {
   id: string
   label: string
-  /** table/index name learners address in SPL/KQL */
+  /** canonical table/index name learners address in SPL/KQL */
   table: string
+  /** legacy/short names still accepted as the KQL table (and SPL index) */
+  aliases?: string[]
+  /** honest schema note: real Sentinel/Defender table or custom *_CL log */
+  schemaNote?: string
   rows: LabRow[]
 }
 
@@ -123,20 +139,27 @@ function signinRows(): LabRow[] {
     const [upn, country, ip] = base[i % base.length]
     rows.push({
       TimeGenerated: `2027-01-02T0${7 + Math.floor(i / 10)}:${String((i * 7) % 60).padStart(2, '0')}:00Z`,
-      UserPrincipalName: upn, IPAddress: ip, Country: country,
-      ResultType: i % 8 === 5 ? 50126 : 0, RiskLevel: 'none', AppDisplayName: 'Microsoft 365',
+      UserPrincipalName: upn, IPAddress: ip, Location: country,
+      ResultType: i % 8 === 5 ? 50126 : 0, RiskLevelDuringSignIn: 'none', AppDisplayName: 'Microsoft 365',
     })
   }
   rows.push(
-    { TimeGenerated: '2027-01-02T08:12:00Z', UserPrincipalName: 'm.petrova@example.com', IPAddress: '203.0.113.201', Country: 'BR', ResultType: 0, RiskLevel: 'high', AppDisplayName: 'Microsoft 365' },
-    { TimeGenerated: '2027-01-02T08:19:00Z', UserPrincipalName: 'm.petrova@example.com', IPAddress: '203.0.113.201', Country: 'BR', ResultType: 0, RiskLevel: 'high', AppDisplayName: 'Exchange Online' },
+    { TimeGenerated: '2027-01-02T08:12:00Z', UserPrincipalName: 'm.petrova@example.com', IPAddress: '203.0.113.201', Location: 'BR', ResultType: 0, RiskLevelDuringSignIn: 'high', AppDisplayName: 'Microsoft 365' },
+    { TimeGenerated: '2027-01-02T08:19:00Z', UserPrincipalName: 'm.petrova@example.com', IPAddress: '203.0.113.201', Location: 'BR', ResultType: 0, RiskLevelDuringSignIn: 'high', AppDisplayName: 'Exchange Online' },
   )
   return rows
 }
 
 function processRows(): LabRow[] {
+  // Real Defender for Endpoint DeviceProcessEvents schema (subset):
+  // FolderPath/InitiatingProcessFolderPath carry the full image path,
+  // FileName/InitiatingProcessFileName the leaf name.
+  const leaf = (path: string) => path.split('\\').pop() ?? path
   const mk = (t: string, host: string, user: string, image: string, parent: string, cmd: string, pid: number): LabRow => ({
-    TimeGenerated: t, Computer: host, Account: user, Image: image, ParentImage: parent, CommandLine: cmd, ProcessId: pid,
+    Timestamp: t, DeviceName: host, AccountName: user,
+    FileName: leaf(image), FolderPath: image,
+    InitiatingProcessFileName: leaf(parent), InitiatingProcessFolderPath: parent,
+    ProcessCommandLine: cmd, ProcessId: pid,
   })
   return [
     mk('2027-01-02T09:01:00Z', 'WS-FIN-014', 'a.rahman', 'C:\\Windows\\explorer.exe', 'C:\\Windows\\System32\\userinit.exe', 'explorer.exe', 4100),
@@ -269,8 +292,8 @@ function vulnRows(): LabRow[] {
 
 function cloudRows(): LabRow[] {
   const mk = (t: string, caller: string, op: string, rg: string, ip: string, status = 'Succeeded'): LabRow => ({
-    TimeGenerated: t, Caller: caller, OperationName: op, ResourceGroup: rg, IpAddress: ip, Status: status,
-    Subscription: 'prod-sub-01',
+    TimeGenerated: t, Caller: caller, OperationName: op, ResourceGroup: rg, CallerIpAddress: ip, ActivityStatus: status,
+    SubscriptionId: 'prod-sub-01',
   })
   return [
     mk('2027-01-02T07:10:00Z', 'ops.lead@example.com', 'Microsoft.Compute/virtualMachines/read', 'rg-prod', '10.20.4.10'),
@@ -300,7 +323,7 @@ function mailboxRows(): LabRow[] {
 function identityRows(): LabRow[] {
   const mk = (t: string, upn: string, type: string, level: string, ip: string, country: string): LabRow => ({
     TimeGenerated: t, UserPrincipalName: upn, RiskEventType: type, RiskLevel: level,
-    IpAddress: ip, Country: country, DetectionTimingType: 'realtime',
+    IpAddress: ip, Location: country, DetectionTimingType: 'realtime',
   })
   return [
     mk('2027-01-02T07:50:00Z', 'j.okafor@example.com', 'unfamiliarFeatures', 'low', '198.51.100.24', 'GB'),
@@ -357,16 +380,16 @@ function ctiRows(): LabRow[] {
 export const LAB_DATASETS: Record<string, LabDataset> = {
   auth: { id: 'auth', label: 'Authentication events (simulated)', table: 'auth', rows: authRows() },
   proxy: { id: 'proxy', label: 'Web proxy access (simulated)', table: 'proxy', rows: proxyRows() },
-  signin: { id: 'signin', label: 'Cloud sign-in logs (simulated)', table: 'SigninLogs', rows: signinRows() },
-  process: { id: 'process', label: 'Endpoint process creation (simulated)', table: 'DeviceProcessEvents', rows: processRows() },
+  signin: { id: 'signin', label: 'Entra sign-in logs (simulated)', table: 'SigninLogs', schemaNote: 'Real Sentinel table: SigninLogs.', rows: signinRows() },
+  process: { id: 'process', label: 'Defender endpoint process events (simulated)', table: 'DeviceProcessEvents', schemaNote: 'Real Defender XDR table: DeviceProcessEvents (FolderPath = full image path).', rows: processRows() },
   packets: { id: 'packets', label: 'Packet capture summary (simulated)', table: 'packets', rows: packetRows() },
   files: { id: 'files', label: 'Recovered files for content rules (simulated)', table: 'files', rows: fileRows() },
   dfir: { id: 'dfir', label: 'DFIR artifact collection (simulated)', table: 'artifacts', rows: dfirRows() },
   email: { id: 'email', label: 'Email gateway events (simulated)', table: 'email', rows: emailRows() },
   vuln: { id: 'vuln', label: 'Vulnerability scan findings (simulated)', table: 'vuln', rows: vulnRows() },
-  cloud: { id: 'cloud', label: 'Cloud control-plane audit (simulated)', table: 'AzureActivity', rows: cloudRows() },
-  mailbox: { id: 'mailbox', label: 'Mailbox audit log (simulated)', table: 'OfficeActivity', rows: mailboxRows() },
-  identity: { id: 'identity', label: 'Identity risk events (simulated)', table: 'IdentityRiskEvents', rows: identityRows() },
+  cloud: { id: 'cloud', label: 'Azure control-plane audit (simulated)', table: 'AzureActivity', schemaNote: 'Real Sentinel table: AzureActivity.', rows: cloudRows() },
+  mailbox: { id: 'mailbox', label: 'Microsoft 365 mailbox audit (simulated)', table: 'OfficeActivity', schemaNote: 'Real Sentinel table: OfficeActivity.', rows: mailboxRows() },
+  identity: { id: 'identity', label: 'Entra ID Protection risk detections (simulated)', table: 'AADUserRiskEvents', aliases: ['IdentityRiskEvents'], schemaNote: 'Real Sentinel table: AADUserRiskEvents (Entra ID Protection).', rows: identityRows() },
   flow: { id: 'flow', label: 'Network flow records (simulated)', table: 'flow', rows: flowRows() },
   cti: { id: 'cti', label: 'Threat-intel indicator feed (simulated)', table: 'cti', rows: ctiRows() },
   ...ENTERPRISE_DATASETS,
@@ -378,24 +401,27 @@ export const LAB_DATASETS: Record<string, LabDataset> = {
 
 const stripQuotes = (s: string) => s.trim().replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1')
 
-function compare(cell: string | number | undefined, op: string, raw: string): boolean {
+function compare(cell: string | number | undefined, op: string, raw: string, caseSensitive = false): boolean {
   const value = stripQuotes(raw)
   const cellStr = String(cell ?? '')
-  if (op === 'contains') return cellStr.toLowerCase().includes(value.toLowerCase())
-  if (op === 'startswith') return cellStr.toLowerCase().startsWith(value.toLowerCase())
-  if (op === 'endswith') return cellStr.toLowerCase().endsWith(value.toLowerCase())
+  const fold = (x: string) => (caseSensitive ? x : x.toLowerCase())
+  if (op === 'contains') return fold(cellStr).includes(fold(value))
+  if (op === 'startswith') return fold(cellStr).startsWith(fold(value))
+  if (op === 'endswith') return fold(cellStr).endsWith(fold(value))
   const cellNum = Number(cell)
   const valNum = Number(value)
   const numeric = cell !== undefined && cellStr.trim() !== '' && !Number.isNaN(cellNum) && value.trim() !== '' && !Number.isNaN(valNum)
   switch (op) {
     case '==': case '=': {
       if (value.includes('*')) {
-        const rx = new RegExp('^' + value.split('*').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i')
+        const rx = new RegExp('^' + value.split('*').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', caseSensitive ? '' : 'i')
         return rx.test(cellStr)
       }
-      return numeric ? cellNum === valNum : cellStr.toLowerCase() === value.toLowerCase()
+      // KQL == is case-sensitive (real KQL); SPL/Sigma/tshark callers
+      // pass caseSensitive=false except tshark string equality.
+      return numeric ? cellNum === valNum : fold(cellStr) === fold(value)
     }
-    case '!=': case '<>': return !compare(cell, '==', raw)
+    case '!=': case '<>': return !compare(cell, '==', raw, caseSensitive)
     case '>': return numeric ? cellNum > valNum : cellStr > value
     case '<': return numeric ? cellNum < valNum : cellStr < value
     case '>=': return numeric ? cellNum >= valNum : cellStr >= value
@@ -423,44 +449,195 @@ function statsBy(rows: LabRow[], field: string): LabRow[] {
 }
 
 // ------------------------------------------------------------------
-// SPL subset
+// SPL subset (beyond stats: eval, fields, search, compound where,
+// sum/avg/min/max/dc aggregations, NOT terms)
 // ------------------------------------------------------------------
+
+function splTermFilter(rows: LabRow[], term: string, dataset: LabDataset): LabRow[] | string {
+  const negated = /^NOT$/i.test(term)
+  if (negated) return rows
+  const m = /^([\w.]+)\s*(>=|<=|!=|=|>|<)\s*(.+)$/.exec(term)
+  if (m) {
+    const [, field, op, value] = m
+    if (field === 'index') {
+      const want = stripQuotes(value)
+      if (op === '=' || op === '==') {
+        const names = [dataset.table, ...(dataset.aliases ?? []), dataset.id]
+        if (want !== '*' && !names.includes(want)) {
+          return `index=${want} has no events in this lab VM. This dataset is index=${dataset.id} (table ${dataset.table}).`
+        }
+        return rows
+      }
+      return rows.filter((r) => compare(r.index ?? dataset.id, op, value))
+    }
+    if (field === 'sourcetype') return rows.filter((r) => compare(r.sourcetype ?? '', op, value))
+    return rows.filter((r) => compare(r[field], op, value))
+  }
+  const needle = stripQuotes(term).toLowerCase()
+  return rows.filter((r) => Object.values(r).some((v) => String(v).toLowerCase().includes(needle)))
+}
+
+function splWhere(rows: LabRow[], expr: string): LabRow[] | string {
+  // Compound where: cond (AND|OR cond)* — AND binds tighter.
+  const orGroups = expr.split(/\s+OR\s+/i)
+  const testOne = (r: LabRow, cond: string): boolean | string => {
+    const m = /^([\w.]+)\s*(>=|<=|!=|==|=|>|<)\s*(.+)$/.exec(cond.trim())
+    if (!m) return `Unsupported where condition: "${cond.trim()}". Use field=value, field!=value, field>number, joined by AND/OR.`
+    return compare(r[m[1]], m[2] === '==' ? '=' : m[2], m[3])
+  }
+  const out: LabRow[] = []
+  for (const r of rows) {
+    let matched = false
+    for (const group of orGroups) {
+      let groupOk = true
+      for (const cond of group.split(/\s+AND\s+/i)) {
+        const v = testOne(r, cond)
+        if (typeof v === 'string') return v
+        if (!v) groupOk = false
+      }
+      if (groupOk) matched = true
+    }
+    if (matched) out.push(r)
+  }
+  return out
+}
+
+/** Safe arithmetic eval: numbers, field refs, + - * / % and parens. No dynamic code execution. */
+function splEvalExpr(row: LabRow, expr: string): number | string {
+  const tokens = expr.match(/"[^"]*"|'[^']*'|\d+(?:\.\d+)?|[\w.]+|[()+\-*/%]/g) ?? []
+  if (!tokens.length || tokens.join('').replace(/\s/g, '') !== expr.replace(/\s/g, '')) {
+    return `Unsupported eval expression: "${expr}". Use numbers, fields, + - * / % and parentheses, or a quoted string.`
+  }
+  let pos = 0
+  const peek = () => tokens[pos]
+  function parseSum(): number | string {
+    let left = parseProduct()
+    while (peek() === '+' || peek() === '-') {
+      const op = tokens[pos++]
+      const right = parseProduct()
+      if (typeof left === 'string' || typeof right === 'string') return 'eval operands must be numeric (quote a literal string instead).'
+      left = op === '+' ? left + right : left - right
+    }
+    return left
+  }
+  function parseProduct(): number | string {
+    let left = parseAtom()
+    while (peek() === '*' || peek() === '/' || peek() === '%') {
+      const op = tokens[pos++]
+      const right = parseAtom()
+      if (typeof left === 'string' || typeof right === 'string') return 'eval operands must be numeric.'
+      if ((op === '/' || op === '%') && right === 0) return 'eval division by zero.'
+      left = op === '*' ? left * right : op === '/' ? left / right : left % right
+    }
+    return left
+  }
+  function parseAtom(): number | string {
+    const t = tokens[pos++]
+    if (t === undefined) return 'Unexpected end of eval expression.'
+    if (t === '(') { const v = parseSum(); if (tokens[pos++] !== ')') return 'Missing ) in eval expression.'; return v }
+    if (t === '-') { const v = parseAtom(); return typeof v === 'number' ? -v : v }
+    if (/^["']/.test(t)) return stripQuotes(t)
+    if (/^\d/.test(t)) return Number(t)
+    const cell = row[t]
+    if (cell === undefined) return `eval field "${t}" is not in this dataset.`
+    const n = Number(cell)
+    return Number.isNaN(n) ? String(cell) : n
+  }
+  const result = parseSum()
+  if (pos !== tokens.length) return `Unsupported eval expression: "${expr}".`
+  return typeof result === 'number' ? Math.round(result * 1000) / 1000 : result
+}
+
+function splStats(rows: LabRow[], stage: string): LabRow[] | string {
+  const m = /^stats\s+(.+?)(?:\s+by\s+([\w.]+))?$/i.exec(stage)
+  if (!m) return `Unsupported stats stage: "${stage}".`
+  const byField = m[2]
+  const aggSpecs = m[1].split(',').map((x) => x.trim()).filter(Boolean)
+  const groups = new Map<string, LabRow[]>()
+  for (const r of rows) {
+    const key = byField ? String(r[byField] ?? '') : ''
+    groups.set(key, [...(groups.get(key) ?? []), r])
+  }
+  if (!groups.size) groups.set('', [])
+  const out: LabRow[] = []
+  for (const [key, group] of groups) {
+    const row: LabRow = byField ? { [byField]: key } : {}
+    for (const spec of aggSpecs) {
+      const am = /^(count|sum|avg|min|max|dc|distinct_count)(?:\(([\w.]+)\))?(?:\s+as\s+([\w.]+))?$/i.exec(spec)
+      if (!am) return `Unsupported stats aggregation: "${spec}". Supported: count, sum(f), avg(f), min(f), max(f), dc(f), each optionally "as name".`
+      const fn = am[1].toLowerCase()
+      const field = am[2]
+      const alias = am[3] ?? (fn === 'count' ? 'count' : `${fn}_${field ?? ''}`)
+      if (fn === 'count') { row[alias] = group.length; continue }
+      if (!field) return `stats ${fn} needs a field, e.g. ${fn}(bytes_out).`
+      if (fn === 'dc' || fn === 'distinct_count') {
+        row[alias] = new Set(group.map((r) => String(r[field] ?? ''))).size
+        continue
+      }
+      const nums = group.map((r) => Number(r[field])).filter((n) => !Number.isNaN(n))
+      row[alias] = !nums.length ? 0
+        : fn === 'sum' ? nums.reduce((a, b) => a + b, 0)
+        : fn === 'avg' ? Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 100) / 100
+        : fn === 'min' ? Math.min(...nums)
+        : Math.max(...nums)
+    }
+    out.push(row)
+  }
+  return out
+}
 
 export function runSpl(query: string, dataset: LabDataset): RunResult {
   const q = query.trim()
-  if (!q) return fail('Empty search. Start with index=auth or index=proxy.')
+  if (!q) return fail(`Empty search. Start with index=${dataset.id}.`)
   const parts = splitPipeline(q)
   let rows = [...dataset.rows]
-  const head = parts[0]
+  const head = parts[0].replace(/^search\s+/i, '')
   const terms = head.match(/(?:[^\s"]+|"[^"]*")+/g) ?? []
+  let negateNext = false
   for (const term of terms) {
-    if (/^search$/i.test(term)) continue
-    const m = /^([\w.]+)\s*(>=|<=|!=|=|>|<)\s*(.+)$/.exec(term)
-    if (m) {
-      const [, field, op, value] = m
-      if (field === 'index') {
-        const want = stripQuotes(value)
-        if (op === '=' || op === '==') {
-          if (want !== '*' && want !== dataset.table) {
-            return fail(`index=${want} has no events in this lab VM. This dataset is index=${dataset.table}.`)
-          }
-          continue
-        }
-        rows = rows.filter((r) => compare(r.index ?? dataset.table, op, value))
-        continue
-      }
-      rows = rows.filter((r) => compare(r[field], op, value))
-    } else {
-      const needle = stripQuotes(term).toLowerCase()
-      rows = rows.filter((r) => Object.values(r).some((v) => String(v).toLowerCase().includes(needle)))
-    }
+    if (/^NOT$/i.test(term)) { negateNext = true; continue }
+    if (/^AND$/i.test(term)) continue
+    if (/^OR$/i.test(term)) return fail('OR in the search head is not supported in this subset — use | where a=1 OR b=2 after the head.')
+    const filtered = splTermFilter(rows, term, dataset)
+    if (typeof filtered === 'string') return fail(filtered)
+    if (negateNext) {
+      const keep = new Set(filtered)
+      rows = rows.filter((r) => !keep.has(r))
+      negateNext = false
+    } else rows = filtered
   }
   for (const stage of parts.slice(1)) {
     const s = stage.trim()
     let m: RegExpExecArray | null
-    if ((m = /^stats\s+count\s+by\s+([\w.]+)$/i.exec(s))) rows = statsBy(rows, m[1])
-    else if ((m = /^where\s+([\w.]+)\s*(>=|<=|!=|=|>|<)\s*(.+)$/i.exec(s))) rows = rows.filter((r) => compare(r[m![1]], m![2], m![3]))
-    else if ((m = /^sort\s+(-|\+)?\s*([\w.]+)$/i.exec(s))) {
+    if (/^stats\s+/i.test(s)) {
+      const r = splStats(rows, s)
+      if (typeof r === 'string') return fail(r)
+      rows = r
+    } else if ((m = /^where\s+(.+)$/i.exec(s))) {
+      const r = splWhere(rows, m[1])
+      if (typeof r === 'string') return fail(r)
+      rows = r
+    } else if ((m = /^search\s+(.+)$/i.exec(s))) {
+      for (const term of m[1].match(/(?:[^\s"]+|"[^"]*")+/g) ?? []) {
+        const filtered = splTermFilter(rows, term, dataset)
+        if (typeof filtered === 'string') return fail(filtered)
+        rows = filtered
+      }
+    } else if ((m = /^eval\s+([\w.]+)\s*=\s*(.+)$/i.exec(s))) {
+      const [, col, expr] = m
+      const next: LabRow[] = []
+      for (const r of rows) {
+        const v = splEvalExpr(r, expr)
+        if (typeof v === 'string' && /Unsupported|must be|division|not in|Missing|Unexpected/.test(v) && !/^["']/.test(expr.trim())) return fail(v)
+        next.push({ ...r, [col]: v })
+      }
+      rows = next
+    } else if ((m = /^fields\s+(-)?\s*(.+)$/i.exec(s))) {
+      const cols = m[2].split(/[,\s]+/).map((c) => c.trim()).filter(Boolean)
+      rows = m[1]
+        ? rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !cols.includes(k))))
+        : rows.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? ''])))
+    } else if ((m = /^sort\s+(-|\+)?\s*([\w.]+)$/i.exec(s))) {
       const dir = m[1] === '-' ? -1 : 1
       const f = m[2]
       rows = [...rows].sort((a, b) => dir * (Number(a[f]) - Number(b[f]) || String(a[f]).localeCompare(String(b[f]))))
@@ -473,6 +650,7 @@ export function runSpl(query: string, dataset: LabDataset): RunResult {
       const f = m[2]
       const total = Math.max(1, rows.length)
       rows = statsBy(rows, f)
+        .sort((a, b) => Number(b.count) - Number(a.count))
         .slice(0, Math.max(0, n))
         .map((r) => ({ [f]: r[f], count: r.count, percent: Number(((Number(r.count) / total) * 100).toFixed(1)) }))
     } else if ((m = /^rename\s+([\w.]+)\s+as\s+([\w.]+)$/i.exec(s))) {
@@ -488,22 +666,27 @@ export function runSpl(query: string, dataset: LabDataset): RunResult {
     } else if ((m = /^table\s+(.+)$/i.exec(s))) {
       const cols = m[1].split(/[,\s]+/).map((c) => c.trim()).filter(Boolean)
       rows = rows.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? ''])))
-    } else return fail(`Unsupported SPL stage: "${s}". Supported: stats count by, top, where, sort, head, tail, dedup, rename, table.`)
+    } else return fail(`Unsupported SPL stage: "${s}". Supported: stats count/sum/avg/min/max/dc [by], top, where (AND/OR), search, eval, fields, sort, head, tail, dedup, rename, table.`)
   }
   return ok(rows)
 }
 
 // ------------------------------------------------------------------
-// KQL subset
+// KQL subset — real KQL string semantics: == / != are
+// case-SENSITIVE, =~ / !~ insensitive; contains/startswith/
+// endswith/has are insensitive, *_cs forms sensitive. Table
+// names are case-sensitive too, as in Sentinel/Defender.
 // ------------------------------------------------------------------
 
 function kqlWhere(rows: LabRow[], expr: string): LabRow[] | string {
   const orGroups = expr.split(/\s+or\s+/i)
   const testOne = (r: LabRow, cond: string): boolean | string => {
-    const m = /^([\w.]+)\s*(==|!=|>=|<=|>|<|contains|startswith|endswith|has)\s*(.+)$/i.exec(cond.trim())
-    if (!m) return `Unsupported where condition: "${cond.trim()}". Use Field == "value", contains, startswith, endswith, >, <.`
-    const op = m[2].toLowerCase() === 'has' ? 'contains' : m[2].toLowerCase()
-    return compare(r[m[1]], op, m[3])
+    const m = /^([\w.]+)\s*(==|!=|=~|!~|>=|<=|>|<|contains_cs|startswith_cs|endswith_cs|contains|startswith|endswith|has_cs|has)\s*(.+)$/i.exec(cond.trim())
+    if (!m) return `Unsupported where condition: "${cond.trim()}". Use Field == "value" (case-sensitive), =~ (insensitive), contains, startswith, endswith, >, <.`
+    const rawOp = m[2].toLowerCase()
+    const sensitive = rawOp === '==' || rawOp === '!=' || rawOp.endsWith('_cs')
+    const op = rawOp === '=~' ? '==' : rawOp === '!~' ? '!=' : rawOp.replace(/_cs$/, '') === 'has' ? 'contains' : rawOp.replace(/_cs$/, '')
+    return compare(r[m[1]], op, m[3], sensitive)
   }
   const out: LabRow[] = []
   for (const r of rows) {
@@ -526,8 +709,10 @@ export function runKql(query: string, dataset: LabDataset): RunResult {
   const q = query.trim()
   if (!q) return fail(`Empty query. Start with ${dataset.table}.`)
   const parts = splitPipeline(q)
-  if (parts[0].toLowerCase() !== dataset.table.toLowerCase()) {
-    return fail(`Table "${parts[0]}" is not in this lab VM. This dataset is ${dataset.table}.`)
+  const acceptedTables = [dataset.table, ...(dataset.aliases ?? [])]
+  if (!acceptedTables.includes(parts[0])) {
+    const aliasNote = dataset.aliases?.length ? ` (legacy alias ${dataset.aliases.join(', ')} also accepted)` : ''
+    return fail(`Table "${parts[0]}" is not in this lab VM. This dataset is ${dataset.table}${aliasNote}. KQL table names are case-sensitive.${dataset.schemaNote ? ` ${dataset.schemaNote}` : ''}`)
   }
   let rows = [...dataset.rows]
   for (const stage of parts.slice(1)) {
@@ -606,9 +791,9 @@ export function runTshark(filter: string, dataset: LabDataset): RunResult {
     }
     const value = tokens[pos++]
     if (value === undefined) throw new Error(`Missing value after "${field} ${op}".`)
-    if (field === 'ip.addr') return compare(row['ip.src'], op, value) || compare(row['ip.dst'], op, value)
+    if (field === 'ip.addr') return compare(row['ip.src'], op, value, true) || compare(row['ip.dst'], op, value, true)
     if (field === 'tcp.port' || field === 'udp.port') return compare(row[field], op, value)
-    return compare(row[field], op, value)
+    return compare(row[field], op, value, op === '==' || op === '!=')
   }
   try {
     const rows = dataset.rows.filter((row) => { pos = 0; return parseExpr(row) })
@@ -729,38 +914,106 @@ export function parseSigma(text: string): SigmaRule | string {
     category: /^\s*category:\s*(.+)$/m.exec(logBlock)?.[1]?.trim(),
     service: /^\s*service:\s*(.+)$/m.exec(logBlock)?.[1]?.trim(),
   } : undefined
+
+  // Indentation-agnostic YAML subset: standard Sigma uses 2-space
+  // steps (detection: / selection: / Field|contains:), older lab
+  // starters use 4-space steps. Track the detection block by
+  // relative indent instead of demanding one exact width: a
+  // selection is a bare "name:" one level under detection:, its
+  // fields are "Field|modifier: value" deeper than that, and list
+  // values are "- item" deeper than their field.
   const selections: SigmaRule['selections'] = {}
+  let inDetection = false
+  let detectionIndent = 0
+  let selectionIndent: number | null = null
   let current: string | null = null
-  let pendingField: [string, string] | null = null
+  let pending: [string, string] | null = null
+  const TOP_LEVEL = /^(title|id|status|description|author|date|logsource|detection|level|tags|references|falsepositives)$/
   for (const rawLine of text.split('\n')) {
     const line = rawLine.replace(/\t/g, '  ')
-    const sel = /^ {4}(\w+):\s*$/.exec(line) ?? /^ {2}(\w+):\s*$/.exec(line)
-    if (sel && sel[1] !== 'condition' && !/^(title|id|status|description|author|date|logsource|detection|level|tags|references|falsepositives)$/.test(sel[1])) {
-      current = sel[1]
+    if (!line.trim() || line.trim().startsWith('#')) continue
+    const indent = line.length - line.trimStart().length
+    const body = line.trim()
+    if (indent === 0) {
+      inDetection = /^detection:\s*$/.test(body)
+      detectionIndent = 0
+      selectionIndent = null
+      current = null
+      pending = null
+      continue
+    }
+    if (!inDetection) continue
+    if (/^condition:/.test(body)) { current = null; pending = null; continue }
+    const bare = /^(\w+):\s*$/.exec(body)
+    if (bare && !TOP_LEVEL.test(bare[1]) && (selectionIndent === null || indent <= selectionIndent)) {
+      selectionIndent = indent
+      current = bare[1]
       selections[current] = selections[current] ?? []
-      pendingField = null
+      pending = null
       continue
     }
-    if (!current) continue
-    const item = /^ {6,}-\s*(.+)$/.exec(line)
-    if (item && pendingField) {
-      const entry = selections[current].find(([f, op]) => f === pendingField![0] && op === pendingField![1])
-      if (entry) entry[2].push(stripQuotes(item[1]))
+    if (!current || selectionIndent === null || indent <= selectionIndent) continue
+    const item = /^-\s*(.+)$/.exec(body)
+    if (item && pending) {
+      const entry = selections[current].find(([f, op]) => f === pending![0] && op === pending![1])
+      if (entry) entry[2].push(stripQuotes(item[1].trim()))
       continue
     }
-    const kv = /^ {6,}([\w.]+(?:\|[\w]+)?):\s*(.*)$/.exec(line)
-    if (kv) {
-      const [field, modifier] = kv[1].split('|')
-      const op = modifier === 'contains' ? 'contains' : modifier === 'endswith' ? 'endswith' : modifier === 'startswith' ? 'startswith' : '=='
-      pendingField = [field, op]
-      const values = kv[2].trim() ? [stripQuotes(kv[2].trim())] : []
-      selections[current].push([field, op, values])
+    const kv = /^([\w.]+(?:\|[\w]+)*):\s*(.*)$/.exec(body)
+    if (!kv) continue
+    const [field, ...modifiers] = kv[1].split('|')
+    const mods = modifiers.map((x) => x.toLowerCase())
+    const unsupported = mods.filter((x) => !['contains', 'endswith', 'startswith', 'all'].includes(x))
+    if (unsupported.length) {
+      return `Unsupported Sigma modifier "|${unsupported[0]}" on ${field}. Supported here: |contains, |endswith, |startswith, |all.`
     }
+    const baseOp = mods.includes('contains') ? 'contains'
+      : mods.includes('endswith') ? 'endswith'
+      : mods.includes('startswith') ? 'startswith' : '=='
+    const op = mods.includes('all') ? `${baseOp}-all` : baseOp
+    pending = [field, op]
+    const rawValue = kv[2].trim()
+    let values: string[] = []
+    if (rawValue.startsWith('[') && rawValue.endsWith(']')) {
+      values = rawValue.slice(1, -1).split(',').map((v) => stripQuotes(v.trim())).filter(Boolean)
+    } else if (rawValue) values = [stripQuotes(rawValue)]
+    selections[current].push([field, op, values])
   }
-  const names = Object.keys(selections).filter((n) => selections[n].length > 0)
-  if (!names.length) return 'No selection fields found. Indent selection fields under detection: with six spaces.'
-  for (const n of names) selections[n] = selections[n].filter(([, , v]) => v.length > 0)
+  const names = Object.keys(selections).filter((n) => selections[n].some(([, , v]) => v.length > 0))
+  if (!names.length) {
+    return 'No selection fields found. Use standard Sigma YAML: detection: then an indented selection: then indented Field|contains: value lines.'
+  }
+  for (const n of Object.keys(selections)) {
+    selections[n] = selections[n].filter(([, , v]) => v.length > 0)
+    if (!selections[n].length) delete selections[n]
+  }
   return { title, ...(logsource ? { logsource } : {}), selections, condition }
+}
+
+/** Sigma taxonomy field -> row field, per dataset schema. Sigma
+ *  Image/ParentImage/CommandLine are taxonomy names; the Defender
+ *  DeviceProcessEvents dataset stores them as FolderPath /
+ *  InitiatingProcessFolderPath / ProcessCommandLine. */
+const SIGMA_FIELD_ALIASES: Record<string, string[]> = {
+  Image: ['Image', 'FolderPath'],
+  ParentImage: ['ParentImage', 'InitiatingProcessFolderPath'],
+  CommandLine: ['CommandLine', 'ProcessCommandLine'],
+  ParentCommandLine: ['ParentCommandLine', 'InitiatingProcessCommandLine'],
+  User: ['User', 'AccountName', 'Account', 'user'],
+  Computer: ['Computer', 'DeviceName', 'host'],
+  Host: ['Host', 'DeviceName', 'host', 'Computer'],
+  DestinationIp: ['DestinationIp', 'RemoteIP', 'dst_ip', 'dest_ip'],
+  DestinationPort: ['DestinationPort', 'RemotePort', 'dst_port', 'dest_port'],
+  TargetFilename: ['TargetFilename', 'FolderPath'],
+  OriginalFileName: ['OriginalFileName', 'FileName'],
+}
+
+function sigmaCell(row: LabRow, field: string): string | number | undefined {
+  if (row[field] !== undefined) return row[field]
+  for (const alias of SIGMA_FIELD_ALIASES[field] ?? []) {
+    if (row[alias] !== undefined) return row[alias]
+  }
+  return undefined
 }
 
 export function runSigma(text: string, dataset: LabDataset): RunResult {
@@ -769,20 +1022,25 @@ export function runSigma(text: string, dataset: LabDataset): RunResult {
   const matchesSelection = (row: LabRow, name: string) => {
     const entry = Object.entries(rule.selections).find(([k]) => k.toLowerCase() === name.toLowerCase())
     if (!entry) return false
-    return entry[1].every(([field, op, values]) => values.some((v) => compare(row[field], op, v)))
+    return entry[1].every(([field, op, values]) => {
+      const cell = sigmaCell(row, field)
+      if (op.endsWith('-all')) {
+        const base = op.slice(0, -4)
+        return values.every((v) => compare(cell, base, v))
+      }
+      return values.some((v) => compare(cell, op, v))
+    })
   }
   const selNames = Object.keys(rule.selections)
   const condRaw = rule.condition.trim()
   const rows = dataset.rows.filter((row) => {
     let expr = condRaw
-    // Support "1 of sel*" / "all of sel*"
     expr = expr.replace(/\b(1|all|any)\s+of\s+([a-z0-9_]+)\*/gi, (_, q: string, prefix: string) => {
       const group = selNames.filter((n) => n.toLowerCase().startsWith(prefix.toLowerCase()))
       if (!group.length) return 'false'
       const matched = group.filter((n) => matchesSelection(row, n)).length
       return String(q.toLowerCase() === 'all' ? matched === group.length : matched >= 1)
     })
-    // Replace selection identifiers with booleans
     expr = expr.replace(/\b([a-zA-Z_]\w*)\b/g, (tok) => {
       const low = tok.toLowerCase()
       if (low === 'and') return '&&'
@@ -791,13 +1049,7 @@ export function runSigma(text: string, dataset: LabDataset): RunResult {
       if (low === 'true' || low === 'false') return low
       return String(matchesSelection(row, tok))
     })
-    if (!/^[truefals\s&|!()]+$/.test(expr)) {
-      const notMatch = /and\s+not\s+(\w+)/i.exec(condRaw)
-      const main = (/^(\w+)/.exec(condRaw)?.[1]) ?? 'selection'
-      if (!matchesSelection(row, main)) return false
-      if (notMatch && matchesSelection(row, notMatch[1])) return false
-      return true
-    }
+    if (!/^[truefals\s&|!()]+$/.test(expr)) return false
     try {
       return evaluateBooleanExpression(expr)
     } catch {
@@ -841,13 +1093,13 @@ export function runYara(text: string, dataset: LabDataset): RunResult {
   const stringsBlock = /strings:([\s\S]*?)condition:/.exec(text)?.[1] ?? ''
   const condition = /condition:([\s\S]*?)\}/.exec(text)?.[1]?.trim() ?? ''
   if (!condition) return fail('YARA rule needs a condition: section.')
-  const defs = new Map<string, { value: string; nocase: boolean; wide: boolean; hex: boolean }>()
+  const defs = new Map<string, { value: string; nocase: boolean; wide: boolean; ascii: boolean; hex: boolean }>()
   for (const m of stringsBlock.matchAll(/\$(\w+)\s*=\s*(?:"([^"]*)"((?:\s+(?:nocase|wide|ascii))*)|\{([^}]*)\})/g)) {
     if (m[4] !== undefined) {
-      defs.set(m[1], { value: m[4].replace(/\s+/g, ''), nocase: false, wide: false, hex: true })
+      defs.set(m[1], { value: m[4].replace(/\s+/g, ''), nocase: false, wide: false, ascii: false, hex: true })
     } else {
       const mods = (m[3] ?? '').toLowerCase()
-      defs.set(m[1], { value: m[2], nocase: mods.includes('nocase'), wide: mods.includes('wide'), hex: false })
+      defs.set(m[1], { value: m[2], nocase: mods.includes('nocase'), wide: mods.includes('wide'), ascii: mods.includes('ascii'), hex: false })
     }
   }
   if (!defs.size) return fail('No $strings defined. Add at least one $a = "text" string.')
@@ -862,10 +1114,18 @@ export function runYara(text: string, dataset: LabDataset): RunResult {
       if (def.hex) {
         hit.set(id, matchHexWithWildcards(contentHex, def.value))
       } else {
-        const needle = def.nocase ? def.value.toLowerCase() : def.value
-        const hay = def.nocase ? content.toLowerCase() : content
-        const wideMatch = def.wide ? content.toLowerCase().includes(def.value.toLowerCase()) : false
-        hit.set(id, hay.includes(needle) || wideMatch)
+        // Real YARA semantics: default = ascii bytes; wide =
+        // UTF-16LE (each char followed by a NUL byte); ascii+wide
+        // = either encoding; wide alone does NOT match plain
+        // ascii text. nocase folds case in either encoding.
+        const fold = (x: string) => (def.nocase ? x.toLowerCase() : x)
+        const hay = fold(content)
+        const asciiMatch = hay.includes(fold(def.value))
+        const wideNeedle = fold([...def.value].map((c) => `${c}\u0000`).join(''))
+        const wideMatch = hay.includes(wideNeedle)
+        hit.set(id, def.wide && def.ascii ? asciiMatch || wideMatch
+          : def.wide ? wideMatch
+          : asciiMatch)
       }
     }
     const hits = [...hit.values()].filter(Boolean).length

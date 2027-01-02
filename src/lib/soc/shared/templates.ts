@@ -47,6 +47,7 @@ import { productFor, productLabelForEstate, riskScoreFor, entitiesForAlert, hunt
 import { levelsForKey } from './level-fit'
 import { tierBandForKey } from './tier-band'
 import { buildPacket } from './packet'
+import { titleVariantFor } from './title-variants'
 import type { EstateKey } from './estates'
 
 /** v48 R7: version stamp for the template library. Bumped by hand whenever a
@@ -2648,6 +2649,33 @@ function scrubPlaceholders(s: string, fill: Record<string, string>): string {
   })
 }
 
+// Wave-10 MITRE canonicalisation: 60 technique IDs carried
+// inconsistent name/tactic pairs across templates. The bank's
+// majority name/tactic per ID is canonical; buildAlert stamps
+// it so every served alert agrees. (Authored gen() values are
+// untouched for grading/history; the wire is consistent.)
+let _mitreCanon: Map<string, { name: string; tactic: string }> | null = null
+export function canonicalMitre(mitreId: string): { name: string; tactic: string } | undefined {
+  if (!_mitreCanon) {
+    const votes = new Map<string, Map<string, number>>()
+    for (const t of ALERT_TEMPLATES) {
+      const g = t.gen(undefined)
+      if (!g.mitreId) continue
+      const key = `${g.mitreName}\u0000${g.mitreTactic}`
+      if (!votes.has(g.mitreId)) votes.set(g.mitreId, new Map())
+      const m = votes.get(g.mitreId)!
+      m.set(key, (m.get(key) ?? 0) + 1)
+    }
+    _mitreCanon = new Map()
+    for (const [id, m] of votes) {
+      const best = [...m.entries()].sort((a, b) => b[1] - a[1])[0]![0]
+      const [name, tactic] = best.split('\u0000')
+      _mitreCanon.set(id, { name: name!, tactic: tactic! })
+    }
+  }
+  return _mitreCanon.get(mitreId)
+}
+
 export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: string, chainLabel?: string): EngineAlert {
   // v60.1 P1B: variant application — the pick uses the MODULE rand stream
   // (pinned by setSeed), so same seed replays the same variants. A template
@@ -2693,7 +2721,13 @@ export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: strin
     host: content.hostname, user: content.username, username: content.username,
     domain: content.hostname, ip: content.srcIP, srcip: content.srcIP,
   }
+  const canon = content.mitreId ? canonicalMitre(content.mitreId) : undefined
+  if (canon) { content.mitreName = canon.name; content.mitreTactic = canon.tactic }
   content.title = scrubPlaceholders(content.title, fill)
+  // Wave-10: single-title templates rotate observation-framed
+  // variants so the queue headline does not repeat verbatim.
+  content.title = titleVariantFor(t.key, content.title,
+    { hostname: content.hostname, username: content.username, source: content.source }, rand())
   content.description = scrubPlaceholders(content.description, fill)
   content.rawLog = scrubPlaceholders(content.rawLog, fill)
   content.triageGuide = scrubPlaceholders(content.triageGuide, fill)
@@ -2723,6 +2757,7 @@ export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: strin
     corp: evidence.corp,
     estate,
     enrichment: content.enrichment,
+    truthClass: content.groundTruth === 'True Positive' ? 'TP' : 'benign',
   })
   return {
     ...content,

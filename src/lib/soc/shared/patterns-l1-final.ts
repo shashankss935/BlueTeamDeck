@@ -375,7 +375,7 @@ export const L1_FINAL_PATTERNS: PatternSpec[] = [
     key: 'p1-int-geoip-misattrib', type: 'SIEM Noise', source: 'Web Proxy', severity: 'Info', weight: 4,
     levels: ['L1'], truth: 'False Positive', intel: 'clean', frequency: 'common',
     meta: { category: 'Network Security', rule: 'PROXY-GEOIP-CDN-MISATTR', zone: 'Internet egress', role: 'Web proxy', confidence: 'Low', device: 'Zscaler proxy' },
-    titles: ['GeoIP misattribution from CDN edge locations', 'Impossible-travel lookalikes from CDN hops', 'Geo alerts traced to edge-node attribution', 'CDN geo-attribution false positives'],
+    titles: ['GeoIP misattribution from CDN edge locations', 'Impossible-travel lookalikes from CDN hops', 'Geo alerts traced to edge-node attribution', 'Geo attribution shifts at CDN edge nodes'],
     description: 'A batch of geo-anomaly alerts traced to GeoIP misattribution: traffic to CDN edges in distant countries was attributed to USERS (not the edge), producing impossible-travel lookalikes for {n2} employees who never left. Data-quality issue, recurring at {company}.',
     rawLog: 'ts={sha8} proxy rule=PROXY-GEOIP-CDN-MISATTR false_alerts={n2} cause="edge-node attribution (CDN)" affected_users={n2} user_travel=none data_quality=known_issue disposition=tune-geo-join',
     mitreTactic: 'Command and Control', mitreId: 'T1090', mitreName: 'Proxy',

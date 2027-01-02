@@ -22,7 +22,7 @@ export const ENTERPRISE_LAB_GRADING: Record<string, LabGrading> = {
     ],
   },
   'vol-svchost-masquerade': {
-    hints: ['Compare PID 880 (PPID 720, System32) against PID 6390.', 'Look closely at path and netState fields on PID 6390.', 'Cite the exact parent PID anomaly and outbound IP in findings.'],
+    hints: ['Compare PID 880 (PPID 720, System32) against PID 6390.', 'Look closely at path and netState fields on PID 6390.', 'Cite the exact parent PID, Temp image path and outbound IP in findings.'],
     checks: [
       c('query', 'Filters svchost.exe in memory', 25, 'inputUses', ['svchost']),
       c('rows', 'Returns genuine and masqueraded rows', 30, 'resultCountAtLeast', undefined, 2),
@@ -40,7 +40,7 @@ export const ENTERPRISE_LAB_GRADING: Record<string, LabGrading> = {
     ],
   },
   'evtx-ps-4104': {
-    hints: ['Filter evtx | where EventID == 4104.', 'Read the detail string for DownloadFile and filename.', 'Explain why script-block logging catches encoded payloads.'],
+    hints: ['Filter SecurityEvent | where EventID == 4104.', 'Read the detail string for DownloadFile and filename.', 'Explain why script-block logging catches encoded payloads.'],
     checks: [
       c('query', 'Filters EventID 4104', 30, 'inputUses', ['4104']),
       c('rows', 'Returns scriptblock row', 25, 'resultCountAtLeast', undefined, 1),
@@ -114,7 +114,7 @@ export const ENTERPRISE_LAB_GRADING: Record<string, LabGrading> = {
     ],
   },
   'misp-decay-actionable': {
-    hints: ['Combine warninglist=none, toIds=true, and | where decayScore > 70.', 'Count how many rows survive the decay threshold.', 'Note TLP:AMBER handling on confirmed-c2 attributes.'],
+    hints: ['Combine warninglist=none, toIds=true, and | where decayScore > 70.', 'Count how many rows survive the decay threshold.', 'Note TLP:AMBER handling on the high-decay internal-ir attributes.'],
     checks: [
       c('query', 'Filters warninglist and decayScore', 30, 'inputUses', ['warninglist', 'decayscore']),
       c('rows', 'Returns actionable indicators', 25, 'resultCountAtLeast', undefined, 4),
@@ -123,7 +123,7 @@ export const ENTERPRISE_LAB_GRADING: Record<string, LabGrading> = {
     ],
   },
   'misp-sanitization-tlp': {
-    hints: ['Grep for 10.20.4.31 or victim inside /cases/misp_feed.json.', 'Check its eventId and warninglist field.', 'Recommend a mandatory pre-publish sanitization check.'],
+    hints: ['Grep for rfc1918-private or 10.20.4.31 inside /cases/misp_feed.json — the private address itself is the leak, no tag says so.', 'Check its eventId and warninglist field.', 'Recommend a mandatory pre-publish sanitization check.'],
     checks: [
       c('query', 'Inspects misp_feed.json', 30, 'inputUses', ['misp_feed.json']),
       c('rows', 'Executes grep match', 20, 'resultCountAtLeast', undefined, 1),
@@ -244,7 +244,7 @@ export const ENTERPRISE_LAB_GRADING: Record<string, LabGrading> = {
     ],
   },
   'evtx-persistence-4698': {
-    hints: ['Query evtx | where EventID == 4698 or EventID == 11.', 'Correlate TaskName with the DLL written one minute earlier.', 'List eradication in safe order: isolate, remove task, remove DLL, rotate creds.'],
+    hints: ['Query SecurityEvent | where EventID == 4698 or EventID == 11.', 'Correlate TaskName with the DLL written one minute earlier.', 'List eradication in safe order: isolate, remove task, remove DLL, rotate creds.'],
     checks: [
       c('query', 'Queries 4698 and 11', 30, 'inputUses', ['4698']),
       c('rows', 'Returns persistence/drop rows', 25, 'resultCountAtLeast', undefined, 2),
@@ -271,9 +271,9 @@ export const ENTERPRISE_LAB_GRADING: Record<string, LabGrading> = {
     ],
   },
   'vol-cmdline-triage': {
-    hints: ['Run index=memory anomaly!=normal | table plugin pid ppid name anomaly.', 'Order PIDs by PPID lineage from WINWORD.EXE.', 'Justify L3 escalation based on RWX injection + external C2.'],
+    hints: ['Run index=memory protection=PAGE_EXECUTE_READWRITE | table plugin pid ppid name path.', 'Order PIDs by PPID lineage from WINWORD.EXE.', 'Justify L3 escalation based on RWX injection + external C2.'],
     checks: [
-      c('query', 'Filters anomaly!=normal', 30, 'inputUses', ['anomaly']),
+      c('query', 'Filters on RWX protection evidence', 30, 'inputUses', ['page_execute_readwrite', 'protection']),
       c('rows', 'Returns anomalous rows', 25, 'resultCountAtLeast', undefined, 4),
       c('chain', 'Findings map PIDs 5120/6124/6201/6390', 25, 'findingsMention', ['5120', '6124', '6201', '6390']),
       c('esc', 'Findings justify L3 escalation', 20, 'findingsMention', ['l3', 'level 3', 'escalat', 'dfir']),
@@ -318,7 +318,7 @@ export const ENTERPRISE_LAB_GRADING: Record<string, LabGrading> = {
     ],
   },
   'cloud-evtx-spray-kql': {
-    hints: ['Run evtx | where EventID == 4625 | summarize count() by user.', 'Verify the subsequent EventID 4624 success from 203.0.113.77.', 'Propose a sliding-window failure-then-success rule.'],
+    hints: ['Run SecurityEvent | where EventID == 4625 | summarize count() by user.', 'Verify the subsequent EventID 4624 success from 203.0.113.77.', 'Propose a sliding-window failure-then-success rule.'],
     checks: [
       c('query', 'Uses 4625 and summarize', 30, 'inputUses', ['4625', 'summarize']),
       c('rows', 'Returns aggregated rows', 25, 'resultCountAtLeast', undefined, 2),
@@ -365,7 +365,7 @@ export const ENTERPRISE_LAB_GRADING: Record<string, LabGrading> = {
     ],
   },
   'net-evtx-sysmon3': {
-    hints: ['Run evtx | where EventID == 3.', 'Tie rundll32.exe back to the memory dump PID 6201.', 'Correlate destination IP with capture.pcap.txt.'],
+    hints: ['Run SecurityEvent | where EventID == 3.', 'Tie rundll32.exe back to the memory dump PID 6201.', 'Correlate destination IP with capture.pcap.txt.'],
     checks: [
       c('query', 'Filters EventID 3', 30, 'inputUses', ['3']),
       c('rows', 'Returns socket row', 20, 'resultCountAtLeast', undefined, 1),

@@ -235,11 +235,11 @@ describe('exam quality & psychometric regression gate', () => {
 
     const REQUIRED: Record<string, string[]> = {
       'SOC-101': ['ClickFix', '7045', '4697', 'DMARC', 'DeviceProcessEvents', '800-61', 'TLP 2.0', '4624', 'Logon Type 9', 'public AI', 'quishing', 'SY0-701', 'revocation'],
-      'SOC-201': ['ProcessGuid', 'ASR', 'Audit mode', 'device-code', 'Purview', 'Unified Audit', 'MicrosoftGraphActivityLogs', 'EPSS', 'KEV', 'SBOM', 'TA0112', 'T1685', 'CS0-004', 'Attack Disruption', 'hallucinat'],
-      'SOC-301': ['NRT', '_GetWatchlist', 'Data Lake', 'summary rule', 'Sentinel Graph', 'hunting graph', 'Automation Rule', 'Logic App', 'MAD', 'median', 'Amcache', 'SRUM', 'Sysmon', 'Security Copilot', 'T1698'],
+      'SOC-201': ['ProcessGuid', 'ASR', 'Audit mode', 'device-code', 'Purview', 'Unified Audit', 'MicrosoftGraphActivityLogs', 'EPSS', 'KEV', 'SBOM', 'CS0-004', 'Attack Disruption', 'hallucinat'],
+      'SOC-301': ['NRT', '_GetWatchlist', 'Data Lake', 'summary rule', 'Sentinel Graph', 'hunting graph', 'Automation Rule', 'Logic App', 'MAD', 'median', 'Amcache', 'SRUM', 'Sysmon', 'Security Copilot'],
       'NET-401': ['same-VLAN', 'SPAN', 'asymmetric', 'Kerberoast', 'rc4-hmac', 'KDC_ERR_S_PRINCIPAL_UNKNOWN', 'BPF', '1:100', 'Happy Eyeballs', 'privacy', 'JA4', 'quic.log', 'split-tunnel'],
-      'CLOUD-401': ['AADServicePrincipalSignInLogs', 'MicrosoftGraphActivityLogs', 'Purview', 'New-InboxRule', 'SCP', 'Data Access', 'Admin Activity', 'AZUREADSSOACC', 'ADFS', 'report-only', 'would-block', 'Attack Disruption', 'pods/exec', 'pull_request_target', 'T1677'],
-      'DET-401': ['AMA', 'Data Collection Rule', 'Event Filter Set', 'XPath', 'Automation Rule', 'Logic App', 'NRT', 'ingestion lag', 'field-population', 'benign corpus', 'exclusion', '0x5A4D', 'uint16', 'eBPF', 'TA0112', 'T1685', 'DETxxxx', 'ANxxxx'],
+      'CLOUD-401': ['AADServicePrincipalSignInLogs', 'MicrosoftGraphActivityLogs', 'Purview', 'New-InboxRule', 'SCP', 'Data Access', 'Admin Activity', 'AZUREADSSOACC', 'ADFS', 'report-only', 'would-block', 'Attack Disruption', 'pods/exec', 'pull_request_target'],
+      'DET-401': ['AMA', 'Data Collection Rule', 'Event Filter Set', 'XPath', 'Automation Rule', 'Logic App', 'NRT', 'ingestion lag', 'field-population', 'benign corpus', 'exclusion', '0x5A4D', 'uint16', 'eBPF', 'DETxxxx', 'ANxxxx'],
       'CTI-401': ['PIR', 'Admiralty', 'E4', 'ACH', 'behavioral envelope', 'observed', 'assessed', 'AMBER+STRICT', 'TLP:CLEAR', 'valid_until', 'STIX 2.1', 'BLUF', 'stealer-log', 'honeytoken', 'Lumma', 'confidence laundering'],
     }
     for (const track of ACADEMY_TRACKS) {

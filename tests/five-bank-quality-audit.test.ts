@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { ALERT_TEMPLATES, buildAlert } from '../src/lib/soc/shared/templates'
 import { ACADEMY_TRACKS } from '../src/lib/soc/academy-curriculum'
 import { DEPTH_LIVE_EXAMPLES } from '../src/lib/soc/academy-live-examples/content-depth'
+import { WIRED_LIVE_EXAMPLES } from '../src/lib/soc/academy-live-examples/content-wired'
 import { ACADEMY_LABS } from '../src/lib/soc/academy-labs/catalog'
 import { LAB_DATASETS, convertSigmaToQuery, runKql, runLabTool, runSpl } from '../src/lib/soc/academy-labs/engine'
 import { SOC_EXAMS } from '../src/lib/soc/academy-exams'
@@ -13,8 +14,8 @@ const REPO = join(import.meta.dir, '..')
 const RETIRED_MITRE = /\b(T1562(?:\.\d{3})?|T1086|T1064|T1075|T1076|T1077|T1085|T1117|T1170|T1173|T1028)\b/
 
 describe('5-bank integrity, accuracy, and operator upgrades', () => {
-  test('1,135 alerts generate accurately with clean display names and zero duplicates', () => {
-    expect(ALERT_TEMPLATES.length).toBe(1135)
+  test('1,247 alerts generate accurately with clean display names and zero duplicates', () => {
+    expect(ALERT_TEMPLATES.length).toBe(1247)
     const titles = new Set<string>()
     const typeCase = new Map<string, Set<string>>()
 
@@ -47,7 +48,7 @@ describe('5-bank integrity, accuracy, and operator upgrades', () => {
     expect(conflicts.length).toBe(0)
   })
 
-  test('214 lessons all carry mistakes arrays and all 39 depth live examples carry clean source + tryView + attck', () => {
+  test('214 lessons all carry mistakes arrays and all 31 depth + 8 wired live examples carry clean source + tryView + attck', () => {
     let total = 0
     for (const tr of ACADEMY_TRACKS) {
       for (const l of tr.lessons) {
@@ -57,7 +58,9 @@ describe('5-bank integrity, accuracy, and operator upgrades', () => {
     }
     expect(total).toBe(214)
 
-    const depthEntries = Object.entries(DEPTH_LIVE_EXAMPLES)
+    const depthEntries = [...Object.entries(DEPTH_LIVE_EXAMPLES), ...Object.entries(WIRED_LIVE_EXAMPLES)]
+    expect(Object.keys(DEPTH_LIVE_EXAMPLES).length).toBe(31)
+    expect(Object.keys(WIRED_LIVE_EXAMPLES).length).toBe(8)
     expect(depthEntries.length).toBe(39)
     for (const [, ex] of depthEntries) {
       expect(ex.source.includes('SIMULATED synthetic training data')).toBeFalse()

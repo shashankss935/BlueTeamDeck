@@ -116,62 +116,6 @@ export const DEPTH_LIVE_EXAMPLES: LiveExampleMap = {
    "T1190"
   ]
  },
- "d101-03": {
-  "title": "Governance, Risk and Compliance for the SOC — live artifact",
-  "format": "table",
-  "source": "GRC register export (SIMULATED training data)",
-  "tier": "L1",
-  "artifact": "RISK-118 asset=Payroll service scenario=Credential phishing leading to payment fraud\nlikelihood=High impact=High owner=Finance Systems Lead\ncontrols=MFA, DMARC reject, payment callback procedure\nsoc_evidence=3 BEC attempts/quarter, 1 mailbox rule created, 0 payments diverted",
-  "spots": [
-   {
-    "field": "scenario",
-    "value": "Credential phishing leading to payment fraud",
-    "tone": "signal",
-    "why": "Threat scenario driving likelihood"
-   },
-   {
-    "field": "owner",
-    "value": "Finance Systems Lead",
-    "tone": "pivot",
-    "why": "Named risk owner to notify"
-   },
-   {
-    "field": "controls",
-    "value": "MFA, DMARC reject",
-    "tone": "normal",
-    "why": "Controls credited when they hold"
-   },
-   {
-    "field": "soc_evidence",
-    "value": "3 BEC attempts/quarter",
-    "tone": "context",
-    "why": "Fresh evidence updating the register"
-   }
-  ],
-  "steps": [
-   "Impact framing: Target was payroll; callback procedure stopped diversion — control worked, threat is active.",
-   "Register update: Third attempt this quarter raises likelihood evidence for RISK-118; owner notified.",
-   "Audit trail: Ticket carries UTC timeline, rule details, session revocation and approver names."
-  ],
-  "baseline": "Evidence, verdict reasoning, UTC times is normal; \"looks fine\" with no artifacts warrants investigation.",
-  "pivotQuery": {
-   "dialect": "Audit",
-   "label": "Ticket sample for control evidence",
-   "query": "SELECT id, opened_utc, verdict, approver FROM tickets WHERE category='bec' ORDER BY opened_utc DESC"
-  },
-  "trap": {
-   "myth": "Reporting only technical severity with no business impact",
-   "reality": "Register entries do not prove controls work today; fresh evidence does."
-  },
-  "takeaway": "Your ticket is simultaneously an investigation record, a risk-register input and audit evidence.",
-  "tryView": {
-   "view": "frameworks",
-   "label": "Map controls in Frameworks"
-  },
-  "attck": [
-   "TA0001"
-  ]
- },
  "d101-04": {
   "title": "Phishing Artifact Pack: Headers, URLs and Attachments — live artifact",
   "format": "eml",
@@ -283,62 +227,6 @@ export const DEPTH_LIVE_EXAMPLES: LiveExampleMap = {
   },
   "attck": [
    "T1566"
-  ]
- },
- "d101-06": {
-  "title": "Vulnerability Language: CVE, CVSS and Exposure — live artifact",
-  "format": "table",
-  "source": "Vulnerability scanner export (SIMULATED training data)",
-  "tier": "L1",
-  "artifact": "asset=vpn-gw-02.corp.example cve=CVE-2026-41001 cvss=9.8 vector=CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H\nexploit=known-exploited, public PoC  exposure=internet-facing  fix=vendor patch available\nlog_evidence=214 probe requests to /dana-na/ in 24h from 37 sources",
-  "spots": [
-   {
-    "field": "cvss",
-    "value": "cvss=9.8",
-    "tone": "signal",
-    "why": "Critical remotely exploitable severity"
-   },
-   {
-    "field": "asset",
-    "value": "vpn-gw-02.corp.example",
-    "tone": "pivot",
-    "why": "Exposed asset to patch and hunt"
-   },
-   {
-    "field": "exploit",
-    "value": "known-exploited",
-    "tone": "context",
-    "why": "In-the-wild status raising urgency"
-   },
-   {
-    "field": "fix",
-    "value": "vendor patch available",
-    "tone": "normal",
-    "why": "Remediation path exists"
-   }
-  ],
-  "steps": [
-   "Exposure check: Gateway is internet-facing and on the vulnerable build; fix exists.",
-   "Exploitation check: Probes present, no successful admin logons or config changes found.",
-   "Escalation: Emergency patch window requested with impact statement; WAF virtual-patch rule deployed meanwhile."
-  ],
-  "baseline": "Exploited + exposed first is normal; score-only ordering warrants investigation.",
-  "pivotQuery": {
-   "dialect": "SPL",
-   "label": "Exploitation probes against gateway",
-   "query": "index=waf dest=vpn-gw-02 uri_path=\"/dana-na/*\" | stats count by src_ip"
-  },
-  "trap": {
-   "myth": "Prioritising by CVSS number alone",
-   "reality": "Probes do not prove successful exploitation; check auth and config-change logs."
-  },
-  "takeaway": "Severity times exploitability times exposure is the priority equation to argue with.",
-  "tryView": {
-   "view": "vulns",
-   "label": "Triage CVEs in Vulnerabilities"
-  },
-  "attck": [
-   "T1190"
   ]
  },
  "d201-01": {
@@ -733,62 +621,6 @@ export const DEPTH_LIVE_EXAMPLES: LiveExampleMap = {
    "T1070.004"
   ]
  },
- "d301-03": {
-  "title": "Event Log Forensics: EVTX Gaps, Clearing and Carving — live artifact",
-  "format": "log",
-  "source": "SIEM ingestion audit (SIMULATED training data)",
-  "tier": "L3",
-  "artifact": "host=WS-9021 channel=Security last_forwarded_record=881204 at 23:12:44Z\nnext_forwarded_record=881261 at 23:31:09Z gap=56 records\nEventID=1102 user=svc-backup2 channel=Security at 23:30:51Z (forwarded)\nSysmon channel continuous through window, 412 records",
-  "spots": [
-   {
-    "field": "EventID",
-    "value": "1102",
-    "tone": "signal",
-    "why": "Audit log cleared event"
-   },
-   {
-    "field": "host",
-    "value": "WS-9021",
-    "tone": "pivot",
-    "why": "Host whose window to reconstruct"
-   },
-   {
-    "field": "gap",
-    "value": "gap=56 records",
-    "tone": "context",
-    "why": "Bounded missing evidence"
-   },
-   {
-    "field": "Sysmon",
-    "value": "Sysmon channel continuous",
-    "tone": "normal",
-    "why": "Surviving channel covering window"
-   }
-  ],
-  "steps": [
-   "Gap proof: Record jump bounds 56 missing records between 23:12 and 23:31.",
-   "Surviving channels: Sysmon process and network records cover the window; PowerShell logs add commands.",
-   "Carving: Unallocated evtx chunks recover 41 of 56 records with valid CRCs."
-  ],
-  "baseline": "Sequential IDs, steady forwarding is normal; id jump plus 1102 clear event warrants investigation.",
-  "pivotQuery": {
-   "dialect": "KQL",
-   "label": "Record gap detection",
-   "query": "SecurityEvent | where Computer==\"WS-9021\" | sort by EventRecordId asc | extend Gap=EventRecordId-prev(EventRecordId) | where Gap>1"
-  },
-  "trap": {
-   "myth": "Treating cleared logs as end of investigation",
-   "reality": "Gap arithmetic does not reveal missing record contents; carve or use other channels."
-  },
-  "takeaway": "Logs attackers clear locally should already exist somewhere they cannot reach.",
-  "tryView": {
-   "view": "terminal",
-   "label": "Hunt EVTX gaps in SIEM Terminal"
-  },
-  "attck": [
-   "T1070.001"
-  ]
- },
  "d301-04": {
   "title": "Malware Static Triage: PE Structure, Strings and Imports — live artifact",
   "format": "cli",
@@ -1011,7 +843,7 @@ export const DEPTH_LIVE_EXAMPLES: LiveExampleMap = {
    "label": "Check ingestion tables in SIEM Terminal"
   },
   "attck": [
-   "TA0112"
+   "TA0005"
   ]
  },
  "dcloud-02": {
@@ -1685,177 +1517,6 @@ export const DEPTH_LIVE_EXAMPLES: LiveExampleMap = {
    "T1098.004"
   ]
  },
- "dcloud-07": {
-  "title": "Entra ID Protection: Risk, Conditional Access Evaluation and Token Replay — live artifact",
-  "format": "log",
-  "source": "Case extract (SIMULATED training data)",
-  "tier": "Specialist",
-  "artifact": "user=m.petrova risk=high anonymizedIPAddress result=success app=Exchange\nCA policies applied: MFA satisfied (replayed session) device=unknown\ntokenIssuerAnomaly=medium ASN change mid-session",
-  "spots": [
-   {
-    "field": "user",
-    "value": "Exchange",
-    "tone": "signal",
-    "why": "Successful high-risk access consistent with token replay."
-   },
-   {
-    "field": "device",
-    "value": "unknown",
-    "tone": "pivot",
-    "why": "Successful high-risk access consistent with token replay."
-   },
-   {
-    "field": "tokenIssuerAnomaly",
-    "value": "medium ASN change mid-session",
-    "tone": "pivot",
-    "why": "Successful high-risk access consistent with token replay."
-   },
-   {
-    "field": "baseline",
-    "value": "user=m.petrova risk=high anonymizedIPAdd",
-    "tone": "normal",
-    "why": "Compare against the lesson baseline before concluding."
-   }
-  ],
-  "steps": [
-   "Risk: Anonymized IP + unfamiliar features, CA required MFA, token replay suspected.",
-   "Contain: Sessions revoked, password reset, inbox rules checked.",
-   "Harden: Legacy auth blocked, break-glass alerting verified."
-  ],
-  "baseline": "Risk: normal is probability input to policy; suspicious is verdict.",
-  "pivotQuery": {
-   "dialect": "Audit",
-   "label": "Lesson pivot",
-   "query": "pivot evidence for dcloud-07 across identity, host and network planes"
-  },
-  "trap": {
-   "myth": "Password reset without session revocation",
-   "reality": "That MFA was freshly performed by the user."
-  },
-  "takeaway": "Identity response is sessions and policy evaluation — passwords are only one factor.",
-  "tryView": {
-   "view": "triage",
-   "label": "Open Entra Vault in Alert Triage"
-  },
-  "attck": [
-   "T1528",
-   "T1550.004"
-  ]
- },
- "dcloud-08": {
-  "title": "AWS Control Plane: CloudTrail, IAM Persistence and GuardDuty Triage — live artifact",
-  "format": "log",
-  "source": "Case extract (SIMULATED training data)",
-  "tier": "Specialist",
-  "artifact": "CreateAccessKey user=deploy source=203.0.113.55\nPutBucketPolicy bucket=finance-exports principal=* \nModifySnapshotAttribute snapshot=snap-01 shared=external-account",
-  "spots": [
-   {
-    "field": "user",
-    "value": "203.0.113.55",
-    "tone": "signal",
-    "why": "Credential creation plus public storage and snapshot sharing."
-   },
-   {
-    "field": "bucket",
-    "value": "*",
-    "tone": "pivot",
-    "why": "Credential creation plus public storage and snapshot sharing."
-   },
-   {
-    "field": "snapshot",
-    "value": "external-account",
-    "tone": "pivot",
-    "why": "Credential creation plus public storage and snapshot sharing."
-   },
-   {
-    "field": "baseline",
-    "value": "CreateAccessKey user=deploy source=203.0",
-    "tone": "normal",
-    "why": "Compare against the lesson baseline before concluding."
-   }
-  ],
-  "steps": [
-   "Trail: CreateAccessKey + PutBucketPolicy from new ASN.",
-   "Persistence: Second key and widened role trust found.",
-   "Contain: Keys disabled, sessions revoked, sharing reverted."
-  ],
-  "baseline": "Logging: normal is organization trail, all regions; suspicious is single account trail.",
-  "pivotQuery": {
-   "dialect": "Audit",
-   "label": "Lesson pivot",
-   "query": "pivot evidence for dcloud-08 across identity, host and network planes"
-  },
-  "trap": {
-   "myth": "Rotating one key of two",
-   "reality": "Data actually read from the bucket."
-  },
-  "takeaway": "AWS IR is CloudTrail truth plus a complete IAM persistence sweep.",
-  "tryView": {
-   "view": "triage",
-   "label": "Review CloudTrail alerts in Alert Triage"
-  },
-  "attck": [
-   "T1098.001",
-   "T1078.004"
-  ]
- },
- "dcloud-09": {
-  "title": "Kubernetes and Container IR: Audit Logs, Image Provenance and Runtime Escape — live artifact",
-  "format": "log",
-  "source": "Case extract (SIMULATED training data)",
-  "tier": "Specialist",
-  "artifact": "verb=create resource=pods/exec user=system:serviceaccount:prod:api src=203.0.113.55\nverb=get resource=secrets name=db-creds\npod spec privileged=true hostPath=/ capabilities=SYS_ADMIN",
-  "spots": [
-   {
-    "field": "verb",
-    "value": "203.0.113.55",
-    "tone": "signal",
-    "why": "Exec, secret access and an escape-ready pod spec."
-   },
-   {
-    "field": "verb",
-    "value": "db-creds",
-    "tone": "pivot",
-    "why": "Exec, secret access and an escape-ready pod spec."
-   },
-   {
-    "field": "privileged",
-    "value": "SYS_ADMIN",
-    "tone": "pivot",
-    "why": "Exec, secret access and an escape-ready pod spec."
-   },
-   {
-    "field": "baseline",
-    "value": "verb=create resource=pods/exec user=syst",
-    "tone": "normal",
-    "why": "Compare against the lesson baseline before concluding."
-   }
-  ],
-  "steps": [
-   "Audit: exec + secret read by service account from new IP.",
-   "Escape: hostPath + SYS_ADMIN, metadata accessed.",
-   "Contain: Node cordoned, volumes snapshotted, identity revoked."
-  ],
-  "baseline": "Provenance: normal is digest-pinned, signed images; suspicious is mutable tags.",
-  "pivotQuery": {
-   "dialect": "Audit",
-   "label": "Lesson pivot",
-   "query": "pivot evidence for dcloud-09 across identity, host and network planes"
-  },
-  "trap": {
-   "myth": "Deleting pods before capturing logs",
-   "reality": "Which data left the cluster."
-  },
-  "takeaway": "Container IR is audit verbs, provenance and escape paths — preserve before evicting.",
-  "tryView": {
-   "view": "incidents",
-   "label": "Contain container IR in Incidents"
-  },
-  "attck": [
-   "T1611",
-   "T1609"
-  ]
- },
  "ddet-01": {
   "title": "Detection-as-Code: Sigma Lifecycle, Tests and CI Gates — live artifact",
   "format": "log",
@@ -1912,56 +1573,6 @@ export const DEPTH_LIVE_EXAMPLES: LiveExampleMap = {
    "T1105"
   ]
  },
- "ddet-02": {
-  "title": "Telemetry Engineering: Coverage, Cost and Data Quality — live artifact",
-  "format": "log",
-  "source": "Case extract (SIMULATED training data)",
-  "tier": "Specialist",
-  "artifact": "source=process_creation volume=1.2M/day commandline_field=missing\nsource=dns volume drop 98% at 02:00 retention=30d dwell_estimate=60d",
-  "spots": [
-   {
-    "field": "source",
-    "value": "missing",
-    "tone": "signal",
-    "why": "Field gap, source outage and retention shortfall."
-   },
-   {
-    "field": "source",
-    "value": "60d",
-    "tone": "pivot",
-    "why": "Field gap, source outage and retention shortfall."
-   },
-   {
-    "field": "baseline",
-    "value": "source=process_creation volume=1.2M/day ",
-    "tone": "normal",
-    "why": "Compare against the lesson baseline before concluding."
-   }
-  ],
-  "steps": [
-   "Gap: Encoded-PowerShell detection blind; field mapping fixed.",
-   "Quality: Ingestion anomaly alert added per source.",
-   "Cost: Debug noise filtered, summary index for baselines."
-  ],
-  "baseline": "Coverage: normal is technique + field + retention; suspicious is tool installed.",
-  "pivotQuery": {
-   "dialect": "Audit",
-   "label": "Lesson pivot",
-   "query": "pivot evidence for ddet-02 across identity, host and network planes"
-  },
-  "trap": {
-   "myth": "Coverage claims without fields",
-   "reality": "Attacker presence."
-  },
-  "takeaway": "Telemetry is the detection product — rules are only its interface.",
-  "tryView": {
-   "view": "detections",
-   "label": "Audit coverage in Detections"
-  },
-  "attck": [
-   "TA0112"
-  ]
- },
  "ddet-03": {
   "title": "Efficacy: Purple-Team Validation, False-Positive Economics and Tuning — live artifact",
   "format": "log",
@@ -2010,62 +1621,6 @@ export const DEPTH_LIVE_EXAMPLES: LiveExampleMap = {
   },
   "attck": [
    "TA0005"
-  ]
- },
- "dcti-03": {
-  "title": "Structured Analysis: ACH, Key Assumptions and Bias Control — live artifact",
-  "format": "log",
-  "source": "Case extract (SIMULATED training data)",
-  "tier": "Specialist",
-  "artifact": "hypotheses=affiliate,state,false-flag evidence rows=14\nleast inconsistent=affiliate key assumption=telemetry completeness (medium)\ndecision=hunt+warn deadline=24h",
-  "spots": [
-   {
-    "field": "hypotheses",
-    "value": "14",
-    "tone": "signal",
-    "why": "Competing hypotheses scored with assumptions stated."
-   },
-   {
-    "field": "inconsistent",
-    "value": "telemetry completeness (medium)",
-    "tone": "pivot",
-    "why": "Competing hypotheses scored with assumptions stated."
-   },
-   {
-    "field": "decision",
-    "value": "24h",
-    "tone": "pivot",
-    "why": "Competing hypotheses scored with assumptions stated."
-   },
-   {
-    "field": "baseline",
-    "value": "hypotheses=affiliate,state,false-flag ev",
-    "tone": "normal",
-    "why": "Compare against the lesson baseline before concluding."
-   }
-  ],
-  "steps": [
-   "ACH: Three hypotheses scored against evidence; affiliate least inconsistent.",
-   "Assumptions: Telemetry completeness rated medium; gaps stated.",
-   "Product: Decision brief: hunt + warn, confidence calibrated."
-  ],
-  "baseline": "Hypotheses: normal is competing, disconfirmation sought; suspicious is one favourite.",
-  "pivotQuery": {
-   "dialect": "Audit",
-   "label": "Lesson pivot",
-   "query": "pivot evidence for dcti-03 across identity, host and network planes"
-  },
-  "trap": {
-   "myth": "Confirming only the favourite hypothesis",
-   "reality": "True attribution."
-  },
-  "takeaway": "Structured analysis makes being wrong harder and changing your mind cheaper.",
-  "tryView": {
-   "view": "intel",
-   "label": "Compare hypotheses in Threat Intel"
-  },
-  "attck": [
-   "TA0043"
   ]
  },
  "dcti-04": {

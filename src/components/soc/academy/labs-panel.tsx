@@ -16,6 +16,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { ACADEMY_CAPSTONES, ACADEMY_LABS, LAB_TOTALS, SYLLABUS, type AcademyCapstone, type AcademyLab } from '@/lib/soc/academy-labs/catalog'
 import { ARTIFACT_PACKS } from '@/lib/soc/academy-artifact-packs'
+import { REPORT_TEMPLATES, buildReportSkeleton } from '@/lib/soc/report-templates'
 import { LAB_DATASETS, convertSigmaToQuery, runLabTool, runShell, type RunResult, type VmState } from '@/lib/soc/academy-labs/engine'
 import { cn } from '@/lib/utils'
 import { ArtifactPackRunner, ArtifactPacksSection, loadPackBest } from './artifact-packs-panel'
@@ -49,6 +50,33 @@ function saveBest(id: string, score: number) {
     const best = loadBest()
     if ((best[id] ?? -1) < score) { best[id] = score; localStorage.setItem(BEST_KEY, JSON.stringify(best)) }
   } catch { /* device-local only */ }
+}
+
+// Draft autosave (device-local). Keys are per lab/capstone AND per
+// Guide mode, so a guided draft (which may contain the starter)
+// can never surface inside a Guide-OFF attempt, and a practice
+// capstone draft can never be carried into the timed cert attempt.
+const DRAFT_PREFIX = 'btd-academy-draft:'
+function loadDraft(key: string): string | null {
+  try { return localStorage.getItem(DRAFT_PREFIX + key) } catch { return null }
+}
+function saveDraft(key: string, value: string) {
+  try {
+    if (value) localStorage.setItem(DRAFT_PREFIX + key, value)
+    else localStorage.removeItem(DRAFT_PREFIX + key)
+  } catch { /* device-local only */ }
+}
+function useAutosave(key: string, value: string, enabled = true) {
+  const [savedAt, setSavedAt] = useState<string>('')
+  useEffect(() => {
+    if (!enabled) return
+    const id = setTimeout(() => {
+      saveDraft(key, value)
+      setSavedAt(value ? new Date().toLocaleTimeString() : '')
+    }, 400)
+    return () => clearTimeout(id)
+  }, [key, value, enabled])
+  return savedAt
 }
 
 async function postLabs(body: Record<string, unknown>, guideMode: string): Promise<GradeResponse> {
@@ -98,7 +126,7 @@ const DECISIVE_COLUMNS = [
   'EventCode', 'EventID', 'action', 'user', 'UserPrincipalName', 'src_ip', 'IPAddress', 'Country',
   'RiskLevel', 'ResultType', 'Image', 'ParentImage', 'CommandLine', 'Computer', 'Account',
   'epss', 'kev', 'cvss', 'bytes_out', 'dst_ip', 'dest_host', 'dst_port', 'frame.len',
-  'Operation', 'OperationName', 'Parameters', 'Caller', 'plugin', 'pid', 'name', 'anomaly', 'detail',
+  'Operation', 'OperationName', 'Parameters', 'Caller', 'CallerIpAddress', 'FolderPath', 'InitiatingProcessFolderPath', 'ProcessCommandLine', 'DeviceName', 'AccountName', 'Location', 'RiskLevelDuringSignIn', 'plugin', 'pid', 'name', 'protection', 'path', 'detail',
   'lagMin', 'status', 'kind', 'component', 'warninglist', 'decayScore', 'confidence', 'expires_days',
   'count', 'count_', 'file', 'strings_matched', 'host', 'cve', 'exposure',
 ]
@@ -187,7 +215,7 @@ function GradeBlock({ grade }: { grade: GradeResponse }) {
     )
   }
   return (
-    <div className="space-y-3 rounded-lg border border-sd-line bg-sd-base/50 p-4">
+    <div className="space-y-3 rounded-lg border border-sd-line bg-sd-base/50 p-4" aria-live="polite">
       <div className="flex flex-wrap items-center gap-3">
         <span className={`font-mono text-[26px] font-bold ${grade.passed ? 'text-sd-mint-text' : 'text-sd-ink'}`}>{grade.score}/100</span>
         <span className="text-[12.5px] font-semibold text-sd-ink">{grade.passed ? 'Passed' : 'Not yet — keep going'}</span>
@@ -220,8 +248,12 @@ function GradeBlock({ grade }: { grade: GradeResponse }) {
 
 function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guideOff: boolean; guideMode: string; onBack: () => void }) {
   const isShell = lab.tool === 'terminal' || lab.tool === 'dfir'
-  const [input, setInput] = useState(() => (guideOff ? '' : lab.starter))
-  const [findings, setFindings] = useState('')
+  const draftKey = `lab:${lab.id}:${guideOff ? 'off' : 'on'}`
+  const [input, setInput] = useState(() => loadDraft(`${draftKey}:input`) ?? (guideOff ? '' : lab.starter))
+  const [findings, setFindings] = useState(() => loadDraft(`${draftKey}:findings`) ?? '')
+  const inputSavedAt = useAutosave(`${draftKey}:input`, input)
+  const findingsSavedAt = useAutosave(`${draftKey}:findings`, findings)
+  const draftSavedAt = findingsSavedAt || inputSavedAt
   const [run, setRun] = useState<RunResult | null>(null)
   const [transpiled, setTranspiled] = useState<{ label: string; text: string } | null>(null)
   const [copiedTranspiled, setCopiedTranspiled] = useState(false)
@@ -236,6 +268,15 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
   const termRef = useRef<HTMLDivElement>(null)
   const dataset = LAB_DATASETS[lab.datasetId]
   const schemaCols = useMemo(() => (dataset?.rows[0] ? Object.keys(dataset.rows[0]) : []), [dataset])
+  const schemaInfo = useMemo(() => schemaCols.map((col) => {
+    const values = dataset.rows.map((r) => r[col])
+    return {
+      col,
+      type: values.some((v) => typeof v === 'number') ? 'number' : 'string',
+      distinct: new Set(values.map((v) => String(v ?? ''))).size,
+      sample: String(values.find((v) => String(v ?? '') !== '') ?? ''),
+    }
+  }), [dataset, schemaCols])
   const opSnippets = useMemo(() => {
     if (lab.tool === 'kql') return ['| where ', '| summarize cnt = count() by ', '| top 10 by ', '| order by ', '| extend ', '| project ', '| distinct ', '| take 10']
     if (lab.tool === 'spl') return ['| where ', '| stats count by ', '| top 10 ', '| sort - ', '| head 10', '| tail 10', '| dedup ', '| rename ', '| table ']
@@ -313,7 +354,7 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
 
   return (
     <div className="space-y-4">
-      <button onClick={onBack} className="flex items-center gap-1 text-[12px] font-semibold text-sd-cobalt-text">
+      <button onClick={onBack} className="flex min-h-[44px] items-center gap-1 text-[12px] font-semibold text-sd-cobalt-text">
         <ChevronLeft className="h-4 w-4" /> All labs &amp; capstones
       </button>
       <Panel title={`${lab.title} · ${lab.toolLabel}`}>
@@ -340,7 +381,7 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
                 </p>
               ))}
               {hints.length < 3 ? (
-                <button disabled={hintBusy} onClick={() => void nextHint()} className="flex items-center gap-1.5 rounded-lg border border-sd-line px-3 py-1.5 text-[12px] font-semibold text-sd-ink hover:border-sd-cobalt/60 disabled:opacity-50">
+                <button disabled={hintBusy} onClick={() => void nextHint()} className="flex min-h-[44px] items-center gap-1.5 rounded-lg border border-sd-line px-3 py-1.5 text-[12px] font-semibold text-sd-ink hover:border-sd-cobalt/60 disabled:opacity-50">
                   <Lightbulb className="h-3.5 w-3.5 text-sd-cobalt-text" /> {hintBusy ? 'Loading hint…' : hints.length ? 'Next hint' : 'Get a hint'}
                 </button>
               ) : null}
@@ -372,12 +413,39 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
 
       <Panel title={isShell ? 'Submission transcript' : 'Your query / rule'}>
         {!isShell && schemaCols.length ? (
+          <details className="mb-2 rounded-lg border border-sd-line bg-sd-base/40 px-3 py-2">
+            <summary className="flex min-h-[32px] cursor-pointer items-center text-[12px] font-semibold text-sd-ink">
+              Schema explorer — {dataset.table}{dataset.schemaNote ? ` · ${dataset.schemaNote}` : ''} ({schemaCols.length} columns)
+            </summary>
+            <div className="mt-1 overflow-x-auto">
+              <table className="w-full text-left font-mono text-[11px]">
+                <thead><tr className="border-b border-sd-line text-sd-sec-mid"><th className="px-2 py-1">Column</th><th className="px-2 py-1">Type</th><th className="px-2 py-1">Distinct</th>{guideOff ? null : <th className="px-2 py-1">Example value</th>}</tr></thead>
+                <tbody>
+                  {schemaInfo.map((info) => (
+                    <tr key={info.col} className="border-b border-sd-line/40 last:border-0">
+                      <td className="px-2 py-1 text-sd-ink-2">{info.col}</td>
+                      <td className="px-2 py-1 text-sd-sec">{info.type}</td>
+                      <td className="px-2 py-1 text-sd-sec">{info.distinct}</td>
+                      {guideOff ? null : <td className="max-w-[260px] truncate px-2 py-1 text-sd-sec-mid" title={info.sample}>{info.sample}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-1 text-[11px] text-sd-sec-mid">
+              {guideOff
+                ? 'Guide OFF: column names, types and distinct counts only — no example values, hints or starter.'
+                : 'Click a column chip below to insert it into your query.'}
+            </p>
+          </details>
+        ) : null}
+        {!isShell && schemaCols.length ? (
           <div className="mb-2 flex flex-wrap items-center gap-1">
             <span className="mr-1 font-mono text-[10px] font-bold uppercase tracking-wide text-sd-sec-dim">Columns:</span>
             {schemaCols.map((col) => (
               <button
                 key={col} type="button" onClick={() => insertSnippet(col)}
-                className="rounded border border-sd-line bg-sd-base/60 px-1.5 py-0.5 font-mono text-[10.5px] text-sd-sec hover:border-sd-cobalt/50 hover:text-sd-ink"
+                className="min-h-[32px] rounded border border-sd-line bg-sd-base/60 px-2 py-1 font-mono text-[10.5px] text-sd-sec hover:border-sd-cobalt/50 hover:text-sd-ink"
                 title={`Insert column "${col}"`}
               >
                 {col}
@@ -391,7 +459,7 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
             {opSnippets.map((op) => (
               <button
                 key={op} type="button" onClick={() => insertSnippet(op)}
-                className="rounded border border-sd-cobalt/30 bg-sd-cobalt/5 px-1.5 py-0.5 font-mono text-[10.5px] text-sd-cobalt-text hover:bg-sd-cobalt/15"
+                className="min-h-[32px] rounded border border-sd-cobalt/30 bg-sd-cobalt/5 px-2 py-1 font-mono text-[10.5px] text-sd-cobalt-text hover:bg-sd-cobalt/15"
                 title={`Insert "${op.trim()}"`}
               >
                 {op.trim()}
@@ -410,7 +478,7 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button
             onClick={execQuery}
-            className="flex items-center gap-1.5 rounded-lg border border-sd-line px-3 py-2 text-[12px] font-semibold text-sd-ink hover:border-sd-cobalt/60"
+            className="flex min-h-[44px] items-center gap-1.5 rounded-lg border border-sd-line px-3 py-2 text-[12px] font-semibold text-sd-ink hover:border-sd-cobalt/60"
           >
             <Play className="h-4 w-4 text-sd-cobalt-text" /> Run in lab VM
             {!isShell ? <span className="ml-1 hidden font-mono text-[10px] text-sd-sec-dim sm:inline">Ctrl+Enter</span> : null}
@@ -473,7 +541,7 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
             <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed text-sd-ink-2">{transpiled.text}</pre>
           </div>
         ) : null}
-        {run ? <div className="mt-3 space-y-2"><p className="font-mono text-[11.5px] text-sd-sec-mid">{run.summary}</p><ResultTable run={run} /></div> : null}
+        {run ? <div className="mt-3 space-y-2"><p className="font-mono text-[11.5px] text-sd-sec-mid" aria-live="polite">{run.summary}</p><ResultTable run={run} /></div> : null}
       </Panel>
 
       <Panel title="Findings">
@@ -483,9 +551,12 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
           aria-label="Lab findings" placeholder="Write what you found, with the evidence…"
           className="w-full rounded-lg border border-sd-line bg-sd-surface px-3 py-2 text-[13px] leading-relaxed text-sd-ink outline-none focus:border-sd-cobalt/60"
         />
+        <p className="mt-1 text-[11px] text-sd-sec-mid" aria-live="polite">
+          {draftSavedAt ? `Draft autosaved on this device at ${draftSavedAt} (per lab, per Guide mode).` : 'Draft autosaves on this device as you type.'}
+        </p>
         <button
           onClick={() => void submit()} disabled={busy}
-          className="mt-3 flex items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-4 py-2 text-[12.5px] font-semibold text-sd-on-cobalt disabled:opacity-50"
+          className="mt-3 flex min-h-[44px] items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-4 py-2 text-[12.5px] font-semibold text-sd-on-cobalt disabled:opacity-50"
         >
           <Send className="h-4 w-4" /> {busy ? 'Grading…' : 'Submit for grading'}
         </button>
@@ -496,7 +567,9 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
 }
 
 function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: AcademyCapstone; guideOff: boolean; guideMode: string; onBack: () => void }) {
-  const [report, setReport] = useState('')
+  const practiceDraftKey = `capstone:${capstone.id}:practice:${guideOff ? 'off' : 'on'}`
+  const [report, setReport] = useState(() => loadDraft(practiceDraftKey) ?? '')
+  const [templateId, setTemplateId] = useState(REPORT_TEMPLATES[0].id)
   const [grade, setGrade] = useState<GradeResponse | null>(null)
   const [busy, setBusy] = useState(false)
   const [certMode, setCertMode] = useState(false)
@@ -505,6 +578,10 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
   const [now, setNow] = useState(() => Date.now())
   const [attemptError, setAttemptError] = useState('')
   const words = useMemo(() => report.trim().split(/\s+/).filter(Boolean).length, [report])
+  const draftSavedAt = useAutosave(
+    certMode ? `capstone:${capstone.id}:cert` : practiceDraftKey,
+    report,
+  )
   useEffect(() => {
     if (!deadlineAt) return
     const id = setInterval(() => setNow(Date.now()), 1000)
@@ -521,6 +598,11 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
       })
       const data = (await res.json()) as { ok: boolean; attemptToken?: string; deadlineAt?: number; error?: string }
       if (data.ok && data.attemptToken && data.deadlineAt) {
+        // Practice text must not carry into the timed attempt:
+        // stash it under the practice key and start the cert
+        // report blank (restoring only a previous cert draft).
+        saveDraft(practiceDraftKey, report)
+        setReport(loadDraft(`capstone:${capstone.id}:cert`) ?? '')
         setAttemptToken(data.attemptToken); setDeadlineAt(data.deadlineAt); setCertMode(true); setGrade(null)
       } else setAttemptError(data.error ?? `Could not start the timed attempt (HTTP ${res.status}).`)
     } catch {
@@ -539,16 +621,19 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
       setGrade(g)
       if (g.ok) saveBest(capstone.id, g.score)
       if (certMode && g.ok) {
-        // Token is single-use server-side; clear client handle after submit.
+        // Token is single-use server-side; clear client handle and
+        // the cert draft, then restore the practice draft.
+        saveDraft(`capstone:${capstone.id}:cert`, '')
         setCertMode(false)
         setAttemptToken(null)
         setDeadlineAt(null)
+        setReport(loadDraft(practiceDraftKey) ?? '')
       }
     } finally { setBusy(false) }
   }
   return (
     <div className="space-y-4">
-      <button onClick={onBack} className="flex items-center gap-1 text-[12px] font-semibold text-sd-cobalt-text">
+      <button onClick={onBack} className="flex min-h-[44px] items-center gap-1 text-[12px] font-semibold text-sd-cobalt-text">
         <ChevronLeft className="h-4 w-4" /> All labs &amp; capstones
       </button>
       <Panel title={capstone.title}>
@@ -604,7 +689,7 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
               </p>
             ) : (
               <button onClick={() => void startTimed()} disabled={busy}
-                className="mt-2 flex items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-3 py-2 text-[12px] font-semibold text-sd-on-cobalt disabled:opacity-50">
+                className="mt-2 flex min-h-[44px] items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-3 py-2 text-[12px] font-semibold text-sd-on-cobalt disabled:opacity-50">
                 <Clock className="h-4 w-4" /> Start timed certification attempt
               </button>
             )}
@@ -619,6 +704,31 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
         </div>
       </Panel>
       <Panel title={certMode ? 'Your timed certification report' : 'Your report (practice)'}>
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <label className="text-[11.5px] font-medium text-sd-sec" htmlFor="capstone-report-template">Report template</label>
+          <select
+            id="capstone-report-template"
+            value={templateId}
+            onChange={(e) => setTemplateId(e.target.value as typeof templateId)}
+            className="min-h-[44px] rounded-md border border-sd-line bg-sd-surface px-2 py-1.5 text-[12px] text-sd-ink outline-none focus:border-sd-cobalt/60"
+          >
+            {REPORT_TEMPLATES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+          <button
+            type="button"
+            onClick={() => setReport((current) => {
+              const skeleton = buildReportSkeleton(templateId, guideOff || certMode)
+              return current.trim() ? `${current.trimEnd()}\n\n${skeleton}` : skeleton
+            })}
+            className="min-h-[44px] rounded-md border border-sd-line bg-sd-surface px-2.5 py-1.5 text-[12px] font-medium text-sd-ink transition-colors hover:border-sd-cobalt/60"
+          >
+            Insert {guideOff || certMode ? 'headings only' : 'template skeleton'}
+          </button>
+          <span className="text-[11px] text-sd-sec-mid" aria-live="polite">
+            {guideOff || certMode ? 'Guide OFF: prompts and checklist withheld.' : 'Guide ON: prompts and checklist included.'}
+            {draftSavedAt ? ` Draft autosaved ${draftSavedAt}.` : ''}
+          </span>
+        </div>
         <textarea
           value={report} onChange={(e) => setReport(e.target.value)} rows={16}
           aria-label="Capstone report"
@@ -628,7 +738,7 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <button
             onClick={() => void submit()} disabled={busy}
-            className="flex items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-4 py-2 text-[12.5px] font-semibold text-sd-on-cobalt disabled:opacity-50"
+            className="flex min-h-[44px] items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-4 py-2 text-[12.5px] font-semibold text-sd-on-cobalt disabled:opacity-50"
           >
             <Send className="h-4 w-4" /> {busy ? 'Grading…' : certMode ? 'Submit timed attempt for grading' : 'Submit report for grading'}
           </button>
@@ -694,7 +804,7 @@ export function AcademyLabsPanel() {
                 aria-selected={section === key}
                 onClick={() => setSection(key)}
                 className={cn(
-                  'rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  'min-h-[40px] rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors',
                   section === key
                     ? 'border-sd-cobalt bg-sd-cobalt/12 font-semibold text-sd-cobalt-text'
                     : 'border-sd-line bg-sd-base text-sd-sec hover:text-sd-ink',

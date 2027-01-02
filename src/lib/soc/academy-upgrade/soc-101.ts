@@ -128,7 +128,7 @@ export const SOC101_UPGRADE: TrackUpgrade = {
     },
     'l1-21': {
       h: '2026 reality check',
-      md: `OWASP's 2025 Top 10 release candidate promotes what your queue already shows: A03 Software Supply Chain Failures joins the list as fake-but-polished packages and AI-generated repositories — Lumma's distribution trick of choice — hunt developers through their dependencies. Your triage depth is unchanged: decode URLs, read response codes as testimony, refuse to close IDOR-shaped alerts as user error. Add the supply-chain shape: a build system pulling an unexpected new package is T1677 Poisoned Pipeline Execution territory, an ATT&CK v18 addition. A WAF block still proves interest rather than safety, and a fresh dependency still proves nothing at all.`,
+      md: `OWASP's 2025 Top 10 release candidate promotes what your queue already shows: A03 Software Supply Chain Failures joins the list as fake-but-polished packages and AI-generated repositories — Lumma's distribution trick of choice — hunt developers through their dependencies. Your triage depth is unchanged: decode URLs, read response codes as testimony, refuse to close IDOR-shaped alerts as user error. Add the supply-chain shape: a build system pulling an unexpected new package is poisoned-pipeline-execution territory (verify the current ATT&CK technique id before citing). A WAF block still proves interest rather than safety, and a fresh dependency still proves nothing at all.`,
     },
     'l1-22': {
       h: '2026 reality check',
@@ -136,7 +136,7 @@ export const SOC101_UPGRADE: TrackUpgrade = {
     },
     'l1-23': {
       h: '2026 reality check',
-      md: `The prioritization hierarchy aged well: KEV held roughly 1,739 exploited-vulnerability entries by October 2026, and Verizon's 2025 DBIR puts exploitation at 20% of breaches, behind credential abuse at 22% — together explaining why your patch queue and your identity queue are the same war. Read the CVSS vector, chase KEV over raw score, and keep the honest-limits rule: a patch closes the vulnerability and evicts nobody. ATT&CK v18 added T1677 Poisoned Pipeline Execution, a reminder that CI/CD is now attack surface — vulnerability management expands from servers to build systems, and your alert questions follow it there.`,
+      md: `The prioritization hierarchy aged well: KEV held roughly 1,739 exploited-vulnerability entries by October 2026, and Verizon's 2025 DBIR puts exploitation at 20% of breaches, behind credential abuse at 22% — together explaining why your patch queue and your identity queue are the same war. Read the CVSS vector, chase KEV over raw score, and keep the honest-limits rule: a patch closes the vulnerability and evicts nobody. Poisoned pipeline execution is a reminder that CI/CD is now attack surface — vulnerability management expands from servers to build systems, and your alert questions follow it there.`,
     },
     'l1-24': {
       h: '2026 reality check',

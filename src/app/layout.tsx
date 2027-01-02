@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
   title: "BlueTeamDeck — Security Operations Training Platform",
   description:
-    "Hands-on Security Operations Center training desk: live alert triage across 1,135 alert templates, incident response, threat hunting, detection engineering, vulnerability management, and an analyst academy.",
+    "Hands-on Security Operations Center training desk: live alert triage across 1,247 alert templates, incident response, threat hunting, detection engineering, vulnerability management, and an analyst academy.",
   keywords: [
     "SOC", "security operations center", "alert triage", "incident response",
     "SIEM", "threat intelligence", "cybersecurity training", "blue team",
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   openGraph: {
     title: "BlueTeamDeck — Analyst Training Platform",
-    description: "Learn the desk. Work the signal. Real-time SOC simulation across 1,135 alert templates: triage, escalate, respond, and level up from Trainee to SOC Architect.",
+    description: "Learn the desk. Work the signal. Real-time SOC simulation across 1,247 alert templates: triage, escalate, respond, and level up from Trainee to SOC Architect.",
     url: "/",
     siteName: "BlueTeamDeck",
     images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "BlueTeamDeck — Learn the desk. Work the signal." }],
@@ -48,7 +48,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "BlueTeamDeck — Analyst Training Platform",
-    description: "Learn the desk. Work the signal. Hands-on SOC training across 1,135 alert templates.",
+    description: "Learn the desk. Work the signal. Hands-on SOC training across 1,247 alert templates.",
     images: ["/og-image.png"],
   },
 };

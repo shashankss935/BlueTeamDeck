@@ -723,9 +723,75 @@ export const EMAIL_V79_KEYS = new Set([
   'p2-w8b-mail-homoglyph-reply-tp', 'p1-low-ctrl07-sig-quirk',
   'p2-w8c-mail-ceo-ransom-threat-tp', 'p1-crit-ctrl17-change-window',
   'p2-w9-phish-sim-multiuser',
+  // Wave 10 benign mail lookalikes (aligned-auth expected mail)
+  'p2-w10-bec-lookalike-exec-assistant', 'p2-w10-mail-forwarding-ooo',
+  'p2-w10-attachment-macro-finance', 'p2-w10-dmarc-fail-forwarder',
+  'p2-w10-qr-code-mail-it', 'p2-w10-bulk-mail-hr-benefits',
+  'p2-w10-thread-hijack-lookalike', 'p2-w10-attachment-password-zip-legal',
 ])
 
 export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
+  // Wave 10 benign mail lookalikes — authentic aligned mail.
+  'p2-w10-bec-lookalike-exec-assistant': {
+    from: 'Executive Assistant <assistant@exec-personal.example>',
+    subject: 'Board schedule — updated timings for Thursday',
+    delivery: 'delivered — external personal domain, assistant-sent schedule note',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    note: 'Display name matches an executive; sending domain is the assistant personal domain with aligned auth and no payment request in body.',
+  },
+  'p2-w10-mail-forwarding-ooo': {
+    from: 'Mailbox Audit <audit@corp.example>',
+    subject: 'Mailbox forwarding rule created (calendar only, expiring)',
+    delivery: 'audit record — forwarding rule scoped to calendar invitations',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    note: 'Rule copies calendar invitations only, carries a two-week expiry, and matches a recorded leave period.',
+  },
+  'p2-w10-attachment-macro-finance': {
+    from: 'External Audit Team <audit@meridian-audit.example>',
+    subject: 'Q3 reconciliation workbook — figures for review',
+    delivery: 'delivered — macro workbook from engaged auditor domain',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    attach: [{ name: 'Q3_Reconciliation.xlsm', type: 'application/vnd.ms-excel.sheet.macroEnabled.12', size: '412 KB', verdict: 'macro recalculates locally, no network calls in detonation' }],
+    note: 'Sender domain aligns with the audit engagement; detonation shows local recalculation only.',
+  },
+  'p2-w10-dmarc-fail-forwarder': {
+    from: 'Industry Working Group <list@sector-forum.example>',
+    subject: '[forum] Threat-sharing digest — weekly roundup',
+    delivery: 'delivered — mailing-list forwarded, DMARC alignment broken by list modification',
+    auth: { spf: 'softfail', dkim: 'pass', dmarc: 'fail' },
+    note: 'Original DKIM signature present; list footer modification breaks DMARC alignment.',
+  },
+  'p2-w10-qr-code-mail-it': {
+    from: 'IT Service Desk <it@corp.example>',
+    subject: 'Enrol your security key — scan to open the enrolment portal',
+    delivery: 'delivered — internal IT mail with QR to corporate enrolment portal',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [{ url: 'https://enrol.corp.example/mfa', verdict: 'corporate domain — matches IT enrolment portal' }],
+    note: 'QR decodes to the corporate enrolment domain; sender authentication aligned.',
+  },
+  'p2-w10-bulk-mail-hr-benefits': {
+    from: 'Benefits Provider <enrolment@meridian-payroll.example>',
+    subject: 'Open enrolment is live — review your benefits choices',
+    delivery: 'delivered — bulk provider send announced by HR in advance',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [{ url: 'https://portal.meridian-payroll.example/enrol', verdict: 'provider portal — matches HR announcement' }],
+    note: 'Aligned provider domain; links land on the announced provider portal.',
+  },
+  'p2-w10-thread-hijack-lookalike': {
+    from: 'Vendor Account Team <accounts@northstar-logistics.example>',
+    subject: 'RE: Contract renewal — countersigned copy attached',
+    delivery: 'delivered — vendor reply inside dormant thread after renewal',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    note: 'Headers chain to the original message IDs; sender domain aligned.',
+  },
+  'p2-w10-attachment-password-zip-legal': {
+    from: 'External Counsel <counsel@lawfirm.example>',
+    subject: 'Case documents — encrypted archive (password by phone)',
+    delivery: 'delivered — password-protected archive from engaged counsel',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    attach: [{ name: 'case-documents.zip', type: 'application/zip', size: '2.1 MB', verdict: 'clean after decryption with out-of-band password' }],
+    note: 'Password delivered by phone per engagement protocol; post-decryption detonation clean.',
+  },
   // Wave 8 & Wave 9 email stories — authentic email senders, subjects,
   // attachments, URLs, and auth triads matching each template's rawLog.
   'p2-w8a-mail-header-xmailer-drift-tp': {

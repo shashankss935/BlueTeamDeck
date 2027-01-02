@@ -63,7 +63,7 @@ function FrontThemeToggle() {
 const ROTATOR_LINES = ['Search the evidence', 'Challenge the story', 'Prove the verdict']
 
 const WORKSPACE_ITEMS = [
-  { label: 'Alert Triage', icon: Radar, group: 'Operations', desc: 'Work realistic queued alerts across 1,135 templates: gather pivots, check change tickets, pin evidence, and commit calibrated verdicts.' },
+  { label: 'Alert Triage', icon: Radar, group: 'Operations', desc: 'Work realistic queued alerts across 1,247 templates: gather pivots, check change tickets, pin evidence, and commit calibrated verdicts.' },
   { label: 'Identity Vault', icon: ShieldCheck, group: 'Operations', desc: 'Inspect sign-in logs, session replays, MFA fatigue, conditional access policies, and risky service principals.' },
   { label: 'Mail & Malware', icon: Mail, group: 'Intelligence', desc: 'Examine raw RFC 5322 headers, SPF/DKIM/DMARC alignment, thread hijacks, QR lures, and dropped payload hashes.' },
   { label: 'Network Monitor', icon: Activity, group: 'Operations', desc: 'Spot C2 beacons, QUIC periodicity, DNS anomalies, lateral movement, and east-west baseline deviations.' },

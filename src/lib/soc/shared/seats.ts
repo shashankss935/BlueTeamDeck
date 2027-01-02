@@ -33,15 +33,17 @@ import { mulberry32, type Rng, hash32 } from './ids'
 import { ALERT_TEMPLATES, templateByKey, type AlertTemplate } from './templates'
 import { tierBandForKey, type TierBand } from './tier-band'
 import { estateWeightFor, estateForSlot, type EstateMode, type EstateKey } from './estates'
+import { metaForKey } from './evidence'
+import { frequencyOf, frequencyMultiplier } from './variants'
 
 // 50x Part 2.4: SeatMode/SEATS/resolveSeatMode moved to the bank-free
 // seat-modes.ts shard (client-safe; this module re-exports for the server
 // AND keeps the names in scope for the sampler below).
 const CYCLE = 20
 
-import { SEATS, SEAT_MODES, resolveSeatMode, type SeatMode, type SeatSpec } from './seat-modes'
+import { SEATS, SEAT_MODES, resolveSeatMode, type SeatMode, type SeatSpec, type TruthClass } from './seat-modes'
 export { SEATS, SEAT_MODES, resolveSeatMode }
-export type { SeatMode, SeatSpec }
+export type { SeatMode, SeatSpec, TruthClass }
 
 /** Deterministic quota cycle: the band for the n-th unique single of
  * an epoch. The band order inside one cycle is seeded (SOC_SESSION_
@@ -62,12 +64,40 @@ function quotaCycle(seat: SeatMode, seed: number): TierBand[] {
 
 /** Band at a given cycle position (seeded cycle, exact quotas). */
 export function bandAt(seat: SeatMode, seed: number, n: number): TierBand {
-  if (seat === 'MIXED') {
-    // legacy seat: no quota pinning — band falls out of the weighted
-    // catalogue pick (kept deterministic through the shared rng)
-    return 'L1' // marker only; MIXED path never reads this
-  }
   return quotaCycle(seat, seed)[n % CYCLE]
+}
+
+/** Deterministic truth cycle: exact TP/BTP/FP counts per 20-draw
+ * cycle, seeded interleave (different salt from the band cycle so
+ * band and truth do not lock step). */
+function truthCycle(seat: SeatMode, seed: number): TruthClass[] {
+  const spec = SEATS[seat]
+  const flat: TruthClass[] = []
+  for (const c of ['TP', 'BTP', 'FP'] as TruthClass[]) {
+    for (let i = 0; i < spec.truthQuota[c]; i++) flat.push(c)
+  }
+  return flat
+    .map((cls, i) => ({ cls, k: hash32(seed ^ 0x7A11CE, i * 149 + cls.charCodeAt(0) * 11) }))
+    .sort((a, b) => (a.k - b.k) || (a.cls < b.cls ? -1 : 1))
+    .map((x) => x.cls)
+}
+
+/** Truth class for the n-th unique single of a seat epoch. */
+export function truthAt(seat: SeatMode, seed: number, n: number): TruthClass {
+  return truthCycle(seat, seed)[n % CYCLE]
+}
+
+/** Template truth class, cached (gen() once per template). */
+let _truthByKey: Map<string, TruthClass> | null = null
+export function truthClassOfTemplate(t: AlertTemplate): TruthClass {
+  if (!_truthByKey) {
+    _truthByKey = new Map()
+    for (const x of ALERT_TEMPLATES) {
+      const g = String(x.gen(undefined).groundTruth)
+      _truthByKey.set(x.key, g === 'True Positive' ? 'TP' : g === 'Benign True Positive' ? 'BTP' : 'FP')
+    }
+  }
+  return _truthByKey.get(t.key) ?? 'TP'
 }
 
 // ---------------- template pool per band ----------------
@@ -123,7 +153,13 @@ export function freshSamplerState(): SamplerState {
  * multiplier (0.4–2.5). Verdict-blind: groundTruth never enters. */
 function seatWeight(t: AlertTemplate, estate: EstateKey | null): number {
   const band = tierBandForKey(t.key, (t as { tierBand?: TierBand }).tierBand)
-  let w = t.weight * estateWeightFor(estate, (t as { category?: string }).category, t.type)
+  // Wave-10: category lives in KEY_META, not on the template —
+  // the old (t as {category}).category was always undefined, so
+  // estate category multipliers never applied. Frequency class
+  // now shapes seat draws too (was weightedTemplate-only).
+  let w = t.weight
+    * frequencyMultiplier(frequencyOf(t.key))
+    * estateWeightFor(estate, metaForKey(t.key)?.category, t.type)
   // mild in-band frequency shaping keeps rare deep stories rare but
   // reachable inside their band (weight is already 1–10)
   if (band === 'L3_DEEP') w = Math.sqrt(w)
@@ -151,54 +187,54 @@ export function drawSeatTemplate(opts: {
   estateMode: EstateMode
   seed: number
   slotIndex: number
+  /** Legacy intensity lane value. Wave-10 contract: truth mix is
+   * pinned by SEATS[seat].truthQuota for EVERY path (serverless,
+   * engine, MIXED); noiseShare is accepted for call-site compat
+   * and no longer steers the draw. */
   noiseShare: number
   noiseTemplates: readonly AlertTemplate[]
   state: SamplerState
   rng: Rng
 }): SamplerDraw {
-  const { seat, estateMode, seed, slotIndex, noiseShare, noiseTemplates, state, rng } = opts
-
-  // estate for this slot (deterministic rotation or pinned)
+  const { seat, estateMode, seed, slotIndex, state, rng } = opts
   const estate = estateForSlot(estateMode, slotIndex)
-
-  if (seat === 'MIXED') {
-    // legacy lane: anti-repeat + noise share, catalogue weights
-    const isNoise = rng.next() < noiseShare
-    const pool: readonly AlertTemplate[] = (isNoise ? noiseTemplates : ALERT_TEMPLATES)
-      .filter((t) => templateEligibleForEstate(t, estate))
-    const t = weightedPick(pool.length ? pool : ALERT_TEMPLATES, estate, rng, state)
-    state.recent.unshift(t.key)
-    if (state.recent.length > state.cooldown) state.recent.length = state.cooldown
-    state.uniqueDrawn += 1
-    return { template: t, band: tierBandForKey(t.key, (t as { tierBand?: TierBand }).tierBand), estate }
-  }
-
-  // seat lane: the band for the n-th unique single of the epoch
   const band = bandAt(seat, seed, state.uniqueDrawn)
+  const truth = truthAt(seat, seed, state.uniqueDrawn)
   const allowed = bandsForSeat(seat)
   const effectiveBand = allowed.includes(band) ? band : 'L2' as TierBand
 
-  const isNoise = rng.next() < noiseShare
-  // noise templates only ever sit in L1/L2 pools — an L3_BASIC
-  // stretch stays an attack story even in the noise lane. When a
-  // band's noise subset is smaller than the cooldown (e.g. L2 has 8
-  // noise templates vs cooldown=15), widen to the full band pool once
-  // all noise templates are on cooldown so the hard cooldown holds
-  // instead of hammering the same 6-8 benign alerts back-to-back.
-  const basePool = pools()[effectiveBand]
-  const eligible = basePool.filter((t) => templateEligibleForEstate(t, estate))
-  const noisePool = eligible.filter((t) => isNoiseTemplate(t, noiseTemplates))
-  const freshNoise = noisePool.filter((t) => !state.recent.includes(t.key))
-  const attackPool = eligible.filter((t) => !isNoiseTemplate(t, noiseTemplates) || effectiveBand === 'L3_BASIC')
-  const source: readonly AlertTemplate[] = isNoise && effectiveBand !== 'L3_BASIC' && effectiveBand !== 'L3_DEEP'
-    ? (freshNoise.length ? noisePool : eligible)
-    : (attackPool.length ? attackPool : eligible)
+  const eligible = (pool: readonly AlertTemplate[]) =>
+    pool.filter((t) => templateEligibleForEstate(t, estate))
+  const byTruth = (pool: readonly AlertTemplate[], cls: TruthClass) =>
+    pool.filter((t) => truthClassOfTemplate(t) === cls)
+  const fresh = (pool: readonly AlertTemplate[]) =>
+    pool.filter((t) => !state.recent.includes(t.key))
 
-  const t = weightedPick(source.length ? source : eligible.length ? eligible : basePool, estate, rng, state)
+  // Fallback ladder (quota first, degrade honestly, never throw):
+  // 1 band+truth fresh -> 2 band+truth (cooldown degrades inside
+  // weightedPick) -> 3 allowed bands + truth -> 4 band any truth
+  // -> 5 whole catalogue. Steps 3+ only fire when a band/truth
+  // cell is empty for this estate (e.g. estate-restricted pools).
+  const bandPoolEligible = eligible(pools()[effectiveBand])
+  const cell = byTruth(bandPoolEligible, truth)
+  const allowedPool = eligible(allowed.flatMap((b) => pools()[b]))
+  const allowedTruth = byTruth(allowedPool, truth)
+  const source: readonly AlertTemplate[] =
+    fresh(cell).length ? cell
+    // cell exhausted by cooldown: widen band before repeating a
+    // key inside 15 (truth quota preserved, band drifts slightly)
+    : fresh(allowedTruth).length ? allowedTruth
+    : fresh(bandPoolEligible).length ? bandPoolEligible
+    : cell.length ? cell
+    : allowedTruth.length ? allowedTruth
+    : bandPoolEligible.length ? bandPoolEligible
+    : ALERT_TEMPLATES
+
+  const t = weightedPick(source, estate, rng, state)
   state.recent.unshift(t.key)
   if (state.recent.length > state.cooldown) state.recent.length = state.cooldown
   state.uniqueDrawn += 1
-  return { template: t, band: effectiveBand, estate }
+  return { template: t, band: tierBandForKey(t.key, (t as { tierBand?: TierBand }).tierBand), estate }
 }
 
 function isNoiseTemplate(t: AlertTemplate, noiseTemplates: readonly AlertTemplate[]): boolean {

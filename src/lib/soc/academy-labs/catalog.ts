@@ -57,15 +57,15 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: 'Specialist', tool: 'kql', toolLabel: 'KQL / Sentinel (simulated)', datasetId: 'signin', minutes: 35,
     brief: 'One user appears to sign in from two continents within the hour. Query SigninLogs for high-risk successful sign-ins and identify the account and country.',
     objectives: ['Filter with where and ==', 'Combine conditions with and', 'Project only the fields an analyst needs'],
-    starter: 'SigninLogs | where RiskLevel == "high"',
+    starter: 'SigninLogs | where RiskLevelDuringSignIn == "high"',
     findingsPrompt: 'Which user, which country/IP, and what containment do you recommend?',
   },
   {
     id: 'kql-process-tree', title: 'KQL: Office-Spawns-Shell Process Tree', course: 'SOC Analyst Level 2 — Investigation & Response',
     level: 'Level 2', tool: 'kql', toolLabel: 'KQL / Defender (simulated)', datasetId: 'process', minutes: 40,
     brief: 'A finance user opened an invoice and the laptop slowed down. In DeviceProcessEvents, find PowerShell whose parent is not Explorer, then trace what it launched.',
-    objectives: ['Filter on Image and ParentImage with contains', 'Read a parent-child chain', 'Separate the malicious chain from admin scripting'],
-    starter: 'DeviceProcessEvents | where Image contains "powershell"',
+    objectives: ['Filter on FolderPath and InitiatingProcessFolderPath with contains', 'Read a parent-child chain', 'Separate the malicious chain from admin scripting'],
+    starter: 'DeviceProcessEvents | where FolderPath contains "powershell"',
     findingsPrompt: 'Describe the full chain from document to download, with host and user.',
   },
   {
@@ -89,7 +89,7 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: 'Specialist', tool: 'sigma', toolLabel: 'Sigma rule (simulated matching)', datasetId: 'process', minutes: 45,
     brief: 'Write a Sigma rule that fires on PowerShell with an encoded command, without firing on the engineers\u2019 build script or a plain Get-Service.',
     objectives: ['Structure title/logsource/detection/condition', 'Use |contains / |endswith modifiers', 'Test against true and false positives in the dataset'],
-    starter: 'title: Encoded PowerShell Execution\nlogsource:\n    product: windows\n    category: process_creation\ndetection:\n    selection:\n        Image|endswith: \'\\powershell.exe\'\n        CommandLine|contains: \'-enc\'\n    condition: selection\nlevel: high',
+    starter: 'title: Encoded PowerShell Execution\nlogsource:\n  product: windows\n  category: process_creation\ndetection:\n  selection:\n    Image|endswith: \'\\powershell.exe\'\n    CommandLine|contains: \'-enc\'\n  condition: selection\nlevel: high',
     findingsPrompt: 'Which event matched, why did the benign PowerShell not match, and one tuning idea?',
   },
   {
@@ -97,7 +97,7 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: 'Specialist', tool: 'sigma', toolLabel: 'Sigma rule (simulated matching)', datasetId: 'process', minutes: 40,
     brief: 'Living-off-the-land downloads are in scope. Write a Sigma rule for certutil fetching a remote file, and verify it matches only the malicious event.',
     objectives: ['Match Image and CommandLine together', 'Use list values or multiple contains fields', 'State false-positive sources honestly'],
-    starter: 'title: Certutil Remote Download\nlogsource:\n    product: windows\n    category: process_creation\ndetection:\n    selection:\n        Image|endswith: \'\\certutil.exe\'\n        CommandLine|contains: \'-urlcache\'\n    condition: selection\nlevel: high',
+    starter: 'title: Certutil Remote Download\nlogsource:\n  product: windows\n  category: process_creation\ndetection:\n  selection:\n    Image|endswith: \'\\certutil.exe\'\n    CommandLine|contains: \'-urlcache\'\n  condition: selection\nlevel: high',
     findingsPrompt: 'Matched host/user/URL, and where else would you hunt for this technique?',
   },
   {
@@ -105,7 +105,7 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: 'Level 3', tool: 'yara', toolLabel: 'YARA rule (simulated matching)', datasetId: 'files', minutes: 40,
     brief: 'Recovered files from a web server need a content sweep. Write a YARA rule that matches the webshell and nothing else in the set.',
     objectives: ['Define $strings with nocase where useful', 'Choose any/all/N of them deliberately', 'Avoid matching the benign installer and documents'],
-    starter: 'rule PhpWebshell {\n    strings:\n        $a = "system(" nocase\n        $b = "$_REQUEST" nocase\n    condition:\n        all of them\n}',
+    starter: 'rule PhpWebshell {\n    strings:\n        $a = "system(" nocase\n        $b = "$_REQUEST" nocase\n  condition:\n    all of them\n}',
     findingsPrompt: 'Which file matched, which strings, and what would you collect from the server next?',
   },
   {
@@ -113,7 +113,7 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: 'Specialist', tool: 'yara', toolLabel: 'YARA rule (simulated matching)', datasetId: 'files', minutes: 40,
     brief: 'Intel says the loader resolves VirtualAlloc and downloads a payload. Write a YARA rule keyed on those behaviours, not on the filename.',
     objectives: ['Key on behaviour strings, not names', 'Combine strings with and/or', 'Explain how an actor could evade the rule'],
-    starter: 'rule LoaderDownloader {\n    strings:\n        $a = "virtualalloc" nocase\n        $b = "payload.bin" nocase\n    condition:\n        all of them\n}',
+    starter: 'rule LoaderDownloader {\n    strings:\n        $a = "virtualalloc" nocase\n        $b = "payload.bin" nocase\n  condition:\n    all of them\n}',
     findingsPrompt: 'Matched file, indicator URL, and one evasion plus one hardening idea?',
   },
   {
@@ -217,7 +217,7 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: "Specialist", tool: "sigma", toolLabel: "Sigma rule (simulated matching)", datasetId: "process", minutes: 40,
     brief: "Persistence often runs a DLL from a user-writable path. Write Sigma for rundll32 loading from Temp/AppData and prove benign rundll32 is absent here.",
     objectives: ["Match Image + CommandLine path", "Use |contains on Temp", "State FP sources"],
-    starter: "title: Rundll32 Loading DLL From Temp\nlogsource:\n    product: windows\n    category: process_creation\ndetection:\n    selection:\n        Image|endswith: '\\rundll32.exe'\n        CommandLine|contains: 'Temp'\n    condition: selection\nlevel: high",
+    starter: "title: Rundll32 Loading DLL From Temp\nlogsource:\n  product: windows\n  category: process_creation\ndetection:\n  selection:\n    Image|endswith: '\\rundll32.exe'\n    CommandLine|contains: 'Temp'\n  condition: selection\nlevel: high",
     findingsPrompt: "Matched event, why Temp matters, and one legitimate rundll32 pattern to allowlist carefully?",
   },
   {
@@ -225,7 +225,7 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: "Specialist", tool: "sigma", toolLabel: "Sigma rule (simulated matching)", datasetId: "process", minutes: 40,
     brief: "The classic macro chain: Office parent, shell child. Write Sigma keyed on ParentImage so admin PowerShell from Explorer stays quiet.",
     objectives: ["Use ParentImage selection", "Combine parent + child", "Prove precision"],
-    starter: "title: Office Application Spawns PowerShell\nlogsource:\n    product: windows\n    category: process_creation\ndetection:\n    selection:\n        ParentImage|contains: 'WINWORD'\n        Image|endswith: '\\powershell.exe'\n    condition: selection\nlevel: high",
+    starter: "title: Office Application Spawns PowerShell\nlogsource:\n  product: windows\n  category: process_creation\ndetection:\n  selection:\n    ParentImage|contains: 'WINWORD'\n    Image|endswith: '\\powershell.exe'\n  condition: selection\nlevel: high",
     findingsPrompt: "Which chain matched, why parent-keying is precise, and where macros still evade it?",
   },
   {
@@ -233,7 +233,7 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: "Specialist", tool: "yara", toolLabel: "YARA rule (simulated matching)", datasetId: "files", minutes: 35,
     brief: "A recovered script downloads and executes in memory. Write YARA for the download-cradle pattern without matching the benign updater text alone.",
     objectives: ["Combine download + execute strings", "Use nocase deliberately", "Discuss cradle variants"],
-    starter: "rule PsDownloader {\n    strings:\n        $a = \"DownloadString\" nocase\n        $b = \"Invoke-Expression\" nocase\n    condition:\n        all of them\n}",
+    starter: "rule PsDownloader {\n    strings:\n        $a = \"DownloadString\" nocase\n        $b = \"Invoke-Expression\" nocase\n  condition:\n    all of them\n}",
     findingsPrompt: "Matched file, the cradle pattern, and one variant your rule would miss?",
   },
   {
@@ -241,7 +241,7 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: "Level 2", tool: "kql", toolLabel: "KQL / Defender (simulated)", datasetId: "process", minutes: 30,
     brief: "One certutil download means hunt the fleet. Query DeviceProcessEvents for certutil with download flags and scope every host/user touched.",
     objectives: ["Filter Image + CommandLine", "Project host/user/time", "Scope before containing"],
-    starter: "DeviceProcessEvents | where Image contains \"certutil\" and CommandLine contains \"urlcache\" | project TimeGenerated, Computer, Account, CommandLine",
+    starter: "DeviceProcessEvents | where FolderPath contains \"certutil\" and ProcessCommandLine contains \"urlcache\" | project Timestamp, DeviceName, AccountName, ProcessCommandLine",
     findingsPrompt: "Which hosts/users, what URL, and how do you prove no other host ran it?",
   },
   {
@@ -265,7 +265,7 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: "Specialist", tool: "kql", toolLabel: "KQL / Sentinel (simulated)", datasetId: "cloud", minutes: 40,
     brief: "Control-plane abuse grants persistence. Query AzureActivity for role assignments and identify who granted what to whom, from which IP.",
     objectives: ["Filter OperationName", "Read caller vs target", "Contain identity + assignment"],
-    starter: "AzureActivity | where OperationName contains \"roleAssignments\" | project TimeGenerated, Caller, OperationName, IpAddress, Status",
+    starter: "AzureActivity | where OperationName contains \"roleAssignments\" | project TimeGenerated, Caller, OperationName, CallerIpAddress, ActivityStatus",
     findingsPrompt: "Who granted the role, to whom, from where, and your containment order?",
   },
   {
@@ -273,15 +273,15 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: "Specialist", tool: "kql", toolLabel: "KQL / Sentinel (simulated)", datasetId: "cloud", minutes: 35,
     brief: "A network security group change exposed RDP. Query AzureActivity for NSG writes and assess blast radius before the scanners find it.",
     objectives: ["Filter NSG operation", "Identify port/source exposure", "Prioritise closure vs forensics"],
-    starter: "AzureActivity | where OperationName contains \"networkSecurityGroups\" | project TimeGenerated, Caller, OperationName, ResourceGroup, IpAddress",
+    starter: "AzureActivity | where OperationName contains \"networkSecurityGroups\" | project TimeGenerated, Caller, OperationName, ResourceGroup, CallerIpAddress",
     findingsPrompt: "What was opened, by whom, and what do you close/check first?",
   },
   {
     id: "kql-identity-risk", title: "KQL: Identity Risk Events", course: "Cloud & Identity Security Operations",
     level: "Specialist", tool: "kql", toolLabel: "KQL / Sentinel (simulated)", datasetId: "identity", minutes: 35,
-    brief: "Risk detections are leads, not verdicts. Query IdentityRiskEvents for high-risk events and decide which user needs immediate session revocation.",
+    brief: "Risk detections are leads, not verdicts. Query AADUserRiskEvents for high-risk detections and decide which user needs immediate session revocation.",
     objectives: ["Filter RiskLevel high", "Read risk event types", "Act proportionately"],
-    starter: "IdentityRiskEvents | where RiskLevel == \"high\" | project TimeGenerated, UserPrincipalName, RiskEventType, IpAddress, Country",
+    starter: "AADUserRiskEvents | where RiskLevel == \"high\" | project TimeGenerated, UserPrincipalName, RiskEventType, IpAddress, Location",
     findingsPrompt: "Which user/event, and why revoke now vs monitor?",
   },
   {
@@ -305,7 +305,7 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: "Level 3", tool: "yara", toolLabel: "YARA rule (simulated matching)", datasetId: "files", minutes: 40,
     brief: "Harden the loader rule: require the MZ header hex plus a behaviour string so renamed copies still match and text files do not.",
     objectives: ["Use hex string { 4D 5A }", "Combine header + behaviour", "Explain rename resistance"],
-    starter: "rule MzLoader {\n    strings:\n        $mz = { 4D 5A }\n        $a = \"virtualalloc\" nocase\n    condition:\n        all of them\n}",
+    starter: "rule MzLoader {\n    strings:\n        $mz = { 4D 5A }\n        $a = \"virtualalloc\" nocase\n  condition:\n    all of them\n}",
     findingsPrompt: "Matched file(s), why header+behaviour beats filename, and a false-positive risk?",
   },
   {
@@ -361,7 +361,7 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: "Specialist", tool: "kql", toolLabel: "KQL / Defender (simulated)", datasetId: "process", minutes: 35,
     brief: "Detection starts with knowing normal. List distinct process images in DeviceProcessEvents and pick which deserve parent-aware rules.",
     objectives: ["Use distinct", "Read the normal set", "Prioritise LOLBins"],
-    starter: "DeviceProcessEvents | distinct Image",
+    starter: "DeviceProcessEvents | distinct FolderPath",
     findingsPrompt: "Normal image set, which LOLBins get rules first, and why parent context?",
   },
   {
@@ -369,7 +369,7 @@ export const ACADEMY_LABS: AcademyLab[] = [
     level: "Specialist", tool: "sigma", toolLabel: "Sigma rule (simulated matching)", datasetId: "process", minutes: 45,
     brief: "Precision pattern: select PowerShell, filter the signed build script path. Write selection + filter + condition and prove both sides.",
     objectives: ["Structure selection/filter", "Use condition selection and not filter", "Test true/false positives"],
-    starter: "title: PowerShell Outside Build Automation\nlogsource:\n    product: windows\n    category: process_creation\ndetection:\n    selection:\n        Image|endswith: '\\powershell.exe'\n    filter:\n        CommandLine|contains: 'build.ps1'\n    condition: selection and not filter\nlevel: medium",
+    starter: "title: PowerShell Outside Build Automation\nlogsource:\n  product: windows\n  category: process_creation\ndetection:\n  selection:\n    Image|endswith: '\\powershell.exe'\n  filter:\n    CommandLine|contains: 'build.ps1'\n  condition: selection and not filter\nlevel: medium",
     findingsPrompt: "What matched, what the filter spared, and how an actor abuses a broad filter?",
   },
   ...ENTERPRISE_LABS,
