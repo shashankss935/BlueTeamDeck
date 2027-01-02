@@ -775,7 +775,7 @@ export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, cl
       const corp = { ...(ev.corp as Record<string, unknown>) }
       if (Array.isArray(corp.changes)) {
         corp.changes = corp.changes.map((ch) => {
-          const c = { ...(ch as Record<string, unknown>), covers: undefined }
+          const c: Record<string, unknown> = { ...(ch as Record<string, unknown>), covers: undefined }
           if (!classified && typeof c.note === 'string') c.note = 'Verify this record\'s scope, window, host and approver in the change system — coverage is yours to establish.'
           return c
         })
