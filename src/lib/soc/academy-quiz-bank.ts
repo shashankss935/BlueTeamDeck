@@ -26,6 +26,7 @@ import { M0_REWIND } from './academy-quiz-m0-rewind'
 import { CTIX_KC, CTIX_REWIND } from './academy-quiz-ctix'
 import { UPGRADE_QUIZZES, UPGRADE_REWINDS } from './academy-upgrade/quizzes'
 import { DEPTH_LESSON_QUIZZES, DEPTH_REWIND_QUIZZES } from './academy-depth/quizzes'
+import { DEPTH2_LESSON_QUIZZES, DEPTH2_REWIND_QUIZZES } from './academy-depth/depth2-quizzes'
 
 // Deterministic answer-key balancing is applied to EVERY entry (stable,
 // seeded by entry id + question text — see exam-balance.ts) so hand-authored
@@ -39,6 +40,7 @@ export const LESSON_QUIZZES: QuizBankEntry[] = [
   ...M0_QUIZZES,
   ...UPGRADE_QUIZZES,
   ...DEPTH_LESSON_QUIZZES,
+  ...DEPTH2_LESSON_QUIZZES,
 ].map(balanceQuizEntry)
 
 export const REWIND_QUIZZES: QuizBankEntry[] = [
@@ -48,6 +50,7 @@ export const REWIND_QUIZZES: QuizBankEntry[] = [
   ...[DET_BRIDGE_REWIND, M0_REWIND],
   ...UPGRADE_REWINDS,
   ...DEPTH_REWIND_QUIZZES,
+  ...DEPTH2_REWIND_QUIZZES,
 ].map(balanceQuizEntry)
 
 export function lessonQuiz(lessonId: string): QuizBankEntry | undefined {

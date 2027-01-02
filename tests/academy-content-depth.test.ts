@@ -1,5 +1,5 @@
 // Batch B — Academy content-depth regression tests.
-// 27 original lessons / 8 modules closing rating-report gaps, graded
+// 39 original lessons / 12 modules closing rating-report gaps, graded
 // artifact packs for VM-like terminal/labs (Guide OFF), honest counts.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -13,15 +13,15 @@ import { gradeArtifactPack } from '../src/lib/soc/academy-artifact-packs-server'
 import { loadLiveExample } from '../src/lib/soc/academy-live-examples/types'
 
 describe('Batch B content depth', () => {
-  test('202 lessons in 100 modules; depth layer is 27 lessons / 8 modules', () => {
-    expect(TOTAL_LESSONS).toBe(202)
-    expect(allModuleIds().length).toBe(100)
-    expect(DEPTH_LESSON_IDS.length).toBe(27)
-    expect(Object.values(DEPTH_MODULES).flat().length).toBe(8)
+  test('214 lessons in 104 modules; depth layers are 39 lessons / 12 modules', () => {
+    expect(TOTAL_LESSONS).toBe(214)
+    expect(allModuleIds().length).toBe(104)
+    expect(DEPTH_LESSON_IDS.length).toBe(39)
+    expect(Object.values(DEPTH_MODULES).flat().length).toBe(12)
     const counts = Object.fromEntries(ACADEMY_TRACKS.map((t) => [t.code, t.lessons.length]))
     expect(counts).toEqual({
-      'SOC-101': 42, 'SOC-201': 31, 'SOC-301': 32, 'NET-401': 32,
-      'CLOUD-401': 26, 'DET-401': 19, 'CTI-401': 20,
+      'SOC-101': 42, 'SOC-201': 31, 'SOC-301': 35, 'NET-401': 32,
+      'CLOUD-401': 29, 'DET-401': 22, 'CTI-401': 23,
     })
   })
 

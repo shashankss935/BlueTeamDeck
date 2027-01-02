@@ -20,7 +20,7 @@ describe('Academy syllabus domain weights & lab hours', () => {
     }
   })
 
-  test('syllabusHours match live 202-lesson minutes, VM labs, artifact packs, capstones, and exam pools', () => {
+  test('syllabusHours match live 214-lesson minutes, VM labs, artifact packs, capstones, and exam pools', () => {
     for (const b of CERT_BENCHMARKS) {
       const track = ACADEMY_TRACKS.find((t) => t.code === b.trackCode)
       expect(track).toBeDefined()

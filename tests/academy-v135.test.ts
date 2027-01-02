@@ -160,14 +160,14 @@ describe('v135: content additions', () => {
 
 
 describe('v135: curriculum totals after the additions', () => {
-  test('202 lessons, every id unique', () => {
-    expect(TOTAL_LESSONS).toBe(202)
+  test('214 lessons, every id unique', () => {
+    expect(TOTAL_LESSONS).toBe(214)
     const all = ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => l.id))
     expect(new Set(all).size).toBe(all.length)
   })
-  test('the bank covers every lesson exactly (202 KC entries)', () => {
+  test('the bank covers every lesson exactly (214 KC entries)', () => {
     const ids = new Set(LESSON_QUIZZES.map((e) => e.id))
     for (const l of ACADEMY_TRACKS.flatMap((t) => t.lessons)) expect(ids.has(l.id)).toBe(true)
-    expect(LESSON_QUIZZES.length).toBe(202)
+    expect(LESSON_QUIZZES.length).toBe(214)
   })
 })

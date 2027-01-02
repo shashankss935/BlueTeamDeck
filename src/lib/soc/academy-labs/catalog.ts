@@ -131,6 +131,246 @@ export const ACADEMY_LABS: AcademyLab[] = [
     starter: 'cat /cases/artifacts/browser.txt\ncat /cases/process-tree.txt\nsha256sum /cases/iocs.txt',
     findingsPrompt: 'Give the timeline with times, the initial access vector, and the IOCs you would block.',
   },
+  {
+    id: "spl-email-campaign", title: "Splunk SPL: Phishing Campaign Scope", course: "SOC Analyst Level 1 — Foundations",
+    level: "Level 1", tool: "spl", toolLabel: "Splunk SPL (simulated)", datasetId: "email", minutes: 30,
+    brief: "A payroll lure reached several inboxes. In index=email, isolate the lookalike sender domain, count recipients, and separate delivered, clicked and reported outcomes.",
+    objectives: ["Filter on sender_domain", "Aggregate outcomes with stats", "Scope who clicked vs who reported"],
+    starter: "index=email sender_domain=payroll-verify.example | stats count by action | sort -count",
+    findingsPrompt: "Which domain, how many recipients, who clicked, and what do you do for the clickers first?",
+  },
+  {
+    id: "terminal-email-headers", title: "Terminal: Email Header Authentication", course: "SOC Analyst Level 1 — Foundations",
+    level: "Level 1", tool: "terminal", toolLabel: "Lab VM terminal", datasetId: "email", minutes: 25,
+    brief: "The reported phish is saved in the VM. Read /cases/email-headers.txt and decide which authentication checks failed and why the message still landed.",
+    objectives: ["Read raw headers in the terminal", "Separate SPF, DKIM and DMARC results", "Explain alignment in plain words"],
+    starter: "cat /cases/email-headers.txt\ngrep -i dmarc /cases/email-headers.txt\ngrep -i authentication-results /cases/email-headers.txt",
+    findingsPrompt: "Which checks failed, what domain was spoofed/lookalike, and why did it deliver?",
+  },
+  {
+    id: "spl-auth-success", title: "Splunk SPL: Success After Spray", course: "SOC Analyst Level 1 — Foundations",
+    level: "Level 1", tool: "spl", toolLabel: "Splunk SPL (simulated)", datasetId: "auth", minutes: 25,
+    brief: "Failures are noise until one succeeds. In index=auth, find successful logons from the external spray source and prove the account was compromised.",
+    objectives: ["Filter action and source together", "Use logon_type as context", "State compromise clearly"],
+    starter: "index=auth action=success src_ip=203.0.113.77",
+    findingsPrompt: "Which account succeeded, from where, at what logon type, and your first action?",
+  },
+  {
+    id: "kql-signin-failures", title: "KQL: Sign-in Failure Patterns", course: "Cloud & Identity Security Operations",
+    level: "Specialist", tool: "kql", toolLabel: "KQL / Sentinel (simulated)", datasetId: "signin", minutes: 30,
+    brief: "Sentinel sign-ins include failures most analysts ignore. Summarize failed SigninLogs by user and decide whether this is spraying, MFA fatigue, or user error.",
+    objectives: ["Filter ResultType != 0", "Summarize count() by user", "Interpret failure codes"],
+    starter: "SigninLogs | where ResultType != 0 | summarize count() by UserPrincipalName | sort by count_ desc",
+    findingsPrompt: "Who failed most, what does ResultType 50126 mean, and is this an attack?",
+  },
+  {
+    id: "pcap-tls-sni", title: "Wireshark/tshark: TLS SNI Baseline", course: "Networking Mastery for SOC Analysts",
+    level: "Specialist", tool: "pcap", toolLabel: "tshark display filter (simulated capture)", datasetId: "packets", minutes: 25,
+    brief: "Encrypted traffic still leaks names. Filter the capture to TLS handshakes with a server name and establish the benign baseline before hunting anomalies.",
+    objectives: ["Filter tls.handshake.extensions_server_name", "Separate SNI from DNS names", "Build a baseline"],
+    starter: "tls.handshake.extensions_server_name == \"docs.example.org\"",
+    findingsPrompt: "Which SNI appears, from which host, and why is SNI useful when payloads are encrypted?",
+  },
+  {
+    id: "terminal-ioc-pack", title: "Terminal: IOC Pack and Hashing", course: "SOC Analyst Level 1 — Foundations",
+    level: "Level 1", tool: "terminal", toolLabel: "Lab VM terminal", datasetId: "auth", minutes: 20,
+    brief: "Handover needs an IOC pack another analyst can verify. Inspect /cases/iocs.txt, count it, and hash it so the pack can be checked later.",
+    objectives: ["List and count IOCs", "Hash evidence with sha256sum", "Explain why hashing a pack matters"],
+    starter: "cat /cases/iocs.txt\nwc -l /cases/iocs.txt\nsha256sum /cases/iocs.txt",
+    findingsPrompt: "List the IOCs, the count, and why the hash belongs in the handover.",
+  },
+  {
+    id: "spl-vuln-kev", title: "Splunk SPL: KEV-First Vulnerability Queue", course: "SOC Analyst Level 2 — Investigation & Response",
+    level: "Level 2", tool: "spl", toolLabel: "Splunk SPL (simulated)", datasetId: "vuln", minutes: 35,
+    brief: "CVSS alone misranks the queue. In index=vuln, isolate known-exploited (kev=yes) findings and order the patch queue by exposure and criticality.",
+    objectives: ["Filter kev=yes", "Weigh EPSS, exposure and asset criticality", "Defend a patch order"],
+    starter: "index=vuln kev=yes | sort -cvss",
+    findingsPrompt: "Which host/CVE patches first and why — KEV, EPSS, exposure or CVSS?",
+  },
+  {
+    id: "kql-mailbox-rule", title: "KQL: Mailbox Forwarding Rule (BEC)", course: "Cloud & Identity Security Operations",
+    level: "Specialist", tool: "kql", toolLabel: "KQL / Sentinel (simulated)", datasetId: "mailbox", minutes: 35,
+    brief: "After the identity compromise, mail may be silently copied out. Query OfficeActivity for inbox-rule creation and identify the external forwarding target.",
+    objectives: ["Filter Operation contains InboxRule", "Read forwarding parameters", "Contain the mailbox"],
+    starter: "OfficeActivity | where Operation contains \"InboxRule\" | project TimeGenerated, UserId, Operation, ClientIP",
+    findingsPrompt: "Who created the rule, where does mail go, and what do you remove/revoke first?",
+  },
+  {
+    id: "spl-flow-beacon", title: "Splunk SPL: Beaconing in Flow Data", course: "Networking Mastery for SOC Analysts",
+    level: "Specialist", tool: "spl", toolLabel: "Splunk SPL (simulated)", datasetId: "flow", minutes: 35,
+    brief: "Flow records hide C2 in plain sight: small, regular, one destination. In index=flow, isolate the repeating small flows to the external collector.",
+    objectives: ["Filter by destination and size", "Use duration/packet regularity", "Separate beacon from browsing"],
+    starter: "index=flow dst_ip=198.51.100.77 | stats count by src_ip",
+    findingsPrompt: "Which host beacons, how regular/small are the flows, and why is that C2-shaped?",
+  },
+  {
+    id: "spl-flow-exfil", title: "Splunk SPL: Flow Exfiltration Volume", course: "Networking Mastery for SOC Analysts",
+    level: "Specialist", tool: "spl", toolLabel: "Splunk SPL (simulated)", datasetId: "flow", minutes: 30,
+    brief: "Quantify egress like an incident report needs: in index=flow find the large outbound transfers and estimate total volume per destination.",
+    objectives: ["Numeric bytes_out filter", "Aggregate by destination", "Estimate volume honestly"],
+    starter: "index=flow bytes_out>1000000 | stats count by dst_ip | sort -count",
+    findingsPrompt: "Which destination took the bulk, roughly how much, and what else must you check?",
+  },
+  {
+    id: "sigma-rundll-temp", title: "Sigma: Rundll32 from Temp", course: "Detection Engineering & Threat Content",
+    level: "Specialist", tool: "sigma", toolLabel: "Sigma rule (simulated matching)", datasetId: "process", minutes: 40,
+    brief: "Persistence often runs a DLL from a user-writable path. Write Sigma for rundll32 loading from Temp/AppData and prove benign rundll32 is absent here.",
+    objectives: ["Match Image + CommandLine path", "Use |contains on Temp", "State FP sources"],
+    starter: "title: Rundll32 Loading DLL From Temp\nlogsource:\n    product: windows\n    category: process_creation\ndetection:\n    selection:\n        Image|endswith: '\\rundll32.exe'\n        CommandLine|contains: 'Temp'\n    condition: selection\nlevel: high",
+    findingsPrompt: "Matched event, why Temp matters, and one legitimate rundll32 pattern to allowlist carefully?",
+  },
+  {
+    id: "sigma-office-shell", title: "Sigma: Office Spawns Shell", course: "Detection Engineering & Threat Content",
+    level: "Specialist", tool: "sigma", toolLabel: "Sigma rule (simulated matching)", datasetId: "process", minutes: 40,
+    brief: "The classic macro chain: Office parent, shell child. Write Sigma keyed on ParentImage so admin PowerShell from Explorer stays quiet.",
+    objectives: ["Use ParentImage selection", "Combine parent + child", "Prove precision"],
+    starter: "title: Office Application Spawns PowerShell\nlogsource:\n    product: windows\n    category: process_creation\ndetection:\n    selection:\n        ParentImage|contains: 'WINWORD'\n        Image|endswith: '\\powershell.exe'\n    condition: selection\nlevel: high",
+    findingsPrompt: "Which chain matched, why parent-keying is precise, and where macros still evade it?",
+  },
+  {
+    id: "yara-ps1-downloader", title: "YARA: PowerShell Downloader", course: "Detection Engineering & Threat Content",
+    level: "Specialist", tool: "yara", toolLabel: "YARA rule (simulated matching)", datasetId: "files", minutes: 35,
+    brief: "A recovered script downloads and executes in memory. Write YARA for the download-cradle pattern without matching the benign updater text alone.",
+    objectives: ["Combine download + execute strings", "Use nocase deliberately", "Discuss cradle variants"],
+    starter: "rule PsDownloader {\n    strings:\n        $a = \"DownloadString\" nocase\n        $b = \"Invoke-Expression\" nocase\n    condition:\n        all of them\n}",
+    findingsPrompt: "Matched file, the cradle pattern, and one variant your rule would miss?",
+  },
+  {
+    id: "kql-certutil-hunt", title: "KQL: Certutil Fleet Hunt", course: "SOC Analyst Level 2 — Investigation & Response",
+    level: "Level 2", tool: "kql", toolLabel: "KQL / Defender (simulated)", datasetId: "process", minutes: 30,
+    brief: "One certutil download means hunt the fleet. Query DeviceProcessEvents for certutil with download flags and scope every host/user touched.",
+    objectives: ["Filter Image + CommandLine", "Project host/user/time", "Scope before containing"],
+    starter: "DeviceProcessEvents | where Image contains \"certutil\" and CommandLine contains \"urlcache\" | project TimeGenerated, Computer, Account, CommandLine",
+    findingsPrompt: "Which hosts/users, what URL, and how do you prove no other host ran it?",
+  },
+  {
+    id: "dfir-browser-download", title: "DFIR: Browser Download Provenance", course: "SOC Analyst Level 2 — Investigation & Response",
+    level: "Level 2", tool: "dfir", toolLabel: "DFIR artifact lab (simulated VM)", datasetId: "dfir", minutes: 35,
+    brief: "Initial access lives in the browser history. Use the VM browser artifact to prove what was downloaded, from where, and what ran next.",
+    objectives: ["Read browser.txt", "Correlate download to process tree", "Separate visit from download"],
+    starter: "cat /cases/artifacts/browser.txt\ngrep -i invoice /cases/artifacts/browser.txt\ncat /cases/process-tree.txt",
+    findingsPrompt: "Downloaded file, source, time, and the next process — with the benign visit cleared.",
+  },
+  {
+    id: "spl-proxy-top", title: "Splunk SPL: Proxy Top Talkers", course: "SOC Analyst Level 2 — Investigation & Response",
+    level: "Level 2", tool: "spl", toolLabel: "Splunk SPL (simulated)", datasetId: "proxy", minutes: 30,
+    brief: "Baseline the proxy before accusing anyone: aggregate index=proxy by user and destination, then explain why the top talker is or is not exfiltration.",
+    objectives: ["Stats by user/destination", "Compare GET baseline vs POST bulk", "Avoid volume-only verdicts"],
+    starter: "index=proxy | stats count by dest_host | sort -count",
+    findingsPrompt: "Top destination/user, and what extra field turns volume into an exfil call?",
+  },
+  {
+    id: "kql-cloud-role", title: "KQL: Cloud Role Assignment Abuse", course: "Cloud & Identity Security Operations",
+    level: "Specialist", tool: "kql", toolLabel: "KQL / Sentinel (simulated)", datasetId: "cloud", minutes: 40,
+    brief: "Control-plane abuse grants persistence. Query AzureActivity for role assignments and identify who granted what to whom, from which IP.",
+    objectives: ["Filter OperationName", "Read caller vs target", "Contain identity + assignment"],
+    starter: "AzureActivity | where OperationName contains \"roleAssignments\" | project TimeGenerated, Caller, OperationName, IpAddress, Status",
+    findingsPrompt: "Who granted the role, to whom, from where, and your containment order?",
+  },
+  {
+    id: "kql-cloud-nsg", title: "KQL: NSG Opened to the Internet", course: "Cloud & Identity Security Operations",
+    level: "Specialist", tool: "kql", toolLabel: "KQL / Sentinel (simulated)", datasetId: "cloud", minutes: 35,
+    brief: "A network security group change exposed RDP. Query AzureActivity for NSG writes and assess blast radius before the scanners find it.",
+    objectives: ["Filter NSG operation", "Identify port/source exposure", "Prioritise closure vs forensics"],
+    starter: "AzureActivity | where OperationName contains \"networkSecurityGroups\" | project TimeGenerated, Caller, OperationName, ResourceGroup, IpAddress",
+    findingsPrompt: "What was opened, by whom, and what do you close/check first?",
+  },
+  {
+    id: "kql-identity-risk", title: "KQL: Identity Risk Events", course: "Cloud & Identity Security Operations",
+    level: "Specialist", tool: "kql", toolLabel: "KQL / Sentinel (simulated)", datasetId: "identity", minutes: 35,
+    brief: "Risk detections are leads, not verdicts. Query IdentityRiskEvents for high-risk events and decide which user needs immediate session revocation.",
+    objectives: ["Filter RiskLevel high", "Read risk event types", "Act proportionately"],
+    starter: "IdentityRiskEvents | where RiskLevel == \"high\" | project TimeGenerated, UserPrincipalName, RiskEventType, IpAddress, Country",
+    findingsPrompt: "Which user/event, and why revoke now vs monitor?",
+  },
+  {
+    id: "terminal-cloud-audit", title: "Terminal: Cloud Audit Trail", course: "Cloud & Identity Security Operations",
+    level: "Specialist", tool: "terminal", toolLabel: "Lab VM terminal", datasetId: "cloud", minutes: 35,
+    brief: "The cloud audit extract is in the VM. Read /cases/cloud-audit.txt and reconstruct the control-plane sequence in order.",
+    objectives: ["Read audit extract", "Order operations by time", "Spot defence-evasion step"],
+    starter: "cat /cases/cloud-audit.txt\ngrep -i roleassignments /cases/cloud-audit.txt\ngrep -i diagnostic /cases/cloud-audit.txt",
+    findingsPrompt: "Sequence the actions, name the defence-evasion step, and the actor/IP.",
+  },
+  {
+    id: "dfir-usb-lnk", title: "DFIR: USB and LNK Artefacts", course: "SOC Analyst Level 3 — Hunting, Forensics & Detection Engineering",
+    level: "Level 3", tool: "dfir", toolLabel: "DFIR artifact lab (simulated VM)", datasetId: "dfir", minutes: 40,
+    brief: "Removable media and shortcuts tell a side story. Read /cases/artifacts/usb-lnk.txt and decide whether USB is in scope for this intrusion.",
+    objectives: ["Read USB/LNK evidence", "Date artefacts against intrusion", "Rule in/out with reasons"],
+    starter: "cat /cases/artifacts/usb-lnk.txt\ngrep -i usb /cases/artifacts/usb-lnk.txt\ngrep -i lnk /cases/artifacts/usb-lnk.txt",
+    findingsPrompt: "Is USB part of this intrusion? Cite dates/users and the LNK target.",
+  },
+  {
+    id: "yara-mz-loader", title: "YARA: MZ + Behaviour Strings", course: "SOC Analyst Level 3 — Hunting, Forensics & Detection Engineering",
+    level: "Level 3", tool: "yara", toolLabel: "YARA rule (simulated matching)", datasetId: "files", minutes: 40,
+    brief: "Harden the loader rule: require the MZ header hex plus a behaviour string so renamed copies still match and text files do not.",
+    objectives: ["Use hex string { 4D 5A }", "Combine header + behaviour", "Explain rename resistance"],
+    starter: "rule MzLoader {\n    strings:\n        $mz = { 4D 5A }\n        $a = \"virtualalloc\" nocase\n    condition:\n        all of them\n}",
+    findingsPrompt: "Matched file(s), why header+behaviour beats filename, and a false-positive risk?",
+  },
+  {
+    id: "spl-cti-confidence", title: "Splunk SPL: CTI Confidence Triage", course: "Cyber Threat Intelligence Analyst",
+    level: "Specialist", tool: "spl", toolLabel: "Splunk SPL (simulated)", datasetId: "cti", minutes: 30,
+    brief: "Feeds drown SOCs in low-confidence indicators. In index=cti, isolate high-confidence fresh indicators worth blocking today.",
+    objectives: ["Filter confidence + expiry", "Separate block vs hunt indicators", "Respect TLP"],
+    starter: "index=cti confidence>=80 | sort -confidence",
+    findingsPrompt: "Which indicators block today, which only hunt, and why confidence+freshness?",
+  },
+  {
+    id: "spl-cti-expiry", title: "Splunk SPL: Indicator Decay and Expiry", course: "Cyber Threat Intelligence Analyst",
+    level: "Specialist", tool: "spl", toolLabel: "Splunk SPL (simulated)", datasetId: "cti", minutes: 30,
+    brief: "Yesterday’s IP is today’s innocent tenant. Find indicators past expiry in index=cti and design the decay policy per type.",
+    objectives: ["Filter expires_days<0", "Decay by indicator type", "Keep history, drop enforcement"],
+    starter: "index=cti expires_days<0 | stats count by type",
+    findingsPrompt: "Which types expired, and your decay policy for IP vs domain vs hash?",
+  },
+  {
+    id: "terminal-cti-feed", title: "Terminal: CTI Feed Quality Gate", course: "Cyber Threat Intelligence Analyst",
+    level: "Specialist", tool: "terminal", toolLabel: "Lab VM terminal", datasetId: "cti", minutes: 30,
+    brief: "A partner feed landed in the VM. Read /cases/cti-feed.txt and grade it before it touches a blocklist: provenance, TLP, confidence, expiry.",
+    objectives: ["Read feed extract", "Grade provenance/TLP", "Decide ingest lane"],
+    starter: "cat /cases/cti-feed.txt\ngrep -i tlp /cases/cti-feed.txt\ngrep -i confidence /cases/cti-feed.txt",
+    findingsPrompt: "Ingest, hunt-only, or reject — with provenance/TLP/confidence reasons.",
+  },
+  {
+    id: "pcap-dns-resolver", title: "Wireshark/tshark: Rogue DNS Resolver", course: "Networking Mastery for SOC Analysts",
+    level: "Specialist", tool: "pcap", toolLabel: "tshark display filter (simulated capture)", datasetId: "packets", minutes: 30,
+    brief: "Hosts should ask the internal resolver, not the internet. Filter DNS traffic and identify queries bypassing 10.20.0.53.",
+    objectives: ["Filter udp.port 53", "Compare ip.dst resolver", "Explain egress DNS policy"],
+    starter: "udp.port == 53 && ip.dst == 198.51.100.53",
+    findingsPrompt: "Which host bypasses the resolver, to where, and the control that stops it?",
+  },
+  {
+    id: "pcap-large-frames", title: "Wireshark/tshark: Oversized Frames", course: "Networking Mastery for SOC Analysts",
+    level: "Specialist", tool: "pcap", toolLabel: "tshark display filter (simulated capture)", datasetId: "packets", minutes: 25,
+    brief: "Bulk transfer hides in frame size. Filter frames over 1400 bytes and separate HTTP exfiltration from DNS tunnelling by protocol.",
+    objectives: ["Use frame.len threshold", "Read _ws_col_Protocol", "Correlate channels"],
+    starter: "frame.len > 1400",
+    findingsPrompt: "Which protocols/hosts carry oversized frames, and are they one intrusion?",
+  },
+  {
+    id: "spl-detection-tuning", title: "Splunk SPL: Detection Threshold Tuning", course: "Detection Engineering & Threat Content",
+    level: "Specialist", tool: "spl", toolLabel: "Splunk SPL (simulated)", datasetId: "proxy", minutes: 40,
+    brief: "Tune like an engineer: use proxy stats to set a POST-volume threshold that catches exfiltration and spares normal browsing, with numbers.",
+    objectives: ["Aggregate before thresholding", "Quantify benign vs malicious", "Write the tuning rationale"],
+    starter: "index=proxy method=POST | stats count by user | sort -count",
+    findingsPrompt: "Your threshold, the benign/malicious numbers behind it, and review cadence?",
+  },
+  {
+    id: "kql-process-baseline", title: "KQL: Process Baseline Distinct", course: "Detection Engineering & Threat Content",
+    level: "Specialist", tool: "kql", toolLabel: "KQL / Defender (simulated)", datasetId: "process", minutes: 35,
+    brief: "Detection starts with knowing normal. List distinct process images in DeviceProcessEvents and pick which deserve parent-aware rules.",
+    objectives: ["Use distinct", "Read the normal set", "Prioritise LOLBins"],
+    starter: "DeviceProcessEvents | distinct Image",
+    findingsPrompt: "Normal image set, which LOLBins get rules first, and why parent context?",
+  },
+  {
+    id: "sigma-ps-filter", title: "Sigma: Selection With Benign Filter", course: "Detection Engineering & Threat Content",
+    level: "Specialist", tool: "sigma", toolLabel: "Sigma rule (simulated matching)", datasetId: "process", minutes: 45,
+    brief: "Precision pattern: select PowerShell, filter the signed build script path. Write selection + filter + condition and prove both sides.",
+    objectives: ["Structure selection/filter", "Use condition selection and not filter", "Test true/false positives"],
+    starter: "title: PowerShell Outside Build Automation\nlogsource:\n    product: windows\n    category: process_creation\ndetection:\n    selection:\n        Image|endswith: '\\powershell.exe'\n    filter:\n        CommandLine|contains: 'build.ps1'\n    condition: selection and not filter\nlevel: medium",
+    findingsPrompt: "What matched, what the filter spared, and how an actor abuses a broad filter?",
+  },
 ]
 
 export const labById = (id: string) => ACADEMY_LABS.find((l) => l.id === id)
@@ -150,8 +390,14 @@ export interface AcademyCapstone {
   id: string
   title: string
   course: string
+  /** course code this capstone gates for certification */
+  trackCode: string
   level: LabLevel
   hours: number
+  /** timed practical window for the certification-gate attempt */
+  timedMinutes: number
+  /** passing the timed, Guide-OFF attempt satisfies the course capstone gate */
+  certGate: true
   brief: string
   evidence: string[]
   deliverable: string[]
@@ -166,6 +412,7 @@ export const ACADEMY_CAPSTONES: AcademyCapstone[] = [
   {
     id: 'capstone-l1-shift', title: 'Capstone: First Shift Triage', course: 'SOC Analyst Level 1 — Foundations',
     level: 'Level 1', hours: 3,
+    trackCode: 'SOC-101', timedMinutes: 90, certGate: true,
     brief: 'Work a simulated shift: a password spray against svc.backup from 203.0.113.77 (one success), a finance user who opened invoice.docm, and normal morning logons. Triage, classify, escalate what matters, and write the handover.',
     evidence: ['Authentication events dataset', 'Lab VM /cases/auth.log and notes.txt', 'Process tree file'],
     deliverable: ['Executive summary', 'Timeline', 'Evidence per alert with true/false positive call', 'Escalation decision', 'Handover notes'],
@@ -181,6 +428,7 @@ export const ACADEMY_CAPSTONES: AcademyCapstone[] = [
   {
     id: 'capstone-l2-intrusion', title: 'Capstone: Finance Workstation Intrusion', course: 'SOC Analyst Level 2 — Investigation & Response',
     level: 'Level 2', hours: 5,
+    trackCode: 'SOC-201', timedMinutes: 120, certGate: true,
     brief: 'Own the WS-FIN-014 intrusion end to end: invoice.docm → encoded PowerShell → rundll32 persistence → certutil download → proxy POST exfiltration. Scope it, contain it, and report it.',
     evidence: ['Process creation dataset', 'Proxy dataset', 'DFIR artifact collection', 'Packet capture summary'],
     deliverable: ['Executive summary', 'Kill-chain timeline', 'Scope: hosts, users, data', 'Containment and eradication plan', 'Detection gaps and fixes'],
@@ -196,6 +444,7 @@ export const ACADEMY_CAPSTONES: AcademyCapstone[] = [
   {
     id: 'capstone-l3-hunt', title: 'Capstone: Hunt and Detection Package', course: 'SOC Analyst Level 3 — Hunting, Forensics & Detection Engineering',
     level: 'Level 3', hours: 6,
+    trackCode: 'SOC-301', timedMinutes: 150, certGate: true,
     brief: 'Hypothesis-led hunt for LOLBin downloads and DNS tunnelling across the simulated estate. Deliver the hunt, the forensic proof, and production-ready Sigma/YARA content with tuning notes.',
     evidence: ['Process, packet, file and artifact datasets', 'Your Sigma and YARA lab rules'],
     deliverable: ['Hypothesis and data sources', 'Hunt queries and results', 'Forensic findings', 'Detection package with false-positive analysis', 'Residual risk'],
@@ -211,6 +460,7 @@ export const ACADEMY_CAPSTONES: AcademyCapstone[] = [
   {
     id: 'capstone-networking', title: 'Capstone: Egress Investigation', course: 'Networking Mastery for SOC Analysts',
     level: 'Specialist', hours: 4,
+    trackCode: 'NET-401', timedMinutes: 120, certGate: true,
     brief: 'Two egress channels from 10.20.4.31: DNS tunnelling to tunnel.example.net and cleartext HTTP POSTs to 198.51.100.77. Prove both from the capture and design the network controls.',
     evidence: ['Packet capture summary', 'Proxy dataset'],
     deliverable: ['Capture analysis with filters used', 'Channel comparison', 'Volume estimate', 'Blocking and monitoring design'],
@@ -225,6 +475,7 @@ export const ACADEMY_CAPSTONES: AcademyCapstone[] = [
   {
     id: 'capstone-cloud-identity', title: 'Capstone: Cloud Identity Compromise', course: 'Cloud & Identity Security Operations',
     level: 'Specialist', hours: 4,
+    trackCode: 'CLOUD-401', timedMinutes: 120, certGate: true,
     brief: 'm.petrova signed in from Brazil at high risk minutes after normal German activity, then touched Exchange Online. Investigate the identity compromise and design the conditional-access response.',
     evidence: ['Cloud sign-in logs', 'Authentication events dataset'],
     deliverable: ['Identity timeline', 'Compromise assessment', 'Immediate containment', 'Conditional access and MFA policy design', 'Hunt for related abuse'],
@@ -239,6 +490,7 @@ export const ACADEMY_CAPSTONES: AcademyCapstone[] = [
   {
     id: 'capstone-detection', title: 'Capstone: Detection-as-Code Rule Pack', course: 'Detection Engineering & Threat Content',
     level: 'Specialist', hours: 5,
+    trackCode: 'DET-401', timedMinutes: 150, certGate: true,
     brief: 'Ship a small rule pack for this intrusion pattern: encoded PowerShell, certutil download, Office-spawns-shell, DNS tunnelling. Each rule needs tests against the simulated datasets and a tuning plan.',
     evidence: ['Process and packet datasets', 'Sigma/YARA labs'],
     deliverable: ['Rule pack (Sigma/YARA/SPL/KQL)', 'Test evidence: true and false positives', 'Severity and triage guidance per rule', 'Tuning and lifecycle plan'],
@@ -253,6 +505,7 @@ export const ACADEMY_CAPSTONES: AcademyCapstone[] = [
   {
     id: 'capstone-cti', title: 'Capstone: Threat Actor Profile', course: 'Cyber Threat Intelligence Analyst',
     level: 'Specialist', hours: 4,
+    trackCode: 'CTI-401', timedMinutes: 120, certGate: true,
     brief: 'Profile the actor behind the simulated intrusion from observed TTPs only: invoice lure, encoded PowerShell, rundll32 persistence, certutil download, DNS tunnelling, proxy exfiltration. Separate observation from inference.',
     evidence: ['All lab datasets', 'IOC list in the lab VM'],
     deliverable: ['Executive summary', 'Observed TTPs mapped to ATT&CK', 'Indicators with confidence and expiry', 'Inference vs observation', 'Collection requirements'],
@@ -288,13 +541,13 @@ export interface SyllabusRow {
 }
 
 export const SYLLABUS: SyllabusRow[] = [
-  { course: 'SOC Analyst Level 1 — Foundations', level: 'Level 1', lessonWeight: 40, labWeight: 30, capstoneWeight: 10, examWeight: 20, labHours: 6, capstoneHours: 3, certMapping: ['CompTIA Security+ (aligned practice)', 'CompTIA CySA+ foundations (aligned practice)'] },
-  { course: 'SOC Analyst Level 2 — Investigation & Response', level: 'Level 2', lessonWeight: 35, labWeight: 35, capstoneWeight: 15, examWeight: 15, labHours: 10, capstoneHours: 5, certMapping: ['CompTIA CySA+ (aligned practice)', 'Microsoft SC-200 (aligned practice)'] },
-  { course: 'SOC Analyst Level 3 — Hunting, Forensics & Detection Engineering', level: 'Level 3', lessonWeight: 30, labWeight: 35, capstoneWeight: 20, examWeight: 15, labHours: 12, capstoneHours: 6, certMapping: ['GIAC GCIA/GCIH skills (aligned practice)', 'CompTIA CASP+ security operations (aligned practice)'] },
-  { course: 'Networking Mastery for SOC Analysts', level: 'Specialist', lessonWeight: 35, labWeight: 40, capstoneWeight: 10, examWeight: 15, labHours: 8, capstoneHours: 4, certMapping: ['CompTIA Network+ security (aligned practice)', 'GIAC GCIA skills (aligned practice)'] },
-  { course: 'Cloud & Identity Security Operations', level: 'Specialist', lessonWeight: 35, labWeight: 35, capstoneWeight: 15, examWeight: 15, labHours: 8, capstoneHours: 4, certMapping: ['Microsoft SC-200 (aligned practice)', 'Microsoft SC-300 identity (aligned practice)'] },
-  { course: 'Detection Engineering & Threat Content', level: 'Specialist', lessonWeight: 30, labWeight: 40, capstoneWeight: 20, examWeight: 10, labHours: 10, capstoneHours: 5, certMapping: ['CompTIA CySA+ detection (aligned practice)', 'Splunk Core Certified Power User skills (aligned practice)'] },
-  { course: 'Cyber Threat Intelligence Analyst', level: 'Specialist', lessonWeight: 40, labWeight: 30, capstoneWeight: 20, examWeight: 10, labHours: 6, capstoneHours: 4, certMapping: ['CompTIA CySA+ threat intelligence (aligned practice)', 'GIAC GCTI skills (aligned practice)'] },
+  { course: 'SOC Analyst Level 1 — Foundations', level: 'Level 1', lessonWeight: 40, labWeight: 30, capstoneWeight: 10, examWeight: 20, labHours: 8, capstoneHours: 3, certMapping: ['CompTIA Security+ (aligned practice)', 'CompTIA CySA+ foundations (aligned practice)'] },
+  { course: 'SOC Analyst Level 2 — Investigation & Response', level: 'Level 2', lessonWeight: 35, labWeight: 35, capstoneWeight: 15, examWeight: 15, labHours: 12, capstoneHours: 5, certMapping: ['CompTIA CySA+ (aligned practice)', 'Microsoft SC-200 (aligned practice)'] },
+  { course: 'SOC Analyst Level 3 — Hunting, Forensics & Detection Engineering', level: 'Level 3', lessonWeight: 30, labWeight: 35, capstoneWeight: 20, examWeight: 15, labHours: 13, capstoneHours: 6, certMapping: ['GIAC GCIA/GCIH skills (aligned practice)', 'CompTIA CASP+ security operations (aligned practice)'] },
+  { course: 'Networking Mastery for SOC Analysts', level: 'Specialist', lessonWeight: 35, labWeight: 40, capstoneWeight: 10, examWeight: 15, labHours: 10, capstoneHours: 4, certMapping: ['CompTIA Network+ security (aligned practice)', 'GIAC GCIA skills (aligned practice)'] },
+  { course: 'Cloud & Identity Security Operations', level: 'Specialist', lessonWeight: 35, labWeight: 35, capstoneWeight: 15, examWeight: 15, labHours: 12, capstoneHours: 4, certMapping: ['Microsoft SC-200 (aligned practice)', 'Microsoft SC-300 identity (aligned practice)'] },
+  { course: 'Detection Engineering & Threat Content', level: 'Specialist', lessonWeight: 30, labWeight: 40, capstoneWeight: 20, examWeight: 10, labHours: 14, capstoneHours: 5, certMapping: ['CompTIA CySA+ detection (aligned practice)', 'Splunk Core Certified Power User skills (aligned practice)'] },
+  { course: 'Cyber Threat Intelligence Analyst', level: 'Specialist', lessonWeight: 40, labWeight: 30, capstoneWeight: 20, examWeight: 10, labHours: 8, capstoneHours: 4, certMapping: ['CompTIA CySA+ threat intelligence (aligned practice)', 'GIAC GCTI skills (aligned practice)'] },
 ]
 
 export const LAB_TOTALS = {
@@ -302,4 +555,5 @@ export const LAB_TOTALS = {
   capstones: ACADEMY_CAPSTONES.length,
   labMinutes: ACADEMY_LABS.reduce((s, l) => s + l.minutes, 0),
   capstoneHours: ACADEMY_CAPSTONES.reduce((s, c) => s + c.hours, 0),
+  coursesWithLabs: new Set(ACADEMY_LABS.map((l) => l.course)).size,
 }
