@@ -215,25 +215,14 @@ export function TrainingView() {
 
   useEffect(() => { void loadAll() }, [loadAll])
 
-  // Academy "Practice in the SOC" deep-link — apply the preset once, then clear it
-  useEffect(() => {
-    if (!trainingPreset) return
-    setLevel(trainingPreset.level)
-    setMode(trainingPreset.mode)
-    setCats(trainingPreset.categories)
-    setDifficulty(trainingPreset.difficulty)
-    setLength(trainingPreset.length)
-    setSkills(trainingPreset.skills ?? [])
-    setPathId(trainingPreset.pathId)
-    setTrainingPreset(null)
-  }, [trainingPreset, setTrainingPreset])
-
-  async function start(selection: TrainingSelection) {
+  const start = useCallback(async (selection: TrainingSelection) => {
     setBusy(true)
     try {
+      const { autoStart: _auto, ...wireSelection } = selection
+      void _auto
       const r = await fetch('/api/soc/training', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ type: 'start', selection }),
+        body: JSON.stringify({ type: 'start', selection: wireSelection }),
       })
       if (!r.ok) { setUnreachableErr(`scenario start: HTTP ${r.status}`); return }
       await loadAll()
@@ -242,7 +231,40 @@ export function TrainingView() {
     } finally {
       setBusy(false)
     }
-  }
+  }, [loadAll])
+
+  // Deep-link launcher: copy ALL preset fields once, clear immediately, and
+  // auto-start the exact scenario when templateKey or autoStart is set.
+  useEffect(() => {
+    if (!trainingPreset) return
+    const nextSel: TrainingSelection = {
+      level: trainingPreset.level,
+      mode: trainingPreset.mode,
+      categories: trainingPreset.categories,
+      difficulty: trainingPreset.difficulty,
+      length: trainingPreset.length,
+      skills: trainingPreset.skills ?? [],
+      pathId: trainingPreset.pathId,
+      ...(trainingPreset.templateKey ? { templateKey: trainingPreset.templateKey } : {}),
+      ...(trainingPreset.seed !== undefined ? { seed: trainingPreset.seed } : {}),
+      ...(trainingPreset.crossLevel ? { crossLevel: trainingPreset.crossLevel } : {}),
+    }
+    setLevel(nextSel.level)
+    setMode(nextSel.mode)
+    setCats(nextSel.categories)
+    setDifficulty(nextSel.difficulty)
+    setLength(nextSel.length)
+    setSkills(nextSel.skills)
+    setPathId(nextSel.pathId)
+    if (nextSel.seed !== undefined) setSeedText(String(nextSel.seed))
+    const shouldLaunch = Boolean(trainingPreset.autoStart || trainingPreset.templateKey)
+    setTrainingPreset(null)
+    if (shouldLaunch) {
+      void start(nextSel)
+    } else {
+      setTab('lab')
+    }
+  }, [trainingPreset, setTrainingPreset, start])
 
   async function abandon() {
     setBusy(true)

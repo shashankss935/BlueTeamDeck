@@ -20,7 +20,7 @@
 // presentation-layer redesign only.
 // ============================================================
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import type {
@@ -42,6 +42,7 @@ import {
   PenLine, Play, Puzzle, Route, Scale, Search, Target, Zap,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { launchTrainingScenario } from '@/lib/soc/training/launch-client'
 
 // ---------- shared section chrome ----------
 
@@ -484,7 +485,8 @@ export function SummaryPanel({ summary, nextLesson }: { summary: LessonSummary; 
 // ---------- hands-on lab card ----------
 
 export function LabCard({ lab, title, tone = 'amber' }: { lab: AcademyModule['lab']; title: string; tone?: 'amber' | 'teal' | 'red' }) {
-  const { setTrainingPreset, setView } = useSoc(useShallow((s) => ({ setTrainingPreset: s.setTrainingPreset, setView: s.setView })))
+  const { setTrainingPreset, setView, pushNotif } = useSoc(useShallow((s) => ({ setTrainingPreset: s.setTrainingPreset, setView: s.setView, pushNotif: s.pushNotif })))
+  const [busy, setBusy] = useState(false)
   const toneText = tone === 'teal' ? 'text-sd-mint-text' : tone === 'red' ? 'text-sd-sevcrit' : 'text-sd-sevhigh'
   return (
     <div className="rounded-lg border border-sd-line bg-sd-surface p-4">
@@ -498,9 +500,15 @@ export function LabCard({ lab, title, tone = 'amber' }: { lab: AcademyModule['la
             {lab.level} · {modeSpec(lab.mode).name} · {lab.difficulty} · {lab.length} · {lab.categories.join(', ')}
           </p>
         </div>
-        <Button size="sm" className="h-8 shrink-0 bg-sd-cobalt-btn px-3 text-[11.5px] font-semibold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep"
-          onClick={() => { setTrainingPreset(lab); setView('training') }}>
-          <Play className="mr-1.5 h-3 w-3" /> Open Training Lab
+        <Button size="sm" disabled={busy} className="h-8 shrink-0 bg-sd-cobalt-btn px-3 text-[11.5px] font-semibold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep disabled:opacity-60"
+          onClick={() => {
+            setBusy(true)
+            void launchTrainingScenario(
+              { ...lab, autoStart: true },
+              { setTrainingPreset, setView, pushNotif, label: title },
+            ).finally(() => setBusy(false))
+          }}>
+          <Play className="mr-1.5 h-3 w-3" /> {busy ? 'Launching…' : 'Open Training Lab'}
         </Button>
       </div>
     </div>

@@ -273,7 +273,18 @@ export function CareerView() {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ type: 'start', selection }),
       })
-      if (r.ok) setView('training')
+      if (r.ok) {
+        setView('training')
+      } else {
+        let detail = `HTTP ${r.status}`
+        try {
+          const j = (await r.json()) as { error?: string; message?: string }
+          if (j?.error || j?.message) detail = `${detail} — ${j.error ?? j.message}`
+        } catch { /* non-JSON response */ }
+        useSoc.getState().pushNotif('crit', `Could not launch drill (${templateKey})`, detail)
+      }
+    } catch (err) {
+      useSoc.getState().pushNotif('crit', `Could not launch drill (${templateKey})`, err instanceof Error ? err.message : 'network error')
     } finally {
       setDrilling(null)
     }
