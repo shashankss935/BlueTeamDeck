@@ -20,6 +20,7 @@ import { serverGuideGate, guideOffResponse } from '@/lib/soc/server-guide-gate'
 import { checkAndConsumeAiBudget, aiBudgetExceededPayload } from '@/lib/soc/ai-budget'
 import { nvidiaStatus } from '@/lib/soc/nvidia'
 import { aiFeedback, gradeCapstone, gradeLab, labHints } from '@/lib/soc/academy-labs/server'
+import { gradeArtifactPack } from '@/lib/soc/academy-artifact-packs-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,6 +40,34 @@ export async function POST(req: Request) {
     if (!hints) return NextResponse.json({ ok: false, error: 'Unknown lab.' }, { status: 404 })
     const idx = Math.min(Math.max(0, Number(body.hintIndex) || 0), hints.length - 1)
     return NextResponse.json({ ok: true, hint: hints[idx], hintIndex: idx, totalHints: hints.length })
+  }
+
+  if (action === 'grade-pack') {
+    const packId = typeof body.packId === 'string' ? body.packId.trim() : ''
+    const rawAnswers = body.answers && typeof body.answers === 'object' && !Array.isArray(body.answers)
+      ? body.answers as Record<string, unknown>
+      : {}
+    const answers: Record<string, string> = {}
+    for (const [k, v] of Object.entries(rawAnswers)) {
+      if (typeof v === 'string') answers[k] = v.slice(0, 500)
+      else if (typeof v === 'number' && Number.isFinite(v)) answers[k] = String(v).slice(0, 120)
+    }
+    try {
+      const graded = gradeArtifactPack(packId, answers)
+      return NextResponse.json({
+        ok: true,
+        packId: graded.packId,
+        score: graded.score,
+        maxScore: graded.maxScore,
+        pct: graded.pct,
+        passed: graded.passed,
+        perTask: graded.perTask,
+        guideOff: true,
+        feedbackSource: 'artifact-pack-grader',
+      })
+    } catch {
+      return NextResponse.json({ ok: false, error: 'Unknown artifact pack.' }, { status: 404 })
+    }
   }
 
   if (action === 'grade-lab' || action === 'grade-capstone') {
@@ -80,5 +109,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ ...outcome, guideOff: gate.off })
   }
 
-  return NextResponse.json({ ok: false, error: 'Unknown action. Use hint, grade-lab or grade-capstone.' }, { status: 400 })
+  return NextResponse.json({ ok: false, error: 'Unknown action. Use hint, grade-pack, grade-lab or grade-capstone.' }, { status: 400 })
 }

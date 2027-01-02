@@ -20,9 +20,9 @@ export interface BenchmarkDomain {
 }
 
 export interface TrackSyllabusHours {
-  /** Estimated reading + worked-example hours matching current track lesson minutes. */
+  /** Estimated reading + worked-example hours matching current 202-lesson minutes. */
   theoryHours: number
-  /** Hands-on lab hours (VM labs + practical capstone + terminal/triage drills). */
+  /** Hands-on lab hours (VM labs + forensic artifact packs + capstone + drills). */
   labHours: number
   /** Practice papers, PBQ rehearsal, and debrief review hours. */
   examPrepHours: number
@@ -30,10 +30,20 @@ export interface TrackSyllabusHours {
   totalHours: number
   /** Exact count of VM-like executable labs mapped to this course in academy-labs/catalog. */
   vmLabCount: number
+  /** Exact count of server-graded forensic artifact packs mapped to this course. */
+  artifactPackCount: number
+  /** Exact count of graded tasks across those artifact packs. */
+  artifactTaskCount: number
   /** Exact count of report-graded practical capstones mapped to this course. */
   capstoneCount: number
   /** Plain-language breakdown of hands-on lab time (names only, no module numbers). */
   labBreakdown: string
+}
+
+export interface TrackExamPoolSpec {
+  mcqPool: number
+  pbqPool: number
+  overlap: '0%'
 }
 
 export interface CertCheatItem {
@@ -52,6 +62,7 @@ export interface TrackBenchmark {
   examId: 'easy' | 'medium' | 'hard' | 'wire' | 'cloud' | 'det' | 'cti'
   primaryEquivalents: string[]
   blueprintDate: string
+  examPool: TrackExamPoolSpec
   syllabusHours: TrackSyllabusHours
   domains: BenchmarkDomain[]
   practicalParity: PracticalExamSpec[]
@@ -84,14 +95,17 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'Microsoft SC-200 (D2 Foundations)',
     ],
     blueprintDate: '2027-01',
+    examPool: { mcqPool: 220, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
-      theoryHours: 7.0,
-      labHours: 11.0,
+      theoryHours: 8.9,
+      labHours: 12.0,
       examPrepHours: 4.0,
-      totalHours: 22.0,
+      totalHours: 24.9,
       vmLabCount: 2,
+      artifactPackCount: 1,
+      artifactTaskCount: 5,
       capstoneCount: 1,
-      labBreakdown: 'Terminal Log Triage & Splunk Password Spray VM labs (3h) + Shift Queue drills (4h) + First Shift Triage capstone (4h)',
+      labBreakdown: 'Terminal Log Triage & Splunk Password Spray VM labs (3h) + Phishing Artifact Pack (1h) + Shift Queue drills (4h) + First Shift Triage capstone (4h)',
     },
     domains: [
       { name: 'Threats, Attacks & Phishing', weight: '26%', focus: 'ClickFix, quishing, BEC, AiTM, infostealers, email auth (SPF/DKIM/DMARC), phishing artifact extraction & campaign clustering' },
@@ -143,14 +157,17 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'CompTIA CySA+ V4 (CS0-004)',
     ],
     blueprintDate: '2027-01',
+    examPool: { mcqPool: 225, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
-      theoryHours: 5.2,
-      labHours: 14.0,
+      theoryHours: 7.1,
+      labHours: 15.0,
       examPrepHours: 5.0,
-      totalHours: 24.2,
+      totalHours: 27.1,
       vmLabCount: 3,
+      artifactPackCount: 1,
+      artifactTaskCount: 5,
       capstoneCount: 1,
-      labBreakdown: 'SPL Proxy Exfil, KQL Office-Spawns-Shell & DFIR Timeline VM labs (4.5h) + AD/vuln queue triage (4.5h) + Finance Intrusion capstone (5h)',
+      labBreakdown: 'SPL Proxy Exfil, KQL Office-Spawns-Shell & DFIR Timeline VM labs (4.5h) + AD Attack Sequence Pack (1h) + AD/vuln queue triage (4.5h) + Finance Intrusion capstone (5h)',
     },
     domains: [
       { name: 'Security Operations & AD Analysis', weight: '34%', focus: 'Multi-plane correlation, EDR/XDR timelines, Kerberoast → DCSync/delegation → ADCS ESC, Get-WinEvent/Sysmon/ETW, AI in SOC' },
@@ -202,14 +219,17 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'GIAC GCFA / GCDA',
     ],
     blueprintDate: '2027-01',
+    examPool: { mcqPool: 225, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
-      theoryHours: 5.5,
-      labHours: 16.0,
+      theoryHours: 8.0,
+      labHours: 18.0,
       examPrepHours: 5.5,
-      totalHours: 27.0,
+      totalHours: 31.5,
       vmLabCount: 2,
+      artifactPackCount: 2,
+      artifactTaskCount: 9,
       capstoneCount: 1,
-      labBreakdown: 'YARA Webshell & DFIR Persistence VM labs (3.5h) + Memory/MFT/USN/EVTX & malware config drills (6.5h) + Hunt & Detection Package capstone (6h)',
+      labBreakdown: 'YARA Webshell & DFIR Persistence VM labs (3.5h) + DFIR Host & Malware Sample Packs (2h) + Memory/MFT/USN/EVTX drills (6.5h) + Hunt & Detection Package capstone (6h)',
     },
     domains: [
       { name: 'Proactive Threat Hunting (KQL/SPL/ELK)', weight: '28%', focus: 'Hypothesis-driven hunts, Sentinel Data Lake KQL jobs, summary rule tables, MCP Server notebooks, hunting graphs' },
@@ -260,14 +280,17 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'Wireshark WCNA',
     ],
     blueprintDate: '2027-01',
+    examPool: { mcqPool: 220, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
-      theoryHours: 5.8,
-      labHours: 11.5,
+      theoryHours: 6.7,
+      labHours: 12.5,
       examPrepHours: 4.5,
-      totalHours: 21.8,
+      totalHours: 23.7,
       vmLabCount: 2,
+      artifactPackCount: 1,
+      artifactTaskCount: 5,
       capstoneCount: 1,
-      labBreakdown: 'Wireshark/tshark DNS Tunnelling & Cleartext POST VM labs (3.5h) + PCAP reconstruction & beacon drills (3.5h) + Egress Investigation capstone (4.5h)',
+      labBreakdown: 'Wireshark/tshark DNS Tunnelling & Cleartext POST VM labs (3.5h) + PCAP Reconstruction Pack (1h) + Beacon drills (3.5h) + Egress Investigation capstone (4.5h)',
     },
     domains: [
       { name: 'Packet & Protocol Forensics', weight: '30%', focus: 'Wireshark BPF vs display filters, tshark session reconstruction, TCP/HTTP/SMB/Kerberos/LDAP, PCAP carving, drop counters & clock skew' },
@@ -317,14 +340,17 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'Microsoft SC-300 (Identity)',
     ],
     blueprintDate: '2027-01',
+    examPool: { mcqPool: 220, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
-      theoryHours: 4.3,
-      labHours: 13.0,
+      theoryHours: 6.8,
+      labHours: 14.0,
       examPrepHours: 5.0,
-      totalHours: 22.3,
+      totalHours: 25.8,
       vmLabCount: 1,
+      artifactPackCount: 1,
+      artifactTaskCount: 5,
       capstoneCount: 1,
-      labBreakdown: 'KQL Impossible Travel VM lab (1.5h) + Sentinel ingestion/Defender XDR/KQL table hunting drills (6.5h) + Cloud Identity Compromise capstone (5h)',
+      labBreakdown: 'KQL Impossible Travel VM lab (1.5h) + SC-200 Case Artifact Pack (1h) + Sentinel/Defender XDR/KQL table hunting drills (6.5h) + Cloud Identity Compromise capstone (5h)',
     },
     domains: [
       { name: 'Sentinel, Defender XDR & KQL Hunting', weight: '32%', focus: 'Sentinel ingestion & Basic/Analytics tiers, NRT/Scheduled rules, automation vs Logic Apps, workbooks, Defender Endpoint/Office/Identity & KQL hunting' },
@@ -374,12 +400,15 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'GIAC GCDA',
     ],
     blueprintDate: '2027-01',
+    examPool: { mcqPool: 220, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
       theoryHours: 4.0,
       labHours: 11.0,
       examPrepHours: 4.0,
       totalHours: 19.0,
       vmLabCount: 2,
+      artifactPackCount: 0,
+      artifactTaskCount: 0,
       capstoneCount: 1,
       labBreakdown: 'Sigma Encoded PowerShell & Certutil LOLBin VM labs (3.5h) + Rule tuning & benign corpus labs (3h) + Detection-as-Code Rule Pack capstone (4.5h)',
     },
@@ -431,14 +460,17 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'CySA+ V4 (Intel & Reporting)',
     ],
     blueprintDate: '2027-01',
+    examPool: { mcqPool: 220, pbqPool: 24, overlap: '0%' },
     syllabusHours: {
-      theoryHours: 3.7,
-      labHours: 9.5,
+      theoryHours: 4.5,
+      labHours: 10.5,
       examPrepHours: 3.8,
-      totalHours: 17.0,
+      totalHours: 18.8,
       vmLabCount: 1,
+      artifactPackCount: 1,
+      artifactTaskCount: 4,
       capstoneCount: 1,
-      labBreakdown: 'YARA Loader Downloader VM lab (1.5h) + MISP/OpenCTI graph & STIX drills (4h) + Threat Actor Profile capstone (4h)',
+      labBreakdown: 'YARA Loader Downloader VM lab (1.5h) + CTI Products MISP/OpenCTI Pack (1h) + STIX graph drills (4h) + Threat Actor Profile capstone (4h)',
     },
     domains: [
       { name: 'Intel Lifecycle, PIRs & Collection', weight: '25%', focus: 'Closed-loop feedback, PIR crafting, source grading (Admiralty A1–F6), stealer-log monitoring' },

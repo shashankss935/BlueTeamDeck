@@ -307,7 +307,7 @@ export const ARTIFACT_PACKS: ArtifactPack[] = [
     },
     {
      "path": "xdr/case.txt",
-     "content": "incident=XDR-8812 user=j.mensah device=WS-4417\n08:02 EmailEvents delivered=41 08:07 UrlClick verdict=Malicious\n08:19 SigninLogs risk=high ip=198.51.100.23 08:26 New-InboxRule forward\n09:12 SecurityEvent 4769 rc4_spns=43 09:16 beacon 203.0.113.66"
+     "content": "incident=XDR-8812 user=j.mensah device=WS-4417\n08:02 EmailEvents delivered=41 08:07 UrlClick action=ClickAllowed threatTypes=Phishing\n08:19 SigninLogs risk=high ip=198.51.100.23 08:26 New-InboxRule forward\n09:12 SecurityEvent 4769 rc4_spns=43 09:16 beacon 203.0.113.66"
     }
    ]
   },

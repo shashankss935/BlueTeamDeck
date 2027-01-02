@@ -602,9 +602,16 @@ export function CertBenchmarkPanel({ benchmark, defaultOpen = false }: { benchma
             <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-sd-ink">
               Syllabus Time &amp; Lab Budget
             </span>
-            <span className="rounded border border-sd-cobalt/35 bg-sd-cobalt-wash px-1.5 py-0.5 font-mono text-[9.5px] text-sd-cobalt-text">
-              {benchmark.syllabusHours.vmLabCount} VM lab{benchmark.syllabusHours.vmLabCount === 1 ? '' : 's'} · {benchmark.syllabusHours.capstoneCount} capstone
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded border border-sd-cobalt/35 bg-sd-cobalt-wash px-1.5 py-0.5 font-mono text-[9.5px] text-sd-cobalt-text">
+                {benchmark.syllabusHours.vmLabCount} VM lab{benchmark.syllabusHours.vmLabCount === 1 ? '' : 's'}
+                {benchmark.syllabusHours.artifactPackCount > 0 ? ` · ${benchmark.syllabusHours.artifactPackCount} pack${benchmark.syllabusHours.artifactPackCount === 1 ? '' : 's'} (${benchmark.syllabusHours.artifactTaskCount} tasks)` : ''}
+                {` · ${benchmark.syllabusHours.capstoneCount} capstone`}
+              </span>
+              <span className="rounded border border-sd-mint/35 bg-sd-mint/10 px-1.5 py-0.5 font-mono text-[9.5px] text-sd-mint-text">
+                {benchmark.examPool.mcqPool} MCQ · {benchmark.examPool.pbqPool} PBQ · {benchmark.examPool.overlap} overlap
+              </span>
+            </div>
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
