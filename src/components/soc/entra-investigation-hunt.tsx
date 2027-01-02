@@ -65,7 +65,7 @@ export function EntraKqlConsoleBlade({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'entra-kql-results.csv'
+    a.download = 'identity-vault-kql-results.csv'
     a.click()
     URL.revokeObjectURL(url)
   }

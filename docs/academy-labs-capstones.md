@@ -6,22 +6,10 @@ Wireshark instance is touched, and all datasets are synthetic.
 
 ## What shipped
 
-- 43 executable, server-graded labs across all 7 courses:
-  terminal (log triage, email headers, IOC pack, cloud audit, CTI
-  feed), Splunk SPL (password spray, proxy exfiltration/top
-  talkers, email campaign, success-after-spray, KEV vulnerability
-  queue, flow beacon/exfiltration, CTI confidence/expiry,
-  detection threshold tuning), KQL (impossible travel, process
-  tree, sign-in failures, mailbox forwarding, certutil hunt,
-  cloud role assignment/NSG, identity risk, process baseline),
-  tshark display filters (DNS tunnelling, cleartext POST, TLS
-  SNI, rogue resolver, oversized frames), Sigma (encoded
-  PowerShell, certutil, rundll32-Temp, Office-spawns-shell,
-  selection-with-benign-filter), YARA (webshell, loader,
-  PowerShell downloader, MZ+behaviour) and DFIR (persistence,
-  timeline, browser provenance, USB/LNK). Datasets: auth, proxy,
-  sign-in, process, packets, files, artifacts, email, vuln,
-  cloud audit, mailbox, identity risk, flow and CTI feed.
+- 86 executable, server-graded labs across all 7 courses (SOC-301 deepest at 14, SOC-201 13, SOC-101 12, CLOUD-401 12, DET-401 12, CTI-401 12, NET-401 11):
+  terminal/DFIR shell with real Unix pipes (`|`, `grep -ivc`, `sort`, `uniq -c`, `cut`, `strings`, `base64`, `sha256sum`) over 19 VM files, Splunk SPL, Sentinel/Defender KQL, tshark display filters, Sigma rules with live **Sigma → SPL / KQL transpiler**, YARA v2 (hex wildcards `??`, `wide`/`ascii`/`nocase`, `filesize`, `uint16(0) == 0x5A4D`, `N of ($p*)`), and platform labs (MISP warninglists/decay/TLP sanitization, OpenCTI STIX 2.1 graphs, Sentinel/CloudTrail connector health, Detection-as-Code CI/CD gates).
+  21 noisy enterprise datasets: auth, proxy, sign-in, process, packets, files, artifacts, email, vuln, cloud audit, mailbox, identity risk, flow, CTI feed, Windows EVTX (4624/4625/4688/4698/4104/1102/Sysmon 1/3/10/11), Volatility3 memory (`pslist`/`malfind`/`cmdline`/`netscan`), RFC 5322 `.eml` headers, Active Directory (`4769`/`4662`/`4887`/`5136`), MISP, OpenCTI STIX 2.1, and detection pipeline health.
+- 7 multi-stage timed practical capstones (4 investigation stages each, HMAC-signed 90–150 min window, brief-echo & speed-anomaly anti-cheating flags alongside semantic anti-stuffing).
 - 7 graded artifact packs (DFIR host, malware sample, phishing,
   AD attacks, SC-200, CTI products, PCAP) wired into the Labs UI
   and API (`grade-artifact-pack`). Packs are Guide OFF by design:

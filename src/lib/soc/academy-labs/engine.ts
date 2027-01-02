@@ -30,6 +30,8 @@
 //          per-lab virtual filesystem
 // ============================================================
 
+import { ENTERPRISE_DATASETS, ENTERPRISE_VM_FILES, transpileSigma } from './engine-enterprise'
+
 export type LabRow = Record<string, string | number>
 export type LabTool = 'terminal' | 'spl' | 'kql' | 'pcap' | 'sigma' | 'yara' | 'dfir'
 
@@ -367,6 +369,7 @@ export const LAB_DATASETS: Record<string, LabDataset> = {
   identity: { id: 'identity', label: 'Identity risk events (simulated)', table: 'IdentityRiskEvents', rows: identityRows() },
   flow: { id: 'flow', label: 'Network flow records (simulated)', table: 'flow', rows: flowRows() },
   cti: { id: 'cti', label: 'Threat-intel indicator feed (simulated)', table: 'cti', rows: ctiRows() },
+  ...ENTERPRISE_DATASETS,
 }
 
 // ------------------------------------------------------------------
@@ -643,9 +646,31 @@ export function runSigma(text: string, dataset: LabDataset): RunResult {
   return r
 }
 
+/** Real Sigma -> Splunk SPL / Microsoft Sentinel KQL transpiler. */
+export function convertSigmaToQuery(
+  text: string,
+  target: 'spl' | 'kql',
+): { ok: true; query: string; target: 'spl' | 'kql' } | { ok: false; error: string } {
+  const rule = parseSigma(text)
+  if (typeof rule === 'string') return { ok: false, error: rule }
+  return transpileSigma(rule, target)
+}
+
 // ------------------------------------------------------------------
-// YARA subset
+// YARA subset (wildcards ??, nocase/wide/ascii, filesize, uint16 PE, N of ($p*))
 // ------------------------------------------------------------------
+
+function matchHexWithWildcards(haystackHex: string, patternHex: string): boolean {
+  const clean = patternHex.replace(/\s+/g, '').toLowerCase()
+  if (!clean || clean.length % 2 !== 0) return false
+  if (!clean.includes('?')) return haystackHex.includes(clean)
+  const regexStr = clean.replace(/\?\?/g, '[0-9a-f]{2}').replace(/\?/g, '[0-9a-f]')
+  try {
+    return new RegExp(regexStr).test(haystackHex)
+  } catch {
+    return false
+  }
+}
 
 export function runYara(text: string, dataset: LabDataset): RunResult {
   const name = /rule\s+(\w+)/.exec(text)?.[1]
@@ -653,21 +678,32 @@ export function runYara(text: string, dataset: LabDataset): RunResult {
   const stringsBlock = /strings:([\s\S]*?)condition:/.exec(text)?.[1] ?? ''
   const condition = /condition:([\s\S]*?)\}/.exec(text)?.[1]?.trim() ?? ''
   if (!condition) return fail('YARA rule needs a condition: section.')
-  const defs = new Map<string, { value: string; nocase: boolean; hex: boolean }>()
-  for (const m of stringsBlock.matchAll(/\$(\w+)\s*=\s*(?:"([^"]*)"(\s+nocase)?|\{([^}]*)\})/g)) {
-    if (m[4] !== undefined) defs.set(m[1], { value: m[4].replace(/\s+/g, ''), nocase: false, hex: true })
-    else defs.set(m[1], { value: m[2], nocase: Boolean(m[3]), hex: false })
+  const defs = new Map<string, { value: string; nocase: boolean; wide: boolean; hex: boolean }>()
+  for (const m of stringsBlock.matchAll(/\$(\w+)\s*=\s*(?:"([^"]*)"((?:\s+(?:nocase|wide|ascii))*)|\{([^}]*)\})/g)) {
+    if (m[4] !== undefined) {
+      defs.set(m[1], { value: m[4].replace(/\s+/g, ''), nocase: false, wide: false, hex: true })
+    } else {
+      const mods = (m[3] ?? '').toLowerCase()
+      defs.set(m[1], { value: m[2], nocase: mods.includes('nocase'), wide: mods.includes('wide'), hex: false })
+    }
   }
   if (!defs.size) return fail('No $strings defined. Add at least one $a = "text" string.')
   const hexOf = (s: string) => [...s].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('')
   const rows: LabRow[] = []
   for (const file of dataset.rows) {
     const content = String(file.content ?? '')
+    const contentHex = hexOf(content)
+    const fSize = Number(file.size ?? content.length)
     const hit = new Map<string, boolean>()
     for (const [id, def] of defs) {
-      hit.set(id, def.hex
-        ? hexOf(content).includes(def.value.toLowerCase())
-        : def.nocase ? content.toLowerCase().includes(def.value.toLowerCase()) : content.includes(def.value))
+      if (def.hex) {
+        hit.set(id, matchHexWithWildcards(contentHex, def.value))
+      } else {
+        const needle = def.nocase ? def.value.toLowerCase() : def.value
+        const hay = def.nocase ? content.toLowerCase() : content
+        const wideMatch = def.wide ? content.toLowerCase().includes(def.value.toLowerCase()) : false
+        hit.set(id, hay.includes(needle) || wideMatch)
+      }
     }
     const hits = [...hit.values()].filter(Boolean).length
     let matched: boolean
@@ -677,12 +713,27 @@ export function runYara(text: string, dataset: LabDataset): RunResult {
         : ofThem[1].toLowerCase() === 'all' ? hits === defs.size
         : hits >= Number(ofThem[1])
     } else {
-      const expr = condition.replace(/\$(\w+)/g, (_, id: string) => String(hit.get(id) ?? false))
+      let expr = condition
+      // Support N/any/all of ($prefix*)
+      expr = expr.replace(/\b(any|all|\d+)\s+of\s+\(\$(\w+)\*\)/gi, (_, q: string, prefix: string) => {
+        const group = [...hit.entries()].filter(([k]) => k.startsWith(prefix))
+        const gh = group.filter(([, v]) => v).length
+        const okGroup = q.toLowerCase() === 'any' ? gh >= 1
+          : q.toLowerCase() === 'all' ? group.length > 0 && gh === group.length
+          : gh >= Number(q)
+        return String(okGroup)
+      })
+      // Support uint16(0) == 0x5A4D PE magic check
+      expr = expr.replace(/uint16\(0\)\s*==\s*0x5a4d/gi, () => String(content.startsWith('MZ')))
+      expr = expr.replace(/uint16\(0\)\s*==\s*0x4d5a/gi, () => String(content.startsWith('ZM')))
+      // Support filesize comparisons
+      expr = expr.replace(/\bfilesize\b/gi, String(fSize))
+      expr = expr.replace(/\$(\w+)/g, (_, id: string) => String(hit.get(id) ?? false))
         .replace(/\band\b/gi, '&&').replace(/\bor\b/gi, '||').replace(/\bnot\b/gi, '!')
-      if (!/^[truefals\s&|!()]+$/.test(expr)) return fail(`Unsupported YARA condition: "${condition}". Use any/all/N of them, or $a and $b.`)
+      if (!/^[truefals\d\s&|!()<>=-]+$/.test(expr)) return fail(`Unsupported YARA condition: "${condition}". Use any/all/N of them, $a and $b, uint16(0) == 0x5A4D, or filesize < N.`)
       matched = Boolean(Function(`"use strict"; return (${expr})`)())
     }
-    if (matched) rows.push({ rule: name, file: file.name, size: file.size, strings_matched: [...hit.entries()].filter(([, v]) => v).map(([k]) => `$${k}`).join(' ') })
+    if (matched) rows.push({ rule: name, file: file.name, size: fSize, strings_matched: [...hit.entries()].filter(([, v]) => v).map(([k]) => `$${k}`).join(' ') })
   }
   const r = ok(rows, 'matching files')
   r.summary = `Rule ${name} matched ${rows.length} files`
@@ -777,6 +828,7 @@ export const VM_FILES: VmFile[] = [
     ].join('\n') + '\n',
   },
   { path: '/cases/iocs.txt', content: '198.51.100.77\n203.0.113.77\ntunnel.example.net\nupd.dll\ninvoice.docm\n' },
+  ...ENTERPRISE_VM_FILES,
 ]
 
 function resolvePath(cwd: string, target: string): string {
@@ -837,77 +889,159 @@ export function sha256Hex(input: string): string {
 
 export interface ShellResult { output: string; state: VmState; clear?: boolean }
 
-export function runShell(command: string, state: VmState): ShellResult {
-  const cmd = command.trim()
-  const next: VmState = { cwd: state.cwd, history: cmd ? [...state.history, cmd] : state.history }
-  if (!cmd) return { output: '', state: next }
+function runSingleShell(cmd: string, state: VmState, stdin: string | null): { output: string; state: VmState; clear?: boolean } {
   const args = cmd.match(/(?:[^\s"]+|"[^"]*")+/g)?.map(stripQuotes) ?? []
   const [bin, ...rest] = args
   const dirs = dirsOf()
   const fileAt = (p: string) => VM_FILES.find((f) => f.path === resolvePath(state.cwd, p))
+  const readText = (p: string | undefined) => (p ? fileAt(p)?.content : stdin ?? undefined)
   switch (bin) {
     case 'help':
-      return { output: 'Commands: ls [path] · cd <path> · pwd · cat <file> · grep [-i] <pattern> <file> · head/tail [-n N] <file> · wc -l <file> · find <path> · sha256sum <file> · whoami · hostname · history · echo · clear', state: next }
-    case 'pwd': return { output: state.cwd, state: next }
-    case 'whoami': return { output: 'analyst', state: next }
-    case 'hostname': return { output: 'blueteamdeck-lab-vm (simulated)', state: next }
-    case 'echo': return { output: rest.join(' '), state: next }
-    case 'clear': return { output: '', state: next, clear: true }
-    case 'history': return { output: next.history.map((h, i) => `${i + 1}  ${h}`).join('\n'), state: next }
+      return { output: 'Commands: ls [path] · cd <path> · pwd · cat <file> · grep [-i|-v|-c] <pat> [file] · head/tail [-n N] [file] · wc [-l] [file] · sort [-r] [file] · uniq [-c] [file] · cut -d<D> -f<N> [file] · strings [file] · base64 [-d] <file|str> · find <path> · sha256sum <file> · whoami · hostname · history · echo · clear · pipes (|)', state }
+    case 'pwd': return { output: state.cwd, state }
+    case 'whoami': return { output: 'analyst', state }
+    case 'hostname': return { output: 'blueteamdeck-lab-vm (simulated)', state }
+    case 'echo': return { output: rest.join(' '), state }
+    case 'clear': return { output: '', state, clear: true }
+    case 'history': return { output: state.history.map((h, i) => `${i + 1}  ${h}`).join('\n'), state }
     case 'ls': {
       const target = resolvePath(state.cwd, rest[0] ?? '.')
-      if (VM_FILES.some((f) => f.path === target)) return { output: target.split('/').pop() ?? target, state: next }
-      if (!dirs.has(target)) return { output: `ls: cannot access '${rest[0]}': No such file or directory`, state: next }
+      if (VM_FILES.some((f) => f.path === target)) return { output: target.split('/').pop() ?? target, state }
+      if (!dirs.has(target)) return { output: `ls: cannot access '${rest[0]}': No such file or directory`, state }
       const prefix = target === '/' ? '/' : target + '/'
       const names = new Set<string>()
       for (const f of VM_FILES) if (f.path.startsWith(prefix)) names.add(f.path.slice(prefix.length).split('/')[0])
-      return { output: [...names].sort().join('  '), state: next }
+      return { output: [...names].sort().join('  '), state }
     }
     case 'cd': {
       const target = resolvePath(state.cwd, rest[0] ?? '/home/analyst')
-      if (!dirs.has(target)) return { output: `cd: no such file or directory: ${rest[0]}`, state: next }
-      return { output: '', state: { ...next, cwd: target } }
+      if (!dirs.has(target)) return { output: `cd: no such file or directory: ${rest[0]}`, state }
+      return { output: '', state: { ...state, cwd: target } }
     }
     case 'cat': {
       const f = rest[0] ? fileAt(rest[0]) : undefined
-      return { output: f ? f.content.replace(/\n$/, '') : `cat: ${rest[0] ?? ''}: No such file or directory`, state: next }
+      return { output: f ? f.content.replace(/\n$/, '') : `cat: ${rest[0] ?? ''}: No such file or directory`, state }
     }
     case 'grep': {
-      const flags = rest.filter((a) => a.startsWith('-'))
-      const [pattern, file] = rest.filter((a) => !a.startsWith('-'))
-      const f = file ? fileAt(file) : undefined
-      if (!pattern || !f) return { output: 'usage: grep [-i] <pattern> <file>', state: next }
-      const lines = f.content.split('\n').filter((l) => flags.includes('-i') ? l.toLowerCase().includes(pattern.toLowerCase()) : l.includes(pattern))
-      return { output: lines.join('\n') || '(no matches)', state: next }
+      const flagStr = rest.filter((a) => a.startsWith('-')).join('')
+      const pos = rest.filter((a) => !a.startsWith('-'))
+      const [pattern, file] = pos
+      const text = readText(file)
+      if (!pattern || text === undefined) return { output: 'usage: grep [-i|-v|-c] <pattern> [file]', state }
+      const ci = flagStr.includes('i')
+      const inv = flagStr.includes('v')
+      const cnt = flagStr.includes('c')
+      const needle = ci ? pattern.toLowerCase() : pattern
+      const lines = text.replace(/\n$/, '').split('\n').filter((l) => {
+        const hay = ci ? l.toLowerCase() : l
+        const hit = hay.includes(needle)
+        return inv ? !hit : hit
+      })
+      if (cnt) return { output: String(lines.length), state }
+      return { output: lines.join('\n') || '(no matches)', state }
     }
     case 'head': case 'tail': {
       const nIdx = rest.indexOf('-n')
       const n = nIdx >= 0 ? Number(rest[nIdx + 1]) || 10 : 10
       const file = rest.filter((a, i) => !a.startsWith('-') && i !== nIdx + 1)[0]
-      const f = file ? fileAt(file) : undefined
-      if (!f) return { output: `${bin}: ${file ?? ''}: No such file or directory`, state: next }
-      const lines = f.content.replace(/\n$/, '').split('\n')
-      return { output: (bin === 'head' ? lines.slice(0, n) : lines.slice(-n)).join('\n'), state: next }
+      const text = readText(file)
+      if (text === undefined) return { output: `${bin}: ${file ?? ''}: No such file or directory`, state }
+      const lines = text.replace(/\n$/, '').split('\n')
+      return { output: (bin === 'head' ? lines.slice(0, n) : lines.slice(-n)).join('\n'), state }
     }
     case 'wc': {
       const file = rest.filter((a) => !a.startsWith('-'))[0]
-      const f = file ? fileAt(file) : undefined
-      if (!f) return { output: `wc: ${file ?? ''}: No such file or directory`, state: next }
-      return { output: `${f.content.split('\n').filter(Boolean).length} ${file}`, state: next }
+      const text = readText(file)
+      if (text === undefined) return { output: `wc: ${file ?? ''}: No such file or directory`, state }
+      const count = text.split('\n').filter(Boolean).length
+      return { output: file ? `${count} ${file}` : String(count), state }
+    }
+    case 'sort': {
+      const rev = rest.includes('-r')
+      const file = rest.filter((a) => !a.startsWith('-'))[0]
+      const text = readText(file)
+      if (text === undefined) return { output: `sort: ${file ?? ''}: No such file or directory`, state }
+      const lines = text.replace(/\n$/, '').split('\n').sort()
+      return { output: (rev ? lines.reverse() : lines).join('\n'), state }
+    }
+    case 'uniq': {
+      const cnt = rest.includes('-c')
+      const file = rest.filter((a) => !a.startsWith('-'))[0]
+      const text = readText(file)
+      if (text === undefined) return { output: `uniq: ${file ?? ''}: No such file or directory`, state }
+      const lines = text.replace(/\n$/, '').split('\n').filter(Boolean)
+      const out: string[] = []
+      let prev = ''
+      let n = 0
+      for (const l of lines) {
+        if (l === prev) { n++; continue }
+        if (n) out.push(cnt ? `${String(n).padStart(4)} ${prev}` : prev)
+        prev = l; n = 1
+      }
+      if (n) out.push(cnt ? `${String(n).padStart(4)} ${prev}` : prev)
+      return { output: out.join('\n'), state }
+    }
+    case 'cut': {
+      let delim = '\t'
+      let fieldNum = 1
+      const files: string[] = []
+      for (let i = 0; i < rest.length; i++) {
+        const a = rest[i]
+        if (a.startsWith('-d')) delim = a.slice(2) || rest[++i] || '\t'
+        else if (a.startsWith('-f')) fieldNum = Math.max(1, Number(a.slice(2) || rest[++i]) || 1)
+        else files.push(a)
+      }
+      const text = readText(files[0])
+      if (text === undefined) return { output: 'usage: cut -d<delim> -f<N> [file]', state }
+      return { output: text.replace(/\n$/, '').split('\n').map((l) => l.split(delim)[fieldNum - 1] ?? '').join('\n'), state }
+    }
+    case 'strings': {
+      const file = rest.filter((a) => !a.startsWith('-'))[0]
+      const text = readText(file)
+      if (text === undefined) return { output: `strings: ${file ?? ''}: No such file or directory`, state }
+      return { output: (text.match(/[ -~]{4,}/g) ?? []).join('\n'), state }
+    }
+    case 'base64': {
+      const decode = rest.includes('-d')
+      const arg = rest.filter((a) => !a.startsWith('-'))[0]
+      const text = arg ? (fileAt(arg)?.content.trim() ?? arg) : (stdin?.trim() ?? '')
+      if (!text) return { output: 'usage: base64 [-d] <file|value>', state }
+      try {
+        return { output: decode ? Buffer.from(text, 'base64').toString('utf8') : Buffer.from(text, 'utf8').toString('base64'), state }
+      } catch {
+        return { output: 'base64: invalid input', state }
+      }
     }
     case 'find': {
       const target = resolvePath(state.cwd, rest[0] ?? '.')
       const prefix = target === '/' ? '/' : target + '/'
       const found = VM_FILES.filter((f) => f.path === target || f.path.startsWith(prefix)).map((f) => f.path)
-      return { output: found.join('\n') || `find: '${rest[0]}': No such file or directory`, state: next }
+      return { output: found.join('\n') || `find: '${rest[0]}': No such file or directory`, state }
     }
     case 'sha256sum': {
       const f = rest[0] ? fileAt(rest[0]) : undefined
-      return { output: f ? `${sha256Hex(f.content)}  ${rest[0]}` : `sha256sum: ${rest[0] ?? ''}: No such file or directory`, state: next }
+      return { output: f ? `${sha256Hex(f.content)}  ${rest[0]}` : `sha256sum: ${rest[0] ?? ''}: No such file or directory`, state }
     }
     default:
-      return { output: `${bin}: command not found in this simulated VM. Type "help".`, state: next }
+      return { output: `${bin}: command not found in this simulated VM. Type "help".`, state }
   }
+}
+
+export function runShell(command: string, state: VmState): ShellResult {
+  const cmd = command.trim()
+  const next: VmState = { cwd: state.cwd, history: cmd ? [...state.history, cmd] : state.history }
+  if (!cmd) return { output: '', state: next }
+  const stages = cmd.split('|').map((s) => s.trim()).filter(Boolean)
+  let curState = next
+  let stdin: string | null = null
+  let clear = false
+  for (const stage of stages) {
+    const res = runSingleShell(stage, curState, stdin)
+    curState = res.state
+    if (res.clear) clear = true
+    stdin = res.output
+  }
+  return { output: stdin ?? '', state: curState, ...(clear ? { clear: true } : {}) }
 }
 
 /** Run a lab submission with the right engine. Terminal/DFIR labs

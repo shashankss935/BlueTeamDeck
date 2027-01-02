@@ -16,7 +16,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { ACADEMY_CAPSTONES, ACADEMY_LABS, LAB_TOTALS, SYLLABUS, type AcademyCapstone, type AcademyLab } from '@/lib/soc/academy-labs/catalog'
 import { ARTIFACT_PACKS } from '@/lib/soc/academy-artifact-packs'
-import { LAB_DATASETS, runLabTool, runShell, type RunResult, type VmState } from '@/lib/soc/academy-labs/engine'
+import { LAB_DATASETS, convertSigmaToQuery, runLabTool, runShell, type RunResult, type VmState } from '@/lib/soc/academy-labs/engine'
 import { cn } from '@/lib/utils'
 import { ArtifactPackRunner, ArtifactPacksSection, loadPackBest } from './artifact-packs-panel'
 import { Panel } from '../bits'
@@ -34,7 +34,7 @@ interface GradeResponse {
   feedback: string
   feedbackSource: string
   guideOff?: boolean
-  integrity?: { words: number; uniqueRatio: number; semanticRatio: number; stuffing: boolean; reasons: string[] }
+  integrity?: { words: number; uniqueRatio: number; semanticRatio: number; briefOverlap?: number; tooFast?: boolean; stuffing: boolean; reasons: string[] }
   certGate?: { trackCode: string; timedMinutes: number; elapsedSec: number | null; withinWindow: boolean }
   aiJudge?: { adjustment: number; source: string; verdict: string }
 }
@@ -102,7 +102,9 @@ function GradeBlock({ grade }: { grade: GradeResponse }) {
       {grade.integrity ? (
         <p className="text-[11.5px] text-sd-sec-mid">
           Integrity: {grade.integrity.words} words · unique-word ratio {grade.integrity.uniqueRatio} · semantic backing {Math.round(grade.integrity.semanticRatio * 100)}%
-          {grade.integrity.stuffing ? ` · keyword-stuffing flagged (${grade.integrity.reasons.join('; ')})` : ' · no stuffing flagged'}
+          {typeof grade.integrity.briefOverlap === 'number' && grade.integrity.briefOverlap > 0 ? ` · brief echo ${Math.round(grade.integrity.briefOverlap * 100)}%` : ''}
+          {grade.integrity.tooFast ? ' · speed review flag' : ''}
+          {grade.integrity.stuffing ? ` · flagged (${grade.integrity.reasons.join('; ')})` : ' · no stuffing flagged'}
           {grade.certGate ? ` · timed ${grade.certGate.trackCode} gate (${grade.certGate.withinWindow ? 'inside' : 'outside'} the ${grade.certGate.timedMinutes}-minute window)` : ''}
           {grade.aiJudge ? ` · AI semantic judge ${grade.aiJudge.adjustment >= 0 ? '+' : ''}${grade.aiJudge.adjustment}` : ''}
         </p>
@@ -117,6 +119,7 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
   const [input, setInput] = useState(lab.starter)
   const [findings, setFindings] = useState('')
   const [run, setRun] = useState<RunResult | null>(null)
+  const [transpiled, setTranspiled] = useState<{ label: string; text: string } | null>(null)
   const [grade, setGrade] = useState<GradeResponse | null>(null)
   const [busy, setBusy] = useState(false)
   const [hints, setHints] = useState<string[]>([])
@@ -232,7 +235,40 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
           >
             <Play className="h-4 w-4 text-sd-cobalt-text" /> Run in lab VM
           </button>
+          {lab.tool === 'sigma' ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const res = convertSigmaToQuery(input, 'spl')
+                  setTranspiled({ label: 'Transpiled Splunk SPL', text: res.ok ? res.query : res.error })
+                }}
+                className="rounded-lg border border-sd-line px-3 py-2 text-[12px] font-semibold text-sd-sec hover:border-sd-cobalt/60 hover:text-sd-ink"
+              >
+                Convert → SPL
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const res = convertSigmaToQuery(input, 'kql')
+                  setTranspiled({ label: 'Transpiled Sentinel KQL', text: res.ok ? res.query : res.error })
+                }}
+                className="rounded-lg border border-sd-line px-3 py-2 text-[12px] font-semibold text-sd-sec hover:border-sd-cobalt/60 hover:text-sd-ink"
+              >
+                Convert → KQL
+              </button>
+            </>
+          ) : null}
         </div>
+        {transpiled ? (
+          <div className="mt-3 rounded-lg border border-sd-line bg-sd-base/60 p-3">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="font-mono text-[10.5px] font-bold uppercase tracking-wide text-sd-cobalt-text">{transpiled.label}</span>
+              <button type="button" onClick={() => setTranspiled(null)} className="text-[11px] text-sd-sec-mid hover:text-sd-ink">Hide</button>
+            </div>
+            <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed text-sd-ink-2">{transpiled.text}</pre>
+          </div>
+        ) : null}
         {run ? <div className="mt-3 space-y-2"><p className="font-mono text-[11.5px] text-sd-sec-mid">{run.summary}</p><ResultTable run={run} /></div> : null}
       </Panel>
 
@@ -307,6 +343,20 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
         <div className="space-y-3">
           <p className="text-[11.5px] text-sd-sec-mid">{capstone.course} · {capstone.level} · ~{capstone.hours} hours practice · timed gate {capstone.timedMinutes} minutes · pass mark {capstone.passMark}/100 · simulated evidence</p>
           <p className="text-[13px] leading-relaxed text-sd-ink-2">{capstone.brief}</p>
+          {capstone.stages?.length ? (
+            <div>
+              <h4 className="mb-1.5 text-[12px] font-bold text-sd-ink">Investigation stages ({capstone.stages.length})</h4>
+              <ol className="grid gap-2 sm:grid-cols-2">
+                {capstone.stages.map((st, idx) => (
+                  <li key={st.id} className="rounded-lg border border-sd-line bg-sd-surface px-3 py-2">
+                    <div className="font-mono text-[10.5px] font-bold text-sd-cobalt-text">STAGE {idx + 1}</div>
+                    <div className="text-[12.5px] font-semibold text-sd-ink">{st.title.replace(/^Stage\s+\d+:\s*/i, '')}</div>
+                    <p className="mt-0.5 text-[11.5px] leading-snug text-sd-sec">{st.focus}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
           <div className="grid gap-3 md:grid-cols-2">
             <div>
               <h4 className="mb-1.5 text-[12px] font-bold text-sd-ink">Evidence pack</h4>

@@ -16,6 +16,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { ACADEMY_CAPSTONES, ACADEMY_LABS, capstoneById, labById } from './catalog'
 import { runLabTool, type RunResult } from './engine'
+import { ENTERPRISE_LAB_GRADING } from './server-enterprise'
 
 export interface LabCheck {
   id: string
@@ -27,7 +28,7 @@ export interface LabCheck {
   count?: number
 }
 
-interface LabGrading {
+export interface LabGrading {
   hints: string[]
   checks: LabCheck[]
 }
@@ -481,6 +482,7 @@ export const LAB_GRADING: Record<string, LabGrading> = {
       c("abuse", "Findings warn on filter abuse", 20, "findingsMention", ["allowlist", "abuse", "narrow", "signed", "filter"]),
     ],
   },
+  ...ENTERPRISE_LAB_GRADING,
 }
 
 export interface CheckOutcome { id: string; label: string; weight: number; passed: boolean; earnedRatio?: number }
@@ -612,6 +614,10 @@ export interface CapstoneIntegrity {
   semanticRatio: number
   /** deliverable sections the report visibly structures */
   sections: number
+  /** share of capstone brief substantive phrases copied verbatim */
+  briefOverlap?: number
+  /** true if a 300+ word cert-gate report arrived in under 90s */
+  tooFast?: boolean
   stuffing: boolean
   reasons: string[]
 }
@@ -623,11 +629,28 @@ const CONTEXT_WORDS = [
   'search', 'query', 'compared', 'baseline', 'however', 'although', 'likely', 'confidence',
 ]
 
-/** Semantic + anti-stuffing analysis. A keyword list is not a report:
- *  evidence only counts at full value inside a sentence that does
- *  analytical work (context words / numbers / real length), and
- *  repetition or keyword density caps the score below the pass line. */
-export function capstoneIntegrity(report: string, evidence: Record<string, string[][]>): CapstoneIntegrity {
+function briefEchoRatio(report: string, brief?: string): number {
+  if (!brief) return 0
+  const tokenize = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 4)
+  const words = tokenize(brief)
+  const trigrams: string[] = []
+  for (let i = 0; i + 2 < words.length; i++) trigrams.push(`${words[i]} ${words[i + 1]} ${words[i + 2]}`)
+  if (!trigrams.length) return 0
+  const normReport = tokenize(report).join(' ')
+  const hits = trigrams.filter((t) => normReport.includes(t)).length
+  return Math.round((hits / trigrams.length) * 100) / 100
+}
+
+/** Semantic + anti-stuffing + anti-echo analysis. A keyword list or
+ *  copied prompt brief is not a report: evidence only counts at full
+ *  value inside a sentence that does analytical work (context words /
+ *  numbers / real length), and repetition, keyword density, or brief
+ *  copying caps the score below the pass line. */
+export function capstoneIntegrity(
+  report: string,
+  evidence: Record<string, string[][]>,
+  extra?: { briefText?: string; elapsedSec?: number | null; certGate?: boolean },
+): CapstoneIntegrity {
   const words = report.trim().split(/\s+/).filter(Boolean)
   const lower = report.toLowerCase()
   const sentences = report.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter((s) => s.split(/\s+/).length >= 3)
@@ -663,18 +686,23 @@ export function capstoneIntegrity(report: string, evidence: Record<string, strin
   const semanticRatio = coveredGroups ? semanticGroups / coveredGroups : 0
   const sectionSignals = ['summary', 'timeline', 'evidence', 'scope', 'containment', 'impact', 'detection', 'handover', 'recommend', 'risk', 'conclusion', 'assessment', 'controls', 'policy', 'collection', 'hypothesis', 'hunt', 'forensic', 'triage', 'lifecycle', 'inference', 'indicator']
   const sections = sectionSignals.filter((s) => lower.includes(s)).length
+  const briefOverlap = briefEchoRatio(report, extra?.briefText)
+  const tooFast = Boolean(extra?.certGate && typeof extra.elapsedSec === 'number' && extra.elapsedSec < 90 && words.length >= 300)
   const reasons: string[] = []
   if (words.length >= 150 && uniqueRatio < 0.32) reasons.push(`vocabulary collapse (unique-word ratio ${uniqueRatio.toFixed(2)})`)
   if (repeatedRatio > 0.25) reasons.push(`repeated sentences (${Math.round(repeatedRatio * 100)}%)`)
   if (keywordDensity > 0.3) reasons.push(`keyword density ${keywordDensity.toFixed(2)} — evidence terms without analysis`)
   if (coveredGroups >= 4 && semanticRatio < 0.4) reasons.push('evidence terms appear in lists, not analytical sentences')
+  if (briefOverlap >= 0.65 && words.length >= 120) reasons.push(`high brief echo (${Math.round(briefOverlap * 100)}% copied phrasing)`)
+  const hardStuffing = reasons.length > 0
+  if (tooFast) reasons.push(`unusually fast submission (${extra!.elapsedSec}s for ${words.length} words — review flag)`)
   return {
     words: words.length, sentences: sentences.length,
     uniqueRatio: Math.round(uniqueRatio * 100) / 100,
     repeatedRatio: Math.round(repeatedRatio * 100) / 100,
     keywordDensity: Math.round(keywordDensity * 1000) / 1000,
     semanticRatio: Math.round(semanticRatio * 100) / 100,
-    sections, stuffing: reasons.length > 0, reasons,
+    sections, briefOverlap, tooFast, stuffing: hardStuffing, reasons,
   }
 }
 
@@ -689,7 +717,11 @@ export function gradeCapstone(capstoneId: string, report: string, opts: Capstone
   const capstone = capstoneById(capstoneId)
   const evidence = CAPSTONE_EVIDENCE[capstoneId]
   if (!capstone || !evidence) return { ok: false, error: 'Unknown capstone.', score: 0, passed: false, checks: [], run: null, feedback: '', feedbackSource: 'deterministic' }
-  const integrity = capstoneIntegrity(report, evidence)
+  const integrity = capstoneIntegrity(report, evidence, {
+    briefText: capstone.brief,
+    elapsedSec: opts.elapsedSec,
+    certGate: opts.certGate,
+  })
   const minWords = opts.certGate ? 300 : 150
   const sentences = report.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean)
   const checks: CheckOutcome[] = capstone.rubric.map((criterion) => {
@@ -720,8 +752,7 @@ export function gradeCapstone(capstoneId: string, report: string, opts: Capstone
   const total = checks.reduce((s, x) => s + x.weight, 0) || 1
   const earned = checks.reduce((s, x) => s + x.weight * (x.earnedRatio ?? (x.passed ? 1 : 0)), 0)
   let score = Math.round((earned / total) * 100)
-  // Anti-stuffing cap: a stuffed report cannot pass, however many
-  // rubric keywords it contains. Structure also matters at cert level.
+  // Anti-stuffing cap: a stuffed or copied-brief report cannot pass.
   if (integrity.stuffing) score = Math.min(score, 49)
   if (opts.certGate && integrity.sections < 3) score = Math.min(score, 59)
   const withinWindow = opts.withinWindow ?? true
@@ -729,7 +760,7 @@ export function gradeCapstone(capstoneId: string, report: string, opts: Capstone
   const feedback = integrity.words < minWords
     ? `Your report is ${integrity.words} words — ${opts.certGate ? 'a timed certification capstone needs at least 300' : 'a capstone report needs at least 150'} words of real analysis before evidence scoring applies. Use the deliverable sections as headings and cite evidence under each.`
     : integrity.stuffing
-      ? `Integrity check: this reads as keyword-stuffed (${integrity.reasons.join('; ')}), so the score is capped below the pass line. Rewrite as analysis: one claim per sentence, evidence cited, reasoning shown.`
+      ? `Integrity check: this reads as keyword-stuffed or prompt-echoed (${integrity.reasons.join('; ')}), so the score is capped below the pass line. Rewrite as analysis: one claim per sentence, evidence cited, reasoning shown.`
       : !withinWindow
         ? 'Submitted outside the timed window, so this attempt cannot satisfy the certification gate. Start a fresh timed attempt and submit inside the window.'
         : deterministicFeedback(capstone.title, score, checks)
