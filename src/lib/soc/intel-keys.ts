@@ -15,7 +15,9 @@ import path from 'node:path'
 
 export interface IntelKeyDef {
   id: string // stable id used by the API + UI
-  env: string // legacy env var name (still honoured)
+  env: string // primary env var name
+  aliases?: string[] // accepted alternate env names
+  keyless?: boolean // live without a key; key only raises limits
   label: string
   signupUrl: string
   kinds: string // what the key unlocks
@@ -25,7 +27,7 @@ export interface IntelKeyDef {
 export const INTEL_KEY_DEFS: IntelKeyDef[] = [
   {
     id: 'virustotal',
-    env: 'VIRUSTOTAL_API_KEY',
+    env: 'VIRUSTOTAL_API_KEY', aliases: ['VT_API_KEY', 'VIRUS_TOTAL_API_KEY'],
     label: 'VirusTotal',
     signupUrl: 'https://www.virustotal.com/gui/my-apikey',
     kinds: 'IP · Domain · URL · Hash',
@@ -33,7 +35,7 @@ export const INTEL_KEY_DEFS: IntelKeyDef[] = [
   },
   {
     id: 'abuseipdb',
-    env: 'ABUSEIPDB_API_KEY',
+    env: 'ABUSEIPDB_API_KEY', aliases: ['ABUSE_IPDB_API_KEY'],
     label: 'AbuseIPDB',
     signupUrl: 'https://www.abuseipdb.com/account/api',
     kinds: 'IP',
@@ -41,7 +43,7 @@ export const INTEL_KEY_DEFS: IntelKeyDef[] = [
   },
   {
     id: 'otx',
-    env: 'OTX_API_KEY',
+    env: 'OTX_API_KEY', aliases: ['ALIENVAULT_OTX_API_KEY'], keyless: true,
     label: 'AlienVault OTX',
     signupUrl: 'https://otx.alienvault.com/settings/api',
     kinds: 'IP · Domain · URL',
@@ -49,11 +51,11 @@ export const INTEL_KEY_DEFS: IntelKeyDef[] = [
   },
   {
     id: 'greynoise',
-    env: 'GREYNOISE_API_KEY',
+    env: 'GREYNOISE_API_KEY', aliases: ['GREY_NOISE_API_KEY'], keyless: true,
     label: 'GreyNoise',
     signupUrl: 'https://viz.greynoise.io/signup',
     kinds: 'IP',
-    blurb: 'Classifies internet-wide mass scanners — stops false positives on benign scan noise.',
+    blurb: 'Classifies internet-wide mass scanners. Community lookup works keyless; a key raises limits.',
   },
 ]
 
@@ -118,7 +120,16 @@ export function getIntelKey(id: string): string | undefined {
   if (!def) return undefined
   const fromFile = readStore().keys[id]
   if (fromFile) return fromFile
-  return process.env[def.env] || undefined
+  for (const name of [def.env, ...(def.aliases ?? [])]) {
+    const v = process.env[name]?.trim()
+    if (v) return v
+  }
+  return undefined
+}
+
+export function intelKeyEnvNames(id: string): string[] {
+  const def = INTEL_KEY_DEFS.find((d) => d.id === id)
+  return def ? [def.env, ...(def.aliases ?? [])] : []
 }
 
 /** Set (or, with an empty value, clear) a runtime key. Returns false for unknown ids. */
@@ -173,6 +184,8 @@ export interface IntelKeyStatus {
   kinds: string
   blurb: string
   active: boolean
+  keyless: boolean
+  aliases: string[]
   hint: string | null // masked, e.g. "••••8f2a"
   source: 'runtime' | 'env' | null
 }
@@ -181,7 +194,7 @@ export function listIntelKeyStatus(): IntelKeyStatus[] {
   const store = readStore()
   return INTEL_KEY_DEFS.map((d) => {
     const inFile = store.keys[d.id]
-    const inEnv = process.env[d.env]
+    const inEnv = [d.env, ...(d.aliases ?? [])].map((n) => process.env[n]?.trim()).find(Boolean)
     const val = inFile ?? (inEnv || undefined)
     return {
       id: d.id,
@@ -190,7 +203,9 @@ export function listIntelKeyStatus(): IntelKeyStatus[] {
       signupUrl: d.signupUrl,
       kinds: d.kinds,
       blurb: d.blurb,
-      active: !!val,
+      active: !!val || !!d.keyless,
+      keyless: !!d.keyless,
+      aliases: d.aliases ?? [],
       hint: val ? `••••${val.slice(-4)}` : null,
       source: inFile ? 'runtime' : inEnv ? 'env' : null,
     }
