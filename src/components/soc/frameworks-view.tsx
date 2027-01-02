@@ -12,7 +12,7 @@
 //     tier (L1/L2/L3) applies them on shift.
 // ============================================================
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { cn } from '@/lib/utils'
 import { useSoc } from '@/store/soc-client'
 import { KILL_CHAIN_STAGES } from '@/lib/soc/kill-chain'
@@ -37,6 +37,15 @@ import {
 } from '@/lib/soc/frameworks-extra'
 import { metaForKey } from '@/lib/soc/shared/evidence'
 import { TollConsole, FrameworkDrill } from './framework-exercises'
+import { CrossFrameworkMapper, PyramidRetoolSimulator, CvssPriorityCalculator } from './frameworks-advanced-widgets'
+import {
+  emptyFrameworksProgress,
+  parseFrameworksProgress,
+  readFrameworksProgressRaw,
+  subscribeFrameworksProgress,
+  writeFrameworksProgress,
+  type FrameworksProgress,
+} from '@/lib/soc/frameworks-advanced'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
 import type {  FrameworkTutorData  } from '@/lib/soc/ai-task-types'
 import { TRAINING_CATEGORIES, difficultySpec, lengthSpec, modeSpec } from '@/lib/soc/training/types'
@@ -46,6 +55,7 @@ import { launchTrainingScenario } from '@/lib/soc/training/launch-client'
 import {
   Milestone, Network, Search, ChevronDown, Target, Layers, Route, ShieldAlert,
   Sparkles, BookOpen, Table2, Play, Diamond, Triangle, Wrench, Loader2, ArrowRight,
+  Copy, Check, RotateCcw,
 } from 'lucide-react'
 
 const TOOLKIT_EXAMPLES: Record<string, { plain: string; example: string; useWhen: string }> = {
@@ -255,12 +265,17 @@ const STAGE_QUICK_EXAMPLES: Record<number, {
   },
 }
 
-function KillChainTab() {
+function KillChainTab({ onStageVisit }: { onStageVisit?: (stageN: number) => void }) {
   const [sel, setSel] = useState(0)
   const stage = KILL_CHAIN_STAGES[sel]
   const qex = STAGE_QUICK_EXAMPLES[stage.n]
   const bridge = KILL_CHAIN_BRIDGE.find((b) => b.stage === stage.stage)
   const primaryTactic = bridge?.tactics[0] ? ATTACK_TACTICS.find((t) => t.name === bridge.tactics[0]) : undefined
+  const pickStage = (idx: number) => {
+    setSel(idx)
+    const next = KILL_CHAIN_STAGES[idx]
+    if (next) onStageVisit?.(next.n)
+  }
 
   return (
     <div className="space-y-4">
@@ -273,7 +288,7 @@ function KillChainTab() {
               <div key={s.stage} className="flex flex-1 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setSel(i)}
+                  onClick={() => pickStage(i)}
                   className={cn(
                     'press flex h-full w-full flex-col justify-between rounded-lg border px-2.5 py-2 text-left transition-all',
                     active
@@ -381,7 +396,7 @@ function KillChainTab() {
           <button
             type="button"
             disabled={sel === 0}
-            onClick={() => setSel((i) => Math.max(0, i - 1))}
+            onClick={() => pickStage(Math.max(0, sel - 1))}
             className="rounded-md border border-sd-line bg-sd-base px-3 py-1.5 text-[11px] font-semibold text-sd-ink hover:border-sd-cobalt/50 disabled:opacity-40"
           >
             ← Previous stage
@@ -390,7 +405,7 @@ function KillChainTab() {
           <button
             type="button"
             disabled={sel === KILL_CHAIN_STAGES.length - 1}
-            onClick={() => setSel((i) => Math.min(KILL_CHAIN_STAGES.length - 1, i + 1))}
+            onClick={() => pickStage(Math.min(KILL_CHAIN_STAGES.length - 1, sel + 1))}
             className="rounded-md border border-sd-cobalt-btn/40 bg-sd-cobalt/10 px-3 py-1.5 text-[11px] font-semibold text-sd-cobalt-text hover:bg-sd-cobalt/20 disabled:opacity-40"
           >
             Next stage →
@@ -414,21 +429,51 @@ function TechniqueCard({ tech, idx, open, onToggle, templateIdx }: {
   const setView = useSoc((s) => s.setView)
   const pushNotif = useSoc((s) => s.pushNotif)
   const [busyKey, setBusyKey] = useState<string | null>(null)
+  const [copiedId, setCopiedId] = useState(false)
   // v42: AI technique tutor — plain-English + per-tier on-shift usage
   const tutor = useAiTask<FrameworkTutorData>('framework-tutor')
   const refs = templateIdx.get(tech.id) ?? []
 
+  const copyId = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    try {
+      void navigator.clipboard?.writeText(tech.id)
+      setCopiedId(true)
+      window.setTimeout(() => setCopiedId(false), 1400)
+    } catch {
+      // Clipboard API unavailable
+    }
+  }
+
   return (
     <div className={cn('rounded-lg border transition-all', open ? 'border-sd-cobalt-deep/40 bg-sd-cobalt-deep/5' : 'card-hover border-sd-line bg-sd-surface/40')}>
-      <button onClick={onToggle} className="flex w-full items-center gap-2 p-2.5 text-left">
-        <span className="font-mono text-[10px] font-black text-sd-cobalt-deep/90">{tech.id}</span>
-        <span className="text-[11px] font-bold text-sd-ink">{tech.name}</span>
-        <span className="ml-auto flex items-center gap-1.5">
-          {tech.killChain.map((k) => <Chip key={k}>{k}</Chip>)}
-          {refs.length ? <Chip className="border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text">{refs.length} alert{refs.length > 1 ? 's' : ''}</Chip> : null}
-          <ChevronDown className={cn('h-3.5 w-3.5 text-sd-sec-mid transition-transform', open && 'rotate-180')} />
-        </span>
-      </button>
+      <div className="flex w-full items-center gap-2 p-2.5 text-left">
+        <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          <span className="font-mono text-[10px] font-black text-sd-cobalt-deep/90">{tech.id}</span>
+          <span className="truncate text-[11px] font-bold text-sd-ink">{tech.name}</span>
+          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+            {tech.killChain.map((k) => <Chip key={k}>{k}</Chip>)}
+            {refs.length ? <Chip className="border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text">{refs.length} alert{refs.length > 1 ? 's' : ''}</Chip> : null}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={copyId}
+          title={`Copy ${tech.id}`}
+          aria-label={`Copy ATT&CK ID ${tech.id}`}
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-sd-line bg-sd-base/60 text-sd-sec hover:border-sd-cobalt/50 hover:text-sd-cobalt-text"
+        >
+          {copiedId ? <Check className="h-3 w-3 text-sd-mint-text" /> : <Copy className="h-3 w-3" />}
+        </button>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={open ? `Collapse ${tech.id}` : `Expand ${tech.id}`}
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-sd-sec-mid hover:text-sd-ink"
+        >
+          <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
+        </button>
+      </div>
       {open ? (
         <div className="space-y-3 border-t border-sd-line/60 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -522,12 +567,25 @@ function TechniqueCard({ tech, idx, open, onToggle, templateIdx }: {
 function AttackTab() {
   const [q, setQ] = useState('')
   const [tactic, setTactic] = useState<string>('all')
+  const [onlyWithAlerts, setOnlyWithAlerts] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const templateIdx = useTemplateIndex()
+
+  const tacticStats = useMemo(() => {
+    return ATTACK_TACTICS.map((tac) => {
+      const techs = techniquesForTactic(tac.name)
+      const uniqueKeys = new Set<string>()
+      for (const tech of techs) {
+        for (const ref of templateIdx.get(tech.id) ?? []) uniqueKeys.add(ref.key)
+      }
+      return { tactic: tac, techCount: techs.length, alertCount: uniqueKeys.size }
+    })
+  }, [templateIdx])
 
   const query = q.trim().toLowerCase()
   const filtered = ATTACK_TECHNIQUES.filter((t) => {
     if (tactic !== 'all' && t.tactic !== tactic) return false
+    if (onlyWithAlerts && !(templateIdx.get(t.id)?.length)) return false
     if (!query) return true
     return t.id.toLowerCase().includes(query) || t.name.toLowerCase().includes(query)
       || t.what.toLowerCase().includes(query) || t.tactic.toLowerCase().includes(query)
@@ -559,18 +617,67 @@ function AttackTab() {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search technique id, name or keyword — try 'beacon' or 'T1110'"
               className="w-full bg-transparent text-[11px] text-sd-ink-2 outline-none placeholder:text-sd-sec-dim" />
           </div>
-        </div>
-        <div className="mt-2 flex flex-wrap gap-1">
-          <button onClick={() => setTactic('all')}
-            className={cn('rounded-full border px-2 py-0.5 text-[9px] font-bold', tactic === 'all' ? 'border-sd-cobalt-deep/60 bg-sd-cobalt-deep/15 text-sd-cobalt-text' : 'border-sd-line bg-sd-surface/60 text-sd-sec-mid hover:text-sd-sec-strong')}>
-            All tactics
+          <button
+            type="button"
+            role="switch"
+            aria-checked={onlyWithAlerts}
+            onClick={() => setOnlyWithAlerts((v) => !v)}
+            className={cn(
+              'shrink-0 rounded-md border px-2.5 py-1.5 text-[10.5px] font-bold transition-all',
+              onlyWithAlerts
+                ? 'border-sd-mint/50 bg-sd-mint/15 text-sd-mint-text'
+                : 'border-sd-line bg-sd-base/60 text-sd-sec-strong hover:border-sd-mint/40',
+            )}
+          >
+            Has live alerts{onlyWithAlerts ? ' · ON' : ''}
           </button>
-          {ATTACK_TACTICS.map((t) => (
-            <button key={t.id} onClick={() => setTactic(t.name)} title={t.goal}
-              className={cn('rounded-full border px-2 py-0.5 text-[9px] font-bold', tactic === t.name ? 'border-sd-cobalt-deep/60 bg-sd-cobalt-deep/15 text-sd-cobalt-text' : 'border-sd-line bg-sd-surface/60 text-sd-sec-mid hover:text-sd-sec-strong')}>
-              {t.name}
+          {tactic !== 'all' ? (
+            <button
+              type="button"
+              onClick={() => setTactic('all')}
+              className="shrink-0 rounded-md border border-sd-line bg-sd-base/60 px-2.5 py-1.5 text-[10.5px] font-semibold text-sd-sec hover:text-sd-ink"
+            >
+              Show all tactics
             </button>
-          ))}
+          ) : null}
+        </div>
+
+        {/* 15-tactic coverage heatmap */}
+        <div className="mt-3">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+            <span className="font-bold uppercase tracking-wider text-sd-cobalt-text">Tactic Coverage Heatmap — click any tile to filter</span>
+            <span className="text-sd-sec-dim">techniques taught · linked live alerts</span>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-5">
+            {tacticStats.map(({ tactic: t, techCount, alertCount }) => {
+              const active = tactic === t.name
+              const heatTone = active
+                ? 'border-sd-cobalt-btn bg-sd-cobalt-btn text-sd-on-cobalt shadow-sm'
+                : alertCount >= 10
+                  ? 'border-sd-mint/45 bg-sd-mint/15 text-sd-ink hover:border-sd-mint'
+                  : alertCount >= 1
+                    ? 'border-sd-cobalt/35 bg-sd-cobalt/10 text-sd-ink hover:border-sd-cobalt'
+                    : 'border-sd-line bg-sd-base/50 text-sd-sec hover:border-sd-cobalt/40'
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTactic(active ? 'all' : t.name)}
+                  title={`${t.id} — ${t.goal}`}
+                  className={cn('rounded-md border px-2 py-1.5 text-left transition-all', heatTone)}
+                >
+                  <div className={cn('font-mono text-[9px] font-bold', active ? 'text-sd-on-cobalt/80' : 'text-sd-sec-dim')}>{t.id}</div>
+                  <div className="truncate text-[10.5px] font-bold leading-tight">{t.name}</div>
+                  <div className={cn('mt-1 flex items-center justify-between font-mono text-[9px]', active ? 'text-sd-on-cobalt/90' : 'text-sd-sec-mid')}>
+                    <span>{techCount} tech</span>
+                    <span className={cn('font-bold', active ? 'text-sd-on-cobalt' : alertCount > 0 ? 'text-sd-mint-text' : 'text-sd-sec-dim')}>
+                      {alertCount} alerts
+                    </span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
         </div>
       </div>
 
@@ -595,7 +702,7 @@ function AttackTab() {
           </div>
         )
       })}
-      {!tacticsShown.length ? <p className="py-6 text-center text-xs text-sd-sec-mid">No technique matches “{q}”.</p> : null}
+      {!tacticsShown.length ? <p className="py-6 text-center text-xs text-sd-sec-mid">No technique matches the current filter{q ? ` “${q}”` : ''}.</p> : null}
 
       {/* v86: from reading the catalog to naming behavior */}
       <FrameworkDrill id="attack-map" />
@@ -608,6 +715,9 @@ function AttackTab() {
 function CompareTab() {
   return (
     <div className="space-y-4">
+      {/* interactive cross-framework scenario mapper */}
+      <CrossFrameworkMapper />
+
       {/* comparison table */}
       <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
         <div className="flex items-center gap-2">
@@ -980,6 +1090,9 @@ function PyramidTab() {
         </div>
       </div>
 
+      {/* interactive attacker retool simulator */}
+      <PyramidRetoolSimulator />
+
       {/* IOC trap */}
       <div className="rounded-lg border border-sd-sevcrit-btn/25 bg-sd-sevcrit-btn/5 p-4">
         <div className="flex items-center gap-2">
@@ -1153,7 +1266,7 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
         </div>
       ) : null}
       {id === 'cvss' ? (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
             {CVSS_BANDS.map((b) => (
               <div key={b.label} className="rounded border border-sd-line bg-sd-base/60 p-2 text-center">
@@ -1162,6 +1275,7 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
               </div>
             ))}
           </div>
+          <CvssPriorityCalculator />
           <Block title="Reading it like an analyst" items={CVSS_NOTES} tone="text-sd-cobalt-deep/90" />
         </div>
       ) : null}
@@ -1396,8 +1510,31 @@ const TAB_GUIDES: Record<FrameworkTabId, { how: string; example: string; remembe
 
 export function FrameworksView() {
   const [tab, setTab] = useState<FrameworkTabId>('chain')
+  const rawProgress = useSyncExternalStore(
+    subscribeFrameworksProgress,
+    readFrameworksProgressRaw,
+    () => '',
+  )
+  const progress = useMemo(() => parseFrameworksProgress(rawProgress), [rawProgress])
   const active = TABS.find((t) => t.id === tab)!
   const guide = TAB_GUIDES[tab]
+
+  const selectTab = (next: FrameworkTabId) => {
+    setTab(next)
+    if (progress.tabs.includes(next)) return
+    const updated: FrameworksProgress = { ...progress, tabs: [...progress.tabs, next] }
+    writeFrameworksProgress(updated)
+  }
+
+  const recordStage = (stageN: number) => {
+    if (progress.stages.includes(stageN)) return
+    const updated: FrameworksProgress = { ...progress, stages: [...progress.stages, stageN] }
+    writeFrameworksProgress(updated)
+  }
+
+  const resetProgress = () => {
+    writeFrameworksProgress(emptyFrameworksProgress())
+  }
 
   return (
     <div className="space-y-4">
@@ -1412,6 +1549,22 @@ export function FrameworksView() {
           </h1>
           <p className="mt-0.5 max-w-2xl text-xs text-sd-sec">{active.blurb}</p>
         </div>
+        <div className="flex items-center gap-1.5 rounded-full border border-sd-line bg-sd-surface/60 px-2.5 py-1 text-[10px]">
+          <span className="font-mono font-bold text-sd-cobalt-text">{progress.tabs.length}/{TABS.length}</span>
+          <span className="text-sd-sec">frameworks</span>
+          <span className="text-sd-sec-dim">·</span>
+          <span className="font-mono font-bold text-sd-mint-text">{progress.stages.length}/{KILL_CHAIN_STAGES.length}</span>
+          <span className="text-sd-sec">stages</span>
+          <button
+            type="button"
+            onClick={resetProgress}
+            title="Reset local Framework Library progress"
+            aria-label="Reset Framework Library progress"
+            className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-sd-sec-dim hover:bg-sd-base hover:text-sd-ink"
+          >
+            <RotateCcw className="h-2.5 w-2.5" />
+          </button>
+        </div>
       </div>
 
       {/* ONE unified framework selector (no duplicate rows) */}
@@ -1425,7 +1578,7 @@ export function FrameworksView() {
               type="button"
               role="tab"
               aria-selected={isCur}
-              onClick={() => setTab(t.id)}
+              onClick={() => selectTab(t.id)}
               className={cn(
                 'flex flex-col items-start rounded-lg border px-3 py-2.5 text-left transition-all',
                 isCur
@@ -1459,7 +1612,7 @@ export function FrameworksView() {
         </div>
       </div>
 
-      {tab === 'chain' ? <KillChainTab /> : tab === 'attack' ? <AttackTab /> : tab === 'diamond' ? <DiamondTab /> : tab === 'pyramid' ? <PyramidTab /> : tab === 'toolkit' ? <ToolkitTab /> : <CompareTab />}
+      {tab === 'chain' ? <KillChainTab onStageVisit={recordStage} /> : tab === 'attack' ? <AttackTab /> : tab === 'diamond' ? <DiamondTab /> : tab === 'pyramid' ? <PyramidTab /> : tab === 'toolkit' ? <ToolkitTab /> : <CompareTab />}
 
       {/* footer note */}
       <p className="pb-2 text-center text-[9px] leading-snug text-sd-sec-dim">
