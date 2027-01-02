@@ -19,6 +19,7 @@
 
 import type { TrainingSelection } from './training/types'
 import { UPGRADE_MODULES } from './academy-upgrade'
+import { DEPTH_MODULES } from './academy-depth'
 
 export interface AcademyModule {
   /** also the module-assessment (rewind-quiz) id, e.g. 'soc101-m1' */
@@ -827,6 +828,17 @@ for (const [code, mod] of Object.entries(UPGRADE_MODULES)) {
     // v93: the upgrade-authored modules carry a milestone label too —
     // derived from the module title when the payload did not set one.
     tx.modules = [...tx.modules, { ...mod, milestone: mod.milestone ?? `Completes ${mod.title.toLowerCase()} — ready for shift use` }]
+  }
+}
+
+// Batch B: content-depth modules append after upgrade modules, matching
+// depth lessons appended at the end of each track (order invariant).
+for (const [code, mods] of Object.entries(DEPTH_MODULES)) {
+  const tx = ACADEMY_MODULES[code]
+  if (tx) {
+    for (const mod of mods) {
+      if (!tx.modules.some((m) => m.id === mod.id)) tx.modules = [...tx.modules, mod]
+    }
   }
 }
 
