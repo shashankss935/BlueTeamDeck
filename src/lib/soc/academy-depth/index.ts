@@ -16,14 +16,18 @@ import { DEPTH_SOC301_LESSONS } from './soc-301'
 import { DEPTH_NET401_LESSONS } from './net-401'
 import { DEPTH_CLOUD401_LESSONS } from './cloud-401'
 import { DEPTH_CTI401_LESSONS } from './cti-401'
+import {
+  DEPTH2_CLOUD401_LESSONS, DEPTH2_CTI401_LESSONS, DEPTH2_DET401_LESSONS, DEPTH2_SOC301_LESSONS,
+} from './depth2'
 
 export const DEPTH_LESSONS: Record<string, TrackLesson[]> = {
   'SOC-101': DEPTH_SOC101_LESSONS,
   'SOC-201': DEPTH_SOC201_LESSONS,
-  'SOC-301': DEPTH_SOC301_LESSONS,
+  'SOC-301': [...DEPTH_SOC301_LESSONS, ...DEPTH2_SOC301_LESSONS],
   'NET-401': DEPTH_NET401_LESSONS,
-  'CLOUD-401': DEPTH_CLOUD401_LESSONS,
-  'CTI-401': DEPTH_CTI401_LESSONS,
+  'CLOUD-401': [...DEPTH_CLOUD401_LESSONS, ...DEPTH2_CLOUD401_LESSONS],
+  'DET-401': DEPTH2_DET401_LESSONS,
+  'CTI-401': [...DEPTH_CTI401_LESSONS, ...DEPTH2_CTI401_LESSONS],
 }
 
 export const DEPTH_LESSON_IDS: string[] = Object.values(DEPTH_LESSONS).flatMap((ls) => ls.map((l) => l.id))
@@ -255,7 +259,113 @@ const DEPTH_MODULE_LIST: Array<{ track: string; module: AcademyModule }> = [
    "labTitle": "Build the MISP event and OpenCTI graph for one campaign",
    "milestone": "Completes cti product labs: misp and opencti \u2014 ready for shift use"
   }
+ },
+{
+ "track": "SOC-301",
+ "module": {
+  "id": "soc301-m17",
+  "title": "Hunt, Ransomware and Linux DFIR Depth",
+  "blurb": "Engineer a hunt, timeline ransomware, enumerate Linux persistence.",
+  "lessonIds": [
+   "d301-07",
+   "d301-08",
+   "d301-09"
+  ],
+  "lab": {
+   "level": "L3",
+   "mode": "hunt",
+   "categories": [
+    "malware"
+   ],
+   "difficulty": "advanced",
+   "length": "extended",
+   "skills": [],
+   "pathId": "academy-lab:soc301-m17"
+  },
+  "labTitle": "Engineer a hunt, timeline ransomware, enumerate Linux persistence",
+  "milestone": "Completes hunt, ransomware and linux dfir depth \u2014 ready for shift use"
  }
+},
+{
+ "track": "CLOUD-401",
+ "module": {
+  "id": "cloud401-m12",
+  "title": "Identity, AWS and Container IR Depth",
+  "blurb": "Revoke replayed sessions, sweep IAM persistence, contain container escape.",
+  "lessonIds": [
+   "dcloud-07",
+   "dcloud-08",
+   "dcloud-09"
+  ],
+  "lab": {
+   "level": "L3",
+   "mode": "independent",
+   "categories": [
+    "cloud",
+    "auth-anomalies"
+   ],
+   "difficulty": "advanced",
+   "length": "extended",
+   "skills": [],
+   "pathId": "academy-lab:cloud401-m12"
+  },
+  "labTitle": "Revoke replayed sessions, sweep IAM persistence, contain container escape",
+  "milestone": "Completes identity, aws and container ir depth \u2014 ready for shift use"
+ }
+},
+{
+ "track": "DET-401",
+ "module": {
+  "id": "det401-m10",
+  "title": "Detection Engineering Depth: Code, Telemetry, Efficacy",
+  "blurb": "Ship tested detections with telemetry and efficacy evidence.",
+  "lessonIds": [
+   "ddet-01",
+   "ddet-02",
+   "ddet-03"
+  ],
+  "lab": {
+   "level": "L3",
+   "mode": "independent",
+   "categories": [
+    "malware"
+   ],
+   "difficulty": "advanced",
+   "length": "extended",
+   "skills": [],
+   "pathId": "academy-lab:det401-m10"
+  },
+  "labTitle": "Ship tested detections with telemetry and efficacy evidence",
+  "milestone": "Completes detection engineering depth \u2014 ready for shift use"
+ }
+},
+{
+ "track": "CTI-401",
+ "module": {
+  "id": "cti401-m11",
+  "title": "Analysis, Pivoting and Ecosystem Depth",
+  "blurb": "Run ACH, pivot infrastructure, translate ecosystem intel to controls.",
+  "lessonIds": [
+   "dcti-03",
+   "dcti-04",
+   "dcti-05"
+  ],
+  "lab": {
+   "level": "L2",
+   "mode": "independent",
+   "categories": [
+    "phishing",
+    "malware"
+   ],
+   "difficulty": "advanced",
+   "length": "standard",
+   "skills": [],
+   "pathId": "academy-lab:cti401-m11"
+  },
+  "labTitle": "Run ACH, pivot infrastructure, translate ecosystem intel to controls",
+  "milestone": "Completes analysis, pivoting and ecosystem depth \u2014 ready for shift use"
+ }
+}
 ]
 
 /** New navigator modules keyed by track — consumed by academy-modules. */

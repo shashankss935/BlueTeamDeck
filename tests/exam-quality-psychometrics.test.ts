@@ -173,7 +173,7 @@ describe('exam quality & psychometric regression gate', () => {
     }
   })
 
-  test('all 202 academy lessons across 7 tracks carry 100% Academy 5.0/6.0 study dimensions', () => {
+  test('all 214 academy lessons across 7 tracks carry 100% Academy 5.0/6.0 study dimensions', () => {
     expect(ACADEMY_TRACKS.length).toBe(7)
     let total = 0
     for (const track of ACADEMY_TRACKS) {
@@ -191,7 +191,7 @@ describe('exam quality & psychometric regression gate', () => {
         expect(lesson.takeaway?.length).toBeGreaterThan(20)
       }
     }
-    expect(total).toBe(202)
+    expect(total).toBe(214)
   })
 
   test('all 7 market cert benchmarks and 70 SC-200 / CySA+ V4 exam upgrades are wired cleanly', () => {

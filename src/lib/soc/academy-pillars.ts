@@ -14,7 +14,7 @@
 // "Don't just learn security tools — learn to investigate like
 //  a SOC analyst."
 //
-// This module maps the EXISTING 174-lesson curriculum onto those
+// This module maps the full Academy curriculum onto those
 // pillars (no lesson content is added or moved — the catalogue
 // already teaches all three; the framework makes it visible and
 // measurable). Each module belongs to exactly ONE pillar; the
@@ -188,6 +188,11 @@ const MODULE_PILLAR: Record<string, PillarId> = {
   'cloud401-m11': 'log-analysis', // SC-200 Track: Sentinel and Defender Operations
   'net401-m16': 'log-analysis', // PCAP Depth: Reconstruction, Tunnelling and Exfiltration
   'cti401-m10': 'alert-investigation', // CTI Product Labs: MISP and OpenCTI
+  // Batch D depth-2 modules
+  'soc301-m17': 'alert-investigation', // Hunt, Ransomware and Linux DFIR Depth
+  'cloud401-m12': 'alert-investigation', // Identity, AWS and Container IR Depth
+  'det401-m10': 'log-analysis', // Detection Engineering Depth: Code, Telemetry, Efficacy
+  'cti401-m11': 'alert-investigation', // Analysis, Pivoting and Ecosystem Depth
 }
 
 /** pillar of a module. Unknown ids default to pillar 3 (investigation is

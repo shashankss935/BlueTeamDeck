@@ -224,6 +224,134 @@ function dfirRows(): LabRow[] {
   ]
 }
 
+
+function emailRows(): LabRow[] {
+  const rows: LabRow[] = []
+  for (let i = 0; i < 18; i++) {
+    rows.push({
+      _time: `2027-01-02T07:${String(i * 2).padStart(2, '0')}:00Z`, index: 'email', sourcetype: 'email:gateway',
+      user: ['j.okafor', 't.haddad', 's.nguyen'][i % 3], sender: 'news@docs.example.org',
+      sender_domain: 'docs.example.org', subject: 'Weekly policy digest', auth_dmarc: 'pass',
+      attachment: 'none', url_domain: 'docs.example.org', action: 'delivered',
+    })
+  }
+  const targets: Array<[string, string]> = [
+    ['a.rahman', 'clicked'], ['m.petrova', 'clicked'], ['j.okafor', 'reported'],
+    ['s.nguyen', 'delivered'], ['t.haddad', 'reported'], ['k.diallo', 'delivered'],
+  ]
+  targets.forEach(([user, action], i) => rows.push({
+    _time: `2027-01-02T08:0${i}:00Z`, index: 'email', sourcetype: 'email:gateway',
+    user, sender: 'payroll@payroll-verify.example', sender_domain: 'payroll-verify.example',
+    subject: 'Urgent: verify payroll bank details', auth_dmarc: 'pass-lookalike',
+    attachment: 'none', url_domain: 'payroll-verify.example', action,
+  }))
+  return rows
+}
+
+function vulnRows(): LabRow[] {
+  const mk = (host: string, cve: string, cvss: number, epss: number, kev: string, exposure: string, criticality: string, age: number, service: string): LabRow => ({
+    _time: '2027-01-02T06:00:00Z', index: 'vuln', sourcetype: 'vuln:scan',
+    host, cve, cvss, epss, kev, exposure, asset_criticality: criticality, patch_age_days: age, service,
+  })
+  return [
+    mk('VPN-GW-01', 'CVE-2027-1001', 9.1, 0.92, 'yes', 'internet', 'critical', 21, 'ssl-vpn'),
+    mk('WS-FIN-014', 'CVE-2027-1002', 7.5, 0.41, 'no', 'internal', 'high', 9, 'browser'),
+    mk('SRV-DB-02', 'CVE-2027-1003', 8.8, 0.63, 'yes', 'internal', 'critical', 14, 'database'),
+    mk('WS-HR-022', 'CVE-2027-1004', 5.3, 0.05, 'no', 'internal', 'medium', 30, 'office'),
+    mk('MAIL-01', 'CVE-2027-1005', 9.8, 0.88, 'yes', 'internet', 'high', 6, 'smtp'),
+    mk('WS-ENG-031', 'CVE-2027-1006', 6.1, 0.12, 'no', 'internal', 'medium', 12, 'ide'),
+    mk('BACKUP-01', 'CVE-2027-1007', 7.2, 0.35, 'no', 'internal', 'critical', 18, 'backup-agent'),
+    mk('WS-OPS-007', 'CVE-2027-1008', 4.0, 0.02, 'no', 'internal', 'low', 45, 'media-player'),
+  ]
+}
+
+function cloudRows(): LabRow[] {
+  const mk = (t: string, caller: string, op: string, rg: string, ip: string, status = 'Succeeded'): LabRow => ({
+    TimeGenerated: t, Caller: caller, OperationName: op, ResourceGroup: rg, IpAddress: ip, Status: status,
+    Subscription: 'prod-sub-01',
+  })
+  return [
+    mk('2027-01-02T07:10:00Z', 'ops.lead@example.com', 'Microsoft.Compute/virtualMachines/read', 'rg-prod', '10.20.4.10'),
+    mk('2027-01-02T07:25:00Z', 'ops.lead@example.com', 'Microsoft.Storage/storageAccounts/read', 'rg-prod', '10.20.4.10'),
+    mk('2027-01-02T08:31:00Z', 'cloud.admin@example.com', 'Microsoft.Authorization/roleAssignments/write', 'rg-prod', '203.0.113.201'),
+    mk('2027-01-02T08:34:00Z', 'cloud.admin@example.com', 'Microsoft.Storage/storageAccounts/listKeys/action', 'rg-data', '203.0.113.201'),
+    mk('2027-01-02T08:37:00Z', 'cloud.admin@example.com', 'Microsoft.Network/networkSecurityGroups/securityRules/write', 'rg-prod', '203.0.113.201'),
+    mk('2027-01-02T08:39:00Z', 'cloud.admin@example.com', 'Microsoft.Insights/diagnosticSettings/delete', 'rg-prod', '203.0.113.201'),
+    mk('2027-01-02T08:52:00Z', 'svc-deploy@example.com', 'Microsoft.ContainerService/managedClusters/read', 'rg-prod', '10.20.4.20'),
+    mk('2027-01-02T09:05:00Z', 'ops.lead@example.com', 'Microsoft.KeyVault/vaults/read', 'rg-prod', '10.20.4.10'),
+  ]
+}
+
+function mailboxRows(): LabRow[] {
+  const mk = (t: string, user: string, op: string, ip: string, params: string): LabRow => ({
+    TimeGenerated: t, UserId: user, Operation: op, Workload: 'Exchange', ClientIP: ip, ResultStatus: 'Succeeded', Parameters: params,
+  })
+  return [
+    mk('2027-01-02T08:15:00Z', 'j.okafor@example.com', 'MailItemsAccessed', '10.20.5.44', 'folder=Inbox'),
+    mk('2027-01-02T08:26:00Z', 'm.petrova@example.com', 'New-InboxRule', '203.0.113.201', 'rule=RSS forwardTo=collector@external.example deleteAfterForward=true'),
+    mk('2027-01-02T08:27:00Z', 'm.petrova@example.com', 'Set-Mailbox', '203.0.113.201', 'forwardingSmtpAddress=collector@external.example'),
+    mk('2027-01-02T08:40:00Z', 'a.rahman@example.com', 'Send', '10.20.4.31', 'subject=Invoice query'),
+    mk('2027-01-02T09:02:00Z', 's.nguyen@example.com', 'MailItemsAccessed', '10.20.4.60', 'folder=SentItems'),
+  ]
+}
+
+function identityRows(): LabRow[] {
+  const mk = (t: string, upn: string, type: string, level: string, ip: string, country: string): LabRow => ({
+    TimeGenerated: t, UserPrincipalName: upn, RiskEventType: type, RiskLevel: level,
+    IpAddress: ip, Country: country, DetectionTimingType: 'realtime',
+  })
+  return [
+    mk('2027-01-02T07:50:00Z', 'j.okafor@example.com', 'unfamiliarFeatures', 'low', '198.51.100.24', 'GB'),
+    mk('2027-01-02T08:12:00Z', 'm.petrova@example.com', 'anonymizedIPAddress', 'high', '203.0.113.201', 'BR'),
+    mk('2027-01-02T08:13:00Z', 'm.petrova@example.com', 'unfamiliarFeatures', 'high', '203.0.113.201', 'BR'),
+    mk('2027-01-02T08:20:00Z', 'm.petrova@example.com', 'tokenIssuerAnomaly', 'medium', '203.0.113.201', 'BR'),
+    mk('2027-01-02T09:10:00Z', 't.haddad@example.com', 'unfamiliarFeatures', 'low', '198.51.100.90', 'AE'),
+  ]
+}
+
+function flowRows(): LabRow[] {
+  const rows: LabRow[] = []
+  for (let i = 0; i < 16; i++) {
+    rows.push({
+      _time: `2027-01-02T09:${String(i * 3).padStart(2, '0')}:00Z`, index: 'flow', sourcetype: 'flow:netflow',
+      src_ip: '10.20.4.44', dst_ip: '203.0.113.80', dst_port: 443,
+      bytes_out: 4000 + ((i * 977) % 9000), bytes_in: 30000 + ((i * 331) % 20000),
+      packets: 40 + (i % 9), duration_sec: 12 + (i % 20), app: 'https',
+    })
+  }
+  // Beacon: small, regular, single destination.
+  for (let i = 0; i < 12; i++) {
+    rows.push({
+      _time: `2027-01-02T09:${String(i * 5).padStart(2, '0')}:00Z`, index: 'flow', sourcetype: 'flow:netflow',
+      src_ip: '10.20.4.31', dst_ip: '198.51.100.77', dst_port: 443,
+      bytes_out: 380 + (i % 3) * 12, bytes_in: 512, packets: 6, duration_sec: 2, app: 'https',
+    })
+  }
+  rows.push(
+    { _time: '2027-01-02T09:40:00Z', index: 'flow', sourcetype: 'flow:netflow', src_ip: '10.20.4.60', dst_ip: '203.0.113.90', dst_port: 443, bytes_out: 8400000, bytes_in: 120000, packets: 6200, duration_sec: 540, app: 'https-backup' },
+    { _time: '2027-01-02T09:45:00Z', index: 'flow', sourcetype: 'flow:netflow', src_ip: '10.20.4.60', dst_ip: '203.0.113.90', dst_port: 443, bytes_out: 7900000, bytes_in: 110000, packets: 5900, duration_sec: 510, app: 'https-backup' },
+    { _time: '2027-01-02T09:50:00Z', index: 'flow', sourcetype: 'flow:netflow', src_ip: '10.20.4.31', dst_ip: '198.51.100.53', dst_port: 53, bytes_out: 94000, bytes_in: 21000, packets: 220, duration_sec: 300, app: 'dns-external' },
+  )
+  return rows
+}
+
+function ctiRows(): LabRow[] {
+  const mk = (indicator: string, type: string, confidence: number, first: string, last: string, source: string, tlp: string, expires: number): LabRow => ({
+    _time: '2027-01-02T06:30:00Z', index: 'cti', sourcetype: 'cti:feed',
+    indicator, type, confidence, first_seen: first, last_seen: last, source, tlp, expires_days: expires,
+  })
+  return [
+    mk('198.51.100.77', 'ip', 92, '2027-01-01', '2027-01-02', 'internal-case', 'TLP:AMBER', 12),
+    mk('tunnel.example.net', 'domain', 90, '2027-01-01', '2027-01-02', 'internal-case', 'TLP:AMBER', 28),
+    mk('payroll-verify.example', 'domain', 85, '2027-01-02', '2027-01-02', 'email-gateway', 'TLP:GREEN', 30),
+    mk('203.0.113.201', 'ip', 88, '2027-01-02', '2027-01-02', 'identity-risk', 'TLP:AMBER', 10),
+    mk('192.0.2.200', 'ip', 40, '2026-11-01', '2026-11-20', 'partner-feed', 'TLP:GREEN', -25),
+    mk('old-c2.example.net', 'domain', 55, '2026-10-01', '2026-11-01', 'partner-feed', 'TLP:GREEN', -40),
+    mk('9f2ca41b0000000000000000000000000000000000000000000000000000beef', 'hash', 95, '2027-01-01', '2027-01-02', 'malware-lab', 'TLP:AMBER', 365),
+    mk('198.51.100.99', 'ip', 30, '2026-12-01', '2026-12-05', 'partner-feed', 'TLP:CLEAR', -10),
+  ]
+}
+
 export const LAB_DATASETS: Record<string, LabDataset> = {
   auth: { id: 'auth', label: 'Authentication events (simulated)', table: 'auth', rows: authRows() },
   proxy: { id: 'proxy', label: 'Web proxy access (simulated)', table: 'proxy', rows: proxyRows() },
@@ -232,6 +360,13 @@ export const LAB_DATASETS: Record<string, LabDataset> = {
   packets: { id: 'packets', label: 'Packet capture summary (simulated)', table: 'packets', rows: packetRows() },
   files: { id: 'files', label: 'Recovered files for content rules (simulated)', table: 'files', rows: fileRows() },
   dfir: { id: 'dfir', label: 'DFIR artifact collection (simulated)', table: 'artifacts', rows: dfirRows() },
+  email: { id: 'email', label: 'Email gateway events (simulated)', table: 'email', rows: emailRows() },
+  vuln: { id: 'vuln', label: 'Vulnerability scan findings (simulated)', table: 'vuln', rows: vulnRows() },
+  cloud: { id: 'cloud', label: 'Cloud control-plane audit (simulated)', table: 'AzureActivity', rows: cloudRows() },
+  mailbox: { id: 'mailbox', label: 'Mailbox audit log (simulated)', table: 'OfficeActivity', rows: mailboxRows() },
+  identity: { id: 'identity', label: 'Identity risk events (simulated)', table: 'IdentityRiskEvents', rows: identityRows() },
+  flow: { id: 'flow', label: 'Network flow records (simulated)', table: 'flow', rows: flowRows() },
+  cti: { id: 'cti', label: 'Threat-intel indicator feed (simulated)', table: 'cti', rows: ctiRows() },
 }
 
 // ------------------------------------------------------------------
@@ -599,6 +734,46 @@ export const VM_FILES: VmFile[] = [
     content: [
       'Download invoice.docm from http://198.51.100.77/invoice.docm at 2027-01-02 09:01',
       'Visit https://docs.example.org/policy at 2027-01-02 08:40',
+    ].join('\n') + '\n',
+  },
+
+  {
+    path: '/cases/email-headers.txt',
+    content: [
+      'Return-Path: <bounce@payroll-verify.example>',
+      'From: Payroll Team <payroll@payroll-verify.example>',
+      'Reply-To: helpdesk@payroll-verify.example',
+      'Subject: Urgent: verify payroll bank details',
+      'Authentication-Results: spf=pass (lookalike domain) dkim=none dmarc=fail (alignment: From domain is not corp.example)',
+      'X-Gateway: delivered (lookalike-domain rule not yet tuned)',
+      'URL in body: https://payroll-verify.example/verify',
+    ].join('\n') + '\n',
+  },
+  {
+    path: '/cases/cloud-audit.txt',
+    content: [
+      '08:31 caller=cloud.admin@example.com ip=203.0.113.201 op=Microsoft.Authorization/roleAssignments/write target=ext-contractor role=Owner',
+      '08:34 caller=cloud.admin@example.com ip=203.0.113.201 op=Microsoft.Storage/storageAccounts/listKeys/action rg=rg-data',
+      '08:37 caller=cloud.admin@example.com ip=203.0.113.201 op=Microsoft.Network/networkSecurityGroups/securityRules/write rule=allow-rdp-3389 source=0.0.0.0/0',
+      '08:39 caller=cloud.admin@example.com ip=203.0.113.201 op=Microsoft.Insights/diagnosticSettings/delete (logging removed)',
+    ].join('\n') + '\n',
+  },
+  {
+    path: '/cases/cti-feed.txt',
+    content: [
+      'feed=partner-aggregator provenance=unknown (no source report attached)',
+      'tlp=missing confidence=95 (unexplained) expires=missing',
+      'indicator=192.0.2.200 type=ip first_seen=2026-11-01',
+      'note=victim hostname WS-FIN-014 included in free text (sanitise before sharing)',
+      'internal-case indicators carry TLP:AMBER, confidence and expiry by type',
+    ].join('\n') + '\n',
+  },
+  {
+    path: '/cases/artifacts/usb-lnk.txt',
+    content: [
+      'USBSTOR Disk&Ven_SanDisk first connected 2026-12-18 user=j.okafor (predates intrusion)',
+      'LNK C:\\Users\\a.rahman\\AppData\\Roaming\\Microsoft\\Windows\\Recent\\invoice.lnk target=C:\\Users\\a.rahman\\Downloads\\invoice.docm',
+      'RecentDocs invoice.docm opened 2027-01-02 09:02 user=a.rahman',
     ].join('\n') + '\n',
   },
   { path: '/cases/iocs.txt', content: '198.51.100.77\n203.0.113.77\ntunnel.example.net\nupd.dll\ninvoice.docm\n' },

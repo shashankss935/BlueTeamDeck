@@ -1,7 +1,7 @@
 // ============================================================
 // Academy v93 — complete curriculum & learning-level upgrade
 // Covers the acceptance criteria of the 2026 upgrade spec:
-//   1. Curriculum: 7 paths intact, 202 unique lessons, M0 shared
+//   1. Curriculum: 7 paths intact, 214 unique lessons, M0 shared
 //      once, SOC-101 = 36 in the agreed M0→M15 order, CIA at M6
 //   2. Catalog metadata: the two previously-incomplete titles,
 //      CTI-401 code consistency, honest durations
@@ -38,8 +38,8 @@ describe('v93 §13: curriculum', () => {
     expect(codes).toEqual(['SOC-101', 'SOC-201', 'SOC-301', 'NET-401', 'CLOUD-401', 'DET-401', 'CTI-401'])
   })
 
-  test('202 unique lessons (167 current + 8 M0 on-ramp + 27 depth), no duplicates, no level copies', () => {
-    expect(TOTAL_LESSONS).toBe(202)
+  test('214 unique lessons (167 current + 8 M0 on-ramp + 39 depth), no duplicates, no level copies', () => {
+    expect(TOTAL_LESSONS).toBe(214)
     const all = ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => l.id))
     expect(new Set(all).size).toBe(all.length)
     // one canonical lesson per id: no id appears in two tracks

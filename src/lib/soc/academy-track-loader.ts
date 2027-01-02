@@ -115,10 +115,11 @@ export async function loadAcademyTrack(code: string): Promise<AcademyTrack | nul
   const DEPTH_LOADERS: Record<string, () => Promise<{ lessons: AcademyTrack['lessons'] }>> = {
     'SOC-101': async () => ({ lessons: (await import('./academy-depth/soc-101')).DEPTH_SOC101_LESSONS }),
     'SOC-201': async () => ({ lessons: (await import('./academy-depth/soc-201')).DEPTH_SOC201_LESSONS }),
-    'SOC-301': async () => ({ lessons: (await import('./academy-depth/soc-301')).DEPTH_SOC301_LESSONS }),
+    'SOC-301': async () => ({ lessons: [...(await import('./academy-depth/soc-301')).DEPTH_SOC301_LESSONS, ...(await import('./academy-depth/depth2')).DEPTH2_SOC301_LESSONS] }),
     'NET-401': async () => ({ lessons: (await import('./academy-depth/net-401')).DEPTH_NET401_LESSONS }),
-    'CLOUD-401': async () => ({ lessons: (await import('./academy-depth/cloud-401')).DEPTH_CLOUD401_LESSONS }),
-    'CTI-401': async () => ({ lessons: (await import('./academy-depth/cti-401')).DEPTH_CTI401_LESSONS }),
+    'CLOUD-401': async () => ({ lessons: [...(await import('./academy-depth/cloud-401')).DEPTH_CLOUD401_LESSONS, ...(await import('./academy-depth/depth2')).DEPTH2_CLOUD401_LESSONS] }),
+    'DET-401': async () => ({ lessons: (await import('./academy-depth/depth2')).DEPTH2_DET401_LESSONS }),
+    'CTI-401': async () => ({ lessons: [...(await import('./academy-depth/cti-401')).DEPTH_CTI401_LESSONS, ...(await import('./academy-depth/depth2')).DEPTH2_CTI401_LESSONS] }),
   }
   const p = Promise.all([loader(), DEPTH_LOADERS[code]?.() ?? Promise.resolve({ lessons: [] })])
     .then(([{ track, enrich, upgrade, late }, depth]) => {

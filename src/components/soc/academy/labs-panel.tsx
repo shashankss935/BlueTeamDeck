@@ -16,6 +16,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { ACADEMY_CAPSTONES, ACADEMY_LABS, LAB_TOTALS, SYLLABUS, type AcademyCapstone, type AcademyLab } from '@/lib/soc/academy-labs/catalog'
 import { LAB_DATASETS, runLabTool, runShell, type RunResult, type VmState } from '@/lib/soc/academy-labs/engine'
+import { ARTIFACT_PACKS, type ArtifactPack } from '@/lib/soc/academy-artifact-packs'
 import { Panel } from '../bits'
 import {
   Award, CheckCircle2, ChevronLeft, Clock, FlaskConical, Lightbulb,
@@ -31,6 +32,9 @@ interface GradeResponse {
   feedback: string
   feedbackSource: string
   guideOff?: boolean
+  integrity?: { words: number; uniqueRatio: number; semanticRatio: number; stuffing: boolean; reasons: string[] }
+  certGate?: { trackCode: string; timedMinutes: number; elapsedSec: number | null; withinWindow: boolean }
+  aiJudge?: { adjustment: number; source: string; verdict: string }
 }
 
 const BEST_KEY = 'btd-academy-labs-best'
@@ -93,6 +97,14 @@ function GradeBlock({ grade }: { grade: GradeResponse }) {
           </li>
         ))}
       </ul>
+      {grade.integrity ? (
+        <p className="text-[11.5px] text-sd-sec-mid">
+          Integrity: {grade.integrity.words} words · unique-word ratio {grade.integrity.uniqueRatio} · semantic backing {Math.round(grade.integrity.semanticRatio * 100)}%
+          {grade.integrity.stuffing ? ` · keyword-stuffing flagged (${grade.integrity.reasons.join('; ')})` : ' · no stuffing flagged'}
+          {grade.certGate ? ` · timed ${grade.certGate.trackCode} gate (${grade.certGate.withinWindow ? 'inside' : 'outside'} the ${grade.certGate.timedMinutes}-minute window)` : ''}
+          {grade.aiJudge ? ` · AI semantic judge ${grade.aiJudge.adjustment >= 0 ? '+' : ''}${grade.aiJudge.adjustment}` : ''}
+        </p>
+      ) : null}
       <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-sd-sec">{grade.feedback}</p>
     </div>
   )
@@ -241,17 +253,106 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
   )
 }
 
+function ArtifactPackRunner({ pack, guideMode, onBack }: { pack: ArtifactPack; guideMode: string; onBack: () => void }) {
+  const [filePath, setFilePath] = useState(pack.vm.files[0]?.path ?? '')
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const [grade, setGrade] = useState<GradeResponse | null>(null)
+  const [busy, setBusy] = useState(false)
+  const file = pack.vm.files.find((f) => f.path === filePath) ?? pack.vm.files[0]
+  const submit = async () => {
+    setBusy(true)
+    try {
+      const g = await postLabs({ action: 'grade-artifact-pack', packId: pack.id, answers }, guideMode)
+      setGrade(g)
+      if (g.ok) saveBest(pack.id, g.score)
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className="space-y-4">
+      <button onClick={onBack} className="flex items-center gap-1 text-[12px] font-semibold text-sd-cobalt-text">
+        <ChevronLeft className="h-4 w-4" /> All labs &amp; capstones
+      </button>
+      <Panel title={`${pack.title} · artifact pack`}>
+        <div className="space-y-3">
+          <p className="text-[11.5px] text-sd-sec-mid">{pack.trackCode} · {pack.vm.imageLabel} · tools: {pack.vm.tools.join(', ')} · simulated evidence</p>
+          <p className="flex items-start gap-2 rounded-lg border border-sd-line bg-sd-base/60 px-3 py-2 text-[12px] text-sd-sec">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            Guide is OFF on graded artifact packs: no hints, no suggested commands, no AI coaching. Examine the VM files yourself; you get the score and per-task debrief after submitting.
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {pack.vm.files.map((f) => (
+              <button key={f.path} onClick={() => setFilePath(f.path)}
+                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11.5px] font-semibold ${f.path === file?.path ? 'border-sd-cobalt/60 text-sd-ink' : 'border-sd-line text-sd-sec'}`}>
+                {f.path}
+              </button>
+            ))}
+          </div>
+          {file ? (
+            <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-sd-base p-3 font-mono text-[12px] leading-relaxed text-sd-ink-2">{file.content}</pre>
+          ) : null}
+        </div>
+      </Panel>
+      <Panel title="Graded tasks">
+        <div className="space-y-3">
+          {pack.tasks.map((task, i) => (
+            <label key={task.id} className="block">
+              <span className="mb-1 block text-[12.5px] font-medium text-sd-ink-2">Task {i + 1} ({task.points} pts) — {task.prompt}</span>
+              <input
+                value={answers[task.id] ?? ''} onChange={(e) => setAnswers((a) => ({ ...a, [task.id]: e.target.value }))}
+                aria-label={`Answer for task ${i + 1}`} placeholder="Your answer"
+                className="w-full rounded-lg border border-sd-line bg-sd-surface px-3 py-2 font-mono text-[12.5px] text-sd-ink outline-none focus:border-sd-cobalt/60"
+              />
+            </label>
+          ))}
+          <button onClick={() => void submit()} disabled={busy}
+            className="flex items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-4 py-2 text-[12.5px] font-semibold text-sd-on-cobalt disabled:opacity-50">
+            <Send className="h-4 w-4" /> {busy ? 'Grading…' : 'Submit pack for grading'}
+          </button>
+          {grade ? <GradeBlock grade={grade} /> : null}
+        </div>
+      </Panel>
+    </div>
+  )
+}
+
 function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: AcademyCapstone; guideOff: boolean; guideMode: string; onBack: () => void }) {
   const [report, setReport] = useState('')
   const [grade, setGrade] = useState<GradeResponse | null>(null)
   const [busy, setBusy] = useState(false)
+  const [certMode, setCertMode] = useState(false)
+  const [attemptToken, setAttemptToken] = useState<string | null>(null)
+  const [deadlineAt, setDeadlineAt] = useState<number | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const [attemptError, setAttemptError] = useState('')
   const words = useMemo(() => report.trim().split(/\s+/).filter(Boolean).length, [report])
+  useEffect(() => {
+    if (!deadlineAt) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [deadlineAt])
+  const remainingSec = deadlineAt ? Math.max(0, Math.round((deadlineAt - now) / 1000)) : null
+  const startTimed = async () => {
+    setBusy(true); setAttemptError('')
+    try {
+      const res = await fetch('/api/soc/academy/labs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-btd-guide-mode': 'off' },
+        body: JSON.stringify({ action: 'start-capstone', capstoneId: capstone.id }),
+      })
+      const data = (await res.json()) as { ok: boolean; attemptToken?: string; deadlineAt?: number; error?: string }
+      if (data.ok && data.attemptToken && data.deadlineAt) {
+        setAttemptToken(data.attemptToken); setDeadlineAt(data.deadlineAt); setCertMode(true); setGrade(null)
+      } else setAttemptError(data.error ?? 'Could not start the timed attempt.')
+    } finally { setBusy(false) }
+  }
   const submit = async () => {
     setBusy(true)
     try {
       const g = await postLabs(
-        { action: 'grade-capstone', capstoneId: capstone.id, report, aiFeedback: !guideOff },
-        guideMode,
+        certMode
+          ? { action: 'grade-capstone', capstoneId: capstone.id, report, certGate: true, attemptToken: attemptToken ?? '' }
+          : { action: 'grade-capstone', capstoneId: capstone.id, report, aiFeedback: !guideOff },
+        certMode ? 'off' : guideMode,
       )
       setGrade(g)
       if (g.ok) saveBest(capstone.id, g.score)
@@ -264,7 +365,7 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
       </button>
       <Panel title={capstone.title}>
         <div className="space-y-3">
-          <p className="text-[11.5px] text-sd-sec-mid">{capstone.course} · {capstone.level} · ~{capstone.hours} hours · pass mark {capstone.passMark}/100 · simulated evidence</p>
+          <p className="text-[11.5px] text-sd-sec-mid">{capstone.course} · {capstone.level} · ~{capstone.hours} hours practice · timed gate {capstone.timedMinutes} minutes · pass mark {capstone.passMark}/100 · simulated evidence</p>
           <p className="text-[13px] leading-relaxed text-sd-ink-2">{capstone.brief}</p>
           <div className="grid gap-3 md:grid-cols-2">
             <div>
@@ -288,7 +389,26 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
               ))}
             </ul>
           </div>
-          {guideOff ? (
+          <div className="rounded-lg border border-sd-line bg-sd-base/60 px-3 py-3">
+            <p className="text-[12.5px] font-semibold text-sd-ink">Certification gate — timed practical</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-sd-sec">
+              Passing this capstone in a timed, Guide-OFF attempt ({capstone.timedMinutes} minutes, minimum 300 words,
+              semantic rubric grading with keyword-stuffing detection) satisfies the {capstone.trackCode} course capstone
+              requirement for certification. Practice submissions below do not count toward the gate.
+            </p>
+            {certMode && remainingSec !== null ? (
+              <p className="mt-2 font-mono text-[13px] font-bold text-sd-ink">
+                Timed attempt running — {Math.floor(remainingSec / 60)}:{String(remainingSec % 60).padStart(2, '0')} remaining · Guide OFF
+              </p>
+            ) : (
+              <button onClick={() => void startTimed()} disabled={busy}
+                className="mt-2 flex items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-3 py-2 text-[12px] font-semibold text-sd-on-cobalt disabled:opacity-50">
+                <Clock className="h-4 w-4" /> Start timed certification attempt
+              </button>
+            )}
+            {attemptError ? <p className="mt-2 text-[12px] text-sd-sec">{attemptError}</p> : null}
+          </div>
+          {guideOff && !certMode ? (
             <p className="flex items-start gap-2 rounded-lg border border-sd-line bg-sd-base/60 px-3 py-2 text-[12px] text-sd-sec">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
               Guide is OFF: no AI coaching on this capstone. Rubric scoring and the check debrief still run after you submit.
@@ -296,7 +416,7 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
           ) : null}
         </div>
       </Panel>
-      <Panel title="Your report">
+      <Panel title={certMode ? 'Your timed certification report' : 'Your report (practice)'}>
         <textarea
           value={report} onChange={(e) => setReport(e.target.value)} rows={16}
           aria-label="Capstone report"
@@ -308,9 +428,9 @@ function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: A
             onClick={() => void submit()} disabled={busy}
             className="flex items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-4 py-2 text-[12.5px] font-semibold text-sd-on-cobalt disabled:opacity-50"
           >
-            <Send className="h-4 w-4" /> {busy ? 'Grading…' : 'Submit report for grading'}
+            <Send className="h-4 w-4" /> {busy ? 'Grading…' : certMode ? 'Submit timed attempt for grading' : 'Submit report for grading'}
           </button>
-          <span className="text-[11.5px] text-sd-sec-mid">{words} words (minimum 150 for evidence scoring)</span>
+          <span className="text-[11.5px] text-sd-sec-mid">{words} words (minimum {certMode ? 300 : 150} for evidence scoring)</span>
         </div>
         {grade ? <div className="mt-4"><GradeBlock grade={grade} /></div> : null}
       </Panel>
@@ -323,10 +443,15 @@ export function AcademyLabsPanel() {
   const guideOff = guideMode === 'solo' || guideMode === 'review'
   const [labId, setLabId] = useState<string | null>(null)
   const [capstoneId, setCapstoneId] = useState<string | null>(null)
+  const [packId, setPackId] = useState<string | null>(null)
+  const [courseFilter, setCourseFilter] = useState('All courses')
+  const [labSearch, setLabSearch] = useState('')
   const [best, setBest] = useState<Record<string, number>>(() => (typeof window === 'undefined' ? {} : loadBest()))
 
   const lab = ACADEMY_LABS.find((l) => l.id === labId)
   if (lab) return <LabRunner lab={lab} guideOff={guideOff} guideMode={guideMode} onBack={() => { setLabId(null); setBest(loadBest()) }} />
+  const pack = ARTIFACT_PACKS.find((p) => p.id === packId)
+  if (pack) return <ArtifactPackRunner pack={pack} guideMode={guideMode} onBack={() => { setPackId(null); setBest(loadBest()) }} />
   const capstone = ACADEMY_CAPSTONES.find((c) => c.id === capstoneId)
   if (capstone) return <CapstoneRunner capstone={capstone} guideOff={guideOff} guideMode={guideMode} onBack={() => { setCapstoneId(null); setBest(loadBest()) }} />
 
@@ -337,8 +462,9 @@ export function AcademyLabsPanel() {
           <FlaskConical className="h-4.5 w-4.5 text-sd-cobalt-text" /> Labs &amp; Capstones — VM-like practice
         </h2>
         <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-sd-sec-mid">
-          {LAB_TOTALS.labs} executable labs ({Math.round(LAB_TOTALS.labMinutes / 60 * 10) / 10} hours) and {LAB_TOTALS.capstones} report-graded
-          capstones ({LAB_TOTALS.capstoneHours} hours) in a simulated lab VM: terminal, log and artifact datasets, Splunk SPL,
+          {LAB_TOTALS.labs} executable labs ({Math.round(LAB_TOTALS.labMinutes / 60 * 10) / 10} hours), {ARTIFACT_PACKS.length} graded
+          artifact packs (Guide OFF) and {LAB_TOTALS.capstones} timed practical capstones that gate certification
+          ({LAB_TOTALS.capstoneHours} hours practice) in a simulated lab VM: terminal, log and artifact datasets, Splunk SPL,
           KQL, Wireshark/tshark filters, Sigma, YARA and DFIR. Everything is simulated training data — no real host, network
           or SIEM is touched. {guideOff
             ? 'Guide is OFF: zero hints and zero AI coaching; grading debrief only after you submit.'
@@ -349,8 +475,17 @@ export function AcademyLabsPanel() {
 
       <div>
         <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-sd-ink"><TerminalSquare className="h-4 w-4 text-sd-cobalt-text" /> Hands-on labs</h3>
+        <div className="mb-3 flex flex-wrap gap-2">
+          <select value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)} aria-label="Filter labs by course"
+            className="rounded-lg border border-sd-line bg-sd-surface px-3 py-2 text-[12.5px] text-sd-ink outline-none focus:border-sd-cobalt/60">
+            {['All courses', ...Array.from(new Set(ACADEMY_LABS.map((l) => l.course)))].map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <input value={labSearch} onChange={(e) => setLabSearch(e.target.value)} placeholder="Search labs (tool, topic…)" aria-label="Search labs"
+            className="min-w-48 flex-1 rounded-lg border border-sd-line bg-sd-surface px-3 py-2 text-[12.5px] text-sd-ink outline-none focus:border-sd-cobalt/60" />
+        </div>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {ACADEMY_LABS.map((l) => (
+          {ACADEMY_LABS.filter((l) => (courseFilter === 'All courses' || l.course === courseFilter)
+            && (!labSearch.trim() || `${l.title} ${l.toolLabel} ${l.brief}`.toLowerCase().includes(labSearch.trim().toLowerCase()))).map((l) => (
             <button key={l.id} onClick={() => setLabId(l.id)} className="rounded-lg border border-sd-line bg-sd-surface p-4 text-left transition-colors hover:border-sd-cobalt/60">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="rounded bg-sd-cobalt-btn px-1.5 py-px font-mono text-[10px] font-bold uppercase text-sd-on-cobalt">{l.toolLabel}</span>
@@ -366,13 +501,30 @@ export function AcademyLabsPanel() {
       </div>
 
       <div>
-        <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-sd-ink"><Award className="h-4 w-4 text-sd-cobalt-text" /> Practical capstones (report-graded)</h3>
+        <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-sd-ink"><FlaskConical className="h-4 w-4 text-sd-cobalt-text" /> Graded artifact packs (Guide OFF)</h3>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {ARTIFACT_PACKS.map((pack) => (
+            <button key={pack.id} onClick={() => setPackId(pack.id)} className="rounded-lg border border-sd-line bg-sd-surface p-4 text-left transition-colors hover:border-sd-cobalt/60">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded bg-sd-cobalt-btn px-1.5 py-px font-mono text-[10px] font-bold uppercase text-sd-on-cobalt">{pack.trackCode}</span>
+                <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">Guide OFF · {pack.tasks.length} tasks</span>
+                {best[pack.id] !== undefined ? <span className="rounded bg-sd-mint/10 px-1.5 py-px font-mono text-[10px] font-bold text-sd-mint-text">best {best[pack.id]}/100</span> : null}
+              </div>
+              <div className="mt-2 text-[13.5px] font-semibold text-sd-ink">{pack.title}</div>
+              <p className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-sd-sec-mid">Examine {pack.vm.files.length} simulated VM files ({pack.vm.files.map((f) => f.path).join(', ')}) and answer graded tasks with no hints.</p>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-sd-ink"><Award className="h-4 w-4 text-sd-cobalt-text" /> Practical capstones (timed certification gate)</h3>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {ACADEMY_CAPSTONES.map((cap) => (
             <button key={cap.id} onClick={() => setCapstoneId(cap.id)} className="rounded-lg border border-sd-line bg-sd-surface p-4 text-left transition-colors hover:border-sd-cobalt/60">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">{cap.level}</span>
-                <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">pass {cap.passMark}/100</span>
+                <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">pass {cap.passMark}/100 · timed {cap.timedMinutes} min · {cap.trackCode} gate</span>
                 {best[cap.id] !== undefined ? <span className="rounded bg-sd-mint/10 px-1.5 py-px font-mono text-[10px] font-bold text-sd-mint-text">best {best[cap.id]}/100</span> : null}
               </div>
               <div className="mt-2 text-[13.5px] font-semibold text-sd-ink">{cap.title}</div>
