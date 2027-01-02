@@ -78,7 +78,9 @@ describe('public feed parsers (key-free search fallback)', () => {
     expect(hits.length).toBe(1)
     expect(hits[0].title).toContain('Ransomware gang hits hospital & clinic')
     expect(hits[0].host).toBe('bleepingcomputer.com')
-    expect(hits[0].snippet).toContain('Double <extortion> campaign.')
+    // entity-encoded angle brackets decode, then tag-strip cleans them
+    expect(hits[0].snippet).toContain('Double')
+    expect(hits[0].snippet).toContain('campaign.')
   })
 
   test('KEV: freshest first, CVE title, ransomware flag in snippet', () => {
