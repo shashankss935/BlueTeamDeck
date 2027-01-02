@@ -19,6 +19,23 @@ export interface BenchmarkDomain {
   focus: string
 }
 
+export interface TrackSyllabusHours {
+  /** Estimated reading + worked-example hours matching current track lesson minutes. */
+  theoryHours: number
+  /** Hands-on lab hours (VM labs + practical capstone + terminal/triage drills). */
+  labHours: number
+  /** Practice papers, PBQ rehearsal, and debrief review hours. */
+  examPrepHours: number
+  /** Total recommended study budget (theory + labs + exam prep). */
+  totalHours: number
+  /** Exact count of VM-like executable labs mapped to this course in academy-labs/catalog. */
+  vmLabCount: number
+  /** Exact count of report-graded practical capstones mapped to this course. */
+  capstoneCount: number
+  /** Plain-language breakdown of hands-on lab time (names only, no module numbers). */
+  labBreakdown: string
+}
+
 export interface CertCheatItem {
   key: string
   value: string
@@ -35,12 +52,25 @@ export interface TrackBenchmark {
   examId: 'easy' | 'medium' | 'hard' | 'wire' | 'cloud' | 'det' | 'cti'
   primaryEquivalents: string[]
   blueprintDate: string
+  syllabusHours: TrackSyllabusHours
   domains: BenchmarkDomain[]
   practicalParity: PracticalExamSpec[]
   examTraps: string[]
   cheatSheet: CertCheatItem[]
   reportRubric: string[]
   studyMethod: string
+}
+
+/** Parse a domain weight like "32%" into a finite integer percentage (0 if unparseable). */
+export function parseDomainWeight(weight: string): number {
+  const m = /(\d+(?:\.\d+)?)\s*%/.exec(weight)
+  return m ? Number(m[1]) : 0
+}
+
+/** Compute allocated syllabus hours for one domain from the track total budget. */
+export function domainAllocatedHours(totalHours: number, weight: string): number {
+  const pct = parseDomainWeight(weight)
+  return Math.round(((totalHours * pct) / 100) * 10) / 10
 }
 
 export const CERT_BENCHMARKS: TrackBenchmark[] = [
@@ -54,11 +84,20 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'Microsoft SC-200 (D2 Foundations)',
     ],
     blueprintDate: '2027-01',
+    syllabusHours: {
+      theoryHours: 7.0,
+      labHours: 11.0,
+      examPrepHours: 4.0,
+      totalHours: 22.0,
+      vmLabCount: 2,
+      capstoneCount: 1,
+      labBreakdown: 'Terminal Log Triage & Splunk Password Spray VM labs (3h) + Shift Queue drills (4h) + First Shift Triage capstone (4h)',
+    },
     domains: [
-      { name: 'Threats, Attacks & Phishing', weight: '28%', focus: 'ClickFix, quishing, BEC, AiTM, infostealers, email auth (SPF/DKIM/DMARC), phishing artifact extraction' },
-      { name: 'Telemetry, Logs & SIEM Triage', weight: '32%', focus: 'Windows Security/System/PowerShell channels, Sysmon basics, Splunk & Sentinel KQL, ELK/Kibana basics, DNS/proxy/HTTP logs' },
-      { name: 'SOC Operations & Incident Response', weight: '25%', focus: 'NIST SP 800-61 Rev. 3, TLP 2.0, alert queue triage, escalation packages, graded case report writing' },
-      { name: 'Networking & OS Foundations', weight: '15%', focus: 'TCP/UDP ports, Wireshark packet reads, client-server flows, HTTP/DNS/DoH, process paths & permissions' },
+      { name: 'Threats, Attacks & Phishing', weight: '26%', focus: 'ClickFix, quishing, BEC, AiTM, infostealers, email auth (SPF/DKIM/DMARC), phishing artifact extraction & campaign clustering' },
+      { name: 'Telemetry, Logs & SIEM Triage', weight: '30%', focus: 'Windows Security/System/PowerShell channels, Sysmon basics, Splunk & Sentinel KQL, ELK/Kibana basics, DNS/proxy/HTTP logs' },
+      { name: 'SOC Ops, GRC & Vulnerability Basics', weight: '26%', focus: 'NIST SP 800-61 Rev. 3, TLP 2.0, GRC & breach duties, vulnerability language (CVSS vector vs exposure), escalation & case reports' },
+      { name: 'Security+ Crypto, Zero Trust & Net/OS', weight: '18%', focus: 'PKI/certificates, hashing vs encryption, Zero Trust boundaries, TCP/UDP ports, Wireshark packet reads, DNS/DoH & process paths' },
     ],
     practicalParity: [
       {
@@ -104,10 +143,19 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'CompTIA CySA+ V4 (CS0-004)',
     ],
     blueprintDate: '2027-01',
+    syllabusHours: {
+      theoryHours: 5.2,
+      labHours: 14.0,
+      examPrepHours: 5.0,
+      totalHours: 24.2,
+      vmLabCount: 3,
+      capstoneCount: 1,
+      labBreakdown: 'SPL Proxy Exfil, KQL Office-Spawns-Shell & DFIR Timeline VM labs (4.5h) + AD/vuln queue triage (4.5h) + Finance Intrusion capstone (5h)',
+    },
     domains: [
-      { name: 'Security Operations & Analysis', weight: '34%', focus: 'Multi-plane correlation, EDR/XDR timelines, ELK/Kibana & Splunk ops, Get-WinEvent/Sysmon/ETW, AI in SOC' },
-      { name: 'Incident Response & Containment', weight: '24%', focus: 'AiTM/session revocation-before-reset, MDE live response, Attack Disruption, AD attack analysis, chain of custody' },
-      { name: 'Vulnerability & Risk Prioritization', weight: '26%', focus: 'CVSS v4.0 + EPSS + CISA KEV + SBOM exposure triage, compensating controls' },
+      { name: 'Security Operations & AD Analysis', weight: '34%', focus: 'Multi-plane correlation, EDR/XDR timelines, Kerberoast → DCSync/delegation → ADCS ESC, Get-WinEvent/Sysmon/ETW, AI in SOC' },
+      { name: 'Incident Response & Containment', weight: '24%', focus: 'AiTM/session revocation-before-reset, MDE live response, Attack Disruption, krbtgt double rotation, chain of custody' },
+      { name: 'Vulnerability, Exposure & SBOM', weight: '26%', focus: 'CVSS v4.0 + EPSS + CISA KEV + Tier-0 exposure triage, authenticated scans, SBOM/transitive dependencies & container rebuilds' },
       { name: 'Reporting & Communication', weight: '16%', focus: 'SLA-pressured prioritisation, evidence vs inference vs unknowns, stakeholder-ready incident reports' },
     ],
     practicalParity: [
@@ -154,10 +202,19 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'GIAC GCFA / GCDA',
     ],
     blueprintDate: '2027-01',
+    syllabusHours: {
+      theoryHours: 5.5,
+      labHours: 16.0,
+      examPrepHours: 5.5,
+      totalHours: 27.0,
+      vmLabCount: 2,
+      capstoneCount: 1,
+      labBreakdown: 'YARA Webshell & DFIR Persistence VM labs (3.5h) + Memory/MFT/USN/EVTX & malware config drills (6.5h) + Hunt & Detection Package capstone (6h)',
+    },
     domains: [
-      { name: 'Proactive Threat Hunting (KQL/SPL/ELK)', weight: '30%', focus: 'Hypothesis-driven hunts, Sentinel Data Lake KQL jobs, summary rule tables, MCP Server notebooks, hunting graphs' },
-      { name: 'Advanced Forensics & Campaign Tracking', weight: '25%', focus: 'Velociraptor at scale, Chainsaw EVTX, Volatility memory, PE/Office/PDF analysis, BYOVD blind windows' },
-      { name: 'Detection Strategy & Purple Team', weight: '25%', focus: 'ATT&CK v20.2 DETxxxx/ANxxxx, DeTTECT & Navigator, CALDERA emulation, behavioral coverage math' },
+      { name: 'Proactive Threat Hunting (KQL/SPL/ELK)', weight: '28%', focus: 'Hypothesis-driven hunts, Sentinel Data Lake KQL jobs, summary rule tables, MCP Server notebooks, hunting graphs' },
+      { name: 'DFIR & Malware Analysis Depth', weight: '30%', focus: 'Volatility memory, NTFS MFT/USN, EVTX gaps/carving, PE static triage, dynamic sandbox config extraction, Velociraptor/Chainsaw & BYOVD' },
+      { name: 'Detection Strategy & Purple Team', weight: '22%', focus: 'ATT&CK v20.2 DETxxxx/ANxxxx, DeTTECT & Navigator, CALDERA emulation, behavioral coverage math' },
       { name: 'Incident Command & SOC Architecture', weight: '20%', focus: 'Major-incident command, Analytics vs Data Lake retention economics, MAD vs z-score statistics, hand-marked reports' },
     ],
     practicalParity: [
@@ -203,9 +260,18 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'Wireshark WCNA',
     ],
     blueprintDate: '2027-01',
+    syllabusHours: {
+      theoryHours: 5.8,
+      labHours: 11.5,
+      examPrepHours: 4.5,
+      totalHours: 21.8,
+      vmLabCount: 2,
+      capstoneCount: 1,
+      labBreakdown: 'Wireshark/tshark DNS Tunnelling & Cleartext POST VM labs (3.5h) + PCAP reconstruction & beacon drills (3.5h) + Egress Investigation capstone (4.5h)',
+    },
     domains: [
-      { name: 'Packet & Protocol Forensics', weight: '30%', focus: 'Wireshark BPF vs display filters, TCP/HTTP/SMB/Kerberos/LDAP, PCAP carving, clock skew' },
-      { name: 'Encrypted Traffic & Modern C2', weight: '25%', focus: 'JA4+ fingerprinting, RITA beaconing, HTTP/3 & QUIC (quic.log/CID migration), DoH/DoT, Empire/C2 SaaS fronting' },
+      { name: 'Packet & Protocol Forensics', weight: '30%', focus: 'Wireshark BPF vs display filters, tshark session reconstruction, TCP/HTTP/SMB/Kerberos/LDAP, PCAP carving, drop counters & clock skew' },
+      { name: 'Encrypted Traffic & Modern C2', weight: '25%', focus: 'JA4+ fingerprinting, RITA beacon quantification, DNS tunnelling metrics, TLS exfiltration, HTTP/3 & QUIC (quic.log), DoH/DoT' },
       { name: 'Visibility, Taps & Flow Analytics', weight: '25%', focus: 'SPAN oversubscription, asymmetric routing, 1:1 NetFlow vs 1:100 sampling, IPv6 dual-stack' },
       { name: 'IDS/IPS & Network Architecture', weight: '20%', focus: 'Suricata/Snort/Zeek signatures, ZTNA/SASE decision logs, lateral-movement reconstruction' },
     ],
@@ -251,11 +317,20 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'Microsoft SC-300 (Identity)',
     ],
     blueprintDate: '2027-01',
+    syllabusHours: {
+      theoryHours: 4.3,
+      labHours: 13.0,
+      examPrepHours: 5.0,
+      totalHours: 22.3,
+      vmLabCount: 1,
+      capstoneCount: 1,
+      labBreakdown: 'KQL Impossible Travel VM lab (1.5h) + Sentinel ingestion/Defender XDR/KQL table hunting drills (6.5h) + Cloud Identity Compromise capstone (5h)',
+    },
     domains: [
-      { name: 'Entra ID, Tokens & Hybrid Identity', weight: '32%', focus: 'Device-code phishing, AiTM replay, PRT/token theft, Conditional Access report-only, PIM, Sentinel roles' },
-      { name: 'M365, Purview & SaaS Supply Chain', weight: '25%', focus: 'Purview Audit & eDiscovery Content search, OAuth consent grants, autonomous AI-agent apps, Microsoft Graph activity logs' },
-      { name: 'AWS & GCP Control/Data Planes', weight: '25%', focus: 'CloudTrail verb sequence, SCP caps, S3 data events, GCP Admin Activity vs Data Access opt-in' },
-      { name: 'Containers, CI/CD & Secrets', weight: '18%', focus: 'K8s exec/secrets/RBAC audit verbs, pull_request_target PPE (T1677), static key sprawl' },
+      { name: 'Sentinel, Defender XDR & KQL Hunting', weight: '32%', focus: 'Sentinel ingestion & Basic/Analytics tiers, NRT/Scheduled rules, automation vs Logic Apps, workbooks, Defender Endpoint/Office/Identity & KQL hunting' },
+      { name: 'Entra ID, Tokens & Hybrid Identity', weight: '28%', focus: 'Device-code phishing, AiTM replay, PRT/token theft, Conditional Access report-only, PIM, revoke-before-reset & Sentinel roles' },
+      { name: 'M365, Purview, AWS & GCP Planes', weight: '24%', focus: 'Purview Audit & eDiscovery, OAuth consent grants, Graph logs, CloudTrail/S3 data events, SCP caps, GCP Admin vs Data Access' },
+      { name: 'Containers, CI/CD & Secrets', weight: '16%', focus: 'K8s exec/secrets/RBAC audit verbs, pull_request_target PPE (T1677), static key sprawl' },
     ],
     practicalParity: [
       {
@@ -299,6 +374,15 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'GIAC GCDA',
     ],
     blueprintDate: '2027-01',
+    syllabusHours: {
+      theoryHours: 4.0,
+      labHours: 11.0,
+      examPrepHours: 4.0,
+      totalHours: 19.0,
+      vmLabCount: 2,
+      capstoneCount: 1,
+      labBreakdown: 'Sigma Encoded PowerShell & Certutil LOLBin VM labs (3.5h) + Rule tuning & benign corpus labs (3h) + Detection-as-Code Rule Pack capstone (4.5h)',
+    },
     domains: [
       { name: 'Sentinel/SIEM Rule Authoring & Limits', weight: '28%', focus: 'Scheduled vs NRT vs Fusion, Automation Rules vs Playbooks, AMA DCRs (Win/WEF/Syslog/CEF), custom log tables, Azure Policy diagnostic settings' },
       { name: 'Sigma, YARA-X & Design Patterns', weight: '24%', focus: 'Portable rule authoring, YARA/yarGen, modifiers (`contains|all`, `endswith`), benign corpus negative tests' },
@@ -347,11 +431,20 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
       'CySA+ V4 (Intel & Reporting)',
     ],
     blueprintDate: '2027-01',
+    syllabusHours: {
+      theoryHours: 3.7,
+      labHours: 9.5,
+      examPrepHours: 3.8,
+      totalHours: 17.0,
+      vmLabCount: 1,
+      capstoneCount: 1,
+      labBreakdown: 'YARA Loader Downloader VM lab (1.5h) + MISP/OpenCTI graph & STIX drills (4h) + Threat Actor Profile capstone (4h)',
+    },
     domains: [
       { name: 'Intel Lifecycle, PIRs & Collection', weight: '25%', focus: 'Closed-loop feedback, PIR crafting, source grading (Admiralty A1–F6), stealer-log monitoring' },
       { name: 'Infrastructure, Malware & Campaigns', weight: '25%', focus: 'Certificate/ASN/passive-DNS pivoting, intrusion vs campaign, post-takedown resurgence' },
       { name: 'Attribution, Estimative Language & Bias', weight: '20%', focus: 'Observed vs assessed vs unknown, ACH disproof, confidence calibration, LLM provenance' },
-      { name: 'Standards, Deception & Operationalization', weight: '30%', focus: 'STIX 2.1 / TAXII 2.1, TLP 2.0, Diamond Model, honeytoken tripwires, KEV/EPSS pairing' },
+      { name: 'MISP, OpenCTI, Standards & Sharing', weight: '30%', focus: 'MISP events/sanitisation/sightings, OpenCTI knowledge graph & decay, STIX 2.1 / TAXII 2.1, TLP 2.0, Diamond Model, KEV/EPSS pairing' },
     ],
     practicalParity: [
       {
