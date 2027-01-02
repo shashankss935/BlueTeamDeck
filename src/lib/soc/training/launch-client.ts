@@ -1,5 +1,6 @@
 'use client'
 
+import { useSoc } from '@/store/soc-client'
 import type { TrainingSelection } from './types'
 
 interface LaunchDeps {
@@ -10,10 +11,9 @@ interface LaunchDeps {
 }
 
 /**
- * Start a specific Training Lab scenario (preserving templateKey / seed / mode)
- * and navigate directly into the live scenario workspace. Never drops the user
- * onto a generic setup page on success; surfaces real HTTP/network errors on
- * failure so clicks are never silent dead ends.
+ * Start a specific Training Lab scenario (preserving templateKey / seed / mode),
+ * stash the hydrated { active, alerts } response in memory for a 0ms handoff,
+ * and navigate directly into the live scenario workspace.
  */
 export async function launchTrainingScenario(
   selection: TrainingSelection,
@@ -29,6 +29,19 @@ export async function launchTrainingScenario(
       body: JSON.stringify({ type: 'start', selection: payload }),
     })
     if (r.ok) {
+      try {
+        const j = (await r.json()) as {
+          instance?: Record<string, unknown>
+          decisions?: unknown[]
+          alerts?: Record<string, unknown>
+        }
+        if (j?.instance) {
+          useSoc.getState().setTrainingLaunchCache({
+            active: { ...j.instance, decisions: j.decisions ?? j.instance.decisions ?? [] },
+            alerts: j.alerts ?? {},
+          })
+        }
+      } catch { /* fall back to normal TrainingView load */ }
       deps.setTrainingPreset(null)
       deps.setView('training')
       return true

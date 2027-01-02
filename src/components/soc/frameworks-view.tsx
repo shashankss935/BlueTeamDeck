@@ -197,84 +197,208 @@ function trainSelectionFor(key: string): TrainingSelection {
 
 /* ---------------- tab 1 — Cyber Kill Chain ---------------- */
 
+const STAGE_QUICK_EXAMPLES: Record<number, {
+  simple: string
+  visibility: string
+  sampleLabel: string
+  sampleLog: string
+  takeaway: string
+}> = {
+  1: {
+    simple: 'The attacker studies you from outside before touching anything inside.',
+    visibility: 'Mostly outside your logs',
+    sampleLabel: 'Example — DNS / Firewall scan log',
+    sampleLog: '2026-03-01 02:11:04Z firewall DENY src=198.51.100.44 -> 10.0.0.10:22,80,443,3389 (412 probes in 90s)\n2026-03-01 02:14:22Z dns QUERY vpn.meridian.example, admin.meridian.example, mail.meridian.example NXDOMAIN x64',
+    takeaway: 'Seeing a scan means someone looked — NOT that they broke in yet.',
+  },
+  2: {
+    simple: 'The attacker builds the trap (macro, fake installer, or link) on their own computer.',
+    visibility: 'Attacker-side (rarely logged)',
+    sampleLabel: 'Example — Build artifact found later during IR',
+    sampleLog: 'File: Q4_board_summary.xlsm (SHA-256: 9f86...a31c)\nMacro stream: Auto_Open() -> CreateObject("WScript.Shell").Run "powershell -enc SQBFAFgA..."\nCompile/Save timestamp: 2026-03-03 18:40:11Z',
+    takeaway: 'You almost never see Weaponization live — you reconstruct it after recovering the file.',
+  },
+  3: {
+    simple: 'The attacker sends the trap into your company by email, web link, USB, or exposed app.',
+    visibility: 'Visible in Email, Proxy & WAF',
+    sampleLabel: 'Example — Email gateway delivery log',
+    sampleLog: 'From: ceo@merid1an-freight.example (Return-Path: bounce@bulk-mail.example)\nTo: j.alvarez@meridian-freight.example | Subject: Urgent Q4 Board Summary\nSPF=fail DKIM=none DMARC=fail | Attachment: Q4_board_summary.xlsm (Delivered)',
+    takeaway: 'Scope EVERY recipient who received it — finding one mailbox is never the whole list.',
+  },
+  4: {
+    simple: 'Something runs the malicious code — either a person clicks, or a software bug is triggered.',
+    visibility: 'Visible in EDR & Sysmon',
+    sampleLabel: 'Example — Endpoint process tree (Sysmon EID 1)',
+    sampleLog: 'ParentImage: C:\\Program Files\\Microsoft Office\\EXCEL.EXE\nImage:       C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\nCommandLine: powershell.exe -nop -w hidden -enc JABjAD0ATgBlAHcA...',
+    takeaway: 'Office apps (Word/Excel) spawning PowerShell or cmd.exe is one of the highest-signal alerts in SOC work.',
+  },
+  5: {
+    simple: 'The attacker drops a foothold so they stay inside even after a reboot or logout.',
+    visibility: 'Visible in Registry & Tasks',
+    sampleLabel: 'Example — Windows Scheduled Task (Security 4698)',
+    sampleLog: 'EventID: 4698 | Host: FRT-APP-02 | User: j.alvarez\nTaskName: \\Updates\\TollHelper | Trigger: Every 5 minutes\nAction: C:\\Users\\j.alvarez\\AppData\\Roaming\\th\\th.exe',
+    takeaway: 'Killing a user session is NOT enough — if you miss persistence, the attacker comes right back.',
+  },
+  6: {
+    simple: 'The infected machine calls home regularly to receive attacker commands.',
+    visibility: 'Visible in Proxy, DNS & NetFlow',
+    sampleLabel: 'Example — Proxy beacon pattern',
+    sampleLog: 'POST https://updates-cdn.example/api/sync (198.51.100.77:443) ~2.1 KB\n02:41:02Z · 02:42:05Z · 02:43:01Z · 02:44:09Z · 02:45:03Z (every 60s ± 12s)\nProcess: th.exe (parent: svchost.exe -s Schedule)',
+    takeaway: 'Human browsing is bursty; malware check-ins tick on a steady timer to one destination.',
+  },
+  7: {
+    simple: 'The attacker completes their actual goal: steal data, dump passwords, or encrypt files.',
+    visibility: 'Visible in EDR, File & Egress logs',
+    sampleLabel: 'Example — Staging & credential-dump attempt',
+    sampleLog: '03:52:10Z EDR BLOCKED: powershell.exe -> comsvcs.dll MiniDump lsass.exe\n04:47:19Z Sysmon EID 11: Created C:\\Users\\j.alvarez\\Temp\\freight-rates.7z (212 MB)\n04:00–06:30Z NetFlow: EGRESS COLLECTOR GAP (exfil unproven)',
+    takeaway: 'Staging a zip file proves collection — NOT exfiltration. Check egress logs honestly before claiming theft.',
+  },
+}
+
 function KillChainTab() {
   const [sel, setSel] = useState(0)
   const stage = KILL_CHAIN_STAGES[sel]
+  const qex = STAGE_QUICK_EXAMPLES[stage.n]
   const bridge = KILL_CHAIN_BRIDGE.find((b) => b.stage === stage.stage)
   const primaryTactic = bridge?.tactics[0] ? ATTACK_TACTICS.find((t) => t.name === bridge.tactics[0]) : undefined
 
   return (
     <div className="space-y-4">
-      {/* stage rail */}
-      <div className="flex gap-1 overflow-x-auto pb-1">
-        {KILL_CHAIN_STAGES.map((s, i) => (
-          <button key={s.stage} onClick={() => setSel(i)}
-            className={cn('press flex min-h-[24px] min-w-[132px] flex-1 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all',
-              sel === i ? 'border-sd-cobalt-deep/50 bg-sd-cobalt-deep/10 shadow-sm' : 'card-hover border-sd-line bg-sd-surface/40')}>
-            <span className={cn('font-mono text-sm font-black', sel === i ? 'text-sd-cobalt-text' : 'text-sd-sec-dim')}>{s.n}</span>
-            <span className="text-[10px] font-bold leading-tight text-sd-ink-2">{s.stage}</span>
-          </button>
-        ))}
+      {/* connected 7-stage step flow */}
+      <div className="overflow-x-auto pb-1">
+        <div className="flex min-w-[760px] items-stretch gap-1.5">
+          {KILL_CHAIN_STAGES.map((s, i) => {
+            const active = sel === i
+            return (
+              <div key={s.stage} className="flex flex-1 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSel(i)}
+                  className={cn(
+                    'press flex h-full w-full flex-col justify-between rounded-lg border px-2.5 py-2 text-left transition-all',
+                    active
+                      ? 'border-sd-cobalt-btn bg-sd-cobalt-btn text-sd-on-cobalt shadow-sm'
+                      : 'border-sd-line bg-sd-surface/60 text-sd-ink hover:border-sd-cobalt/50 hover:bg-sd-surface',
+                  )}
+                >
+                  <span className={cn('font-mono text-[10px] font-black', active ? 'text-sd-on-cobalt/80' : 'text-sd-sec-dim')}>STEP {s.n}</span>
+                  <span className="mt-0.5 text-[11px] font-bold leading-tight">{s.stage}</span>
+                </button>
+                {i < KILL_CHAIN_STAGES.length - 1 ? <ArrowRight className="h-3 w-3 shrink-0 text-sd-sec-dim" aria-hidden /> : null}
+              </div>
+            )
+          })}
+        </div>
       </div>
 
-      {/* stage detail */}
-      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sd-cobalt-deep/15 font-mono text-xs font-black text-sd-cobalt-text">{stage.n}</span>
-          <h3 className="text-sm font-black text-sd-ink">{stage.stage}</h3>
-          {bridge?.tactics.map((t) => <Chip key={t} className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-fixed-text">ATT&amp;CK: {t}</Chip>)}
-        </div>
-        <p className="mt-2 text-xs leading-relaxed text-sd-sec-strong">{stage.objective}</p>
-
-        <div className="mt-3 grid gap-4 md:grid-cols-2">
-          <Block title="Attacker behaviors" items={stage.behaviors} />
-          <Block title="Evidence that proves or hints at it" items={stage.evidence} />
-          <Block title="Where defenders catch it" items={stage.detection} />
-          <Block title="Benign lookalikes (false-positive traps)" items={stage.benignLookalikes} tone="text-sd-sevhigh/90" />
-          <Block title="Questions a good investigator asks" items={stage.investigationQuestions} tone="text-sd-cobalt-deep/90" />
-          <Block title="Proportionate response" items={stage.response} tone="text-sd-mint/90" />
-        </div>
-
-        <div className="mt-3 rounded-md border border-sd-line bg-sd-base/60 p-2.5">
-          <Block title="What this stage can and cannot establish" items={stage.limitations} tone="text-sd-sevcrit/90" />
-        </div>
-
-        {/* v85 worked example — one intrusion told from both sides, phase by
-            phase (integration of the uploaded SOC course deck's phase cards:
-            techniques + example + detection on one card, so the attacker
-            story and the defender view stay side by side) */}
-        {stage.workedExample ? (
-          <div className="mt-3 rounded-md border border-sd-mint/25 bg-sd-mint/[0.04] p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <Play className="h-3.5 w-3.5 text-sd-mint-text" />
-              <span className="text-[10px] font-black uppercase tracking-wider text-sd-mint-text">Worked example — the CRIMSON TOLL intrusion, phase {stage.n}</span>
-              <span className="ml-auto text-[9px] text-sd-sec-mid">fictional teaching thread · one story across all 7 phases</span>
+      {/* clean stage learning card: simple summary + real log example FIRST */}
+      <div className="space-y-4 rounded-xl border border-sd-line bg-sd-surface/60 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sd-line/70 pb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sd-cobalt-btn font-mono text-xs font-black text-sd-on-cobalt">{stage.n}</span>
+            <div>
+              <h3 className="text-base font-black text-sd-ink">{stage.stage}</h3>
+              {qex ? <p className="text-xs text-sd-sec">{qex.simple}</p> : null}
             </div>
-            <div className="mt-2 grid gap-3 md:grid-cols-3">
-              <Block title="⚙ Techniques" items={stage.workedExample.techniques} tone="text-sd-sec" />
-              <Block title="🎯 What happened" items={stage.workedExample.example} tone="text-sd-sec" />
-              <Block title="🛡 Defender view" items={stage.workedExample.detectionNotes} tone="text-sd-sec" />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {qex ? <Chip className="border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text">{qex.visibility}</Chip> : null}
+            {bridge?.tactics.map((t) => <Chip key={t} className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-fixed-text">ATT&amp;CK: {t}</Chip>)}
+          </div>
+        </div>
+
+        {/* real simulated log example right up front */}
+        {qex ? (
+          <div className="overflow-hidden rounded-lg border border-sd-cobalt/30 bg-sd-base/80">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sd-line/70 bg-sd-cobalt/[0.06] px-3 py-1.5">
+              <span className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-sd-cobalt-text">
+                <Play className="h-3 w-3" /> {qex.sampleLabel}
+              </span>
+              <span className="text-[10px] text-sd-sec-dim">SIMULATED teaching snippet</span>
+            </div>
+            <pre className="overflow-x-auto whitespace-pre-wrap px-3 py-2.5 font-mono text-[11px] leading-relaxed text-sd-ink-2">{qex.sampleLog}</pre>
+            <div className="border-t border-sd-line/60 bg-sd-mint/[0.05] px-3 py-1.5 text-[11px] text-sd-sec-strong">
+              <span className="font-bold text-sd-mint-text">Key lesson:</span> {qex.takeaway}
             </div>
           </div>
         ) : null}
 
+        {/* worked story (CRIMSON TOLL) lifted ABOVE dense bullet checklists */}
+        {stage.workedExample ? (
+          <div className="rounded-lg border border-sd-mint/25 bg-sd-mint/[0.04] p-3.5">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-[10.5px] font-black uppercase tracking-wider text-sd-mint-text">
+                <BookOpen className="h-3.5 w-3.5" /> Story walkthrough — CRIMSON TOLL, stage {stage.n}
+              </span>
+              <span className="text-[10px] text-sd-sec-mid">same fictional attack tracked across all 7 stages</span>
+            </div>
+            <div className="grid gap-3 md:grid-cols-3">
+              <Block title="What happened" items={stage.workedExample.example} tone="text-sd-ink-2" />
+              <Block title="Techniques used" items={stage.workedExample.techniques} tone="text-sd-cobalt-text" />
+              <Block title="How defenders saw it" items={stage.workedExample.detectionNotes} tone="text-sd-mint-text" />
+            </div>
+          </div>
+        ) : null}
+
+        {/* clean grouped reference checklists */}
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-3 rounded-lg border border-sd-line bg-sd-base/50 p-3">
+            <Block title="Common attacker moves" items={stage.behaviors} />
+            <Block title="Logs & proof to check" items={stage.evidence} tone="text-sd-cobalt-text" />
+          </div>
+          <div className="space-y-3 rounded-lg border border-sd-line bg-sd-base/50 p-3">
+            <Block title="How to catch it" items={stage.detection} tone="text-sd-mint-text" />
+            <Block title="Normal activity that looks similar (false-alarm traps)" items={stage.benignLookalikes} tone="text-sd-sevhigh" />
+          </div>
+        </div>
+
+        <details className="rounded-lg border border-sd-line bg-sd-base/40 p-3">
+          <summary className="cursor-pointer text-[11px] font-bold text-sd-ink hover:text-sd-cobalt-text">
+            Analyst checklist: questions to ask, response &amp; limits
+          </summary>
+          <div className="mt-3 grid gap-3 md:grid-cols-3">
+            <Block title="Questions to ask" items={stage.investigationQuestions} tone="text-sd-cobalt-text" />
+            <Block title="Response steps" items={stage.response} tone="text-sd-mint-text" />
+            <Block title="What this cannot prove" items={stage.limitations} tone="text-sd-sevcrit" />
+          </div>
+        </details>
+
         {primaryTactic ? (
-          <div className="mt-3 grid gap-1.5 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-3">
             {(['L1', 'L2', 'L3'] as AnalystLevel[]).map((l) => (
-              <div key={l} className={cn('rounded-md border p-2', TIER_TONE[l])}>
+              <div key={l} className={cn('rounded-md border p-2.5', TIER_TONE[l])}>
                 <div className="text-[10px] font-black">{l} on shift</div>
-                <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-strong">
+                <p className="mt-0.5 text-[10.5px] leading-snug text-sd-sec-strong">
                   {l === 'L1' ? primaryTactic.tier.l1 : l === 'L2' ? primaryTactic.tier.l2 : primaryTactic.tier.l3}
                 </p>
               </div>
             ))}
           </div>
         ) : null}
+
+        {/* prev / next stage navigation */}
+        <div className="flex items-center justify-between border-t border-sd-line/70 pt-3">
+          <button
+            type="button"
+            disabled={sel === 0}
+            onClick={() => setSel((i) => Math.max(0, i - 1))}
+            className="rounded-md border border-sd-line bg-sd-base px-3 py-1.5 text-[11px] font-semibold text-sd-ink hover:border-sd-cobalt/50 disabled:opacity-40"
+          >
+            ← Previous stage
+          </button>
+          <span className="font-mono text-[10px] text-sd-sec-dim">Stage {stage.n} of {KILL_CHAIN_STAGES.length}</span>
+          <button
+            type="button"
+            disabled={sel === KILL_CHAIN_STAGES.length - 1}
+            onClick={() => setSel((i) => Math.min(KILL_CHAIN_STAGES.length - 1, i + 1))}
+            className="rounded-md border border-sd-cobalt-btn/40 bg-sd-cobalt/10 px-3 py-1.5 text-[11px] font-semibold text-sd-cobalt-text hover:bg-sd-cobalt/20 disabled:opacity-40"
+          >
+            Next stage →
+          </button>
+        </div>
       </div>
 
-      {/* CRIMSON TOLL investigation console (v86: the classification
-          quiz grew up — evidence triage → four-state classification →
-          ATT&CK tagging → case verdicts, weighted scoring + debrief) */}
+      {/* CRIMSON TOLL interactive triage console */}
       <TollConsole />
     </div>
   )
@@ -1277,8 +1401,8 @@ export function FrameworksView() {
 
   return (
     <div className="space-y-4">
-      {/* header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      {/* clean header */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-sd-ink">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sd-cobalt-deep/15 shadow-sm">
@@ -1288,49 +1412,50 @@ export function FrameworksView() {
           </h1>
           <p className="mt-0.5 max-w-2xl text-xs text-sd-sec">{active.blurb}</p>
         </div>
-        <div role="tablist" aria-label="Security frameworks" className="flex flex-wrap gap-1 rounded-lg border border-sd-line bg-sd-surface/60 p-1">
-          {TABS.map((t) => (
-            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-              className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all',
-                tab === t.id ? 'bg-sd-cobalt-btn text-sd-on-cobalt shadow-sm' : 'text-sd-sec-mid hover:bg-sd-base/60 hover:text-sd-ink')}>
-              <t.icon className="h-3.5 w-3.5" /> {t.label}
-            </button>
-          ))}
-        </div>
       </div>
 
-      {/* clean cheat-sheet map: pick a framework by the question you have */}
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {QUICK_MAP.map((m) => {
-          const isCur = tab === m.id
+      {/* ONE unified framework selector (no duplicate rows) */}
+      <div role="tablist" aria-label="Security frameworks" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {TABS.map((t) => {
+          const meta = QUICK_MAP.find((m) => m.id === t.id)!
+          const isCur = tab === t.id
           return (
-            <button key={m.id} type="button" onClick={() => setTab(m.id)}
-              className={cn('group rounded-lg border px-3 py-2 text-left transition-all',
-                isCur ? 'border-sd-cobalt-btn/60 bg-sd-cobalt/10' : 'border-sd-line bg-sd-surface/40 hover:border-sd-cobalt/40 hover:bg-sd-surface')}>
-              <div className="flex items-center justify-between gap-2">
-                <span className={cn('text-[11px] font-bold', isCur ? 'text-sd-cobalt-text' : 'text-sd-ink')}>{m.name}</span>
-                <ArrowRight className={cn('h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5', isCur ? 'text-sd-cobalt-text' : 'text-sd-sec-dim')} />
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={isCur}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                'flex flex-col items-start rounded-lg border px-3 py-2.5 text-left transition-all',
+                isCur
+                  ? 'border-sd-cobalt-btn bg-sd-cobalt-btn/10 ring-1 ring-sd-cobalt-btn/40'
+                  : 'border-sd-line bg-sd-surface/50 hover:border-sd-cobalt/40 hover:bg-sd-surface',
+              )}
+            >
+              <div className="flex w-full items-center gap-1.5">
+                <t.icon className={cn('h-3.5 w-3.5 shrink-0', isCur ? 'text-sd-cobalt-text' : 'text-sd-sec-mid')} />
+                <span className={cn('truncate text-[11px] font-bold', isCur ? 'text-sd-cobalt-text' : 'text-sd-ink')}>{t.label}</span>
               </div>
-              <p className="mt-0.5 text-[10.5px] font-medium text-sd-sec-strong">{m.question}</p>
-              <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-mid">{m.example}</p>
+              <p className="mt-1 text-[10px] leading-snug text-sd-sec">{meta.question}</p>
             </button>
           )
         })}
       </div>
 
-      {/* clean 3-part learning card for the active framework */}
-      <div className="grid gap-2 rounded-lg border border-sd-line bg-sd-surface/50 p-3 md:grid-cols-3">
-        <div className="rounded-md border border-sd-cobalt/20 bg-sd-cobalt/[0.04] p-2.5">
+      {/* compact 3-part intro for the selected framework */}
+      <div className="grid gap-2 rounded-lg border border-sd-line bg-sd-surface/40 p-2.5 md:grid-cols-3">
+        <div className="rounded-md bg-sd-cobalt/[0.04] px-2.5 py-2">
           <div className="flex items-center gap-1 text-[9.5px] font-black uppercase tracking-wider text-sd-cobalt-text"><Sparkles className="h-3 w-3" /> How it works</div>
-          <p className="mt-1 text-[11px] leading-relaxed text-sd-sec-strong">{guide.how}</p>
+          <p className="mt-0.5 text-[10.5px] leading-snug text-sd-sec-strong">{guide.how}</p>
         </div>
-        <div className="rounded-md border border-sd-mint/25 bg-sd-mint/[0.04] p-2.5">
+        <div className="rounded-md bg-sd-mint/[0.05] px-2.5 py-2">
           <div className="flex items-center gap-1 text-[9.5px] font-black uppercase tracking-wider text-sd-mint-text"><Play className="h-3 w-3" /> Quick example</div>
-          <p className="mt-1 text-[11px] leading-relaxed text-sd-sec-strong">{guide.example}</p>
+          <p className="mt-0.5 text-[10.5px] leading-snug text-sd-sec-strong">{guide.example}</p>
         </div>
-        <div className="rounded-md border border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/[0.04] p-2.5">
+        <div className="rounded-md bg-sd-sevhigh-btn/[0.04] px-2.5 py-2">
           <div className="flex items-center gap-1 text-[9.5px] font-black uppercase tracking-wider text-sd-sevhigh"><BookOpen className="h-3 w-3" /> Remember this</div>
-          <p className="mt-1 text-[11px] leading-relaxed text-sd-sec-strong">{guide.remember}</p>
+          <p className="mt-0.5 text-[10.5px] leading-snug text-sd-sec-strong">{guide.remember}</p>
         </div>
       </div>
 

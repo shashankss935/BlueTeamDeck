@@ -56,5 +56,34 @@ describe('Exact-alert Train deep-link & clean Frameworks redesign', () => {
     const helper = readFileSync(join(REPO, 'src/lib/soc/training/launch-client.ts'), 'utf8')
     expect(helper).toContain('const { autoStart: _ignored, ...payload } = selection')
     expect(helper).toContain("body: JSON.stringify({ type: 'start', selection: payload })")
+    expect(helper).toContain('setTrainingLaunchCache(')
+  })
+
+  test('Frameworks has one unified topic selector and rich log examples for all 7 Kill Chain stages', () => {
+    const src = readFileSync(join(REPO, 'src/components/soc/frameworks-view.tsx'), 'utf8')
+    const tablists = src.match(/role="tablist"/g) ?? []
+    expect(tablists.length).toBe(1)
+    expect(src).toContain('const STAGE_QUICK_EXAMPLES')
+    for (let n = 1; n <= 7; n++) {
+      expect(src).toMatch(new RegExp(`\\b${n}:\\s*\\{\\s*\\n\\s*simple:`))
+    }
+    expect(src).toContain('SIMULATED teaching snippet')
+    expect(src).toContain('Next stage →')
+  })
+
+  test('Training API hydrates redacted alerts and TrainingView/ScenarioWorkspace eliminate loading hangs', () => {
+    const route = readFileSync(join(REPO, 'src/app/api/soc/training/route.ts'), 'utf8')
+    expect(route).toContain('async function hydrateQueueAlerts(')
+    expect(route).toContain('redactAlert(raw)')
+    expect(route).toContain('alerts }')
+
+    const tv = readFileSync(join(REPO, 'src/components/soc/training-view.tsx'), 'utf8')
+    expect(tv).toContain('useSoc.getState().trainingLaunchCache')
+    expect(tv).toContain('initialAlerts={state.alerts}')
+
+    const ws = readFileSync(join(REPO, 'src/components/soc/training/scenario-workspace.tsx'), 'utf8')
+    expect(ws).toContain('initialAlerts?: Record<string, PlatformAlert>')
+    expect(ws).toContain('loadingRef')
+    expect(ws).toContain('Retry loading evidence')
   })
 })

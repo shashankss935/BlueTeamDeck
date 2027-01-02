@@ -60,6 +60,23 @@ async function engine() {
   return await import('@/lib/soc/training/engine')
 }
 
+/** Bundle every redacted alert in the scenario queue on the same response
+ *  so the client renders evidence immediately (0ms) and avoids cross-lambda
+ *  404s when a serverless instance does not share in-memory store().alerts. */
+async function hydrateQueueAlerts(instance: { primaryAlertId?: string; queue?: Array<{ alertId: string }> } | null | undefined) {
+  if (!instance) return {}
+  const { getAlertRaw, redactAlert } = await import('@/lib/soc/store')
+  const ids = new Set<string>()
+  if (instance.primaryAlertId) ids.add(instance.primaryAlertId)
+  for (const q of instance.queue ?? []) if (q.alertId) ids.add(q.alertId)
+  const out: Record<string, ReturnType<typeof redactAlert>> = {}
+  for (const id of ids) {
+    const raw = getAlertRaw(id)
+    if (raw) out[id] = redactAlert(raw)
+  }
+  return out
+}
+
 // GET ?view=ping|state|catalog|history|profile|readiness|recommend
 export async function GET(req: NextRequest) {
   // v223 AUTH WALL: the session gate is the default path.
@@ -95,10 +112,11 @@ export async function GET(req: NextRequest) {
       case 'state': {
         const { getScenarioState } = await engine()
         const st = getScenarioState(g.actor!.id)
+        const alerts = await hydrateQueueAlerts(st?.instance ?? null)
         // OBJECT contract: healthy + nothing running is { active: null,
         // report: null } — never bare null (the old shape read as
         // "service dead" on the client)
-        const res = NextResponse.json({ active: st?.instance ?? null, report: st?.report ?? null })
+        const res = NextResponse.json({ active: st?.instance ?? null, report: st?.report ?? null, alerts })
         logHit('GET state', 200, t0)
         return res
       }
@@ -161,7 +179,8 @@ export async function POST(req: NextRequest) {
         }
         const { startScenario } = await engine()
         const r = startScenario(body.selection, userId)
-        const res = NextResponse.json({ ok: true, instance: r.instance, decisions: r.decisions })
+        const alerts = await hydrateQueueAlerts(r.instance)
+        const res = NextResponse.json({ ok: true, instance: r.instance, decisions: r.decisions, alerts })
         logHit('POST start', 200, t0)
         return res
       }
@@ -175,7 +194,8 @@ export async function POST(req: NextRequest) {
           body.length ?? 'standard',
           userId,
         )
-        const res = NextResponse.json({ ok: true, instance: r.instance, decisions: r.decisions })
+        const alerts = await hydrateQueueAlerts(r.instance)
+        const res = NextResponse.json({ ok: true, instance: r.instance, decisions: r.decisions, alerts })
         logHit('POST start-alert', 200, t0)
         return res
       }
