@@ -10,7 +10,7 @@
 //   6. SOC_SESSION_SALT fail-closed in production (no hardcoded literal)
 //   7. PBQ seeded shuffle + opaque IDs + zero blank credit across all 168 PBQs
 //   8. SHA-256 hex length === 64 in separation-*.ts PBQ banks
-//   9. Career path counts match actual catalogue + Exam-Readiness on last lesson
+//   9. Career path counts match actual catalogue + Exam-Readiness on its anchor lesson
 //      + Sysmon 7045/1 typo fixed
 // ============================================================
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -273,10 +273,20 @@ describe('P1/P2: Career path counts, Exam-Readiness placement & typo fix', () =>
     }
   })
 
-  test('Exam-Readiness Mastery sits on the final lesson of every track', () => {
+  test('Exam-Readiness Mastery sits on its designated anchor lesson of every track', async () => {
+    // 2027-01-02 counts audit §2: the overlay used to append to the
+    // LAST lesson, ignoring entry.lessonId — after the depth lessons
+    // landed, that put cert tables on unrelated depth lessons. The
+    // pin now holds the anchor contract (exactly one carrier per
+    // track, and it is the anchor), which is stricter than the old
+    // final-lesson check.
+    const { EXAM_READINESS_SECTIONS } = await import('../src/lib/soc/academy-exam-readiness-overlay')
     for (const track of ACADEMY_TRACKS) {
-      const last = track.lessons[track.lessons.length - 1]!
-      expect(last.sections.some((s) => s.h.startsWith('Exam-Readiness Mastery:'))).toBe(true)
+      const entry = EXAM_READINESS_SECTIONS[track.code]!
+      expect(entry).toBeDefined()
+      const carriers = track.lessons.filter((l) =>
+        l.sections.some((s) => s.h.startsWith('Exam-Readiness Mastery:')))
+      expect(carriers.map((l) => l.id)).toEqual([entry.lessonId])
     }
   })
 

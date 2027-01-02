@@ -15,7 +15,7 @@
 
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { ACADEMY_CAPSTONES, ACADEMY_LABS, capstoneById, labById } from './catalog'
-import { runLabTool, type RunResult } from './engine'
+import { LAB_DATASETS, runLabTool, type RunResult } from './engine'
 import { ENTERPRISE_LAB_GRADING } from './server-enterprise'
 
 export interface LabCheck {
@@ -501,11 +501,27 @@ export interface GradeOutcome {
   run: RunResult | null
   feedback: string
   feedbackSource: string
+  /** anti-gaming gate reasons that capped a lab score, when any fired */
+  gates?: string[]
+}
+
+/** Needle match. Short alphanumeric needles ('br', '10', '6', '3',
+ *  'fp') must stand alone as a token — substring matching let them
+ *  hit inside unrelated words/numbers ('br' in "branch", '6' in
+ *  "16", '10' in "100"), which is how keyword findings gamed
+ *  any-of checks. Longer / punctuated needles keep substring
+ *  semantics so stems like 'obfuscat' still work. */
+export function matchesNeedle(textLower: string, needle: string): boolean {
+  const n = needle.toLowerCase()
+  if (/^[a-z0-9]{1,3}$/.test(n)) {
+    return new RegExp(`(^|[^a-z0-9])${n}([^a-z0-9]|$)`).test(textLower)
+  }
+  return textLower.includes(n)
 }
 
 function checkPassed(check: LabCheck, input: string, findings: string, run: RunResult): boolean {
   const resultText = JSON.stringify(run.rows).toLowerCase()
-  const has = (text: string) => (check.needles ?? []).some((n) => text.includes(n.toLowerCase()))
+  const has = (text: string) => (check.needles ?? []).some((n) => matchesNeedle(text, n))
   switch (check.kind) {
     case 'resultContains': return run.ok && has(resultText)
     case 'resultExcludes': return run.ok && !has(resultText)
@@ -523,6 +539,13 @@ export function deterministicFeedback(title: string, score: number, checks: Chec
   return `You scored ${score}/100 on ${title}. Still to earn:\n${lines}\nFix one check at a time, re-run, and resubmit — partial credit is kept per check.`
 }
 
+const CONTEXT_WORDS = [
+  'because', 'therefore', 'observed', 'shows', 'showed', 'indicates', 'evidence', 'timeline',
+  'before', 'after', 'during', 'first', 'then', 'next', 'recommend', 'action', 'risk',
+  'impact', 'scope', 'contain', 'isolate', 'block', 'reset', 'revoke', 'escalate', 'hunt',
+  'search', 'query', 'compared', 'baseline', 'however', 'although', 'likely', 'confidence',
+]
+
 export function gradeLab(labId: string, input: string, findings: string): GradeOutcome {
   const lab = labById(labId)
   const grading = LAB_GRADING[labId]
@@ -534,11 +557,86 @@ export function gradeLab(labId: string, input: string, findings: string): GradeO
   }))
   const total = checks.reduce((s, x) => s + x.weight, 0) || 1
   const earned = checks.filter((x) => x.passed).reduce((s, x) => s + x.weight, 0)
-  const score = Math.round((earned / total) * 100)
+  let score = Math.round((earned / total) * 100)
+
+  // ---- Anti-gaming gates (2027-01-02 counts-quality audit §3) ----
+  // Starters satisfy most result/input checks by design (they are
+  // worked starting points), so a pass must additionally prove the
+  // learner investigated: substantive findings, evidence that is
+  // not copied from the brief, and a query/rule that actually
+  // narrows the dataset instead of dumping it.
+  const gates: string[] = []
+  let cap = 100
+  const findingsText = findings ?? ''
+  const findingsLower = findingsText.toLowerCase()
+  const findingsWords = findingsText.trim().split(/\s+/).filter(Boolean).length
+  const findingsChecks = grading.checks.filter((x) => x.kind === 'findingsMention')
+  const findingsPassed = findingsChecks.filter(
+    (x) => checks.find((y) => y.id === x.id)?.passed,
+  ).length
+  const sentences = findingsText.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean)
+  const semanticSentence = sentences.some((s) => {
+    const sl = s.toLowerCase()
+    return s.split(/\s+/).length >= 7 && (CONTEXT_WORDS.some((w) => sl.includes(w)) || /\d/.test(s))
+  })
+  if (findingsChecks.length && (findingsWords < 10 || findingsPassed * 2 < findingsChecks.length || !semanticSentence)) {
+    cap = Math.min(cap, 59)
+    gates.push('findings gate: write at least 10 words of findings in a real sentence and cover at least half the findings checks — a starter query alone cannot pass')
+  }
+
+  // Brief-copy cap: findings copied (or near-copied) from the brief
+  // prove reading, not investigation. Trigram echo against the
+  // brief, plus a novel-evidence requirement: at least one matched
+  // findings needle or concrete indicator (IP/host/file/code/count)
+  // that does not already appear in brief/objectives/prompt.
+  const briefText = [lab.brief, ...lab.objectives, lab.findingsPrompt].join(' ')
+  const briefLower = briefText.toLowerCase()
+  const briefOverlap = briefEchoRatio(findingsText, lab.brief)
+  if (briefOverlap >= 0.5) {
+    cap = Math.min(cap, 49)
+    gates.push(`brief-copy cap: findings echo ${Math.round(briefOverlap * 100)}% of the brief's phrasing — report what you found, not what the brief said`)
+  } else if (briefOverlap >= 0.35) {
+    cap = Math.min(cap, 59)
+    gates.push(`brief-overlap cap: findings echo ${Math.round(briefOverlap * 100)}% of the brief's phrasing — cite the evidence you actually saw`)
+  } else if (findingsWords >= 10) {
+    const novelNeedle = findingsChecks.some((x) => (x.needles ?? []).some(
+      (n) => matchesNeedle(findingsLower, n) && !briefLower.includes(n.toLowerCase()),
+    ))
+    const specificTokens = findingsText.match(
+      /\b(?:\d{1,3}\.){3}\d{1,3}\b|\bCVE-\d{4}-\d+\b|\b[\w-]+\.(?:exe|dll|ps1|php|docm|html|png|bin|log|txt)\b|\b[A-Z]{2,}-[A-Z]+-\d+\b|\b\d{2,}\b/gi,
+    ) ?? []
+    const novelSpecific = specificTokens.some((t) => !briefLower.includes(t.toLowerCase()))
+    if (!novelNeedle && !novelSpecific) {
+      cap = Math.min(cap, 59)
+      gates.push('evidence gate: findings cite nothing beyond the brief — name a concrete account, host, address, file, code or count from your results')
+    }
+  }
+
+  // Precision/exclusion gate for broad queries: returning (nearly)
+  // the whole dataset without aggregation is a dump, not an
+  // isolation, even if the target row is somewhere inside it.
+  // Shell labs are exempt (rows are commands, not dataset rows);
+  // aggregation (stats/summarize/distinct/…) is analysis, exempt
+  // from the ratio cap but not from returning every dataset row.
+  const dataset = LAB_DATASETS[lab.datasetId]
+  if (run.ok && dataset && lab.tool !== 'terminal' && lab.tool !== 'dfir' && dataset.rows.length >= 5) {
+    const aggregated = /\b(stats|summarize|distinct|dedup|top)\b|count\(\)/i.test(input)
+    const wholeDataset = run.rows.length >= dataset.rows.length
+    const broadRatio = !aggregated && run.rows.length > dataset.rows.length * 0.6
+    if (wholeDataset || broadRatio) {
+      cap = Math.min(cap, 59)
+      gates.push(`precision gate: your ${lab.tool === 'sigma' || lab.tool === 'yara' ? 'rule matched' : 'query returned'} ${run.rows.length} of ${dataset.rows.length} dataset records — narrow it until it isolates the signal and excludes the noise`)
+    }
+  }
+
+  if (score > cap) score = cap
+  const feedback = gates.length
+    ? `${deterministicFeedback(lab.title, score, checks)}\nGate applied: ${gates.join('; ')}.`
+    : deterministicFeedback(lab.title, score, checks)
   return {
-    ok: true, score, passed: score >= 70, checks, run,
-    feedback: deterministicFeedback(lab.title, score, checks),
+    ok: true, score, passed: score >= 70, checks, run, feedback,
     feedbackSource: 'deterministic',
+    ...(gates.length ? { gates } : {}),
   }
 }
 
@@ -621,13 +719,6 @@ export interface CapstoneIntegrity {
   stuffing: boolean
   reasons: string[]
 }
-
-const CONTEXT_WORDS = [
-  'because', 'therefore', 'observed', 'shows', 'showed', 'indicates', 'evidence', 'timeline',
-  'before', 'after', 'during', 'first', 'then', 'next', 'recommend', 'action', 'risk',
-  'impact', 'scope', 'contain', 'isolate', 'block', 'reset', 'revoke', 'escalate', 'hunt',
-  'search', 'query', 'compared', 'baseline', 'however', 'although', 'likely', 'confidence',
-]
 
 function briefEchoRatio(report: string, brief?: string): number {
   if (!brief) return 0

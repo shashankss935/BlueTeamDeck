@@ -11,7 +11,7 @@ import {
   telRR, telPick, telHex,
   EXTERNAL_IPS, INTERNAL_IPS, WORKSTATIONS, USERNAMES,
   MALICIOUS_DOMAINS, type EngineAlert, type ChainContext, type GradingRecord, type Difficulty,
-  toPublicAlert, toGradingRecord, visibilityPolicy,
+  toPublicAlert, toGradingRecord, visibilityPolicy, stripGuideMaterial,
 } from '../../src/lib/soc/shared/ids'
 import {
   ALERT_TEMPLATES, CHAINS, weightedTemplate, buildAlert, templateByKey, TEMPLATE_BY_KEY,
@@ -218,7 +218,12 @@ io.use((socket, next) => {
   if (origin && !originAllowed(origin)) {
     return next(new Error(`origin not allowed: ${origin}`))
   }
-  const auth = (socket.handshake.auth ?? {}) as { ticket?: string; token?: string; sessionId?: string }
+  const auth = (socket.handshake.auth ?? {}) as { ticket?: string; token?: string; sessionId?: string; guideMode?: string }
+  // Guide-OFF gate (quality-fix Pass 1): remember the client's guide
+  // mode per socket so alert:new can strip guide/why/actions for
+  // solo/certification/off connections instead of broadcasting the
+  // training-policy payload to everyone.
+  socket.data.guideMode = typeof auth.guideMode === 'string' ? auth.guideMode : undefined
   // v67: insecure-dev tickets verify against the SAME fallback secret the
   // platform's engine-ticket route signs with (INSECURE_DEV_SECRET in
   // shared/engine-ticket.ts). The engine used to verify against '' here,
@@ -573,7 +578,14 @@ function emitAlert(alert: EngineAlert, meta: EmitMeta) {
   for (const lv of alert.levels ?? []) {
     if (lv === 'L1' || lv === 'L2' || lv === 'L3') levelMix[lv] += 1
   }
-  io.emit('alert:new', publicAlert)
+  // Per-socket emit: Guide-OFF connections get zero guide material.
+  // Fail-closed: an unrecognised/absent mode on a non-training policy
+  // is already stripped by POLICY; solo/off/cert always strip.
+  for (const [, sock] of io.sockets.sockets) {
+    const gm = String(sock.data.guideMode ?? '').toLowerCase()
+    const guideOff = ['solo', 'off', 'guide-off', 'global-off', 'certification', 'cert', 'exam', 'review'].includes(gm)
+    sock.emit('alert:new', guideOff ? stripGuideMaterial({ ...(publicAlert as unknown as Record<string, unknown>) }) : publicAlert)
+  }
   void pushToPlatform(alert, grading)
 }
 
@@ -1004,6 +1016,10 @@ io.on('connection', (socket) => {
     else socket.emit('engine:error', { code: 'bad-request', message: `unknown tier "${key}"` })
   })
   socket.on('status:req', () => socket.emit('engine:status', statusPayload()))
+  // Client guide-mode changes apply to subsequent alerts on this socket.
+  socket.on('guide:set', (mode: unknown) => {
+    if (typeof mode === 'string') socket.data.guideMode = mode
+  })
   // v62 closed loop: the platform emits containment:applied when its
   // Phase-3 lifecycle reaches VERIFIED. Instructor/admin ticket required —
   // an analyst must not be able to mute the engine's pending chain steps

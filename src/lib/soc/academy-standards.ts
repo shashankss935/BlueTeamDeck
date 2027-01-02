@@ -146,11 +146,11 @@ export const STANDARDS_REGISTER: StandardEntry[] = [
   },
   {
     name: 'CompTIA Security+',
-    version: 'SY0-701',
+    version: 'SY0-801 (V8)',
     url: 'https://www.comptia.org/certifications/security',
     verifiedOn: '2026-12-31',
     lessons: ['SOC-101', 'academy-cert-benchmarks.ts'],
-    note: 'Entry-level foundational benchmark mapped alongside SOC-101 foundations and triage basics.',
+    note: 'Current V8 blueprint (launched 17 Nov 2026; SY0-701 available until 11 Jun 2027). Domain weights: General Security Concepts 16%, Threats/Vulnerabilities/Attacks 24%, Security Architecture 19%, Security Operations 27%, Security Program Management and Oversight 14% — the cert-readiness drill draws to these weights. Entry-level foundational benchmark mapped alongside SOC-101 foundations and triage basics.',
   },
 ]
 

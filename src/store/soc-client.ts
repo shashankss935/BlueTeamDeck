@@ -578,6 +578,7 @@ export const useSoc = create<SocState>((set, get) => ({
     if (typeof localStorage !== 'undefined') localStorage.setItem('btd-guide-mode', next)
     lastStateEtag = null
     set({ guideMode: next })
+    socket?.emit('guide:set', next)
     void get().refresh()
   },
   streamOnline: false,
@@ -666,7 +667,7 @@ export const useSoc = create<SocState>((set, get) => ({
         reconnectionDelay: 1000,
         reconnectionDelayMax: 8000,
         timeout: 10000,
-        auth: (cb) => cb({ ticket: cachedTicket ?? get().engineTicket ?? undefined, sessionId }),
+        auth: (cb) => cb({ ticket: cachedTicket ?? get().engineTicket ?? undefined, sessionId, guideMode: get().guideMode }),
       })
 
       socket.on('connect', () => {

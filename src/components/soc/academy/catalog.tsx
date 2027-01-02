@@ -621,7 +621,7 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
           {[
             { label: 'Total MCQ Bank', val: CERT_BENCHMARKS.reduce((s, b) => s + b.examPool.mcqPool, 0).toLocaleString(), sub: '220–225 per exam' },
             { label: 'Hands-on PBQs', val: String(CERT_BENCHMARKS.reduce((s, b) => s + b.examPool.pbqPool, 0)), sub: '24 per exam (12 types/half)' },
-            { label: 'Practice/Cert Overlap', val: '0%', sub: 'strict disjoint halves' },
+            { label: 'Practice/Cert Overlap', val: '0%', sub: '7 core exams · level variants shared' },
             { label: 'Study Budget', val: `${CERT_BENCHMARKS.reduce((s, b) => s + b.syllabusHours.totalHours, 0).toFixed(0)}h`, sub: 'lessons + labs + prep' },
           ].map((k) => (
             <div key={k.label} className="px-4 py-2.5">
@@ -642,7 +642,7 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
               Practice vs cert pool audit (60-Q target paper)
             </span>
             <span className="font-mono text-[10px] text-sd-sec-dim">
-              Disjoint pools: practice and certification never share a question
+              Core exams: disjoint pools, practice and certification never share a question. Specialist level variants (36–115 questions) share one shuffled pool — level checks, not unseen-paper certifications.
             </span>
           </div>
           <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">

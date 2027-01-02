@@ -716,10 +716,57 @@ export function scrubRawLogSpoilersShared(text: string): string {
     .trim()
 }
 
+
+/** Quality-fix Pass 1 (alerts): neutralise verdict-bearing ticket text in
+ *  pre-verdict card/log fields. Presence of a CHG- id was ~100% benign and
+ *  "no ticket" ~99% TP in the 2027-01-02 audit — the analyst must search
+ *  the change system, not read the answer off the card. Sentences that
+ *  assert ticket coverage/absence are dropped; raw-log change= tokens and
+ *  CHG-/CR- ids are removed. Post-verdict text is untouched (classified). */
+const TICKET_ASSERTION = /\b(?:CHG|CR)-\d+\b|\bno (?:matching )?(?:change )?(?:ticket|change record)\b|\bchange (?:ticket|record)\b[^.]*\bcovers\b|\bcovers this (?:window|event|activity)\b|\bwindow=active\b/i
+export function scrubTicketVerdictText(text: string): string {
+  const kept = text.split(/(?<=[.!?])\s+/).filter((sent) => !TICKET_ASSERTION.test(sent))
+  const joined = kept.join(' ').trim()
+  return joined || 'Activity detected — search change records for this host, account and time window before classifying.'
+}
+export function scrubTicketVerdictLog(text: string): string {
+  return text
+    .replace(/"?\bchange"?\s*[:=]\s*(?:"[^"]*"|'[^']*'|\S+(?:\s+"[^"]*")?)/gi, '')
+    .replace(/"?\bwindow"?\s*[:=]\s*(?:"approved[^"]*"|'approved[^']*'|active\b)/gi, '')
+    .replace(/\b(?:CHG|CR)-\d+\b/g, 'change-ref-withheld')
+    .replace(/\bno (?:matching )?(?:change )?ticket(?: [A-Za-z*-]+){0,3} found\b/gi, 'change-record search required')
+    .replace(/,\s*,/g, ',').replace(/[ \t]{2,}/g, ' ').trim()
+}
+/** Corp priors must read as history to investigate, not as the verdict:
+ *  "attacker infra" / "closed benign" / "closed FP" are neutralised on
+ *  the wire (generation keeps the story for post-verdict debrief). */
+export function neutralisePriorText(text: string): string {
+  return text
+    .replace(/attacker infra(?:structure)?/gi, 'external IP')
+    .replace(/closed benign\s*[—-]\s*matched the change record/gi, 'closed — prior disposition withheld until you classify')
+    .replace(/closed benign\s*[—-]\s*travel verified(?: \(check before assuming\))?/gi, 'closed — prior disposition withheld until you classify')
+    .replace(/closed FP\b[^.;]*/gi, 'closed — prior disposition withheld until you classify')
+    .replace(/same campaign family \([^)]*\)/gi, 'same entity seen before')
+    .replace(/authorization confirmed/gi, 'verify scope, window and host in the change system')
+}
+
 export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, classified: boolean): T {
   const out = { ...a } as Record<string, unknown>
-  if (!classified && typeof out.rawLog === 'string') {
-    out.rawLog = scrubRawLogSpoilersShared(out.rawLog)
+  if (!classified) {
+    if (typeof out.rawLog === 'string') out.rawLog = scrubTicketVerdictLog(scrubRawLogSpoilersShared(out.rawLog))
+    if (typeof out.title === 'string') out.title = scrubTicketVerdictText(out.title)
+    if (typeof out.description === 'string') out.description = scrubTicketVerdictText(out.description)
+    // type:'Operations' was 45/45 benign — a pure tell. Display-only
+    // pre-verdict remap to source-family types that also carry TPs;
+    // the authored type returns post-verdict. Proper fix (benign/TP
+    // twins sharing one type) is tracked in the quality report.
+    if (out.type === 'Operations') {
+      const bySource: Record<string, string> = {
+        EDR: 'Execution', NDR: 'Reconnaissance', IAM: 'Credential Access',
+        WAF: 'Web Attack', 'Cloud Security': 'Cloud Access', SIEM: 'Detection Engineering', DLP: 'Data Loss',
+      }
+      out.type = bySource[String(out.source ?? '')] ?? 'Execution'
+    }
   }
   const evIn = out.evidence as Record<string, unknown> | undefined
   if (evIn) {
@@ -727,7 +774,11 @@ export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, cl
     if (ev.corp && typeof ev.corp === 'object') {
       const corp = { ...(ev.corp as Record<string, unknown>) }
       if (Array.isArray(corp.changes)) {
-        corp.changes = corp.changes.map((ch) => ({ ...(ch as Record<string, unknown>), covers: undefined }))
+        corp.changes = corp.changes.map((ch) => {
+          const c = { ...(ch as Record<string, unknown>), covers: undefined }
+          if (!classified && typeof c.note === 'string') c.note = 'Verify this record\'s scope, window, host and approver in the change system — coverage is yours to establish.'
+          return c
+        })
       }
       if (!classified && corp.hr && typeof corp.hr === 'object') {
         const hr = { ...(corp.hr as Record<string, unknown>) }
@@ -742,7 +793,9 @@ export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, cl
       if (!classified && Array.isArray(corp.priors)) {
         corp.priors = corp.priors.map((pr) => {
           const p = { ...(pr as Record<string, unknown>) }
-          if (typeof p.sameEntity === 'string') p.sameEntity = p.sameEntity.replace(/attacker infra/gi, 'external IP')
+          for (const k of ['sameEntity', 'outcome', 'what'] as const) {
+            if (typeof p[k] === 'string') p[k] = neutralisePriorText(p[k] as string)
+          }
           return p
         })
       }
@@ -752,7 +805,7 @@ export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, cl
       if (Array.isArray(ev.logs)) {
         ev.logs = ev.logs.map((l) => {
           if (l && typeof l === 'object' && typeof (l as Record<string, unknown>).text === 'string') {
-            return { ...(l as Record<string, unknown>), text: scrubRawLogSpoilersShared(String((l as Record<string, unknown>).text)) }
+            return { ...(l as Record<string, unknown>), text: scrubTicketVerdictLog(scrubRawLogSpoilersShared(String((l as Record<string, unknown>).text))) }
           }
           return l
         })
@@ -826,7 +879,7 @@ export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, cl
       if (Array.isArray(pk.pivots)) {
         pk.pivots = pk.pivots.map((pv) => {
           const p = { ...(pv as Record<string, unknown>) }
-          if (typeof p.log === 'string') p.log = scrubRawLogSpoilersShared(p.log)
+          if (typeof p.log === 'string') p.log = scrubTicketVerdictLog(scrubRawLogSpoilersShared(p.log))
           return p
         })
       }
@@ -840,12 +893,14 @@ export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, cl
       if (pk.baseline && typeof pk.baseline === 'object') {
         const bl = { ...(pk.baseline as Record<string, unknown>) }
         if (typeof bl.changeCheck === 'string') bl.changeCheck = 'Search change records for this host, account and time window — does an approved ticket cover this activity? Record the ticket ID you find, or that none covers it.'
+        delete bl.changeTicket
         pk.baseline = bl
       }
-      if (Array.isArray(pk.falsification)) {
-        pk.falsification = pk.falsification.map((f) => typeof f === 'string'
-          ? f.replace(/no matching change ticket covers this event[^.]*\./gi, 'Check whether a change ticket covers this event.').replace(/its scope does not match this activity[^.]*\./gi, 'Compare the ticket scope with this activity.')
-          : f)
+      // falsification ships as a STRING (packet.ts) — the old scrubber
+      // only handled arrays, so its covers/does-not-cover branch leaked
+      // the verdict. Replace with a branch-free prompt pre-verdict.
+      if (typeof pk.falsification === 'string' || Array.isArray(pk.falsification)) {
+        pk.falsification = 'State what evidence would disprove your current read, then check it: change-record coverage for this exact host/account/window, and whether the 30-day baseline already shows this pattern at this volume.'
       }
       if (pk.tierActions && typeof pk.tierActions === 'object') {
         const ta = { ...(pk.tierActions as Record<string, unknown>) }
@@ -862,7 +917,33 @@ export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, cl
 
 /** Strip the always-hidden grading keys, then apply the visibility policy
  *  to the controlled material. Returns a NEW object; the input is untouched. */
-export function toPublicAlert(a: EngineAlert, policy?: VisibilityPolicy): PublicAlert {
+/** Guide OFF (solo/certification/global-off): zero help on the wire —
+ *  no triageGuide/why/actions, no packet tier actions/falsification/
+ *  tension, no response plan or attack timeline. Used by the local
+ *  engine socket per-connection (REST redactAlert already strips
+ *  guide/why/actions pre-verdict for every mode). */
+export function stripGuideMaterial<T extends Record<string, unknown>>(out: T): T {
+  const mut = out as Record<string, unknown>
+  delete mut.triageGuide
+  delete mut.why
+  mut.actions = []
+  if (mut.packet && typeof mut.packet === 'object') {
+    const pk = { ...(mut.packet as Record<string, unknown>) }
+    delete pk.tierActions
+    delete pk.falsification
+    delete pk.tension
+    mut.packet = pk
+  }
+  if (mut.evidence && typeof mut.evidence === 'object') {
+    const ev = { ...(mut.evidence as Record<string, unknown>) }
+    delete ev.response
+    delete ev.attackTimeline
+    mut.evidence = ev
+  }
+  return out
+}
+
+export function toPublicAlert(a: EngineAlert, policy?: VisibilityPolicy, opts?: { guideOff?: boolean }): PublicAlert {
   const p = policy ?? visibilityPolicy('training')
   const { groundTruth: _g, templateKey: _t, variantKey: _vk, variantTell: _vt, eventKind: _ek, ...rest } = a
   const scrubbed = scrubPreVerdictAlert(rest as unknown as Record<string, unknown>, false)
@@ -870,11 +951,7 @@ export function toPublicAlert(a: EngineAlert, policy?: VisibilityPolicy): Public
   // so `delete` is not expressible on the PublicAlert type directly
   const out = scrubbed as unknown as PublicAlert
   const mut = out as unknown as Record<string, unknown>
-  if (!p.showGuidance) {
-    delete mut.triageGuide
-    delete mut.why
-    mut.actions = []
-  }
+  if (!p.showGuidance || opts?.guideOff) stripGuideMaterial(mut)
   if (!p.showChainLinkage) {
     delete mut.chainId
     delete mut.chainLabel

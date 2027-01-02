@@ -11,9 +11,10 @@
 //
 // WHAT CHANGED: the queue is now a PURE FUNCTION OF WALL-CLOCK.
 //   • one absolute 30 s slot grid; every slot is derived from
-//     hash(SESSION_SEED, slot) — SOC_SESSION_SEED now defaults to a
-//     constant (0x50C204, same idea as the net feed) instead of
-//     Date.now(), so all isolates agree;
+//     hash(SESSION_SEED, slot) — the seed comes from the secret env
+//     (SOC_SESSION_SEED / SOC_SESSION_SALT), never a public constant,
+//     so all isolates agree without the queue being precomputable
+//     from this public repo;
 //   • alert ids are POSITION-derived (ALR-yymmdd-HHMM-<slot hash>),
 //     minted AFTER buildAlert: re-deriving a slot always mints the
 //     same id, and ingestAlert()'s by-id dedupe makes the whole
@@ -36,7 +37,9 @@
 //
 // Config:
 //   SOC_INTENSITY     tier key (calm|normal|busy|advance|storm; default advance)
-//   SOC_SESSION_SEED  deterministic seed override (default 0x50C204)
+//   SOC_SESSION_SEED  secret seed (numeric or string); else derived
+//                     from SOC_SESSION_SALT; else random per process
+//                     (isolates then disagree — set one of the two)
 //   SOC_AUTO_FEED=0   hard kill-switch (queue stays as-seeded)
 //   SOC_ENGINE_URL    attaching a real engine disables the auto feed
 //
@@ -70,9 +73,38 @@ const FEED_ENABLED =
     !process.env.SOC_ENGINE_URL) &&
   process.env.SOC_AUTO_FEED !== '0'
 
-/** v209: FIXED default seed. Date.now() here is what made every isolate
- *  its own universe; the net feed already proved the fixed-seed model. */
-const SESSION_SEED = Number(process.env.SOC_SESSION_SEED) >>> 0 || 0x50C204
+/** Quality-fix Pass 1: NO public default seed. The old public
+ *  constant made the whole queue (incl. truths) a pure function of
+ *  wall-clock slot in a public repo. Resolution: SOC_SESSION_SEED
+ *  (numeric used directly, string hashed) → SOC_SESSION_SALT hashed
+ *  with a feed-specific label → crypto-random per process (fail-safe:
+ *  unpredictable, but isolates disagree until a secret is set). */
+export function deriveSessionSeed(env: Record<string, string | undefined>): number | null {
+  const raw = env.SOC_SESSION_SEED?.trim()
+  if (raw) {
+    const n = Number(raw)
+    if (Number.isFinite(n) && n !== 0) return n >>> 0
+    return hash32(0x51ab3, [...raw].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7))
+  }
+  const salt = env.SOC_SESSION_SALT?.trim()
+  if (salt) {
+    const label = `btd-serverless-feed:${salt}`
+    return hash32(0x51ab3, [...label].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7))
+  }
+  return null
+}
+const SESSION_SEED = (() => {
+  const derived = deriveSessionSeed(process.env)
+  if (derived !== null) return derived
+  const gseed = globalThis as unknown as { __socFeedSeed?: number }
+  if (!gseed.__socFeedSeed) {
+    const buf = new Uint32Array(1)
+    globalThis.crypto?.getRandomValues(buf)
+    gseed.__socFeedSeed = (buf[0] || Math.floor(Math.random() * 0xffffffff)) >>> 0 || 1
+    console.warn('[auto-feed] SOC_SESSION_SEED/SOC_SESSION_SALT unset — using a random per-process seed; isolates will disagree. Set SOC_SESSION_SALT in Vercel.')
+  }
+  return gseed.__socFeedSeed
+})()
 
 const lane: IntensitySpec = INTENSITIES[resolveIntensityKey(process.env.SOC_INTENSITY)]
 

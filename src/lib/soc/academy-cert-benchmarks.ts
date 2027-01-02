@@ -6,7 +6,7 @@
 //   • TryHackMe SAL1 (24h · 80 MCQ + 2 SOC sim) & SAL2 (72h · 12 NCC Group scenarios)
 //   • Centri (formerly Security Blue Team, June 2026) BTL1 (24h) & BTL2 (72h + report) & CDEA
 //   • Hack The Box CDSA (7-day practical, 0 MCQs, commercial report)
-//   • CompTIA CySA+ V4 (CS0-004) & Security+ (SY0-701)
+//   • CompTIA CySA+ V4 (CS0-004) & Security+ SY0-801 (V8; SY0-701 until 11 Jun 2027)
 //   • GIAC GSEC / GCIH / GCFA / GCIA / GCDA / GCTI
 //
 // Zero exam answers or grading keys live here — safe to import in
@@ -91,7 +91,7 @@ export const CERT_BENCHMARKS: TrackBenchmark[] = [
     primaryEquivalents: [
       'TryHackMe SAL1',
       'Centri BTL1',
-      'CompTIA Security+ (SY0-701)',
+      'CompTIA Security+ (SY0-801)',
       'Microsoft SC-200 (D2 Foundations)',
     ],
     blueprintDate: '2027-01',
