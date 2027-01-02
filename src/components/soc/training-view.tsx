@@ -19,6 +19,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
+import type { PlatformAlert } from '@/lib/soc/store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ScenarioWorkspace } from './training/scenario-workspace'
@@ -145,7 +146,7 @@ const LEVEL_TONE: Record<AnalystLevel, string> = {
 interface StateResp {
   active: (Omit<ScenarioInstance, 'decisions'> & { decisions: DecisionDTO[] }) | null
   report: unknown
-  alerts?: Record<string, import('@/lib/soc/store').PlatformAlert>
+  alerts?: Record<string, PlatformAlert>
 }
 
 export function TrainingView() {
