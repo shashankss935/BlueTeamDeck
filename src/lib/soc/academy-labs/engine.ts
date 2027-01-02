@@ -886,6 +886,13 @@ export function runYara(text: string, dataset: LabDataset): RunResult {
           : gh >= Number(q)
         return String(okGroup)
       })
+      // Support any/all/N of them inside compound conditions
+      expr = expr.replace(/\b(any|all|\d+)\s+of\s+them\b/gi, (_, q: string) => {
+        const okThem = q.toLowerCase() === 'any' ? hits >= 1
+          : q.toLowerCase() === 'all' ? hits === defs.size
+          : hits >= Number(q)
+        return String(okThem)
+      })
       // Support uint16(0) == 0x5A4D PE magic check
       expr = expr.replace(/uint16\(0\)\s*==\s*0x5a4d/gi, () => String(content.startsWith('MZ')))
       expr = expr.replace(/uint16\(0\)\s*==\s*0x4d5a/gi, () => String(content.startsWith('ZM')))
