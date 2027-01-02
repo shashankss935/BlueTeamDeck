@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { getIntelKey, listIntelKeyStatus, resetIntelStoreForTest } from '../src/lib/soc/intel-keys'
 import { intelCapabilities } from '../src/lib/soc/intel-live'
 const KEYS=['VIRUSTOTAL_API_KEY','VT_API_KEY','ABUSEIPDB_API_KEY','OTX_API_KEY','GREYNOISE_API_KEY']
@@ -13,4 +14,12 @@ describe('intel key fallbacks',()=>{
   expect(st.find(x=>x.id==='greynoise')?.keyless).toBe(true)
  })
  test('aliases honoured',()=>{process.env.VT_API_KEY='alias-key';expect(getIntelKey('virustotal')).toBe('alias-key')})
+ test('intel display hides live keys, only missing keys prompt add key',()=>{
+  const view=readFileSync(new URL('../src/components/soc/intel-view.tsx',import.meta.url),'utf8')
+  expect(view).not.toContain('connected to the live internet')
+  expect(view).not.toContain('live keyless')
+  expect(view).not.toContain('> API keys')
+  expect(view).toContain('missingKeys')
+  expect(view).toContain(': add key')
+ })
 })
