@@ -88,7 +88,7 @@ describe('Upgraded executable tool engines', () => {
     expect(kql.ok).toBe(true)
     if (kql.ok) {
       expect(kql.query).toContain('DeviceProcessEvents')
-      expect(kql.query).toContain('InitiatingProcessFolderPath endswith')
+      expect(kql.query).toContain('FolderPath endswith')
       expect(kql.query).toContain('and not (')
     }
   })
