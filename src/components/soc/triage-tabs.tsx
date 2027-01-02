@@ -23,7 +23,6 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { TabsList } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
-import { useSoc } from '@/store/soc-client'
 import {
   Globe, ShieldAlert, Fingerprint, GitBranch, Clock, FolderOpen, Server,
   KeyRound, Smartphone, ShieldCheck, Link2, AlertTriangle, CircleCheck, CircleX,

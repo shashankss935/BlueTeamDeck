@@ -171,7 +171,7 @@ export function AarView() {
     const idxB = sevOrder.indexOf(b[0])
     return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB)
   })
-  const aiNarrative = formatAiNarrative(ai.data, ai.source)
+  const aiNarrative = formatAiNarrative(ai.data, ai.source ?? undefined)
 
   const exportJson = () => {
     const payload = ai.data

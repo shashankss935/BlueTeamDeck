@@ -625,7 +625,7 @@ export function NetworkView() {
                       <ShieldAlert className="h-4 w-4 shrink-0 text-sd-sevcrit" />
                       <button
                         type="button"
-                        onClick={() => pivotEntity(ioc.type === 'domain' ? 'domain' : 'ip', ioc.value)}
+                        onClick={() => pivotEntity(ioc.type === 'Domain' ? 'domain' : 'ip', ioc.value)}
                         className="font-mono text-xs font-bold text-sd-sevcrit underline-offset-2 hover:underline"
                       >
                         {ioc.value}

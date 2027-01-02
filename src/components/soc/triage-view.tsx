@@ -439,16 +439,11 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
   const defaultTab = level === 'L3' ? 'hunt' : level === 'L2' && hasPeers ? 'related' : a.packet ? 'packet' : 'logs'
   const currentTab = activeTab && tabs.some((t) => t.id === activeTab) ? activeTab : defaultTab
 
-  const defaultTab = level === 'L3' ? 'hunt' : level === 'L2' && hasPeers ? 'related' : a.packet ? 'packet' : 'logs'
-
   // track evidence viewing server-side (drives investigation scoring)
   const tracked = useRef<Set<string>>(new Set())
   useEffect(() => {
-    tracked.current = new Set()
-    if (defaultTab !== 'ai') {
-      tracked.current.add(defaultTab)
-      void act({ type: 'track-view', alertId: a.id, tab: defaultTab })
-    }
+    tracked.current = new Set([defaultTab])
+    void act({ type: 'track-view', alertId: a.id, tab: defaultTab })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a.id])
   function handleTabChange(id: string) {

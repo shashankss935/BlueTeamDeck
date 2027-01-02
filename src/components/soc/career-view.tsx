@@ -392,7 +392,7 @@ export function CareerView() {
   if (!progress) return null
   const scores = progress.quizScores ?? {}
   const certRows = user && certWallet?.userId === user.id ? certWallet.rows : []
-  const certByCourse = new Map(certRows.map((c) => [c.courseCode, c]))
+  const certByCourse = new globalThis.Map(certRows.map((c) => [c.courseCode, c]))
   const level = levelFor(progress.xp + labXp)
   const unlocked = new Set(progress.achievements.map((a) => a.id))
 
