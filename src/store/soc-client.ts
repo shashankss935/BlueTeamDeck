@@ -144,6 +144,11 @@ interface SocState {
   /** Academy "Practice in the SOC" lab preset — consumed once by the Training Lab on mount */
   trainingPreset: TrainingSelection | null
   setTrainingPreset: (p: TrainingSelection | null) => void
+  /** Transient handoff from Train/Practice/Daily/Drill launchers so
+   *  TrainingView renders the exact scenario + alerts in 0ms without
+   *  waiting on ping/state/alert HTTP waterfalls. */
+  trainingLaunchCache: { active: Record<string, unknown>; alerts: Record<string, unknown> } | null
+  setTrainingLaunchCache: (c: { active: Record<string, unknown>; alerts: Record<string, unknown> } | null) => void
 
   /** v26 Career→Academy deep link — consumed once by AcademyView on mount:
    *  opens a specific exam, or a track at a specific lesson (module chip). */
@@ -431,6 +436,8 @@ export const useSoc = create<SocState>((set, get) => ({
 
   trainingPreset: null,
   setTrainingPreset: (p) => set({ trainingPreset: p }),
+  trainingLaunchCache: null,
+  setTrainingLaunchCache: (c) => set({ trainingLaunchCache: c }),
 
   academySeed: null,
   setAcademySeed: (s) => set({ academySeed: s }),

@@ -7,7 +7,7 @@
 // this UI only renders DTOs.
 // ============================================================
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
@@ -706,12 +706,16 @@ function inferEntityPivotKind(value: string, focus?: PlatformAlert): 'ip' | 'hos
   return 'host'
 }
 
-export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
+export function ScenarioWorkspace({ instance, initialAlerts, onAbandon, onBack }: {
   instance: ScenarioInstance & { decisions: DecisionDTO[] }
+  initialAlerts?: Record<string, PlatformAlert>
   onAbandon: () => void
   onBack: () => void | Promise<void>
 }) {
-  const [alerts, setAlerts] = useState<Record<string, PlatformAlert>>({})
+  const [alerts, setAlerts] = useState<Record<string, PlatformAlert>>(() => initialAlerts ?? {})
+  const [alertErrors, setAlertErrors] = useState<Record<string, string>>({})
+  const loadingRef = useRef<Set<string>>(new Set())
+  const alertsRef = useRef<Record<string, PlatformAlert>>(initialAlerts ?? {})
   const [focusId, setFocusId] = useState<string>(instance.primaryAlertId)
   const [busy, setBusy] = useState(false)
   const [hints, setHints] = useState<Record<string, string[]>>({})
@@ -730,18 +734,41 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
   const allAnswered = !current
 
   useEffect(() => {
-    setHints(readStoredHints(instance.id))
+    const t = window.setTimeout(() => {
+      setHints(readStoredHints(instance.id))
+    }, 0)
+    return () => window.clearTimeout(t)
   }, [instance.id])
 
-  const loadAlert = useCallback(async (id: string) => {
-    if (alerts[id]) return
+  useEffect(() => {
+    alertsRef.current = alerts
+  }, [alerts])
+
+  const loadAlert = useCallback(async (id: string, force = false) => {
+    if (!id) return
+    if (!force && (alertsRef.current[id] || loadingRef.current.has(id))) return
+    loadingRef.current.add(id)
+    setAlertErrors((e) => {
+      if (!e[id]) return e
+      const next = { ...e }
+      delete next[id]
+      return next
+    })
     try {
       const r = await fetch(`/api/soc/alert/${id}`, { cache: 'no-store' })
-      if (!r.ok) return
+      if (!r.ok) {
+        setAlertErrors((e) => ({ ...e, [id]: `HTTP ${r.status} — alert not yet available on this server instance` }))
+        return
+      }
       const a = (await r.json()) as PlatformAlert
+      alertsRef.current = { ...alertsRef.current, [id]: a }
       setAlerts((m) => ({ ...m, [id]: a }))
-    } catch { /* ignore */ }
-  }, [alerts])
+    } catch (err) {
+      setAlertErrors((e) => ({ ...e, [id]: err instanceof Error ? err.message : 'network error' }))
+    } finally {
+      loadingRef.current.delete(id)
+    }
+  }, [])
 
   useEffect(() => { void loadAlert(focusId) }, [focusId, loadAlert])
   useEffect(() => {
@@ -997,6 +1024,11 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
                 <TabsContent value="ai"><AiAnalystTab a={focus} initialLevel={sel.level} /></TabsContent>
               </div>
             </Tabs>
+          ) : alertErrors[focusId] ? (
+            <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-sd-sevcrit-btn-soft/30 bg-sd-surface/40 p-6 text-center text-xs text-sd-sevcrit">
+              <span>Could not load evidence for {focusId}: {alertErrors[focusId]}</span>
+              <button type="button" onClick={() => void loadAlert(focusId, true)} className="rounded-md border border-sd-line bg-sd-base px-3 py-1 text-[11px] font-semibold text-sd-ink hover:border-sd-cobalt/60">Retry loading evidence</button>
+            </div>
           ) : (
             <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-6 text-center text-xs text-sd-sec-dim">Loading alert evidence…</div>
           )}

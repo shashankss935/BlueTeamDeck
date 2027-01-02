@@ -94,6 +94,15 @@ function DailyChallengeCard({ setView }: { setView: (v: 'training') => void }) {
       // v215 practice-start repair; the owner reads WHY: rate limit,
       // service warming, bad id, network).
       if (r.ok) {
+        try {
+          const j = (await r.json()) as { instance?: Record<string, unknown>; decisions?: unknown[]; alerts?: Record<string, unknown> }
+          if (j?.instance) {
+            useSoc.getState().setTrainingLaunchCache({
+              active: { ...j.instance, decisions: j.decisions ?? j.instance.decisions ?? [] },
+              alerts: j.alerts ?? {},
+            })
+          }
+        } catch { /* fall back to normal TrainingView load */ }
         setView('training')
       } else {
         let detail = `HTTP ${r.status}`

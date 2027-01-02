@@ -150,6 +150,7 @@ const LEVEL_TONE: Record<AnalystLevel, string> = {
 interface StateResp {
   active: (Omit<ScenarioInstance, 'decisions'> & { decisions: DecisionDTO[] }) | null
   report: unknown
+  alerts?: Record<string, import('@/lib/soc/store').PlatformAlert>
 }
 
 export function TrainingView() {
@@ -157,8 +158,18 @@ export function TrainingView() {
   const setTrainingPreset = useSoc((s) => s.setTrainingPreset)
   const setAcademySeed = useSoc((s) => s.setAcademySeed)
   const setView = useSoc((s) => s.setView)
-  const [state, setState] = useState<StateResp | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [state, setState] = useState<StateResp | null>(() => {
+    const cached = useSoc.getState().trainingLaunchCache
+    if (cached?.active) {
+      return {
+        active: cached.active as unknown as StateResp['active'],
+        report: null,
+        alerts: (cached.alerts ?? {}) as StateResp['alerts'],
+      }
+    }
+    return null
+  })
+  const [loading, setLoading] = useState(() => !useSoc.getState().trainingLaunchCache?.active)
   const [busy, setBusy] = useState(false)
   // v214: the REAL service failure (timeout / HTTP / network) after the
   // built-in retry — the only thing allowed to raise the banner. A
@@ -187,9 +198,22 @@ export function TrainingView() {
   const [practiceSeedType, setPracticeSeedType] = useState<string | null>(null)
   const [previewShiftId, setPreviewShiftId] = useState<string>(SHIFT_PRESETS[1]?.id ?? SHIFT_PRESETS[0]?.id ?? '')
 
-  const loadAll = useCallback(async () => {
-    setLoading(true)
+  const loadAll = useCallback(async (opts?: { background?: boolean }) => {
+    if (!opts?.background) setLoading(true)
     try {
+      // When already hydrated from a direct Train launch, refresh side panels
+      // in the background without blocking the live scenario workspace.
+      if (opts?.background) {
+        const [rec, rdy, hist] = await Promise.all([
+          fetchTrainingJson<{ recommendations: NextRecommendation[] }>('/api/soc/training?view=recommend', { cache: 'no-store' }, 'recommendations'),
+          fetchTrainingJson<{ readiness: LevelReadiness[] }>('/api/soc/training?view=readiness', { cache: 'no-store' }, 'readiness'),
+          fetchTrainingJson<{ history: AttemptSummary[] }>('/api/soc/training?view=history', { cache: 'no-store' }, 'history'),
+        ])
+        setRecommendations(rec.data?.recommendations ?? [])
+        setReadiness(rdy.data?.readiness ?? [])
+        setHistory(hist.data?.history ?? [])
+        return
+      }
       // v214 probe: ping FIRST. Ping imports nothing heavy (no engine,
       // no Prisma, no db-ensure) — milliseconds warm, ~1s cold — and it
       // boots the lambda so the heavier views below run on the instance
@@ -220,11 +244,19 @@ export function TrainingView() {
       setReadiness(rdy.data?.readiness ?? [])
       setHistory(hist.data?.history ?? [])
     } finally {
-      setLoading(false)
+      if (!opts?.background) setLoading(false)
     }
   }, [])
 
-  useEffect(() => { void loadAll() }, [loadAll])
+  useEffect(() => {
+    const cached = useSoc.getState().trainingLaunchCache
+    if (cached?.active) {
+      useSoc.getState().setTrainingLaunchCache(null)
+      void loadAll({ background: true })
+      return
+    }
+    void loadAll()
+  }, [loadAll])
 
   // Load cached DB-free catalog summary once for live counts + LibraryBrowser
   useEffect(() => {
@@ -244,6 +276,22 @@ export function TrainingView() {
         body: JSON.stringify({ type: 'start', selection: wireSelection }),
       })
       if (!r.ok) { setUnreachableErr(`scenario start: HTTP ${r.status}`); return }
+      const j = (await r.json()) as {
+        instance?: Omit<ScenarioInstance, 'decisions'>
+        decisions?: DecisionDTO[]
+        alerts?: StateResp['alerts']
+      }
+      if (j?.instance) {
+        setState({
+          active: { ...j.instance, decisions: j.decisions ?? [] },
+          report: null,
+          alerts: j.alerts ?? {},
+        })
+        setUnreachableErr(null)
+        setLoading(false)
+        void loadAll({ background: true })
+        return
+      }
       await loadAll()
     } catch (err) {
       setUnreachableErr(`scenario start: ${err instanceof Error ? err.message : 'network error'}`)
@@ -311,7 +359,15 @@ export function TrainingView() {
 
   // active scenario → workspace
   if (state?.active && state.active.status === 'active') {
-    return <ScenarioWorkspace instance={state.active} onAbandon={() => void abandon()} onBack={() => loadAll()} />
+    return (
+      <ScenarioWorkspace
+        key={state.active.id}
+        instance={state.active}
+        initialAlerts={state.alerts}
+        onAbandon={() => void abandon()}
+        onBack={() => void loadAll()}
+      />
+    )
   }
 
   const levelReadiness = readiness.find((r) => r.level === level)
