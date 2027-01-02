@@ -710,6 +710,13 @@ export function scrubRawLogSpoilersShared(text: string): string {
     .replace(/\s*\bgroundTruth=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
     .replace(/\s*\btool_hint=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
     .replace(/\s*\bconfidence=feed_stale\b/gi, '')
+    // Strip editorialized conclusion / approval fields so learners verify in HR/CMDB
+    .replace(/,?\s*"?\b(?:approvals?|signoff|dr_calendar|principle|design|drill_ref|inspection_ref|ticket_status)\b"?\s*[:=]\s*(?:"[^"]*"|'[^']*'|\S+)/gi, '')
+    .replace(/\s*\b[a-z_]*ticket=none\b/gi, '')
+    .replace(/\s*\(approved window\)/gi, '')
+    .replace(/,?\s*"history"\s*:\s*"identical \d+ prior[^"]*"/gi, '')
+    .replace(/,\s*}/g, '}')
+    .replace(/\{\s*,/g, '{')
     .replace(/\s*\|\s*\|/g, ' |')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/ ?\n ?/g, '\n')
@@ -761,7 +768,10 @@ export function neutralisePriorText(text: string): string {
 // just rename the tell (measured: 'recorded' alone was 4% TP).
 const TITLE_OUTCOME_WORDS: Array<[RegExp, string]> = [
   [/\bfalse positives?\b/gi, 'alerts'],
-  [/\b(malicious|benign|legitimate|authorized|authorised|approved|scheduled|expected|routine|planned|confirmed|compromised|weaponized|stolen|hijacked)\b/gi, 'recorded'],
+  [/\b(malicious|benign|legitimate|authorized|authorised|approved|scheduled|expected|routine|planned|confirmed|compromised|weaponized|stolen|hijacked|ticketed)\b/gi, 'recorded'],
+  [/\b(pentest|red[- ]team|purple[- ]team)\b/gi, 'security-activity'],
+  [/\b(DR[- ]drill|drill|load[- ]test|disaster-recovery test|test[- ]bucket)\b/gi, 'activity'],
+  [/\bremediation verification\b/gi, 'review'],
   [/\bcompromise\b/gi, 'access'],
   [/\bhijack\b/gi, 'redirect'],
   [/\bbackdoor\b/gi, 'remote-access tool'],
@@ -780,7 +790,8 @@ const TITLE_OUTCOME_WORDS: Array<[RegExp, string]> = [
 export function neutraliseTitle(title: string): string {
   let out = title
   for (const [re, rep] of TITLE_OUTCOME_WORDS) out = out.replace(re, rep)
-  return out.replace(/\s{2,}/g, ' ').trim()
+  out = out.replace(/\(\s*\)/g, '').replace(/\s{2,}/g, ' ').replace(/[—–-]\s*$/, '').trim()
+  return out
 }
 
 /** Intel feed names whose presence/shape leaked verdict class

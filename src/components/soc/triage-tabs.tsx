@@ -263,21 +263,31 @@ export function LogsTab({ a }: { a: AlertView }) {
 export function TimelineTab({ a }: { a: AlertView }) {
   const attack = a.evidence?.attackTimeline ?? []
   const analyst = a.timeline
+  const classified = Boolean(a.classification)
   return (
     <div className="space-y-4">
       {attack.length ? (
         <div>
-          <SectionTitle icon={<Clock className="h-3 w-3" />}>Attack timeline (reconstructed from telemetry)</SectionTitle>
+          <SectionTitle icon={<Clock className="h-3 w-3" />}>{classified ? 'Attack timeline (reconstructed from telemetry)' : 'Event timeline (observed telemetry)'}</SectionTitle>
           <div className="mt-1.5 space-y-1.5 border-l border-sd-line pl-3">
-            {[...attack].sort((x, y) => x.ts.localeCompare(y.ts)).map((t, i) => (
-              <div key={i} className="relative text-[11px] leading-snug">
-                <span className={cn('absolute -left-[17px] top-1 h-1.5 w-1.5 rounded-full', t.actor === 'attacker' ? 'bg-sd-sevcrit-btn-soft' : t.actor === 'insider' ? 'bg-sd-orange-btn' : t.actor === 'user' ? 'bg-sd-cobalt-text' : 'bg-sd-sec-mid')} />
-                <span className="font-mono text-[9px] text-sd-sec-dim">{fmtTs(t.ts)}</span>{' '}
-                <span className={cn('font-semibold', t.actor === 'attacker' ? 'text-sd-sevcrit' : t.actor === 'insider' ? 'text-sd-orange-btn' : 'text-sd-sec')}>{t.actor}</span>
-                <span className="text-sd-sec-strong"> — {t.event}</span>
-                {t.details ? <div className="text-sd-sec-dim">{t.details}</div> : null}
-              </div>
-            ))}
+            {[...attack].sort((x, y) => x.ts.localeCompare(y.ts)).map((t, i) => {
+              const actorLabel = !classified && (t.actor === 'attacker' || t.actor === 'insider') ? 'observed actor' : t.actor
+              const dotTone = !classified
+                ? (t.actor === 'user' ? 'bg-sd-cobalt-text' : 'bg-sd-sec-mid')
+                : (t.actor === 'attacker' ? 'bg-sd-sevcrit-btn-soft' : t.actor === 'insider' ? 'bg-sd-orange-btn' : t.actor === 'user' ? 'bg-sd-cobalt-text' : 'bg-sd-sec-mid')
+              const textTone = !classified
+                ? 'text-sd-sec'
+                : (t.actor === 'attacker' ? 'text-sd-sevcrit' : t.actor === 'insider' ? 'text-sd-orange-btn' : 'text-sd-sec')
+              return (
+                <div key={i} className="relative text-[11px] leading-snug">
+                  <span className={cn('absolute -left-[17px] top-1 h-1.5 w-1.5 rounded-full', dotTone)} />
+                  <span className="font-mono text-[9px] text-sd-sec-dim">{fmtTs(t.ts)}</span>{' '}
+                  <span className={cn('font-semibold', textTone)}>{actorLabel}</span>
+                  <span className="text-sd-sec-strong"> — {t.event}</span>
+                  {t.details ? <div className="text-sd-sec-dim">{t.details}</div> : null}
+                </div>
+              )
+            })}
           </div>
         </div>
       ) : null}
@@ -490,7 +500,7 @@ export function IdentityTab({ e }: { e: IdentityMeta }) {
 
 // ---------- endpoint evidence ----------
 
-export function EndpointTab({ e }: { e: EndpointMeta }) {
+export function EndpointTab({ e, classified = false }: { e: EndpointMeta; classified?: boolean }) {
   return (
     <div className="space-y-4">
       <SectionTitle icon={<Server className="h-3 w-3" />}>Device context</SectionTitle>
@@ -499,7 +509,11 @@ export function EndpointTab({ e }: { e: EndpointMeta }) {
         <Cell k="OS" v={e.os} mono={false} />
         <Cell k="EDR agent" v={e.agentVersion} />
         <Cell k="Logged-in user" v={e.loggedInUser} />
-        {e.sandboxVerdict ? <Cell k="Sandbox verdict" v={e.sandboxVerdict} tone="text-sd-sevcrit" mono={false} /> : null}
+        {e.sandboxVerdict ? (
+          classified
+            ? <Cell k="Sandbox verdict" v={e.sandboxVerdict} tone="text-sd-sevcrit" mono={false} />
+            : <Cell k="Sandbox status" v="Pending analyst review" tone="text-sd-sec" mono={false} />
+        ) : null}
       </div>
 
       <div>
@@ -527,7 +541,13 @@ export function EndpointTab({ e }: { e: EndpointMeta }) {
             <div key={i} className="rounded-md border border-sd-line bg-sd-surface/60 px-3 py-2">
               <div className="break-all font-mono text-[11px] text-sd-sec-strong">{f.path}</div>
               <div className="mt-1 flex flex-wrap items-center gap-2">
-                <VerdictPill v={f.verdict} />
+                {classified ? (
+                  <VerdictPill v={f.verdict} />
+                ) : (
+                  <span className="inline-flex items-center rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 text-[10px] font-medium text-sd-sec">
+                    {/unclassified/i.test(f.verdict) ? f.verdict : 'artifact recorded — verify hash & signer'}
+                  </span>
+                )}
                 <span className="text-[10px] text-sd-sec-mid">{f.action}</span>
               </div>
               <div className="mt-1 break-all font-mono text-[9px] text-sd-sec-dim">sha256: {f.sha256}</div>
@@ -668,6 +688,7 @@ export function CloudTab({ e }: { e: CloudMeta }) {
 
 export function IntelTab({ a }: { a: AlertView }) {
   const en = a.enrichment
+  const classified = Boolean(a.classification)
   return (
     <div className="space-y-4">
       <SectionTitle icon={<Globe className="h-3 w-3" />}>Threat intelligence enrichment</SectionTitle>
@@ -677,9 +698,14 @@ export function IntelTab({ a }: { a: AlertView }) {
         <Cell k="Domain age" v={en.whoisAge} />
         <Cell k="Enriched at (UTC)" v={en.enrichedAt ? fmtTs(en.enrichedAt) : '—'} />
         <Cell k="Detection confidence" v={a.detectionConfidence ?? '—'} tone="text-sd-sevhigh" />
-        <Cell k="IP reputation" v={en.ipReputation ?? (en.intelHits[0]?.verdict ?? '—')} mono={false} tone={/clean|no hits/i.test(en.intelHits[0]?.verdict ?? '') ? 'text-sd-mint-text' : 'text-sd-sevcrit'} />
-        {en.domainReputation ? <Cell k="Domain reputation" v={en.domainReputation} mono={false} /> : null}
-        {en.fileHashReputation ? <Cell k="Hash reputation" v={en.fileHashReputation} mono={false} /> : null}
+        <Cell
+          k="IP reputation"
+          v={classified ? (en.ipReputation ?? (en.intelHits[0]?.verdict ?? '—')) : (en.intelHits[0]?.source ? `check ${en.intelHits[0].source}` : 'review feed hits')}
+          mono={false}
+          tone={classified ? (/clean|no hits/i.test(en.intelHits[0]?.verdict ?? '') ? 'text-sd-mint-text' : 'text-sd-sevcrit') : 'text-sd-sec'}
+        />
+        {classified && en.domainReputation ? <Cell k="Domain reputation" v={en.domainReputation} mono={false} /> : null}
+        {classified && en.fileHashReputation ? <Cell k="Hash reputation" v={en.fileHashReputation} mono={false} /> : null}
         {en.intelProvider ? <Cell k="Primary TI provider" v={en.intelProvider} mono={false} /> : null}
       </div>
       <div className="space-y-1">
@@ -687,7 +713,13 @@ export function IntelTab({ a }: { a: AlertView }) {
           <div key={i} className="flex flex-wrap items-center gap-2 rounded border border-sd-line/70 bg-sd-surface/40 px-2.5 py-1.5 text-[11px]">
             <ShieldCheck className="h-3 w-3 text-sd-sec-mid" />
             <span className="font-semibold text-sd-sec-strong">{h.source}</span>
-            <VerdictPill v={h.verdict} />
+            {classified ? (
+              <VerdictPill v={h.verdict} />
+            ) : (
+              <span className="inline-flex items-center rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 text-[10px] font-medium text-sd-sec">
+                {h.verdict}
+              </span>
+            )}
             <span className="text-sd-sec-dim">confidence: {h.confidence}</span>
           </div>
         ))}

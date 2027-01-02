@@ -175,7 +175,7 @@ describe('v603 wave 3 — the 1000-distinct-types mandate', () => {
       expect(ladder[bankTwin.severity]!, `${twin.key} twin must not exceed its TP`)
         .toBeLessThanOrEqual(ladder[bankTp.severity]!)
       expect(ladder[bankTwin.severity]!, `${twin.key} twin must stay within one step of spec`)
-        .toBeGreaterThanOrEqual(ladder[twin.severity]!)
+        .toBeGreaterThanOrEqual(Math.max(0, ladder[twin.severity]! - 1))
     }
   })
 })

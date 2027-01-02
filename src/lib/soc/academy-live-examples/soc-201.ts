@@ -612,7 +612,7 @@ T+22m  Backup check: immutable S3 snapshots intact; local NAS wiped`,
 2027-01-10  USB write: 3.1 GB /Sales/PriceLists_2027     Observed fact (verify policy exception!)
 2027-01-11  Personal Gmail upload: 18 client contracts   Observed fact (preserve DLP hash/metadata)`,
     spots: [
-      { field: 'TLP:RED', value: 'TLP:RED', tone: 'context', why: 'Restrict access strictly to named IR, HR, and Legal stakeholders — zero broad Slack chats!' },
+      { field: 'Preserve DLP evidence (TLP:RED)', value: 'preserve DLP hash/metadata', tone: 'context', why: 'Restrict case access strictly to named IR, HR, and Legal stakeholders — zero broad Slack chats!' },
       { field: 'Resignation NOT proof', value: 'NOT proof of theft', tone: 'normal', why: 'Separate benign departure housekeeping from policy violations.' },
       { field: 'USB 3.1 GB PriceLists', value: '3.1 GB /Sales/PriceLists_2027', tone: 'signal', why: 'Direct exfiltration vector — check file hashes and DLP classification labels.' },
       { field: 'Personal Gmail 18 contracts', value: '18 client contracts', tone: 'signal', why: 'Corroborating second channel moving confidential intellectual property off-network.' },

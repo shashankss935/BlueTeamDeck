@@ -248,7 +248,7 @@ Action: [1] RevokeRefreshTokens  [2] Remove MFA backdoors  [3] Reset pwd  [4] Au
     spots: [
       { field: 'Owner role assignment', value: 'Owner', tone: 'signal', why: 'Subscription-wide Owner write outside PIM grants full control over every VM and key vault.' },
       { field: 'diagnosticSettings/delete', value: 'diagnosticSettings/delete', tone: 'signal', why: 'Turns off streaming log collection — classic Azure defense impairment (TA0005)!' },
-      { field: 'AzureActivity', value: 'AzureActivity', tone: 'context', why: 'Management-plane control log (pair with AzureDiagnostics/Data Plane for KeyVault reads).' },
+      { field: 'AzureActivity operation', value: 'Microsoft.Authorization/roleAssignments/write', tone: 'context', why: 'Management-plane control log (pair with AzureDiagnostics/Data Plane for KeyVault reads).' },
       { field: 'ops.ext', value: 'ops.ext', tone: 'pivot', why: 'Trace caller Entra sign-ins and revert rogue Owner assignment + re-enable diag via Azure Policy.' },
     ],
     steps: [

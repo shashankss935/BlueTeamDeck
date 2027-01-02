@@ -679,28 +679,85 @@ export function runSpl(query: string, dataset: LabDataset): RunResult {
 // ------------------------------------------------------------------
 
 function kqlWhere(rows: LabRow[], expr: string): LabRow[] | string {
-  const orGroups = expr.split(/\s+or\s+/i)
-  const testOne = (r: LabRow, cond: string): boolean | string => {
-    const m = /^([\w.]+)\s*(==|!=|=~|!~|>=|<=|>|<|contains_cs|startswith_cs|endswith_cs|contains|startswith|endswith|has_cs|has)\s*(.+)$/i.exec(cond.trim())
-    if (!m) return `Unsupported where condition: "${cond.trim()}". Use Field == "value" (case-sensitive), =~ (insensitive), contains, startswith, endswith, >, <.`
+  // Strip outer balanced parens recursively and evaluate simple parenthesized groups
+  const stripOuter = (s: string): string => {
+    let t = s.trim()
+    while (t.startsWith('(') && t.endsWith(')')) {
+      let depth = 0
+      let wrapsAll = true
+      for (let i = 0; i < t.length; i++) {
+        if (t[i] === '(') depth++
+        else if (t[i] === ')') depth--
+        if (depth === 0 && i < t.length - 1) { wrapsAll = false; break }
+      }
+      if (!wrapsAll) break
+      t = t.slice(1, -1).trim()
+    }
+    return t
+  }
+  const splitTopLevel = (s: string, kw: 'or' | 'and'): string[] => {
+    const out: string[] = []
+    let depth = 0, quote: string | null = null, start = 0
+    const re = kw === 'or' ? /^\s+or\s+/i : /^\s+and\s+/i
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i]!
+      if (quote) { if (ch === quote && s[i - 1] !== '\\') quote = null; continue }
+      if (ch === '"' || ch === "'") { quote = ch; continue }
+      if (ch === '(') { depth++; continue }
+      if (ch === ')') { depth = Math.max(0, depth - 1); continue }
+      if (depth === 0) {
+        const m = re.exec(s.slice(i))
+        if (m) {
+          out.push(s.slice(start, i).trim())
+          i += m[0].length - 1
+          start = i + 1
+        }
+      }
+    }
+    out.push(s.slice(start).trim())
+    return out.filter(Boolean)
+  }
+  const testOne = (r: LabRow, rawCond: string): boolean | string => {
+    const cond = stripOuter(rawCond)
+    if (splitTopLevel(cond, 'or').length > 1 || splitTopLevel(cond, 'and').length > 1) {
+      return testExpr(r, cond)
+    }
+    const inM = /^([\w.]+)\s+(!?in~?)\s*\(([^)]+)\)$/i.exec(cond)
+    if (inM) {
+      const op = inM[2]!.toLowerCase()
+      const negate = op.startsWith('!')
+      const insensitive = op.endsWith('~')
+      const items = inM[3]!.split(',').map((x) => stripQuotes(x.trim()))
+      const val = String(r[inM[1]!] ?? '')
+      const hit = items.some((it) => insensitive ? val.toLowerCase() === it.toLowerCase() : val === it)
+      return negate ? !hit : hit
+    }
+    const m = /^([\w.]+)\s*(==|!=|=~|!~|>=|<=|>|<|contains_cs|startswith_cs|endswith_cs|contains|startswith|endswith|has_cs|has)\s*(.+)$/i.exec(cond)
+    if (!m) return `Unsupported where condition: "${cond}". Use Field == "value" (case-sensitive), =~ (insensitive), in ("a","b"), contains, startswith, endswith, >, <.`
     const rawOp = m[2].toLowerCase()
     const sensitive = rawOp === '==' || rawOp === '!=' || rawOp.endsWith('_cs')
     const op = rawOp === '=~' ? '==' : rawOp === '!~' ? '!=' : rawOp.replace(/_cs$/, '') === 'has' ? 'contains' : rawOp.replace(/_cs$/, '')
     return compare(r[m[1]], op, m[3], sensitive)
   }
-  const out: LabRow[] = []
-  for (const r of rows) {
-    let matched = false
+  const testExpr = (r: LabRow, rawExpr: string): boolean | string => {
+    const cleaned = stripOuter(rawExpr)
+    const orGroups = splitTopLevel(cleaned, 'or')
     for (const group of orGroups) {
       let groupOk = true
-      for (const cond of group.split(/\s+and\s+/i)) {
+      for (const cond of splitTopLevel(group, 'and')) {
         const v = testOne(r, cond)
         if (typeof v === 'string') return v
         if (!v) groupOk = false
       }
-      if (groupOk) matched = true
+      if (groupOk) return true
     }
-    if (matched) out.push(r)
+    return false
+  }
+  const out: LabRow[] = []
+  for (const r of rows) {
+    const v = testExpr(r, expr)
+    if (typeof v === 'string') return v
+    if (v) out.push(r)
   }
   return out
 }
@@ -722,10 +779,30 @@ export function runKql(query: string, dataset: LabDataset): RunResult {
       const r = kqlWhere(rows, s.replace(/^where\s+/i, ''))
       if (typeof r === 'string') return fail(r)
       rows = r
-    } else if ((m = /^summarize\s+(?:([\w.]+)\s*=\s*)?count\(\)\s+by\s+([\w.]+)$/i.exec(s))) {
+    } else if ((m = /^summarize\s+(?:([\w.]+)\s*=\s*)?dcount\(([\w.]+)\)(?:\s+by\s+([\w.]+))?$/i.exec(s))) {
+      const alias = m[1] ?? `dcount_${m[2]}`
+      const target = m[2]!
+      const groupField = m[3]
+      if (!groupField) {
+        const distinct = new Set(rows.map((r) => String(r[target] ?? '')))
+        rows = [{ [alias]: distinct.size }]
+      } else {
+        const groups = new Map<string, Set<string>>()
+        for (const r of rows) {
+          const gk = String(r[groupField] ?? '')
+          let set = groups.get(gk)
+          if (!set) { set = new Set(); groups.set(gk, set) }
+          set.add(String(r[target] ?? ''))
+        }
+        rows = [...groups.entries()].map(([k, set]) => ({ [groupField]: k, [alias]: set.size }))
+          .sort((a, b) => Number(b[alias]) - Number(a[alias]))
+      }
+    } else if ((m = /^summarize\s+(?:([\w.]+)\s*=\s*)?count\(\)(?:\s+by\s+([\w.]+))?$/i.exec(s))) {
       const alias = m[1] ?? 'count_'
       const field = m[2]
-      rows = statsBy(rows, field).map((r) => ({ [field]: r[field], [alias]: r.count }))
+      rows = field
+        ? statsBy(rows, field).map((r) => ({ [field]: r[field], [alias]: r.count }))
+        : [{ [alias]: rows.length }]
     } else if ((m = /^(?:sort|order)\s+by\s+([\w.]+)(\s+(desc|asc))?$/i.exec(s))) {
       const dir = (m[3] ?? 'desc').toLowerCase() === 'desc' ? -1 : 1
       const f = m[1]
@@ -755,7 +832,7 @@ export function runKql(query: string, dataset: LabDataset): RunResult {
       rows = rows.filter((r) => { const k = String(r[m![1]] ?? ''); if (seen.has(k)) return false; seen.add(k); return true })
         .map((r) => ({ [m![1]]: r[m![1]] }))
     } else if (/^count$/i.test(s)) rows = [{ Count: rows.length }]
-    else return fail(`Unsupported KQL operator: "${s}". Supported: where, summarize [alias=]count() by, sort/order by, top N by, take/limit, extend, project, distinct, count.`)
+    else return fail(`Unsupported KQL operator: "${s}". Supported: where (incl. in, parens), summarize [alias=]count()|dcount() [by], sort/order by, top N by, take/limit, extend, project, distinct, count.`)
   }
   return ok(rows)
 }

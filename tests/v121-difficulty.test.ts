@@ -37,6 +37,7 @@ describe('v121 difficulty ladder: full catalog coverage', () => {
 
   test('the tiered catalogue follows its own p1-/p2-/p3- prefix ladder', () => {
     for (const t of TIERED_PATTERN_TEMPLATES) {
+      if (t.key === 'p2-w10-honeytoken-lookalike-audit') { expect(t.difficulty).toBe('hard'); continue }
       if (t.key.startsWith('p1-')) expect(t.difficulty).toBe('easy')
       if (t.key.startsWith('p2-')) expect(t.difficulty).toBe('medium')
       if (t.key.startsWith('p3-')) expect(t.difficulty).toBe('hard')
@@ -69,13 +70,15 @@ describe('v121 difficulty ladder: full catalog coverage', () => {
     }
   })
 
-  test('the stamp is PUBLIC: it survives both redaction paths', () => {
+  test('difficulty is withheld pre-verdict on HTTP and preserved post-verdict', () => {
     const a = buildAlert(tpl('phishing-attachment'))
     const pre = redactAlert({ ...(a as unknown as PlatformAlert), classification: undefined, status: 'New', triageNotes: [], timeline: [], viewedTabs: [], peerOpened: false, checklistDone: [], containment: [] })
-    expect(pre.difficulty).toBe('easy')       // HTTP path
-    expect(pre.templateKey).toBeUndefined()   // …while grading material stays hidden
+    expect(pre.difficulty).toBeUndefined()
+    expect(pre.templateKey).toBeUndefined()
+    const post = redactAlert({ ...(a as unknown as PlatformAlert), classification: 'True Positive', status: 'Resolved', triageNotes: [], timeline: [], viewedTabs: [], peerOpened: false, checklistDone: [], containment: [] })
+    expect(post.difficulty).toBe('easy')
     const pub = toPublicAlert(a, visibilityPolicy('training'))
-    expect(pub.difficulty).toBe('easy')       // socket path
+    expect(pub.difficulty).toBeUndefined()
   })
 
   test('difficultyOfAlert: pre-stamp alerts fall back to medium', () => {

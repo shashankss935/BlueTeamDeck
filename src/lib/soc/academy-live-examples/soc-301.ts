@@ -686,7 +686,7 @@ Revoke Entra sessions on confirmed P1     Playbook + Approval   High-impact acti
 }`,
     spots: [
       { field: 'Indirect prompt injection', value: 'ignore previous rules', tone: 'signal', why: 'Attacker embedded LLM instructions inside raw email/log telemetry to trick an AI triage copilot!' },
-      { field: 'T1059', value: 'T1059', tone: 'context', why: 'Prompt injection / AI tool manipulation risk in Sentinel MCP & Security Copilot setups.' },
+      { field: 'Block auto-execution (T1698)', value: 'DO NOT auto-execute close_incident', tone: 'context', why: 'Indirect prompt injection (ATT&CK v20 T1698) targets Sentinel MCP & Security Copilot workflows to suppress incidents.' },
       { field: 'analyst click gate', value: 'analyst click', tone: 'normal', why: 'Human-in-the-loop prevents poisoned summaries from executing privileged containment/closure.' },
       { field: 'Zero PII sent', value: 'Zero PII sent', tone: 'pivot', why: 'Enforce strict data-boundary redaction before invoking any cloud model.' },
     ],

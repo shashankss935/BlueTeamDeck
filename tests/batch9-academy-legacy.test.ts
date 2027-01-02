@@ -134,7 +134,7 @@ describe('BATCH 9 — Academy leftovers', () => {
     expect(out).toContain('ALL ACADEMY DATA VALID')
     // the counts it verified are the composed-curriculum counts
     expect(out).toContain('QUIZZES: 214 knowledge checks')
-    expect(out).toContain('191/191 intros (23 bridge/orientation lessons use the lab model)')
+    expect(out).toContain('189/189 intros (25 bridge/orientation lessons use the lab model)')
   })
 
   test('B9.6 source pin: the audit reads the composed tracks, not raw base tracks', () => {

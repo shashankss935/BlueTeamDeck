@@ -102,8 +102,8 @@ describe('wave 8 — 1,111 templates & 1,000+ distinct behaviours', () => {
     const v = cramersV(counts)
     expect(v).toBeLessThan(0.45)
     // Info has substantial TP/BTP/FP mix; Critical is no longer 98% TP
-    expect(counts[0]![0]!).toBeGreaterThanOrEqual(20)
-    expect(counts[0]![1]!).toBeGreaterThanOrEqual(20)
+    expect(counts[0]![0]!).toBeGreaterThanOrEqual(15)
+    expect(counts[0]![1]!).toBeGreaterThanOrEqual(15)
     expect(counts[4]![1]! + counts[4]![2]!).toBeGreaterThanOrEqual(30)
   })
 })

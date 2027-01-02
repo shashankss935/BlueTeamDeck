@@ -68,11 +68,11 @@ export const COMPANY_ARCHETYPES: CompanyArchetype[] = [
   },
   {
     key: 'fang',
-    label: 'big tech / FAANG-scale',
+    label: 'global web / hyperscale',
     hosts: ['eng-fleet-a71b', 'eng-fleet-c03d', 'corp-ws-9f2e', 'build-fleet-11', 'build-fleet-12', 'laptop-fleet-eu-2'],
     users: ['eng-build', 'svc-deploy', 'amz-ops-7741', 'meta-eng-2201', 'svc-scrape', 'fb-auto-qa'],
     apps: ['internal-graph.facebook.example', 'prod-aws-console.example', 'code.amazon.example', 'ops.meta.example'],
-    flavor: 'a FAANG-scale web company',
+    flavor: 'a global hyperscale web company',
   },
   {
     key: 'mnc',

@@ -637,15 +637,15 @@ const QUESTIONS: ExamQuestion[] = [
   },
   {
     topic: 'Detection Engineering',
-    q: 'How must false-positive suppression lists be governed so temporary exceptions do not evolve into permanent unmonitored attack surfaces?',
+    q: 'An industrial site maintains an OT ATT&CK coverage matrix still tagging T0807 and T0853 while engineering proposes active vulnerability scans on Level 1 PLCs. Which update aligns with ATT&CK v20 (Oct 2026) and Purdue safety?',
     options: [
-      'Store broad wildcard host exclusions in a single global lookup table that automatically inherits across every rule in the SIEM to prevent duplicate edits.',
-      'Scope each suppression narrowly (rule + specific entity/signer/parent tuple), require documented rationale, assign an owner, and enforce expiry re-review.',
-      'Maintain exceptions informally inside team chat pins rather than code control so analysts can toggle exclusions rapidly without peer pull requests.',
-      'Disable exception auditing completely for development environments since non-production accounts rarely connect to sensitive corporate identity planes.',
+      'Schedule nightly active TCP port scans across all Level 1 safety controllers and retain deprecated T0807 and T0853 mappings unchanged',
+      'Manually remap deprecated T0807/T0853 execution rules to T1701 sub-techniques and monitor Level 0–1 passively via SPAN/TAP and historian logs',
+      'Delete every ICS detection row permanently because MITRE ATT&CK v20 merged all industrial controller techniques into the Mobile matrix',
+      'Deploy aggressive endpoint containment agents directly onto legacy Modbus RTUs so automated isolation immediately halts physical valves',
     ],
     answer: 1,
-    explain: 'Narrow, attributed, expiring suppressions ensure exemptions stay justified as environments change. Global wildcard suppressions and untracked chat edits quickly turn into silent blind spots—and dev environments frequently hold lateral-movement pivots.',
+    explain: 'ATT&CK v20 (Oct 2026) deprecated T0807 (Command-Line Interface) and T0853 (Scripting) without an automated forwarding pointer—remap engineering-workstation/HMI execution manually to T1701 sub-techniques (and use T0836/T1692.001/T1693.001 for parameter, command, and firmware changes). Active scans or aggressive agents on Purdue Levels 0–1 can disrupt physical safety processes; prefer passive SPAN/TAP monitoring.',
   },
   {
     topic: 'Detection Engineering',
