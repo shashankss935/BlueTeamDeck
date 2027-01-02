@@ -39,6 +39,8 @@ export interface ServerGuideGateInput {
   alertId?: string | null
   /** server-side alert lookup — injected so tests can stub the store */
   alertClassified?: (alertId: string) => Promise<boolean>
+  /** alert-scoped coaching surfaces: missing/unknown signal fails closed (off) */
+  requireSignal?: boolean
 }
 
 export interface ServerGuideGateVerdict {
@@ -48,7 +50,7 @@ export interface ServerGuideGateVerdict {
   postVerdict: boolean
   /** the normalized wire mode (learn | guided | off) */
   mode: 'learn' | 'guided' | 'off'
-  reason: 'guide-off' | 'certification' | 'learner-default'
+  reason: 'guide-off' | 'certification' | 'learner-default' | 'missing-signal'
   /** present only when reason==='certification': the live attempt, so
    *  the UI can offer Resume / Abandon instead of a dead-end lock */
   certAttempt?: { id: string; examId: string; remainingSec: number }
@@ -93,6 +95,12 @@ export async function serverGuideGate(i: ServerGuideGateInput): Promise<ServerGu
 
   // Rule 3 — an explicit OFF signal is honoured exactly.
   if (wire === 'off') return { off: !postVerdict, postVerdict, mode: 'off', reason: 'guide-off' }
+
+  // Rule 4 — alert-scoped surfaces that require a signal fail closed
+  // when it is missing/unknown (postVerdict debrief still allowed).
+  if (i.requireSignal && !guideSignal(i.clientMode ?? undefined)) {
+    return { off: !postVerdict, postVerdict, mode: 'off', reason: 'missing-signal' }
+  }
 
   return { off: false, postVerdict, mode: wire, reason: 'learner-default' }
 }

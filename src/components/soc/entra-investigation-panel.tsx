@@ -261,7 +261,7 @@ export function EntraInvestigationPanel({
     let sent = false
     if (onSendToProofBoard && matchesCurrentAlertUser) {
       onSendToProofBoard({
-        id: `entra-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48)}`,
+        id: `identity-vault-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48)}`,
         claim: `Identity Vault (SIM): ${label}`.slice(0, 220),
         source: 'Identity Vault Workbench (SIM)',
         sourceKind,
@@ -426,7 +426,7 @@ export function EntraInvestigationPanel({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `entra-signins-${profile.employeeId}.csv`
+    a.download = `identity-vault-signins-${profile.employeeId}.csv`
     a.click()
     URL.revokeObjectURL(url)
     setExportOpen(false)
@@ -444,7 +444,7 @@ export function EntraInvestigationPanel({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `entra-case-${profile.employeeId}.json`
+    a.download = `identity-vault-case-${profile.employeeId}.json`
     a.click()
     URL.revokeObjectURL(url)
     setExportOpen(false)

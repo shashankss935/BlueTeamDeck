@@ -8,6 +8,7 @@
 // ============================================================
 
 import type { LabTool } from './engine'
+import { ENTERPRISE_LABS } from './catalog-enterprise'
 
 export type LabLevel = 'Level 1' | 'Level 2' | 'Level 3' | 'Specialist'
 
@@ -371,12 +372,13 @@ export const ACADEMY_LABS: AcademyLab[] = [
     starter: "title: PowerShell Outside Build Automation\nlogsource:\n    product: windows\n    category: process_creation\ndetection:\n    selection:\n        Image|endswith: '\\powershell.exe'\n    filter:\n        CommandLine|contains: 'build.ps1'\n    condition: selection and not filter\nlevel: medium",
     findingsPrompt: "What matched, what the filter spared, and how an actor abuses a broad filter?",
   },
+  ...ENTERPRISE_LABS,
 ]
 
 export const labById = (id: string) => ACADEMY_LABS.find((l) => l.id === id)
 
 // ------------------------------------------------------------------
-// Capstones — one practical, report-graded capstone per course
+// Capstones — one practical, multi-stage report-graded capstone per course
 // ------------------------------------------------------------------
 
 export interface RubricCriterion {
@@ -384,6 +386,12 @@ export interface RubricCriterion {
   label: string
   weight: number
   guidance: string
+}
+
+export interface CapstoneStage {
+  id: string
+  title: string
+  focus: string
 }
 
 export interface AcademyCapstone {
@@ -401,6 +409,8 @@ export interface AcademyCapstone {
   brief: string
   evidence: string[]
   deliverable: string[]
+  /** structured multi-stage investigation roadmap */
+  stages?: CapstoneStage[]
   rubric: RubricCriterion[]
   passMark: number
 }
@@ -519,6 +529,55 @@ export const ACADEMY_CAPSTONES: AcademyCapstone[] = [
   },
 ]
 
+const CAPSTONE_STAGE_MAP: Record<string, CapstoneStage[]> = {
+  'capstone-l1-shift': [
+    { id: 's1', title: 'Stage 1: Queue Triage & Noise Separation', focus: 'Review auth.log, EVTX 4624/4625 logon types, and separate morning noise from spray failures.' },
+    { id: 's2', title: 'Stage 2: Document & Endpoint Proof', focus: 'Pivot into process tree, browser history, and phishing .eml headers without clicking links.' },
+    { id: 's3', title: 'Stage 3: Proportionate L1 Containment', focus: 'Document reset/isolate/block requests within L1 authority and prepare L2 escalation packet.' },
+    { id: 's4', title: 'Stage 4: Shift Handover & Open Questions', focus: 'Write shift-ready timeline, FP/TP calls, and concrete next checks for incoming shift.' },
+  ],
+  'capstone-l2-intrusion': [
+    { id: 's1', title: 'Stage 1: Initial Access & Process Chain', focus: 'Verify invoice.docm delivery, WINWORD -> PowerShell -> rundll32 -> certutil lineage.' },
+    { id: 's2', title: 'Stage 2: Persistence, Memory & AD Pivot', focus: 'Correlate EVTX 4698, Volatility3 malfind/cmdline, and any Kerberos/ADCS exposure.' },
+    { id: 's3', title: 'Stage 3: Egress Impact & Eradication Plan', focus: 'Quantify proxy POST exfiltration and order isolation, persistence removal, and rotation.' },
+    { id: 's4', title: 'Stage 4: Detection Improvements & Report', focus: 'Deliver concrete SPL/KQL/Sigma detection fixes with expected false-positive notes.' },
+  ],
+  'capstone-l3-hunt': [
+    { id: 's1', title: 'Stage 1: Testable Hypothesis & Telemetry Check', focus: 'Define falsifiable hypothesis and verify connector/EVTX coverage before hunting.' },
+    { id: 's2', title: 'Stage 2: Multi-Plane Hunt & Negative Results', focus: 'Pivot across EVTX 4104/1102, Sysmon 10, Volatility3 malfind, AD 4662, and PCAP.' },
+    { id: 's3', title: 'Stage 3: Production Sigma & YARA Pack', focus: 'Validate PE/wildcard YARA and tuned Sigma rules against both malicious and benign noise.' },
+    { id: 's4', title: 'Stage 4: Residual Risk & Next Hunt', focus: 'Document visibility gaps, blind spots, and follow-on hunt recommendations honestly.' },
+  ],
+  'capstone-networking': [
+    { id: 's1', title: 'Stage 1: DNS TXT Tunnel Proof', focus: 'Isolate oversized DNS TXT queries and hex-encoded subdomains to tunnel.example.net.' },
+    { id: 's2', title: 'Stage 2: Cleartext HTTP & TLS JA4 Pivot', focus: 'Correlate curl HTTP POSTs and JA4/SNI fingerprints against 198.51.100.77.' },
+    { id: 's3', title: 'Stage 3: Host Socket Correlation', focus: 'Tie network flows to endpoint Sysmon EventID 3 and memory netscan PID.' },
+    { id: 's4', title: 'Stage 4: Egress Controls & Monitoring Design', focus: 'Specify DNS egress policy, proxy enforcement, JA4 hunting, and alert thresholds.' },
+  ],
+  'capstone-cloud-identity': [
+    { id: 's1', title: 'Stage 1: Sign-in & Impossible Travel Timeline', focus: 'Separate routine home sign-ins from high-risk foreign access and MFA anomalies.' },
+    { id: 's2', title: 'Stage 2: Hybrid AD/Cloud & Telemetry Audit', focus: 'Check GPO 5136, Entra Connect sync risk, and Sentinel connector lag/blind spots.' },
+    { id: 's3', title: 'Stage 3: Immediate Identity Containment', focus: 'Revoke sessions, reset creds, re-register phishing-resistant MFA, audit inbox rules.' },
+    { id: 's4', title: 'Stage 4: Conditional Access & Prevention', focus: 'Design risk-based CA, compliant-device enforcement, and legacy auth blocking.' },
+  ],
+  'capstone-detection': [
+    { id: 's1', title: 'Stage 1: Threat Coverage Matrix', focus: 'Map encoded PowerShell, certutil, ADCS ESC1, log clearing, and DNS tunnelling.' },
+    { id: 's2', title: 'Stage 2: Rule Authoring & CI Fixture Tests', focus: 'Build Sigma/YARA/SPL/KQL rules and transpile Sigma to target SIEM dialects.' },
+    { id: 's3', title: 'Stage 3: False-Positive Tuning & Pipeline Gates', focus: 'Prove benign build scripts and normal DNS pass cleanly with zero regressions.' },
+    { id: 's4', title: 'Stage 4: Triage Playbook & Lifecycle Plan', focus: 'Document L1 first-10-minutes steps, owners, drift checks, and review cadence.' },
+  ],
+  'capstone-cti': [
+    { id: 's1', title: 'Stage 1: MISP Hygiene & Warninglist Scrub', focus: 'Filter private IPs, public DNS, empty hashes, expired IOCs, and victim-data leaks.' },
+    { id: 's2', title: 'Stage 2: OpenCTI STIX Graph & TTP Mapping', focus: 'Link intrusion-set, malware, and observed ATT&CK techniques; drop revoked rumors.' },
+    { id: 's3', title: 'Stage 3: Diamond Model & Observation vs Inference', focus: 'Separate confirmed facts from analytical assessments with calibrated confidence.' },
+    { id: 's4', title: 'Stage 4: Collection Requirements & Dissemination', focus: 'Assign TLP markings, expiry dates, and prioritized intelligence gaps to close next.' },
+  ],
+}
+
+for (const c of ACADEMY_CAPSTONES) {
+  c.stages = CAPSTONE_STAGE_MAP[c.id] ?? []
+}
+
 export const capstoneById = (id: string) => ACADEMY_CAPSTONES.find((c) => c.id === id)
 
 // ------------------------------------------------------------------
@@ -540,14 +599,17 @@ export interface SyllabusRow {
   certMapping: string[]
 }
 
+const labHoursFor = (course: string, packAndDrillHours: number) =>
+  Math.round((ACADEMY_LABS.filter((l) => l.course === course).reduce((s, l) => s + l.minutes, 0) / 60) + packAndDrillHours)
+
 export const SYLLABUS: SyllabusRow[] = [
-  { course: 'SOC Analyst Level 1 — Foundations', level: 'Level 1', lessonWeight: 40, labWeight: 30, capstoneWeight: 10, examWeight: 20, labHours: 8, capstoneHours: 3, certMapping: ['CompTIA Security+ (aligned practice)', 'CompTIA CySA+ foundations (aligned practice)'] },
-  { course: 'SOC Analyst Level 2 — Investigation & Response', level: 'Level 2', lessonWeight: 35, labWeight: 35, capstoneWeight: 15, examWeight: 15, labHours: 12, capstoneHours: 5, certMapping: ['CompTIA CySA+ (aligned practice)', 'Microsoft SC-200 (aligned practice)'] },
-  { course: 'SOC Analyst Level 3 — Hunting, Forensics & Detection Engineering', level: 'Level 3', lessonWeight: 30, labWeight: 35, capstoneWeight: 20, examWeight: 15, labHours: 13, capstoneHours: 6, certMapping: ['GIAC GCIA/GCIH skills (aligned practice)', 'CompTIA CASP+ security operations (aligned practice)'] },
-  { course: 'Networking Mastery for SOC Analysts', level: 'Specialist', lessonWeight: 35, labWeight: 40, capstoneWeight: 10, examWeight: 15, labHours: 10, capstoneHours: 4, certMapping: ['CompTIA Network+ security (aligned practice)', 'GIAC GCIA skills (aligned practice)'] },
-  { course: 'Cloud & Identity Security Operations', level: 'Specialist', lessonWeight: 35, labWeight: 35, capstoneWeight: 15, examWeight: 15, labHours: 12, capstoneHours: 4, certMapping: ['Microsoft SC-200 (aligned practice)', 'Microsoft SC-300 identity (aligned practice)'] },
-  { course: 'Detection Engineering & Threat Content', level: 'Specialist', lessonWeight: 30, labWeight: 40, capstoneWeight: 20, examWeight: 10, labHours: 14, capstoneHours: 5, certMapping: ['CompTIA CySA+ detection (aligned practice)', 'Splunk Core Certified Power User skills (aligned practice)'] },
-  { course: 'Cyber Threat Intelligence Analyst', level: 'Specialist', lessonWeight: 40, labWeight: 30, capstoneWeight: 20, examWeight: 10, labHours: 8, capstoneHours: 4, certMapping: ['CompTIA CySA+ threat intelligence (aligned practice)', 'GIAC GCTI skills (aligned practice)'] },
+  { course: 'SOC Analyst Level 1 — Foundations', level: 'Level 1', lessonWeight: 40, labWeight: 30, capstoneWeight: 10, examWeight: 20, labHours: labHoursFor('SOC Analyst Level 1 — Foundations', 5), capstoneHours: 3, certMapping: ['CompTIA Security+ (aligned practice)', 'CompTIA CySA+ foundations (aligned practice)'] },
+  { course: 'SOC Analyst Level 2 — Investigation & Response', level: 'Level 2', lessonWeight: 35, labWeight: 35, capstoneWeight: 15, examWeight: 15, labHours: labHoursFor('SOC Analyst Level 2 — Investigation & Response', 6), capstoneHours: 5, certMapping: ['CompTIA CySA+ (aligned practice)', 'Microsoft SC-200 (aligned practice)'] },
+  { course: 'SOC Analyst Level 3 — Hunting, Forensics & Detection Engineering', level: 'Level 3', lessonWeight: 30, labWeight: 35, capstoneWeight: 20, examWeight: 15, labHours: labHoursFor('SOC Analyst Level 3 — Hunting, Forensics & Detection Engineering', 8), capstoneHours: 6, certMapping: ['GIAC GCIA/GCIH skills (aligned practice)', 'BTL2 DFIR & Threat Hunting (aligned practice)'] },
+  { course: 'Networking Mastery for SOC Analysts', level: 'Specialist', lessonWeight: 35, labWeight: 40, capstoneWeight: 10, examWeight: 15, labHours: labHoursFor('Networking Mastery for SOC Analysts', 6), capstoneHours: 4, certMapping: ['CompTIA Network+ security (aligned practice)', 'GIAC GCIA skills (aligned practice)'] },
+  { course: 'Cloud & Identity Security Operations', level: 'Specialist', lessonWeight: 35, labWeight: 35, capstoneWeight: 15, examWeight: 15, labHours: labHoursFor('Cloud & Identity Security Operations', 8), capstoneHours: 4, certMapping: ['Microsoft SC-200 (aligned practice)', 'Microsoft SC-300 identity (aligned practice)'] },
+  { course: 'Detection Engineering & Threat Content', level: 'Specialist', lessonWeight: 30, labWeight: 40, capstoneWeight: 20, examWeight: 10, labHours: labHoursFor('Detection Engineering & Threat Content', 8), capstoneHours: 5, certMapping: ['CompTIA CySA+ detection (aligned practice)', 'Splunk Core Certified Power User skills (aligned practice)'] },
+  { course: 'Cyber Threat Intelligence Analyst', level: 'Specialist', lessonWeight: 40, labWeight: 30, capstoneWeight: 20, examWeight: 10, labHours: labHoursFor('Cyber Threat Intelligence Analyst', 6), capstoneHours: 4, certMapping: ['CompTIA CySA+ threat intelligence (aligned practice)', 'GIAC GCTI skills (aligned practice)'] },
 ]
 
 export const LAB_TOTALS = {

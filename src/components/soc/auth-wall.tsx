@@ -63,8 +63,8 @@ function FrontThemeToggle() {
 const ROTATOR_LINES = ['Search the evidence', 'Challenge the story', 'Prove the verdict']
 
 const WORKSPACE_ITEMS = [
-  { label: 'Alert Triage', icon: Radar, group: 'Operations', desc: 'Work realistic queued alerts across 743 templates: gather pivots, check change tickets, pin evidence, and commit calibrated verdicts.' },
-  { label: 'Identity & Entra ID', icon: ShieldCheck, group: 'Operations', desc: 'Inspect sign-in logs, session replays, MFA fatigue, conditional access policies, and risky service principals.' },
+  { label: 'Alert Triage', icon: Radar, group: 'Operations', desc: 'Work realistic queued alerts across 1,135 templates: gather pivots, check change tickets, pin evidence, and commit calibrated verdicts.' },
+  { label: 'Identity Vault', icon: ShieldCheck, group: 'Operations', desc: 'Inspect sign-in logs, session replays, MFA fatigue, conditional access policies, and risky service principals.' },
   { label: 'Mail & Malware', icon: Mail, group: 'Intelligence', desc: 'Examine raw RFC 5322 headers, SPF/DKIM/DMARC alignment, thread hijacks, QR lures, and dropped payload hashes.' },
   { label: 'Network Monitor', icon: Activity, group: 'Operations', desc: 'Spot C2 beacons, QUIC periodicity, DNS anomalies, lateral movement, and east-west baseline deviations.' },
   { label: 'Threat Hunt', icon: Target, group: 'Intelligence', desc: 'Run hypothesis-driven hunts against live estate telemetry and document cited evidence rows before closing.' },
@@ -457,7 +457,7 @@ function AuthShell({ title, subtitle, mode, children }: { title: string; subtitl
           <h1 className="btd-front-login-title">{title}</h1>
           <p className="btd-front-login-hint">{subtitle}</p>
           {children}
-          <p className="btd-front-invite-note">Seats are invite-only — ask the admin for an expiring link if you are evaluating.</p>
+          <p className="btd-front-invite-note">New here? Create a learner account above. Evaluating without an account? Ask the admin for an expiring guest link.</p>
         </div>
       </main>
     </div>

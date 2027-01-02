@@ -8,7 +8,11 @@ describe('v147c P0-3: health endpoint', () => {
     expect(res.status).toBe(200)
     const d = await res.json()
     expect(d.status).toBe('ok')
-    expect(typeof d.uptimeSec).toBe('number')
+    // Public payload trimmed: no uptime/latency/feed telemetry; mode stays for engineless-host detection.
+    expect(d.uptimeSec).toBeUndefined()
+    expect(d.dbLatencyMs).toBeUndefined()
+    expect(d.feed).toBeUndefined()
+    expect(['companion', 'serverless-auto-feed']).toContain(d.mode)
     expect(['up', 'down']).toContain(d.engine)
     expect(typeof d.checkedAt).toBe('string')
   })

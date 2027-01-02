@@ -30,10 +30,10 @@ const GOOD_REPORT = [
 ].join(' ')
 
 describe('Batch D labs expansion', () => {
-  test('43 labs, every course covered, grading complete, starters execute', () => {
-    expect(ACADEMY_LABS.length).toBe(43)
-    expect(LAB_TOTALS.labs).toBe(43)
-    expect(new Set(ACADEMY_LABS.map((l) => l.id)).size).toBe(43)
+  test('86 labs, every course covered, grading complete, starters execute', () => {
+    expect(ACADEMY_LABS.length).toBe(86)
+    expect(LAB_TOTALS.labs).toBe(86)
+    expect(new Set(ACADEMY_LABS.map((l) => l.id)).size).toBe(86)
     expect(new Set(ACADEMY_LABS.map((l) => l.course)).size).toBe(7)
     for (const lab of ACADEMY_LABS) {
       expect(LAB_DATASETS[lab.datasetId]).toBeTruthy()
@@ -145,9 +145,9 @@ describe('Batch D deeper tracks and honest counts', () => {
     }
     const readme = readFileSync('README.md', 'utf8')
     expect(readme).toContain('214 lessons in 104 modules')
-    expect(readme).toContain('43 executable labs')
+    expect(readme).toContain('86 executable labs')
     const docs = readFileSync('docs/academy-labs-capstones.md', 'utf8')
-    expect(docs).toContain('43 executable')
+    expect(docs).toContain('86 executable')
     expect(docs).not.toContain('13 executable')
   })
 })

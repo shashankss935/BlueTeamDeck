@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
     // AUDIT 2026-12-31 (MUST 4): fail-closed — OFF signals and open cert
     // attempts get the SOLO contract; only a genuine learner default or
     // an explicit learn/guided mode sees the script.
-    const gate = await serverGuideGate({ clientMode: rawModeOf(req), actor: g.actor, alertId })
+    const gate = await serverGuideGate({ clientMode: rawModeOf(req), actor: g.actor, alertId, requireSignal: true })
     const mode: GuideMode = gate.off ? 'solo' : modeOf(req)
     if (gate.off) {
       return NextResponse.json({
@@ -95,11 +95,11 @@ export async function POST(req: NextRequest) {
     discriminatingEvidence?: string
     confidence?: number | null
   }
-  const mode = modeOf(req)
   // AUDIT 2026-12-31 (MUST 4): fail-closed — the same gate guards the
   // event handlers (hint / reveal). The client cannot assert its way
   // past an OFF signal or an open certification attempt.
-  const gate = await serverGuideGate({ clientMode: rawModeOf(req), actor: g.actor, alertId: body.alertId ?? null })
+  const gate = await serverGuideGate({ clientMode: rawModeOf(req), actor: g.actor, alertId: body.alertId ?? null, requireSignal: true })
+  const mode: GuideMode = gate.off ? 'solo' : modeOf(req)
   if (gate.off && (body.kind === 'hint' || body.kind === 'reveal')) {
     return NextResponse.json({ ok: false, error: 'guide is off — no hints or reveal before the verdict' }, { status: 403 })
   }
