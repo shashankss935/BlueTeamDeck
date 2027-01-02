@@ -457,7 +457,7 @@ function AuthShell({ title, subtitle, mode, children }: { title: string; subtitl
           <h1 className="btd-front-login-title">{title}</h1>
           <p className="btd-front-login-hint">{subtitle}</p>
           {children}
-          <p className="btd-front-invite-note">New here? Create a learner account above. Evaluating without an account? Ask the admin for an expiring guest link.</p>
+          <p className="btd-front-invite-note">New here? Create a learner account above. Evaluating without an account? Ask the admin for an expiring invite link.</p>
         </div>
       </main>
     </div>
