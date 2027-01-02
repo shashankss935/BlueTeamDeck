@@ -789,7 +789,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
   "id": "soc301-m17",
   "questions": [
    {
-    "q": "A hunt finds no hits but DNS retention is 14 days and dwell may be 60. Correct conclusion?",
+    "q": "Module check — a hunt finds no hits but DNS retention is 14 days and dwell may be 60. Correct conclusion?",
     "options": [
      "Estate is clean on title alone without evidence in every incident",
      "Delete the hunt record in all cases as a blanket rule",
@@ -801,7 +801,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Hunt, Ransomware and Linux DFIR Depth' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "A hunt query would fire 400x/day on admins. Ship as rule?",
+    "q": "Module check — a hunt query would fire 400x/day on admins. Ship as rule?",
     "options": [
      "Yes, volume means coverage immediately on title alone",
      "Yes, admins can ignore it without evidence in every incident",
@@ -813,7 +813,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Hunt, Ransomware and Linux DFIR Depth' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "First recovery question after encryption?",
+    "q": "Module check — first recovery question after encryption?",
     "options": [
      "Is persistence eradicated and backup integrity proven?",
      "Pay or not pay? with no checks estate-wide immediately",
@@ -825,7 +825,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Hunt, Ransomware and Linux DFIR Depth' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "Backup job success emails prove what?",
+    "q": "Module check — backup job success emails prove what?",
     "options": [
      "Recovery is guaranteed with no checks",
      "Jobs ran — not that restores work",
@@ -837,7 +837,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Hunt, Ransomware and Linux DFIR Depth' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "auditd auid records what?",
+    "q": "Module check — auditd auid records what?",
     "options": [
      "Current username only in every incident",
      "IP address in all cases as a blanket rule",
@@ -854,7 +854,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
   "id": "cloud401-m12",
   "questions": [
    {
-    "q": "AiTM token replay response must include what?",
+    "q": "Module check — aiTM token replay response must include what?",
     "options": [
      "Revoke sessions/refresh tokens",
      "Password reset only immediately",
@@ -866,7 +866,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Identity, AWS and Container IR Depth' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "Legacy IMAP auth is dangerous because?",
+    "q": "Module check — legacy IMAP auth is dangerous because?",
     "options": [
      "It is slow in every incident",
      "It bypasses MFA/CA richness",
@@ -878,7 +878,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Identity, AWS and Container IR Depth' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "StopLogging in CloudTrail is what?",
+    "q": "Module check — stopLogging in CloudTrail is what?",
     "options": [
      "Routine maintenance estate-wide",
      "Cost saving immediately",
@@ -890,7 +890,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Identity, AWS and Container IR Depth' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "Snapshot shared to external account is?",
+    "q": "Module check — snapshot shared to external account is?",
     "options": [
      "Backup best practice without evidence",
      "Encryption in every incident",
@@ -902,7 +902,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Identity, AWS and Container IR Depth' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "Pod exec + secret read in audit logs indicates what?",
+    "q": "Module check — pod exec + secret read in audit logs indicates what?",
     "options": [
      "Possible compromise — scope service account",
      "Normal deployment with no checks estate-wide",
@@ -919,7 +919,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
   "id": "det401-m10",
   "questions": [
    {
-    "q": "Negative fixtures prove what?",
+    "q": "Module check — negative fixtures prove what?",
     "options": [
      "Rule exists as a blanket rule",
      "Attack fires with no checks",
@@ -931,7 +931,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Detection Engineering Depth: Code, Telemetry, Efficacy' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "Ownerless detection rules tend to what?",
+    "q": "Module check — ownerless detection rules tend to what?",
     "options": [
      "Self-tune immediately on title alone",
      "Improve without evidence in every incident",
@@ -943,7 +943,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Detection Engineering Depth: Code, Telemetry, Efficacy' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "Process logs without command line cannot support what?",
+    "q": "Module check — process logs without command line cannot support what?",
     "options": [
      "Encoded-command detection",
      "Logon detection with no checks",
@@ -955,7 +955,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Detection Engineering Depth: Code, Telemetry, Efficacy' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "Retention 30d vs dwell 60d means what?",
+    "q": "Module check — retention 30d vs dwell 60d means what?",
     "options": [
      "Faster queries on title alone without evidence",
      "Scoping will fail for older activity",
@@ -967,7 +967,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Detection Engineering Depth: Code, Telemetry, Efficacy' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "Rule fires in SIEM but not queue — validation result?",
+    "q": "Module check — rule fires in SIEM but not queue — validation result?",
     "options": [
      "Passed estate-wide immediately",
      "Analyst fault on title alone",
@@ -984,7 +984,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
   "id": "cti401-m11",
   "questions": [
    {
-    "q": "ACH selects hypothesis with what?",
+    "q": "Module check — aCH selects hypothesis with what?",
     "options": [
      "Most supporting evidence in every incident",
      "First evidence in all cases",
@@ -996,7 +996,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Analysis, Pivoting and Ecosystem Depth' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "'High confidence, unlikely' is what?",
+    "q": "Module check — 'High confidence, unlikely' is what?",
     "options": [
      "Contradiction with no checks estate-wide immediately",
      "Vague on title alone without evidence in every incident",
@@ -1008,7 +1008,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Analysis, Pivoting and Ecosystem Depth' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "Shared hosting IP pivot is what?",
+    "q": "Module check — shared hosting IP pivot is what?",
     "options": [
      "Weak — clusters innocents",
      "Proof of same actor estate-wide",
@@ -1020,7 +1020,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Analysis, Pivoting and Ecosystem Depth' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "Passive DNS history adds what?",
+    "q": "Module check — passive DNS history adds what?",
     "options": [
      "Current IP only without evidence",
      "Rotated infrastructure and timing",
@@ -1032,7 +1032,7 @@ export const DEPTH2_REWIND_QUIZZES: QuizBankEntry[] = [
     "hint": "Revisit 'Analysis, Pivoting and Ecosystem Depth' and weigh which option the evidence pattern supports."
    },
    {
-    "q": "Same encryptor brand means what?",
+    "q": "Module check — same encryptor brand means what?",
     "options": [
      "Same actor proven estate-wide",
      "State sponsored immediately on title alone",
