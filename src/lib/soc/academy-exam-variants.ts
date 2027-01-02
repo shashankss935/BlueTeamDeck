@@ -20,8 +20,10 @@
 // (half >= 110), so practice and certification draw from the SAME
 // shuffled pool. These papers are honest level checks, not
 // unseen-paper certifications; disjoint pools apply to the 7 core
-// exams only. academy-exam-split.ts audits this per variant, and
-// the blurb below discloses it to the learner.
+// exams only. Passing a variant records a level-check completion
+// only — the exam route never issues a certificate for it and it
+// does not satisfy course completion. academy-exam-split.ts audits
+// this per variant, and the blurb below discloses it to the learner.
 // ============================================================
 import type { SocExam, ExamQuestion } from './academy-types'
 import type { ExamLevel } from './academy-exam-level'
@@ -120,7 +122,7 @@ export function examVariant(examId: string, level: ExamLevel): SocExam | undefin
     tier: level,
     difficulty: 'Hard',
     xpPerCorrect: EXAM_LEVEL_XP[level],
-    blurb: `${base.blurb.split(' 70% overall')[0]} — v156: the paper is built at ${level} pitch (hard for ${level}): ${knowledge.length} knowledge questions plus ${cases.length} hands-on investigation cases. Practice and certification for this level paper draw from the same shuffled pool (disjoint practice/cert pools apply to the 7 core exams), so treat it as a level check rather than an unseen-paper certification. Pass line: ${level === 'L1' ? 70 : level === 'L2' ? 60 : 50}% overall plus at least 60% of the hands-on PBQ points.`,
+    blurb: `${base.blurb.split(' 70% overall')[0]} — v156: the paper is built at ${level} pitch (hard for ${level}): ${knowledge.length} knowledge questions plus ${cases.length} hands-on investigation cases. Practice and the timed attempt for this level paper draw from the same shuffled pool (disjoint practice/cert pools apply to the 7 core exams), so treat it as a level check rather than an unseen-paper certification: passing records a level-check completion only and does not issue a certificate (certificates come only from the core exam). Pass line: ${level === 'L1' ? 70 : level === 'L2' ? 60 : 50}% overall plus at least 60% of the hands-on PBQ points.`,
     questions,
   }
 }

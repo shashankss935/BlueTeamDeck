@@ -55,10 +55,8 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: {
     "/api/**/*": [
       "./.agent-state/**",
-      "./overlay-v222/**",
       "./overlay-v223/**",
       "./overlay-v224/**",
-      "./v210-out/**",
       "./upload/**",
       "./skills/**",
     ],

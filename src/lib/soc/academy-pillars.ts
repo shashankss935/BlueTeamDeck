@@ -24,11 +24,9 @@
 // ============================================================
 import { ACADEMY_MODULES } from './academy-modules'
 import { lessonKcKey } from './academy-quiz-types'
-import { LESSON_KC_QUESTIONS, QUIZ_PASS_PCT } from './academy-quiz-types'
+import { KC_PASS } from './academy-quiz-types'
 import type { ProgressView } from './academy-progress'
 
-/** lessons' knowledge-check pass mark — same contract as academy-progress */
-const KC_PASS = Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT)
 
 export type PillarId = 'it-fundamentals' | 'log-analysis' | 'alert-investigation'
 

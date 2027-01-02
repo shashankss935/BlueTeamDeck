@@ -1,4 +1,6 @@
 import './server-boundary'
+import { mulberry32 } from '../shared/prng'
+export { mulberry32 }
 
 // ============================================================
 // 50x-upgrade (Part 2.1) — Canonical Normalized Event Schema
@@ -19,15 +21,6 @@ import './server-boundary'
 // ============================================================
 
 /** Deterministic PRNG — identical output for identical seeds. */
-export function mulberry32(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a |= 0; a = (a + 0x6D2B79F5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 export type Rng = () => number
 export const rr = (rng: Rng, lo: number, hi: number): number => lo + Math.floor(rng() * (hi - lo + 1))

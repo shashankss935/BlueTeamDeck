@@ -164,15 +164,15 @@ export function isLevelPaperPassed(
   return score >= passMarkAt(id, level)
 }
 
-/** The HIGHEST level paper passed for this exam (base paper alone → null
- *  unless it too is a level paper; nothing passed → null). A specialist
- *  cert counts when ANY of its papers passes — the certified level is
- *  the strongest of them. */
-export function examCertifiedLevel(scores: Record<string, number>, id: ExamId): 'L1' | 'L2' | 'L3' | null {
-  let certified: 'L1' | 'L2' | 'L3' | null = null
+/** The HIGHEST specialist level-check paper passed for this exam
+ *  (nothing passed → null). Level variants are shared-pool level
+ *  checks: this is a completion record, NOT a certified level, and
+ *  it never issues a certificate — only the core (bare-id) exam does. */
+export function examLevelCheckLevel(scores: Record<string, number>, id: ExamId): 'L1' | 'L2' | 'L3' | null {
+  let highest: 'L1' | 'L2' | 'L3' | null = null
   const rank = { L1: 1, L2: 2, L3: 3 } as const
   for (const lvl of EXAM_LEVEL_CHOICES[id] ?? []) {
-    if (isLevelPaperPassed(scores, id, lvl) && (!certified || rank[lvl] > rank[certified])) certified = lvl
+    if (isLevelPaperPassed(scores, id, lvl) && (!highest || rank[lvl] > rank[highest])) highest = lvl
   }
-  return certified
+  return highest
 }

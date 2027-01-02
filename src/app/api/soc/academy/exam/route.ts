@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { SOC_EXAMS, passMark } from '@/lib/soc/academy-exams'
 import { resolveExam } from '@/lib/soc/academy-exam-variants'
-import { parseExamRef, isExamLevel } from '@/lib/soc/academy-exam-level'
+import { parseExamRef, isExamLevel, isLevelCheckVariant } from '@/lib/soc/academy-exam-level'
 import { passMarkAt } from '@/lib/soc/academy-exam-registry'
 import type { QuizGradeResult } from '@/lib/soc/academy-quiz-types'
 import { completeQuiz } from '@/lib/soc/store'
@@ -112,7 +112,10 @@ export async function GET(req: NextRequest) {
       }
     })
     return NextResponse.json({
-      ok: true, id: exam.id, level: lvl ?? null, name: exam.name, difficulty: exam.difficulty,
+      ok: true, id: exam.id, level: lvl ?? null,
+      levelCheck: isLevelCheckVariant(parseExamRef(exam.id).examId, lvl),
+      issuesCertificate: !isLevelCheckVariant(parseExamRef(exam.id).examId, lvl),
+      name: exam.name, difficulty: exam.difficulty,
       tier: exam.tier, blurb: exam.blurb, passPct: exam.passPct, passMark: passMark(exam),
       xpPerCorrect: exam.xpPerCorrect, total: exam.questions.length,
       topics: Array.from(new Set(exam.questions.map((q) => q.topic))), seed, questions,
@@ -212,6 +215,10 @@ export async function GET(req: NextRequest) {
     ok: true,
     id: exam.id,
     level: lvl ?? null,
+    // Specialist level variants are shared-pool level checks: they
+    // record a completion, never a certificate (core exams only).
+    levelCheck: isLevelCheckVariant(parseExamRef(exam.id).examId, lvl),
+    issuesCertificate: !isLevelCheckVariant(parseExamRef(exam.id).examId, lvl),
     name: exam.name,
     difficulty: exam.difficulty,
     tier: exam.tier,
@@ -409,12 +416,26 @@ export async function POST(req: NextRequest) {
     topics.set(q.topic, t)
   })
 
-  // C6 + G3: ONLY certification-mode (mode === 'cert') passed attempts issue
-  // certificates — practice runs never mint credentials.
+  // C6 + G3: ONLY certification-mode (mode === 'cert') passed attempts on
+  // a CORE exam (bare id, disjoint practice/cert pools) issue
+  // certificates — practice runs never mint credentials, and neither do
+  // specialist level variants: their shared-pool papers are level
+  // checks, so a pass records a level-check completion (the attempt row
+  // + banked score above) and explicitly issues no certificate.
   const baseExamId = parseExamRef(exam.id).examId
+  const levelCheck = isLevelCheckVariant(baseExamId, level)
   let credential: { id: string; issuedAt: string; isNew: boolean } | null = null
   let certificatePending: { reason: 'signin' | 'course' | 'guest'; coursePct?: number } | null = null
-  if (passed && mode === 'cert') {
+  const levelCheckRecord = passed && mode === 'cert' && levelCheck
+    ? {
+        recorded: true as const,
+        examId: baseExamId,
+        level,
+        certificateIssued: false as const,
+        message: 'Level-check completion recorded. Specialist level variants draw practice and certification from a shared shuffled pool, so they do not issue certificates — pass the core exam (disjoint pools) with the course complete to earn the certificate.',
+      }
+    : null
+  if (passed && mode === 'cert' && !levelCheck) {
     const meta = examMetaById(baseExamId as never)
     const track = meta ? ACADEMY_TRACKS.find((t) => t.code === meta.certifies) : undefined
     if (!actor) {
@@ -457,9 +478,13 @@ export async function POST(req: NextRequest) {
     passPct: passPctLvl,
     passMark: Math.ceil(total * passPctLvl),
     passed,
-    // G3/C6: the certificate outcome of this attempt
+    // G3/C6: the certificate outcome of this attempt (core exams);
+    // levelCheckRecord is the variant outcome — never a credential
+    levelCheck,
+    issuesCertificate: !levelCheck,
     credential,
     certificatePending,
+    levelCheckRecord,
     // C3 visibility: which section failed if any
     sections: {
       mcq: { got: mcqGot, total: served.mcq.length },

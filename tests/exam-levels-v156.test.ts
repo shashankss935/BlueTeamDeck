@@ -14,8 +14,9 @@
 //   4. Delivery contract — GET ?id=wire&level=L1 serves the level
 //      paper stripped; POST { id: 'wire@L1' } grades it and
 //      persists under exam:wire@L1 with level XP (3/5/8)
-//   5. Certification semantics — a specialist cert counts when ANY
-//      paper passes; the certificate route serves @variant ids
+//   5. Level-check semantics — variants are shared-pool level
+//      checks: they record completions, never certificates, and
+//      never satisfy course completion (core bare-id exams only)
 // Run: bun test tests/
 // ============================================================
 import { describe, expect, test } from 'bun:test'
@@ -29,7 +30,7 @@ import {
   isValidExamVariant, difficultyBasis, EXAM_LEVEL_CASES,
 } from '../src/lib/soc/academy-exam-level'
 import {
-  EXAM_CATALOG, examCountAt, passMarkAt, examCertifiedLevel, examBestAcross,
+  EXAM_CATALOG, examCountAt, passMarkAt, examLevelCheckLevel, examBestAcross,
   examScoreKeys, isLevelPaperPassed,
 } from '../src/lib/soc/academy-exam-registry'
 import { examPassed } from '../src/lib/soc/academy-progress'
@@ -305,23 +306,23 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
 
 /* ---------------- 5. Certification semantics ---------------- */
 
-describe('v156: level certifications, wallets and completion semantics', () => {
-  test('a specialist cert counts when ANY paper passes — certified level picks the highest', () => {
+describe('v156: level checks (not certifications) and completion semantics', () => {
+  test('level-check level picks the highest passed variant — a record, not a certification', () => {
     const scores: Record<string, number> = {
       // wire: L1 passed (22/31 need 22), L2 missed (60/83 need 59 → wait 59 ≤ 60 passes)
       [examVariantKey('wire', 'L1')]: 26, // v197 mix: 36 questions, pass 26
       [examVariantKey('wire', 'L2')]: 40, // L2 now needs 70 — 40 fails
     }
-    expect(examCertifiedLevel(scores, 'wire')).toBe('L1')
+    expect(examLevelCheckLevel(scores, 'wire')).toBe('L1')
     expect(examBestAcross(scores, 'wire')).toBe(40)
     // L2 passing outranks L1
     const higher: Record<string, number> = {
       [examVariantKey('wire', 'L1')]: 26,
       [examVariantKey('wire', 'L2')]: 70, // v197: L2 paper 100 q, pass 70
     }
-    expect(examCertifiedLevel(higher, 'wire')).toBe('L2')
+    expect(examLevelCheckLevel(higher, 'wire')).toBe('L2')
     // nothing → null
-    expect(examCertifiedLevel({}, 'wire')).toBeNull()
+    expect(examLevelCheckLevel({}, 'wire')).toBeNull()
   })
 
   test('examScoreKeys covers the base paper and every offered level', () => {
@@ -337,9 +338,13 @@ describe('v156: level certifications, wallets and completion semantics', () => {
     expect(isLevelPaperPassed('wire', 'L3', 65)).toBeFalse() // need 81
   })
 
-  test('course completion accepts a level paper (academy-progress examPassed)', () => {
-    const p = { lessonsDone: [], quizScores: { [examVariantKey('wire', 'L1')]: 26 } } as never as Parameters<typeof examPassed>[1]
-    expect(examPassed('wire', p)).toBeTrue()
+  test('course completion does NOT accept a level-check paper (academy-progress examPassed)', () => {
+    // shared-pool variant pass = level-check completion record only;
+    // only the core (bare-id, disjoint-pool) paper certifies/completes
+    const p = { lessonsDone: [], quizScores: { [examVariantKey('wire', 'L1')]: 26, 'exam:wire@L3:v2': 100 } } as never as Parameters<typeof examPassed>[1]
+    expect(examPassed('wire', p)).toBeFalse()
+    const core = { lessonsDone: [], quizScores: { 'exam:wire:v2': 100 } } as never as Parameters<typeof examPassed>[1]
+    expect(examPassed('wire', core)).toBeTrue()
     const none = { lessonsDone: [], quizScores: {} } as never as Parameters<typeof examPassed>[1]
     expect(examPassed('wire', none)).toBeFalse()
   })
