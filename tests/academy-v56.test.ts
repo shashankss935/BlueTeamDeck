@@ -116,10 +116,15 @@ describe('v56: quiz banks and module registration', () => {
     }
   })
 
-  test('upgrade modules are registered last in each track', () => {
+  test('upgrade modules are registered before Batch B depth modules in each track', () => {
     for (const t of ACADEMY_TRACKS) {
       const mods = trackExtras(t.code)?.modules ?? []
-      expect(mods[mods.length - 1].id).toBe(UPGRADES.find((u) => u.trackCode === t.code)!.newModule.id)
+      const upgradeId = UPGRADES.find((u) => u.trackCode === t.code)!.newModule.id
+      const idx = mods.findIndex((m) => m.id === upgradeId)
+      expect(idx).toBeGreaterThanOrEqual(0)
+      // Depth modules (Batch B) append after the upgrade module; DET-401
+      // has no depth module, so its upgrade module stays last.
+      for (const m of mods.slice(idx + 1)) expect(m.id).toMatch(/-m1[0-9]$/)
     }
   })
 })
