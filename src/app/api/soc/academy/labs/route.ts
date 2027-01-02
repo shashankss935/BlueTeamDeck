@@ -70,7 +70,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, hint: hints[idx], hintIndex: idx, totalHints: hints.length })
   }
 
-  if (action === 'grade-artifact-pack') {
+  if (action === 'grade-artifact-pack' || action === 'grade-pack') {
     // Guide OFF by design, whatever the client claims: no hints and
     // no AI coaching/feedback on a graded pack — score + per-task
     // correct/incorrect debrief after submission only.
@@ -79,12 +79,14 @@ export async function POST(req: Request) {
     const answers: Record<string, string> = {}
     for (const [k, v] of Object.entries(rawAnswers).slice(0, 20)) {
       if (typeof v === 'string') answers[k] = v.slice(0, 500)
+      else if (typeof v === 'number' && Number.isFinite(v)) answers[k] = String(v).slice(0, 120)
     }
     try {
       const grade = gradeArtifactPack(packId, answers)
       await recordBest(g.actor ?? null, `artifact-pack:${packId}`, grade.pct)
       return NextResponse.json({
         ok: true, guideOff: true, score: grade.pct, passed: grade.passed,
+        pct: grade.pct, perTask: grade.perTask, maxScore: grade.maxScore,
         packId: grade.packId, points: grade.score, maxPoints: grade.maxScore,
         checks: grade.perTask.map((t) => ({
           id: t.taskId, label: `Task ${t.taskId.replace(/^t/, '')}`, weight: t.points, passed: t.correct,
@@ -92,7 +94,7 @@ export async function POST(req: Request) {
         feedback: grade.passed
           ? 'Artifact pack passed. Debrief: revisit any incorrect task against the VM files while it is fresh.'
           : 'Not yet — re-examine the VM files for the incorrect tasks and resubmit. No hints are available on graded packs.',
-        feedbackSource: 'deterministic',
+        feedbackSource: 'artifact-pack-grader',
       })
     } catch {
       return NextResponse.json({ ok: false, error: 'Unknown artifact pack.' }, { status: 404 })
@@ -188,5 +190,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ ...outcome, guideOff: gate.off || certGate })
   }
 
-  return NextResponse.json({ ok: false, error: 'Unknown action. Use hint, grade-lab, grade-artifact-pack, start-capstone or grade-capstone.' }, { status: 400 })
+  return NextResponse.json({ ok: false, error: 'Unknown action. Use hint, grade-lab, grade-pack, grade-artifact-pack, start-capstone or grade-capstone.' }, { status: 400 })
 }

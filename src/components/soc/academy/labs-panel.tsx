@@ -15,8 +15,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { ACADEMY_CAPSTONES, ACADEMY_LABS, LAB_TOTALS, SYLLABUS, type AcademyCapstone, type AcademyLab } from '@/lib/soc/academy-labs/catalog'
+import { ARTIFACT_PACKS } from '@/lib/soc/academy-artifact-packs'
 import { LAB_DATASETS, runLabTool, runShell, type RunResult, type VmState } from '@/lib/soc/academy-labs/engine'
-import { ARTIFACT_PACKS, type ArtifactPack } from '@/lib/soc/academy-artifact-packs'
+import { cn } from '@/lib/utils'
+import { ArtifactPackRunner, ArtifactPacksSection, loadPackBest } from './artifact-packs-panel'
 import { Panel } from '../bits'
 import {
   Award, CheckCircle2, ChevronLeft, Clock, FlaskConical, Lightbulb,
@@ -253,68 +255,6 @@ function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guid
   )
 }
 
-function ArtifactPackRunner({ pack, guideMode, onBack }: { pack: ArtifactPack; guideMode: string; onBack: () => void }) {
-  const [filePath, setFilePath] = useState(pack.vm.files[0]?.path ?? '')
-  const [answers, setAnswers] = useState<Record<string, string>>({})
-  const [grade, setGrade] = useState<GradeResponse | null>(null)
-  const [busy, setBusy] = useState(false)
-  const file = pack.vm.files.find((f) => f.path === filePath) ?? pack.vm.files[0]
-  const submit = async () => {
-    setBusy(true)
-    try {
-      const g = await postLabs({ action: 'grade-artifact-pack', packId: pack.id, answers }, guideMode)
-      setGrade(g)
-      if (g.ok) saveBest(pack.id, g.score)
-    } finally { setBusy(false) }
-  }
-  return (
-    <div className="space-y-4">
-      <button onClick={onBack} className="flex items-center gap-1 text-[12px] font-semibold text-sd-cobalt-text">
-        <ChevronLeft className="h-4 w-4" /> All labs &amp; capstones
-      </button>
-      <Panel title={`${pack.title} · artifact pack`}>
-        <div className="space-y-3">
-          <p className="text-[11.5px] text-sd-sec-mid">{pack.trackCode} · {pack.vm.imageLabel} · tools: {pack.vm.tools.join(', ')} · simulated evidence</p>
-          <p className="flex items-start gap-2 rounded-lg border border-sd-line bg-sd-base/60 px-3 py-2 text-[12px] text-sd-sec">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-            Guide is OFF on graded artifact packs: no hints, no suggested commands, no AI coaching. Examine the VM files yourself; you get the score and per-task debrief after submitting.
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {pack.vm.files.map((f) => (
-              <button key={f.path} onClick={() => setFilePath(f.path)}
-                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11.5px] font-semibold ${f.path === file?.path ? 'border-sd-cobalt/60 text-sd-ink' : 'border-sd-line text-sd-sec'}`}>
-                {f.path}
-              </button>
-            ))}
-          </div>
-          {file ? (
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-sd-base p-3 font-mono text-[12px] leading-relaxed text-sd-ink-2">{file.content}</pre>
-          ) : null}
-        </div>
-      </Panel>
-      <Panel title="Graded tasks">
-        <div className="space-y-3">
-          {pack.tasks.map((task, i) => (
-            <label key={task.id} className="block">
-              <span className="mb-1 block text-[12.5px] font-medium text-sd-ink-2">Task {i + 1} ({task.points} pts) — {task.prompt}</span>
-              <input
-                value={answers[task.id] ?? ''} onChange={(e) => setAnswers((a) => ({ ...a, [task.id]: e.target.value }))}
-                aria-label={`Answer for task ${i + 1}`} placeholder="Your answer"
-                className="w-full rounded-lg border border-sd-line bg-sd-surface px-3 py-2 font-mono text-[12.5px] text-sd-ink outline-none focus:border-sd-cobalt/60"
-              />
-            </label>
-          ))}
-          <button onClick={() => void submit()} disabled={busy}
-            className="flex items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-4 py-2 text-[12.5px] font-semibold text-sd-on-cobalt disabled:opacity-50">
-            <Send className="h-4 w-4" /> {busy ? 'Grading…' : 'Submit pack for grading'}
-          </button>
-          {grade ? <GradeBlock grade={grade} /> : null}
-        </div>
-      </Panel>
-    </div>
-  )
-}
-
 function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: AcademyCapstone; guideOff: boolean; guideMode: string; onBack: () => void }) {
   const [report, setReport] = useState('')
   const [grade, setGrade] = useState<GradeResponse | null>(null)
@@ -442,98 +382,121 @@ export function AcademyLabsPanel() {
   const { guideMode } = useSoc(useShallow((s) => ({ guideMode: s.guideMode })))
   const guideOff = guideMode === 'solo' || guideMode === 'review'
   const [labId, setLabId] = useState<string | null>(null)
-  const [capstoneId, setCapstoneId] = useState<string | null>(null)
   const [packId, setPackId] = useState<string | null>(null)
+  const [capstoneId, setCapstoneId] = useState<string | null>(null)
+  const [section, setSection] = useState<'all' | 'labs' | 'packs' | 'capstones'>('all')
+  const [best, setBest] = useState<Record<string, number>>(() => (typeof window === 'undefined' ? {} : loadBest()))
+  const [packBest, setPackBest] = useState<Record<string, number>>(() => (typeof window === 'undefined' ? {} : loadPackBest()))
   const [courseFilter, setCourseFilter] = useState('All courses')
   const [labSearch, setLabSearch] = useState('')
-  const [best, setBest] = useState<Record<string, number>>(() => (typeof window === 'undefined' ? {} : loadBest()))
 
   const lab = ACADEMY_LABS.find((l) => l.id === labId)
   if (lab) return <LabRunner lab={lab} guideOff={guideOff} guideMode={guideMode} onBack={() => { setLabId(null); setBest(loadBest()) }} />
   const pack = ARTIFACT_PACKS.find((p) => p.id === packId)
-  if (pack) return <ArtifactPackRunner pack={pack} guideMode={guideMode} onBack={() => { setPackId(null); setBest(loadBest()) }} />
+  if (pack) return <ArtifactPackRunner pack={pack} guideMode={guideMode} onBack={() => { setPackId(null); setPackBest(loadPackBest()) }} />
   const capstone = ACADEMY_CAPSTONES.find((c) => c.id === capstoneId)
   if (capstone) return <CapstoneRunner capstone={capstone} guideOff={guideOff} guideMode={guideMode} onBack={() => { setCapstoneId(null); setBest(loadBest()) }} />
+
+  const totalPackTasks = ARTIFACT_PACKS.reduce((s, p) => s + p.tasks.length, 0)
 
   return (
     <div className="space-y-5">
       <div className="rounded-lg border border-sd-line bg-sd-surface px-4 py-3.5">
-        <h2 className="flex items-center gap-2 text-[15px] font-bold text-sd-ink">
-          <FlaskConical className="h-4.5 w-4.5 text-sd-cobalt-text" /> Labs &amp; Capstones — VM-like practice
-        </h2>
-        <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-sd-sec-mid">
-          {LAB_TOTALS.labs} executable labs ({Math.round(LAB_TOTALS.labMinutes / 60 * 10) / 10} hours), {ARTIFACT_PACKS.length} graded
-          artifact packs (Guide OFF) and {LAB_TOTALS.capstones} timed practical capstones that gate certification
-          ({LAB_TOTALS.capstoneHours} hours practice) in a simulated lab VM: terminal, log and artifact datasets, Splunk SPL,
-          KQL, Wireshark/tshark filters, Sigma, YARA and DFIR. Everything is simulated training data — no real host, network
-          or SIEM is touched. {guideOff
-            ? 'Guide is OFF: zero hints and zero AI coaching; grading debrief only after you submit.'
-            : 'Guide is ON: hints and AI feedback are available inside each lab.'}
-          {' '}Best scores are kept on this device.
-        </p>
-      </div>
-
-      <div>
-        <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-sd-ink"><TerminalSquare className="h-4 w-4 text-sd-cobalt-text" /> Hands-on labs</h3>
-        <div className="mb-3 flex flex-wrap gap-2">
-          <select value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)} aria-label="Filter labs by course"
-            className="rounded-lg border border-sd-line bg-sd-surface px-3 py-2 text-[12.5px] text-sd-ink outline-none focus:border-sd-cobalt/60">
-            {['All courses', ...Array.from(new Set(ACADEMY_LABS.map((l) => l.course)))].map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <input value={labSearch} onChange={(e) => setLabSearch(e.target.value)} placeholder="Search labs (tool, topic…)" aria-label="Search labs"
-            className="min-w-48 flex-1 rounded-lg border border-sd-line bg-sd-surface px-3 py-2 text-[12.5px] text-sd-ink outline-none focus:border-sd-cobalt/60" />
-        </div>
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {ACADEMY_LABS.filter((l) => (courseFilter === 'All courses' || l.course === courseFilter)
-            && (!labSearch.trim() || `${l.title} ${l.toolLabel} ${l.brief}`.toLowerCase().includes(labSearch.trim().toLowerCase()))).map((l) => (
-            <button key={l.id} onClick={() => setLabId(l.id)} className="rounded-lg border border-sd-line bg-sd-surface p-4 text-left transition-colors hover:border-sd-cobalt/60">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded bg-sd-cobalt-btn px-1.5 py-px font-mono text-[10px] font-bold uppercase text-sd-on-cobalt">{l.toolLabel}</span>
-                <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">{l.level}</span>
-                {best[l.id] !== undefined ? <span className="rounded bg-sd-mint/10 px-1.5 py-px font-mono text-[10px] font-bold text-sd-mint-text">best {best[l.id]}/100</span> : null}
-              </div>
-              <div className="mt-2 text-[13.5px] font-semibold text-sd-ink">{l.title}</div>
-              <p className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-sd-sec-mid">{l.brief}</p>
-              <p className="mt-2 flex items-center gap-1 text-[11px] text-sd-sec-dim"><Clock className="h-3.5 w-3.5" /> ~{l.minutes} min · {l.course}</p>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-sd-ink"><FlaskConical className="h-4 w-4 text-sd-cobalt-text" /> Graded artifact packs (Guide OFF)</h3>
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {ARTIFACT_PACKS.map((pack) => (
-            <button key={pack.id} onClick={() => setPackId(pack.id)} className="rounded-lg border border-sd-line bg-sd-surface p-4 text-left transition-colors hover:border-sd-cobalt/60">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded bg-sd-cobalt-btn px-1.5 py-px font-mono text-[10px] font-bold uppercase text-sd-on-cobalt">{pack.trackCode}</span>
-                <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">Guide OFF · {pack.tasks.length} tasks</span>
-                {best[pack.id] !== undefined ? <span className="rounded bg-sd-mint/10 px-1.5 py-px font-mono text-[10px] font-bold text-sd-mint-text">best {best[pack.id]}/100</span> : null}
-              </div>
-              <div className="mt-2 text-[13.5px] font-semibold text-sd-ink">{pack.title}</div>
-              <p className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-sd-sec-mid">Examine {pack.vm.files.length} simulated VM files ({pack.vm.files.map((f) => f.path).join(', ')}) and answer graded tasks with no hints.</p>
-            </button>
-          ))}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-[15px] font-bold text-sd-ink">
+              <FlaskConical className="h-4.5 w-4.5 text-sd-cobalt-text" /> Labs, Artifact Packs &amp; Capstones
+            </h2>
+            <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-sd-sec-mid">
+              {LAB_TOTALS.labs} executable VM labs ({Math.round(LAB_TOTALS.labMinutes / 60 * 10) / 10} hours),{' '}
+              {ARTIFACT_PACKS.length} forensic artifact packs ({totalPackTasks} graded tasks across simulated evidence files),
+              and {LAB_TOTALS.capstones} timed practical capstones gating certification ({LAB_TOTALS.capstoneHours} hours practice).
+              Everything is simulated training data — no real host, network or SIEM is touched.{' '}
+              {guideOff
+                ? 'Guide is OFF: zero hints and zero AI coaching; grading debrief only after you submit.'
+                : 'Guide is ON: hints and AI feedback are available inside VM labs (artifact packs are always Guide OFF).'}
+              {' '}Best scores are kept on this device.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1" role="tablist" aria-label="Labs section filter">
+            {([
+              ['all', 'All'],
+              ['labs', `VM Labs (${ACADEMY_LABS.length})`],
+              ['packs', `Artifact Packs (${ARTIFACT_PACKS.length})`],
+              ['capstones', `Capstones (${ACADEMY_CAPSTONES.length})`],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={section === key}
+                onClick={() => setSection(key)}
+                className={cn(
+                  'rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  section === key
+                    ? 'border-sd-cobalt bg-sd-cobalt/12 font-semibold text-sd-cobalt-text'
+                    : 'border-sd-line bg-sd-base text-sd-sec hover:text-sd-ink',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
-      <div>
-        <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-sd-ink"><Award className="h-4 w-4 text-sd-cobalt-text" /> Practical capstones (timed certification gate)</h3>
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {ACADEMY_CAPSTONES.map((cap) => (
-            <button key={cap.id} onClick={() => setCapstoneId(cap.id)} className="rounded-lg border border-sd-line bg-sd-surface p-4 text-left transition-colors hover:border-sd-cobalt/60">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">{cap.level}</span>
-                <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">pass {cap.passMark}/100 · timed {cap.timedMinutes} min · {cap.trackCode} gate</span>
-                {best[cap.id] !== undefined ? <span className="rounded bg-sd-mint/10 px-1.5 py-px font-mono text-[10px] font-bold text-sd-mint-text">best {best[cap.id]}/100</span> : null}
-              </div>
-              <div className="mt-2 text-[13.5px] font-semibold text-sd-ink">{cap.title}</div>
-              <p className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-sd-sec-mid">{cap.brief}</p>
-              <p className="mt-2 flex items-center gap-1 text-[11px] text-sd-sec-dim"><Clock className="h-3.5 w-3.5" /> ~{cap.hours} hours · {cap.course}</p>
-            </button>
-          ))}
+      {section === 'all' || section === 'labs' ? (
+        <div>
+          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-sd-ink"><TerminalSquare className="h-4 w-4 text-sd-cobalt-text" /> Hands-on labs</h3>
+          <div className="mb-3 flex flex-wrap gap-2">
+            <select value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)} aria-label="Filter labs by course"
+              className="rounded-lg border border-sd-line bg-sd-surface px-3 py-2 text-[12.5px] text-sd-ink outline-none focus:border-sd-cobalt/60">
+              {['All courses', ...Array.from(new Set(ACADEMY_LABS.map((l) => l.course)))].map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <input value={labSearch} onChange={(e) => setLabSearch(e.target.value)} placeholder="Search labs (tool, topic…)" aria-label="Search labs"
+              className="min-w-48 flex-1 rounded-lg border border-sd-line bg-sd-surface px-3 py-2 text-[12.5px] text-sd-ink outline-none focus:border-sd-cobalt/60" />
+          </div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {ACADEMY_LABS.filter((l) => (courseFilter === 'All courses' || l.course === courseFilter)
+              && (!labSearch.trim() || `${l.title} ${l.toolLabel} ${l.brief}`.toLowerCase().includes(labSearch.trim().toLowerCase()))).map((l) => (
+              <button key={l.id} onClick={() => setLabId(l.id)} className="rounded-lg border border-sd-line bg-sd-surface p-4 text-left transition-colors hover:border-sd-cobalt/60">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-sd-cobalt-btn px-1.5 py-px font-mono text-[10px] font-bold uppercase text-sd-on-cobalt">{l.toolLabel}</span>
+                  <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">{l.level}</span>
+                  {best[l.id] !== undefined ? <span className="rounded bg-sd-mint/10 px-1.5 py-px font-mono text-[10px] font-bold text-sd-mint-text">best {best[l.id]}/100</span> : null}
+                </div>
+                <div className="mt-2 text-[13.5px] font-semibold text-sd-ink">{l.title}</div>
+                <p className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-sd-sec-mid">{l.brief}</p>
+                <p className="mt-2 flex items-center gap-1 text-[11px] text-sd-sec-dim"><Clock className="h-3.5 w-3.5" /> ~{l.minutes} min · {l.course}</p>
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      ) : null}
+
+      {section === 'all' || section === 'packs' ? (
+        <ArtifactPacksSection onSelectPack={setPackId} best={packBest} />
+      ) : null}
+
+      {section === 'all' || section === 'capstones' ? (
+        <div>
+          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-sd-ink"><Award className="h-4 w-4 text-sd-cobalt-text" /> Practical capstones (timed certification gate)</h3>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {ACADEMY_CAPSTONES.map((cap) => (
+              <button key={cap.id} onClick={() => setCapstoneId(cap.id)} className="rounded-lg border border-sd-line bg-sd-surface p-4 text-left transition-colors hover:border-sd-cobalt/60">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">{cap.level}</span>
+                  <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">pass {cap.passMark}/100 · timed {cap.timedMinutes} min · {cap.trackCode} gate</span>
+                  {best[cap.id] !== undefined ? <span className="rounded bg-sd-mint/10 px-1.5 py-px font-mono text-[10px] font-bold text-sd-mint-text">best {best[cap.id]}/100</span> : null}
+                </div>
+                <div className="mt-2 text-[13.5px] font-semibold text-sd-ink">{cap.title}</div>
+                <p className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-sd-sec-mid">{cap.brief}</p>
+                <p className="mt-2 flex items-center gap-1 text-[11px] text-sd-sec-dim"><Clock className="h-3.5 w-3.5" /> ~{cap.hours} hours · {cap.course}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <Panel title="Syllabus weights, lab hours and certification mapping">
         <div className="overflow-x-auto">

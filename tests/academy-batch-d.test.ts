@@ -65,10 +65,10 @@ describe('Batch D artifact packs wired Guide OFF', () => {
     const panel = readFileSync('src/components/soc/academy/labs-panel.tsx', 'utf8')
     expect(panel).toContain('ARTIFACT_PACKS')
     expect(panel).toContain('ArtifactPackRunner')
-    expect(panel).toContain('Guide is OFF on graded artifact packs')
-    expect(panel).toContain("action: 'grade-artifact-pack'")
+    expect(panel).toContain('ArtifactPacksSection')
     const route = readFileSync('src/app/api/soc/academy/labs/route.ts', 'utf8')
     expect(route).toContain("action === 'grade-artifact-pack'")
+    expect(route).toContain("action === 'grade-pack'")
     expect(route).toContain('gradeArtifactPack')
     expect(route).toContain('guideOff: true')
     // answers never ship to the client

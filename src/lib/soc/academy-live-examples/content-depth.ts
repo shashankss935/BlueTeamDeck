@@ -987,11 +987,11 @@ export const DEPTH_LIVE_EXAMPLES: LiveExampleMap = {
   "format": "eml",
   "source": "Defender XDR export (SIMULATED training data) \u2014 SIMULATED synthetic training data",
   "tier": "Specialist",
-  "artifact": "EmailEvents: Sender=payroll@corp-payroll.example Recipients=41 Delivery=Delivered AttachmentHash=9f2c\u2026a41b\nUrlClickEvents: j.mensah clicked hxxps://payroll-verify.example/login 08:07, verdict=Malicious at click\nIdentity alert: Kerberoasting suspected, user=j.mensah source=WS-4417 09:12\nSigninLogs: j.mensah success 08:19 from 198.51.100.23, risk=high, token replay suspected",
+  "artifact": "EmailEvents: Sender=payroll@corp-payroll.example Recipients=41 Delivery=Delivered AttachmentHash=9f2c\u2026a41b\nUrlClickEvents: j.mensah clicked hxxps://payroll-verify.example/login 08:07, ActionType=ClickAllowed ThreatTypes=Phishing\nIdentity alert: Kerberoasting suspected, user=j.mensah source=WS-4417 09:12\nSigninLogs: j.mensah success 08:19 from 198.51.100.23, risk=high, token replay suspected",
   "spots": [
    {
     "field": "UrlClickEvents",
-    "value": "verdict=Malicious at click",
+    "value": "ActionType=ClickAllowed ThreatTypes=Phishing",
     "tone": "signal",
     "why": "Confirmed malicious click"
    },
