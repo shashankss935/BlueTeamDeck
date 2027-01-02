@@ -64,18 +64,31 @@ const scoreOrder: Scorer = (pbq, answer) => {
   const want = pbq.rubric.order ?? []
   const items = pbq.steps ?? []
   const total = Math.max(1, items.length)
-  if (!Array.isArray(answer) || answer.length !== items.length) {
+  if (!Array.isArray(answer) || answer.length !== items.length || items.length === 0) {
     return { got: 0, total, detail: {} }
   }
   const pos = new Map(want.map((id, i) => [id, i] as const))
+  const seen = new Set<string>()
+  for (const raw of answer) {
+    const id = String(raw)
+    if (!pos.has(id) || seen.has(id)) return { got: 0, total, detail: {} }
+    seen.add(id)
+  }
   let got = 0
   const detail: Record<string, boolean> = {}
-  // credit 1: every item at its exact expected position
-  answer.forEach((id, i) => {
-    const ok = pos.get(id as string) === i
-    detail[String(id)] = ok
+  // First-position bonus (1 step) + each correctly adjacent pair (M-1 steps)
+  const firstId = String(answer[0])
+  const firstOk = pos.get(firstId) === 0
+  detail[firstId] = firstOk
+  if (firstOk) got++
+  for (let i = 1; i < answer.length; i++) {
+    const prevPos = pos.get(String(answer[i - 1]))!
+    const curId = String(answer[i])
+    const curPos = pos.get(curId)!
+    const ok = curPos === prevPos + 1
+    detail[curId] = ok
     if (ok) got++
-  })
+  }
   return { got, total, detail }
 }
 

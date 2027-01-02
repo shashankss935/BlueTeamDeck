@@ -191,12 +191,24 @@ class Parser {
       }
       if (first.t === 'word' && this.peek() && this.peek()!.t === 'word' && this.peek()!.v.toLowerCase() === 'contains') {
         this.next()
-        const valTok = this.next()
-        return { kind: 'cmp', field: first.v.toLowerCase(), op: 'contains', value: valTok.v.slice(0, AST_LIMITS.maxValueLength) }
+        const valTok = this.peek()
+        if (!valTok || (valTok.t !== 'word' && valTok.t !== 'string')) {
+          throw new Error('parse error: contains needs a value')
+        }
+        this.next()
+        const field = first.v.toLowerCase()
+        if (!FIELDS.has(field)) throw new Error(`unknown field "${field}"`)
+        return { kind: 'cmp', field, op: 'contains', value: valTok.v.slice(0, AST_LIMITS.maxValueLength) }
       }
       return { kind: 'keyword', value: first.v.slice(0, AST_LIMITS.maxValueLength) }
     }
     throw new Error(`parse error: unexpected "${tok.v}"`)
+  }
+
+  private sawStats = false
+
+  private isAllowedField(f: string): boolean {
+    return FIELDS.has(f) || (this.sawStats && (f === 'value' || f === 'count'))
   }
 
   private parseCommand(): PipelineCommand {
@@ -206,7 +218,7 @@ class Parser {
       const fields: string[] = []
       while (this.peek() && this.peek()!.t === 'word') fields.push(this.next().v.toLowerCase())
       if (!fields.length) throw new Error('parse error: fields needs a list')
-      for (const f of fields) if (!FIELDS.has(f)) throw new Error(`unknown field "${f}"`)
+      for (const f of fields) if (!this.isAllowedField(f)) throw new Error(`unknown field "${f}"`)
       return { kind: 'fields', fields }
     }
     if (cmd === 'stats') {
@@ -223,13 +235,15 @@ class Parser {
         by = this.expect('word').v.toLowerCase()
         if (!FIELDS.has(by)) throw new Error(`stats: unknown group field "${by}"`)
       }
+      this.sawStats = true
       return { kind: 'stats', fn: fn as StatsCommand['fn'], field, by }
     }
     if (cmd === 'sort') {
       const f = this.expect('word').v.toLowerCase()
-      if (!FIELDS.has(f)) throw new Error(`sort: unknown field "${f}"`)
+      if (!this.isAllowedField(f)) throw new Error(`sort: unknown field "${f}"`)
       let dir: 'asc' | 'desc' = 'asc'
-      if (this.peek() && this.peek()!.t === 'op' && (this.peek()!.v === '>' || this.peek()!.v === '<')) {
+      const nextTok = this.peek()
+      if (nextTok && nextTok.t === 'op' && (nextTok.v === '>' || nextTok.v === '<')) {
         dir = this.next().v === '>' ? 'asc' : 'desc'
       }
       return { kind: 'sort', field: f, dir }
@@ -242,7 +256,7 @@ class Parser {
     if (cmd === 'dedup') {
       if (this.peek() && this.peek()!.t === 'word') {
         const f = this.next().v.toLowerCase()
-        if (!FIELDS.has(f)) throw new Error(`dedup: unknown field "${f}"`)
+        if (!this.isAllowedField(f)) throw new Error(`dedup: unknown field "${f}"`)
         return { kind: 'dedup', field: f }
       }
       return { kind: 'dedup', field: null }
@@ -330,70 +344,103 @@ export function astSearch(q: string, pool: NormalizedEvent[]): AstSearchResult {
       stages.push('search')
     }
     // pipeline
+    const DEFAULT_COLUMNS = ['event_id', 'event_ts', 'index', 'sourcetype', 'action', 'outcome', 'host', 'user', 'src_ip', 'dst_ip', 'domain', 'cmd_line']
+    let workingRows: Array<Record<string, string | number>> = rows.map((e) => {
+      const r: Record<string, string | number> = {}
+      for (const f of FIELDS) {
+        const v = fieldOf(e, f)
+        if (v != null) r[f] = v
+      }
+      return r
+    })
+    let columns: string[] = DEFAULT_COLUMNS
+    let truncatedGroups = false
+    const matchedCount = rows.length
+
     for (const cmd of query.pipeline) {
+      if (Date.now() > deadline) throw new Error('query execution timed out')
       if (cmd.kind === 'dedup') {
         const seen = new Set<string>()
-        rows = rows.filter((e) => {
-          const k = cmd.field ? String(fieldOf(e, cmd.field) ?? '') : e.event_id
+        workingRows = workingRows.filter((r) => {
+          const k = cmd.field ? String(r[cmd.field] ?? '') : String(r.event_id ?? '')
           if (seen.has(k)) return false
           seen.add(k)
           return true
         })
         stages.push('dedup')
       } else if (cmd.kind === 'sort') {
-        rows.sort((a, b) => {
-          const av = fieldOf(a, cmd.field), bv = fieldOf(b, cmd.field)
-          const as = av == null ? '' : String(av), bs = bv == null ? '' : String(bv)
-          const c = as < bs ? -1 : as > bs ? 1 : 0
+        workingRows.sort((a, b) => {
+          const av = a[cmd.field], bv = b[cmd.field]
+          const an = typeof av === 'number' ? av : (av !== undefined && av !== '' ? Number(av) : NaN)
+          const bn = typeof bv === 'number' ? bv : (bv !== undefined && bv !== '' ? Number(bv) : NaN)
+          let c: number
+          if (Number.isFinite(an) && Number.isFinite(bn)) {
+            c = an - bn
+          } else {
+            const as = av == null ? '' : String(av), bs = bv == null ? '' : String(bv)
+            c = as < bs ? -1 : as > bs ? 1 : 0
+          }
           return cmd.dir === 'asc' ? c : -c
         })
         stages.push('sort')
       } else if (cmd.kind === 'head') {
-        rows = rows.slice(0, cmd.n)
+        workingRows = workingRows.slice(0, cmd.n)
         stages.push(`head ${cmd.n}`)
       } else if (cmd.kind === 'fields') {
-        // projection applied at output
+        columns = cmd.fields
+        workingRows = workingRows.map((r) => {
+          const out: Record<string, string | number> = {}
+          for (const c of cmd.fields) {
+            if (c in r) out[c] = r[c]!
+            else out[c] = ''
+          }
+          return out
+        })
         stages.push('fields')
       } else if (cmd.kind === 'stats') {
         const groups = new Map<string, number>()
-        for (const e of rows) {
-          const key = cmd.by ? String(fieldOf(e, cmd.by) ?? '-') : '*'
-          if (!groups.has(key) && groups.size >= AST_LIMITS.maxGroups) continue
-          const cur = groups.get(key) ?? 0
-          let add = 1
-          if (cmd.fn === 'distinct') {
-            const seen = new Set(rows.filter((x) => (cmd.by ? String(fieldOf(x, cmd.by) ?? '-') : '*') === key).map((x) => String(fieldOf(x, cmd.field) ?? '-')))
-            add = seen.size
-            groups.set(key, add)
+        const distinctSets = cmd.fn === 'distinct' ? new Map<string, Set<string>>() : null
+        for (const r of workingRows) {
+          const key = cmd.by ? String(r[cmd.by] ?? '-') : '*'
+          if (!groups.has(key) && groups.size >= AST_LIMITS.maxGroups) {
+            truncatedGroups = true
             continue
           }
-          if (cmd.fn === 'sum') add = typeof fieldOf(e, cmd.field) === 'number' ? (fieldOf(e, cmd.field) as number) : 0
-          groups.set(key, cur + add)
+          if (cmd.fn === 'distinct' && distinctSets) {
+            let set = distinctSets.get(key)
+            if (!set) { set = new Set<string>(); distinctSets.set(key, set) }
+            set.add(String(r[cmd.field] ?? '-'))
+            groups.set(key, set.size)
+          } else if (cmd.fn === 'sum') {
+            const cur = groups.get(key) ?? 0
+            const raw = r[cmd.field]
+            const add = typeof raw === 'number' ? raw : 0
+            groups.set(key, cur + add)
+          } else {
+            groups.set(key, (groups.get(key) ?? 0) + 1)
+          }
         }
-        const out = [...groups.entries()].map(([k, v]) => ({ [cmd.by ?? 'count']: k, value: v }))
-          .sort((a, b) => (b.value as number) - (a.value as number)).slice(0, AST_LIMITS.maxGroups)
-        return {
-          ok: true, columns: [cmd.by ?? 'count', 'value'], rows: out,
-          meta: { scanned: Math.min(pool.length, AST_LIMITS.maxScanned), matched: rows.length, returned: out.length, truncated: groups.size > AST_LIMITS.maxGroups, stages: [...stages, 'stats'], elapsedMs: Date.now() - started, parseOk: true },
-        }
+        const keyCol = cmd.by ?? 'count'
+        workingRows = [...groups.entries()]
+          .map(([k, v]) => ({ [keyCol]: k, value: v }))
+          .sort((a, b) => (b.value as number) - (a.value as number))
+          .slice(0, AST_LIMITS.maxGroups)
+        columns = [keyCol, 'value']
+        stages.push('stats')
       }
     }
-    const truncated = rows.length > AST_LIMITS.maxRows
-    const outRows = rows.slice(0, AST_LIMITS.maxRows)
-    const fieldsCmd = query.pipeline.find((c) => c.kind === 'fields') as FieldCommand | undefined
-    const columns = fieldsCmd ? fieldsCmd.fields : ['event_id', 'event_ts', 'index', 'sourcetype', 'action', 'outcome', 'host', 'user', 'src_ip', 'dst_ip', 'domain', 'cmd_line']
+    const truncated = truncatedGroups || workingRows.length > AST_LIMITS.maxRows
+    const outRows = workingRows.slice(0, AST_LIMITS.maxRows)
     return {
       ok: true, columns,
-      rows: outRows.map((e) => {
-        const r: Record<string, string | number> = {}
+      rows: outRows.map((r) => {
+        const projected: Record<string, string | number> = {}
         for (const c of columns) {
-          if (!FIELDS.has(c)) continue
-          const v = fieldOf(e, c)
-          r[c] = v == null ? '' : v
+          projected[c] = r[c] == null ? '' : r[c]!
         }
-        return r
+        return projected
       }),
-      meta: { scanned: Math.min(pool.length, AST_LIMITS.maxScanned), matched: rows.length, returned: outRows.length, truncated, stages, elapsedMs: Date.now() - started, parseOk: true },
+      meta: { scanned: Math.min(pool.length, AST_LIMITS.maxScanned), matched: matchedCount, returned: outRows.length, truncated, stages, elapsedMs: Date.now() - started, parseOk: true },
     }
   } catch (e) {
     return fail(e instanceof Error ? e.message : 'query failed')

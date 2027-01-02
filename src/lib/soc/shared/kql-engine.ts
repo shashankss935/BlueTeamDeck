@@ -73,26 +73,53 @@ function mapField(raw: string): string {
 }
 
 function mapWhereClause(expr: string): string {
-  let out = expr.trim()
-  // Normalize common KQL boolean & comparison operators into runSiemQuery syntax
-  out = out.replace(/\s+and\s+/gi, ' ')
-  out = out.replace(/\b([A-Za-z_][A-Za-z0-9_]*)\s*(==|=~)\s*("[^"]*"|'[^']*'|\S+)/g, (_m, f: string, _op: string, val: string) => {
-    const clean = val.replace(/^['"]|['"]$/g, '')
-    return `${mapField(f)}=${/\s/.test(clean) ? `"${clean}"` : clean}`
-  })
-  out = out.replace(/\b([A-Za-z_][A-Za-z0-9_]*)\s*(!=|!~)\s*("[^"]*"|'[^']*'|\S+)/g, (_m, f: string, _op: string, val: string) => {
-    const clean = val.replace(/^['"]|['"]$/g, '')
-    return `${mapField(f)}!=${/\s/.test(clean) ? `"${clean}"` : clean}`
-  })
-  out = out.replace(/\b([A-Za-z_][A-Za-z0-9_]*)\s*(>=|<=|>|<)\s*(\d+(?:\.\d+)?)/g, (_m, f: string, op: string, num: string) => {
-    return `${mapField(f)}${op}${num}`
-  })
-  // contains / has / startswith / endswith → bounded keyword/phrase term
-  out = out.replace(/\b([A-Za-z_][A-Za-z0-9_]*)\s+(contains|has|startswith|endswith)\s+("[^"]*"|'[^']*'|\S+)/gi, (_m, _f: string, _op: string, val: string) => {
-    const clean = val.replace(/^['"]|['"]$/g, '')
-    return clean.includes(' ') ? `"${clean}"` : clean
-  })
-  return out.trim()
+  const re = /\b([A-Za-z_][A-Za-z0-9_]*)\s*(==|=~|!=|!~|>=|<=|>|<)\s*("[^"]*"|'[^']*'|\S+)|\b([A-Za-z_][A-Za-z0-9_]*)\s+(contains|has|startswith|endswith)\s+("[^"]*"|'[^']*'|\S+)|\b(and|or)\b/gi
+  const tokens: string[] = []
+  let m: RegExpExecArray | null
+  while ((m = re.exec(expr)) !== null) {
+    if (m[1] && m[2] && m[3]) {
+      const f = mapField(m[1])
+      const rawOp = m[2]
+      const clean = m[3].replace(/^['"]|['"]$/g, '')
+      const op = rawOp === '==' || rawOp === '=~' ? '=' : rawOp === '!=' || rawOp === '!~' ? '!=' : rawOp
+      const val = /\s/.test(clean) ? `"${clean}"` : clean
+      tokens.push(`${f}${op}${val}`)
+    } else if (m[4] && m[5] && m[6]) {
+      const f = mapField(m[4])
+      const kind = m[5].toLowerCase()
+      const clean = m[6].replace(/^['"]|['"]$/g, '')
+      const pat = kind === 'startswith' ? `${clean}*` : kind === 'endswith' ? `*${clean}` : `*${clean}*`
+      const val = /\s/.test(pat) ? `"${pat}"` : pat
+      tokens.push(`${f}=${val}`)
+    } else if (m[7]) {
+      if (m[7].toLowerCase() === 'or') tokens.push('OR')
+      // implicit AND between adjacent terms
+    }
+  }
+  return tokens.join(' ').trim()
+}
+
+function splitKqlPipeline(input: string): string[] {
+  const parts: string[] = []
+  let cur = ''
+  let quote: '"' | "'" | null = null
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i]!
+    if (quote) {
+      cur += ch
+      if (ch === quote && input[i - 1] !== '\\') quote = null
+      continue
+    }
+    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue }
+    if (ch === '|') {
+      if (cur.trim()) parts.push(cur.trim())
+      cur = ''
+      continue
+    }
+    cur += ch
+  }
+  if (cur.trim()) parts.push(cur.trim())
+  return parts
 }
 
 export interface KqlCompileResult {
@@ -108,7 +135,7 @@ export function compileKqlToSpl(rawKql: string): KqlCompileResult {
   if (!kql) return { ok: false, error: 'empty KQL query — start with a table such as SecurityAlert, DeviceProcessEvents, SigninLogs, or EmailEvents' }
   if (kql.length > QUERY_LIMITS.maxQueryLength) return { ok: false, error: `query exceeds ${QUERY_LIMITS.maxQueryLength} chars` }
 
-  const parts = kql.split('|').map((s) => s.trim()).filter(Boolean)
+  const parts = splitKqlPipeline(kql)
   const tableRaw = parts[0]!.split(/\s+/)[0]!.toLowerCase()
   const idx = KQL_TABLE_MAP[tableRaw]
   if (!idx) {
@@ -141,9 +168,13 @@ export function compileKqlToSpl(rawKql: string): KqlCompileResult {
       const dcnt = /dcount\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)/i.exec(aggExpr)
       const sumM = /sum\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)/i.exec(aggExpr)
       const avgM = /avg\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)/i.exec(aggExpr)
+      const minM = /min\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)/i.exec(aggExpr)
+      const maxM = /max\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)/i.exec(aggExpr)
       if (dcnt) splAgg = `dc(${mapField(dcnt[1]!)})`
       else if (sumM) splAgg = `sum(${mapField(sumM[1]!)})`
       else if (avgM) splAgg = `avg(${mapField(avgM[1]!)})`
+      else if (minM) splAgg = `min(${mapField(minM[1]!)})`
+      else if (maxM) splAgg = `max(${mapField(maxM[1]!)})`
       stages.push(byCols.length ? `stats ${splAgg} by ${byCols.join(',')}` : `stats ${splAgg}`)
     } else if (lower.startsWith('order by ') || lower.startsWith('sort by ')) {
       const body = st.replace(/^(order|sort)\s+by\s+/i, '').trim()
@@ -366,13 +397,20 @@ export interface DrillGrade {
   compiledSpl?: string
 }
 
+function stripQueryComments(input: string): string {
+  return input
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n]*/g, ' ')
+    .trim()
+}
+
 /** Grade a telemetry drill by real execution + column/operator equivalence (never exact-string matching). */
 export function gradeTelemetryDrill(drillId: string, alerts: QueryableAlert[], userQuery: string): DrillGrade {
   const drill = TELEMETRY_DRILLS.find((d) => d.id === drillId)
   if (!drill) {
     return { ok: false, passed: false, drillId, dialect: 'kql', feedback: `unknown drill "${drillId}"`, missingOps: [], missingColumns: [], rowCount: 0 }
   }
-  const q = userQuery.trim()
+  const q = stripQueryComments(userQuery)
   const qLower = q.toLowerCase()
   const res = drill.dialect === 'kql' ? runKqlQuery(alerts, q) : runSiemQuery(alerts, q)
   if (!res.ok) {
@@ -433,5 +471,5 @@ export const KQL_HELP = `kql — bounded Microsoft Sentinel / Defender XDR searc
             DeviceProcessEvents, DeviceFileEvents, DeviceRegistryEvents, DeviceNetworkEvents,
             SigninLogs, AuditLogs, IdentityLogonEvents, EmailEvents, CloudAppEvents,
             AzureActivity, AWSCloudTrail, ContainerLog
-  ops       where | search | project | summarize count/dcount/sum/avg by | order by | sort by | take | limit | top | distinct
+  ops       where (and/or/contains/has/startswith/endswith) | search | project | summarize count/dcount/sum/avg/min/max by | order by | sort by | take | limit | top | distinct
   drills    type "drills" to list interactive KQL & SPL console drills (graded by live result)`

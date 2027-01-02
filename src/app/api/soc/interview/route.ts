@@ -17,7 +17,8 @@ function sessions(): Map<string, InterviewSession> {
 }
 
 const SESSION_TTL_MS = 45 * 60 * 1000
-const SESSION_CAP = 3
+const PER_USER_SESSION_CAP = 2
+const GLOBAL_SESSION_CAP = 100
 
 /** v67: client-safe session projection. goodAnswer + rubric are the grading
  *  basis — the interview route reveals them per-question AFTER that question
@@ -75,8 +76,18 @@ export async function GET(req: NextRequest) {
       answers: [],
       ownerId: actorId ?? undefined,
     }
-    if (map.size >= SESSION_CAP) {
-      const oldest = [...map.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt)[0]!
+    if (actorId) {
+      const userEntries = [...map.entries()]
+        .filter(([, s]) => s.ownerId === actorId)
+        .sort((a, b) => a[1].createdAt - b[1].createdAt)
+      while (userEntries.length >= PER_USER_SESSION_CAP) {
+        const oldestMine = userEntries.shift()!
+        map.delete(oldestMine[0])
+      }
+    }
+    while (map.size >= GLOBAL_SESSION_CAP) {
+      const oldest = [...map.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt)[0]
+      if (!oldest) break
       map.delete(oldest[0])
     }
     map.set(session.id, session)

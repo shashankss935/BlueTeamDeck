@@ -44,23 +44,23 @@ const ALLOWED: Record<string, number> = {
   'soc/auth-wall.tsx': 4, // Google G logo brand colors (provider trademark — fixed identity, both themes)
   'soc/aar-view.tsx': 103, // fixed-light paper document (see header) — v222 P0-8: +1 hex for the zero-data honesty line (unscored-decision note reuses the paper's #526579 ink)
   'soc/terminal-view.tsx': 31, // CRT console identity: monitor frame + per-command inks
-  'soc/link-analysis/palette.tsx': 24,
-  'soc/link-analysis/graph-canvas.tsx': 3,
-  'soc/network-view.tsx': 10, // v222 P1-10: chart series now token-based; remaining = terminal console inks on the fixed-black log canvas (dedicated terminal identity)
+  'soc/link-analysis/palette.tsx': 0, // migrated to theme CSS tokens
+  'soc/link-analysis/graph-canvas.tsx': 0, // migrated to theme CSS tokens
+  'soc/network-view.tsx': 0, // migrated Live Log Stream to theme CSS tokens
   'soc/intel-view.tsx': 2,
   'soc/hunt-view.tsx': 10, // exported report HTML (document.write, no app CSS)
   'soc/triage-view.tsx': 0, // SPL/KQL boxes now use .terminal-sd tokens
   // v108: the rawLog console pre moved into siem-alert-record (token-based
   // console-dark/zinc classes) — rawLog box now uses .terminal-sd
   'soc/training/scenario-workspace.tsx': 0,
-  'soc/link-analysis/inspector.tsx': 1,
+  'soc/link-analysis/inspector.tsx': 0, // migrated to theme CSS tokens
   'soc/link-analysis/entity-rail.tsx': 1,
   'soc/interaction.tsx': 5, // canvas confetti (canvas 2D can't resolve var())
   'soc/dashboard-view.tsx': 0, // v222 P1-10: full chart/spark palette sweep — SEV_COLORS + sparks + trend areas all carry sd-*/sev-* tokens now
   'soc/vulns-view.tsx': 0, // v222 P1-10: trend/bar/severity palette all token-based
   'soc/detections-view.tsx': 0, // v222 P1-10: IOA open/confirmed areas carry cobalt/mint tokens
   'soc/career-view.tsx': 0, // radar now uses var(--chart-1)
-  'soc/link-analysis/index.tsx': 3, // strength dot ink (graph data palette)
+  'soc/link-analysis/index.tsx': 0, // migrated to theme CSS tokens
   'soc/bits.tsx': 0, // ACCENT_INK now uses var(--cobalt) (theme-adaptive)
 }
 

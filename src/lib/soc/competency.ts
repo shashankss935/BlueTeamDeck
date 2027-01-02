@@ -64,17 +64,11 @@ export function buildCompetencyMatrix(input: {
       ...(activity.totalTriages >= 5 ? ['≥5 live verdicts — guided practice earned'] : []),
     ].filter(Boolean),
   )
-  const triageL2 = evidenceCell(
-    modePassRate('ir') >= 0.7 && modeAttempts('ir').length >= 2 ? 3 : modeAttempts('ir').length ? 2 : labsPassed >= 2 ? 2 : lessonPass(progress, 'soc201-m9-01') ? 1 : 0,
-    [
-      `${modeAttempts('ir').length} IR-mode attempt(s)`,
-      `${labsPassed} hands-on lab(s) passed ≥70`,
-    ],
-  )
   const huntL3 = evidenceCell(
     huntsTp >= 1 && huntsAny >= 3 ? 3 : huntsAny ? 2 : lessonPass(progress, 'soc301-m3-01') ? 1 : 0,
     [`${huntsAny} hunt(s) closed (${huntsTp} TP)`, `${labsPassed} lab(s) ≥70`],
   )
+  const independentAttempts = modeAttempts('independent')
 
   return [
     {
@@ -110,8 +104,8 @@ export function buildCompetencyMatrix(input: {
     {
       skill: 'Email & malware analysis',
       l1: evidenceCell(lessonPass(progress, 'soc101-m6-01') ? 1 : 0, ['phishing/auth lessons read']),
-      l2: evidenceCell(labsPassed >= 2 ? 2 : labsPassed >= 1 ? 2 : 0, [`${labsPassed} lab(s) ≥70`]),
-      l3: evidenceCell(modePassRate('ir') >= 0.7 ? 3 : 0, [`${modeAttempts('ir').length} IR attempt(s)`]),
+      l2: evidenceCell(labsPassed >= 2 ? 2 : labsPassed >= 1 ? 1 : 0, [`${labsPassed} lab(s) ≥70`]),
+      l3: evidenceCell(modePassRate('independent') >= 0.7 && independentAttempts.length >= 2 ? 3 : 0, [`${independentAttempts.length} independent-mode attempt(s)`]),
     },
   ]
 }

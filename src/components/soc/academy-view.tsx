@@ -28,17 +28,20 @@ import { useSoc } from '@/store/soc-client'
 import { ACADEMY_TRACKS, TOTAL_LESSONS, TOTAL_MINUTES } from '@/lib/soc/academy-curriculum'
 import { trackExtras } from '@/lib/soc/academy-modules'
 import {
-  EXAM_CATALOG, examKeyById, isExamPassedById,
+  EXAM_CATALOG, examPassedFromProgress,
   type ExamId,
 } from '@/lib/soc/academy-exam-registry'
 import { CAREER_PATHS, pathById } from '@/lib/soc/academy-paths'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import { lessonKcKey, rewindKey } from '@/lib/soc/academy-quiz-types'
+import { certBySlug } from '@/lib/soc/academy-cert-catalog'
 import { Panel } from './bits'
 import { Segmented } from './interaction'
 import { LessonStudio } from './academy/lesson-studio'
 import { ExamRunner } from './academy/exam-runner'
 import { CourseCard, ExamCenter, Glossary, PathConsole, PathsTab } from './academy/catalog'
+import { CourseMap } from './academy/course-map'
+import { CertPrep } from './academy/cert-prep'
 import { AcademyAccountBar } from './academy/account-bar'
 import { KC_PASS, REWIND_PASS, pathStatus, moduleOfLesson, type PathStatus } from './academy/bits'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
@@ -46,6 +49,7 @@ import type {  StudyPlanData  } from '@/lib/soc/ai-task-types'
 import {
   Award, Download, GraduationCap, Play, Route,
 } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 // Offline course book (generated from the same curriculum source by
 // scripts/export/generate_book.py — rerun that script after lesson edits).
@@ -56,18 +60,25 @@ const COURSE_BOOK = {
   file: 'CyberRange-SOC-Academy-Complete-Coursework.pdf',
 }
 
-type AcademyTab = 'paths' | 'courses' | 'exams' | 'glossary'
+type AcademyTab = 'paths' | 'courses' | 'map' | 'cert-prep' | 'exams' | 'glossary'
+
+interface CertSummaryRow {
+  id: string
+  courseCode: string
+}
 
 // ============================================================
-// AcademyView — 6.0 shell: Career Paths / Courses / Exams / Glossary
+// AcademyView — 6.0 shell: Career Paths / Courses / Map / Cert Prep / Exams / Glossary
 // ============================================================
 export function AcademyView() {
-  const { progress, academySeed, setAcademySeed } = useSoc(useShallow((s) => ({ progress: s.progress, academySeed: s.academySeed, setAcademySeed: s.setAcademySeed })))
+  const { user, progress, academySeed, setAcademySeed } = useSoc(useShallow((s) => ({ user: s.user, progress: s.progress, academySeed: s.academySeed, setAcademySeed: s.setAcademySeed })))
   const [tab, setTab] = useState<AcademyTab>('paths')
   const [pathId, setPathId] = useState<string | null>(null)
   const [trackCode, setTrackCode] = useState<string | null>(null)
+  const [mapTrackCode, setMapTrackCode] = useState<string>(ACADEMY_TRACKS[0]?.code ?? 'SOC-101')
   const [startLessonId, setStartLessonId] = useState<string | undefined>(undefined)
   const [examId, setExamId] = useState<ExamId | null>(null)
+  const [certWallet, setCertWallet] = useState<{ userId: string; rows: CertSummaryRow[] } | null>(null)
   // v39 fix (preserved): opening a course from a career path must clear
   // `pathId`, or the path console keeps render priority and the course never
   // appears. We remember the origin path so the course's own back button
@@ -86,6 +97,20 @@ export function AcademyView() {
     plan.clear()
     void plan.run()
   }
+
+  useEffect(() => {
+    if (!user) return
+    let alive = true
+    fetch('/api/soc/certificates', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('certificates failed'))))
+      .then((d: { certificates?: CertSummaryRow[] }) => {
+        if (alive) setCertWallet({ userId: user.id, rows: d.certificates ?? [] })
+      })
+      .catch(() => {
+        if (alive) setCertWallet({ userId: user.id, rows: [] })
+      })
+    return () => { alive = false }
+  }, [user])
 
   // v26: deep link from the Career roadmaps — open the exact exam or the
   // module's first lesson, then clear the seed so back-navigation is natural.
@@ -153,7 +178,12 @@ export function AcademyView() {
   }
 
   const lessonsRead = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.filter((l) => done.includes(l.id)).length, 0)
-  const examsPassed = EXAM_CATALOG.filter((e) => isExamPassedById(e.id, scores[examKeyById(e.id)])).length
+  const earnedCourseCodes = new Set<string>(
+    EXAM_CATALOG.filter((e) => examPassedFromProgress(e.id, scores)).map((e) => e.certifies),
+  )
+  const walletRows = user && certWallet?.userId === user.id ? certWallet.rows : []
+  for (const row of walletRows) earnedCourseCodes.add(row.courseCode)
+  const examsPassed = earnedCourseCodes.size
   const kcsPassed = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.filter((l) => (scores[lessonKcKey(l.id)] ?? 0) >= KC_PASS).length, 0)
   const rewindsPassed = ACADEMY_TRACKS.reduce((s, t) => {
     const extras = trackExtras(t.code)
@@ -181,9 +211,14 @@ export function AcademyView() {
     return null
   })()
 
+  const mapTrack = ACADEMY_TRACKS.find((t) => t.code === mapTrackCode) ?? ACADEMY_TRACKS[0]
+  const mapNextLessonId = mapTrack?.lessons.find((l) => !done.includes(l.id))?.id
+
   const TABS = [
     { key: 'paths', label: 'Paths', desc: 'Career Paths' },
     { key: 'courses', label: 'Courses', desc: 'Course catalog' },
+    { key: 'map', label: 'Course Map', desc: 'Chapter-by-chapter map' },
+    { key: 'cert-prep', label: 'Cert Prep', desc: 'External exam blueprints' },
     { key: 'exams', label: 'Exams', desc: 'Certification Exams' },
     { key: 'glossary', label: 'Glossary', desc: 'Field Glossary' },
   ]
@@ -341,6 +376,72 @@ export function AcademyView() {
             </div>
           </div>
         </>
+      ) : null}
+
+      {tab === 'map' && mapTrack ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {ACADEMY_TRACKS.map((t) => {
+              const active = t.code === mapTrack.code
+              return (
+                <button
+                  key={t.code}
+                  type="button"
+                  onClick={() => setMapTrackCode(t.code)}
+                  className={cn(
+                    'rounded-lg border px-3 py-1.5 font-mono text-[11px] font-semibold transition-colors',
+                    active
+                      ? 'border-sd-cobalt/60 bg-sd-cobalt/15 text-sd-cobalt-pale'
+                      : 'border-sd-line bg-sd-surface text-sd-sec hover:border-sd-sec-dim hover:text-sd-ink',
+                  )}
+                >
+                  {t.code} <span className="ml-1 font-sans text-[10px] font-normal opacity-75">{t.tier}</span>
+                </button>
+              )
+            })}
+          </div>
+          <CourseMap
+            track={mapTrack}
+            extras={trackExtras(mapTrack.code)}
+            done={done}
+            currentLessonId={mapNextLessonId}
+            scores={scores}
+            onOpenLesson={(i) => {
+              const lesson = mapTrack.lessons[i]
+              setTrackCode(mapTrack.code)
+              setStartLessonId(lesson?.id)
+              document.querySelector('main[role="main"]')?.scrollTo({ top: 0 })
+            }}
+            onOpenLab={(moduleId) => {
+              const extras = trackExtras(mapTrack.code)
+              const mod = extras?.modules.find((m) => m.id === moduleId)
+              const lastLessonId = mod?.lessonIds?.[mod.lessonIds.length - 1]
+              setTrackCode(mapTrack.code)
+              setStartLessonId(lastLessonId)
+              document.querySelector('main[role="main"]')?.scrollTo({ top: 0 })
+            }}
+          />
+        </div>
+      ) : null}
+
+      {tab === 'cert-prep' ? (
+        <CertPrep
+          done={done}
+          scores={scores}
+          onOpenDrill={(ref) => {
+            const slug = ref.replace(/^cert:/, '')
+            const cert = certBySlug(slug)
+            if (cert) {
+              setExamId(cert.readiness.source)
+              document.querySelector('main[role="main"]')?.scrollTo({ top: 0 })
+            }
+          }}
+          onOpenCourse={(code, lessonId) => {
+            setTrackCode(code)
+            setStartLessonId(lessonId)
+            document.querySelector('main[role="main"]')?.scrollTo({ top: 0 })
+          }}
+        />
       ) : null}
 
       {tab === 'exams' ? (

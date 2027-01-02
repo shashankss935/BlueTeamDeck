@@ -19,6 +19,8 @@
 
 import { db } from '@/lib/db'
 import { getFullState } from './store'
+import { academySliceOf } from './academy-user'
+import { EXAM_CATALOG, examPassedFromProgress } from './academy-exam-registry'
 import { SKILLS, type SkillId } from './training/types'
 
 export interface LeaderboardRow {
@@ -75,8 +77,11 @@ const rankScore = (skillAvg: number | null, triage: number | null, exams: number
 
 /** Assemble the leaderboard: your real row + the benchmark cohort, ranked. */
 export async function leaderboard(userId?: string): Promise<LeaderboardData> {
-  const [state, attempts] = await Promise.all([
-    getFullState().catch(() => null),
+  const [userSlice, state, attempts] = await Promise.all([
+    userId
+      ? academySliceOf({ id: userId, username: userId, role: 'LEARNER' }).catch(() => null)
+      : Promise.resolve(null),
+    userId ? Promise.resolve(null) : getFullState().catch(() => null),
     db.trainingAttempt.findMany({
       ...(userId ? { where: { userId } } : {}),
       orderBy: { completedAt: 'desc' },
@@ -84,6 +89,11 @@ export async function leaderboard(userId?: string): Promise<LeaderboardData> {
     }).catch(() => [] as Awaited<ReturnType<typeof db.trainingAttempt.findMany>>),
   ])
   const p = state?.progress
+  const quizScores = userSlice?.quizScores ?? p?.quizScores ?? {}
+  const xp = userSlice?.xp ?? p?.xp ?? 0
+  const totalTriages = userSlice?.workspace.totalTriages ?? p?.totalTriages ?? 0
+  const correctTriages = userSlice?.workspace.correctTriages ?? p?.correctTriages ?? 0
+  const streak = userSlice?.workspace.streak ?? p?.streak ?? 0
 
   // real per-skill mastery from graded attempts (skillScores JSON)
   const skillAgg: Partial<Record<SkillId, { got: number; max: number }>> = {}
@@ -105,21 +115,19 @@ export async function leaderboard(userId?: string): Promise<LeaderboardData> {
   const measured = SKILLS.map((s) => skillPct(s.id)).filter((x): x is number => x != null)
   const skillAvg = measured.length ? Math.round(measured.reduce((x, y) => x + y, 0) / measured.length) : null
 
-  const triageAccuracy = p && p.totalTriages > 0 ? Math.round((p.correctTriages / p.totalTriages) * 100) : null
-  const examsPassed = p
-    ? Object.entries(p.quizScores).filter(([k]) => k.startsWith('exam:')).length
-    : 0
+  const triageAccuracy = totalTriages > 0 ? Math.round((correctTriages / totalTriages) * 100) : null
+  const examsPassed = EXAM_CATALOG.filter((e) => examPassedFromProgress(e.id, quizScores)).length
 
   const you: LeaderboardRow = {
     name: 'You — this range',
     kind: 'you',
-    level: p?.xp != null ? levelName(p.xp) : 'Trainee',
-    xp: p?.xp ?? 0,
+    level: levelName(xp),
+    xp,
     skillAvg,
     triageAccuracy,
     examsPassed,
-    streak: p?.streak ?? 0,
-    score: rankScore(skillAvg, triageAccuracy, examsPassed, p?.streak ?? 0),
+    streak,
+    score: rankScore(skillAvg, triageAccuracy, examsPassed, streak),
   }
 
   const benchmarks: LeaderboardRow[] = COHORT.map((c) => ({

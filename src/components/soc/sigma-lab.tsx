@@ -14,11 +14,14 @@
 // exactly which event fired and why — the detection-engineering loop.
 // ============================================================
 
-import { useMemo, useState } from 'react'
-import { AlertTriangle, FlaskConical, Play, CheckCircle2, XCircle, RotateCcw, ChevronDown, ChevronUp, FileCode2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  AlertTriangle, FlaskConical, Play, CheckCircle2, XCircle, RotateCcw,
+  ChevronDown, ChevronUp, ChevronRight, FileCode2,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type {  SigmaReviewData  } from '@/lib/soc/ai-task-types'
+import type { SigmaReviewData } from '@/lib/soc/ai-task-types'
 
 /* ---------------- parser + matchers ----------------
  * v202: the parser/evaluator moved to lib/soc/sigma-rule.ts so the
@@ -33,9 +36,43 @@ import type { SigmaRule, SigmaSelection, ParseResult } from '@/lib/soc/sigma-rul
 export { parseSigmaYaml, matchSelection, evalCondition, matchFieldValue, parseValueList, stripQuotes }
 export type { SigmaRule, SigmaSelection, ParseResult }
 
+/* ---------------- completion persistence (SSR-safe) ---------------- */
+
+const DONE_KEY = 'soc-sigma-lab-done-v1'
+
+function loadDoneScenarios(): Set<string> {
+  if (typeof window === 'undefined') return new Set()
+  try {
+    const raw = window.localStorage.getItem(DONE_KEY)
+    if (!raw) return new Set()
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return new Set()
+    return new Set(parsed.filter((x): x is string => typeof x === 'string'))
+  } catch {
+    return new Set()
+  }
+}
+
+function saveDoneScenarios(ids: Set<string>): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(DONE_KEY, JSON.stringify([...ids]))
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
 /* ---------------- training scenarios ---------------- */
 
 type Ev = Record<string, string | number> & { _id: string; _label: string }
+
+function eventPayload(ev: Ev): Record<string, string | number> {
+  const out: Record<string, string | number> = {}
+  for (const [k, v] of Object.entries(ev)) {
+    if (!k.startsWith('_')) out[k] = v
+  }
+  return out
+}
 
 interface SigmaScenario {
   id: string
@@ -154,10 +191,16 @@ export function SigmaLab() {
   const [scenarioId, setScenarioId] = useState(SIGMA_SCENARIOS[0].id)
   const [yaml, setYaml] = useState(SIGMA_SCENARIOS[0].starter)
   const [outcome, setOutcome] = useState<TestOutcome | null>(null)
+  const [expandedEventIds, setExpandedEventIds] = useState<Set<string>>(() => new Set())
+  const [doneIds, setDoneIds] = useState<Set<string>>(() => new Set())
   // v42: the AI detection-engineering coach — reviews the CURRENT yaml
   // against the last run. Socratic by contract: it never writes the
   // solution rule (enforced server-side in the prompt + fallback).
   const coach = useAiTask<SigmaReviewData>('sigma-review')
+
+  useEffect(() => {
+    setDoneIds(loadDoneScenarios())
+  }, [])
 
   const scenario = SIGMA_SCENARIOS.find((s) => s.id === scenarioId) ?? SIGMA_SCENARIOS[0]
 
@@ -166,7 +209,17 @@ export function SigmaLab() {
     setScenarioId(id)
     setYaml(s.starter)
     setOutcome(null)
+    setExpandedEventIds(new Set())
     coach.clear()
+  }
+
+  const toggleEventJson = (id: string) => {
+    setExpandedEventIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
   }
 
   const askCoach = () => {
@@ -193,13 +246,6 @@ export function SigmaLab() {
       return
     }
     const rule = parsed.rule
-    const results: Record<string, boolean> = {}
-    const fieldMap: Record<string, string[]> = {}
-    for (const [name, sel] of Object.entries(rule.detection.selections)) {
-      results[name] = scenario.events.every(() => true) // placeholder reset
-      // evaluate per event below; store per-event hits instead
-      delete results[name]
-    }
     const fired: TestOutcome['fired'] = []
     const silent: TestOutcome['silent'] = []
     let condError: string | undefined
@@ -219,19 +265,38 @@ export function SigmaLab() {
     const firedIds = new Set(fired.map((f) => f.ev._id))
     const pass = scenario.mustFire.every((id) => firedIds.has(id)) && scenario.mustSilence.every((id) => !firedIds.has(id)) && !condError
     setOutcome({ fired, silent, parseOk: true, parseErrors: [], condError, pass })
-    void results; void fieldMap
+    if (pass) {
+      setDoneIds((prev) => {
+        if (prev.has(scenario.id)) return prev
+        const next = new Set(prev)
+        next.add(scenario.id)
+        saveDoneScenarios(next)
+        return next
+      })
+    }
   }
 
   const parsedPreview = useMemo(() => parseSigmaYaml(yaml), [yaml])
+  const completedCount = doneIds.size
 
   return (
     <div className="rounded-xl border border-sd-cobalt/25 bg-sd-cobalt/[0.03]">
-      <button className="flex w-full items-center gap-2 p-4 text-left" onClick={() => setOpen((v) => !v)}>
+      <button type="button" className="flex w-full items-center gap-2 p-4 text-left" onClick={() => setOpen((v) => !v)}>
         <FlaskConical className="h-4 w-4 shrink-0 text-sd-cobalt-mid" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-bold text-sd-ink">Sigma Lab</span>
             <span className="rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-sd-cobalt-dim dark:text-sd-cobalt-fixed-text">write · run · tune</span>
+            {completedCount > 0 ? (
+              <span className={cn(
+                'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase',
+                completedCount === SIGMA_SCENARIOS.length
+                  ? 'border-sd-mint/50 bg-sd-mint/15 text-sd-mint-text'
+                  : 'border-sd-mint/30 bg-sd-mint/10 text-sd-mint-text',
+              )}>
+                <CheckCircle2 className="h-2.5 w-2.5" /> {completedCount}/{SIGMA_SCENARIOS.length} solved
+              </span>
+            ) : null}
           </div>
           <p className="mt-0.5 text-[11px] leading-snug text-sd-sec-mid">Author a real Sigma YAML rule, run it against a canned event set, and tune it until it fires on the malicious events and stays silent on the benign ones — the exact discipline DET-401 teaches.</p>
         </div>
@@ -242,13 +307,22 @@ export function SigmaLab() {
         <div className="space-y-3 border-t border-sd-cobalt/20 p-4">
           {/* scenario picker */}
           <div className="flex flex-wrap gap-1.5">
-            {SIGMA_SCENARIOS.map((s) => (
-              <button key={s.id} onClick={() => pickScenario(s.id)}
-                className={cn('rounded border px-2.5 py-1 text-[10px] font-bold transition-colors',
-                  scenarioId === s.id ? 'border-sd-cobalt/60 bg-sd-cobalt/15 text-sd-cobalt-dim dark:text-sd-cobalt-text' : 'border-sd-line text-sd-sec-mid hover:border-sd-sec-dim hover:text-sd-sec-strong')}>
-                {s.name}
-              </button>
-            ))}
+            {SIGMA_SCENARIOS.map((s) => {
+              const isDone = doneIds.has(s.id)
+              return (
+                <button key={s.id} type="button" onClick={() => pickScenario(s.id)}
+                  className={cn('inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-[10px] font-bold transition-colors',
+                    scenarioId === s.id
+                      ? 'border-sd-cobalt/60 bg-sd-cobalt/15 text-sd-cobalt-dim dark:text-sd-cobalt-text'
+                      : isDone
+                        ? 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text hover:border-sd-mint/60'
+                        : 'border-sd-line text-sd-sec-mid hover:border-sd-sec-dim hover:text-sd-sec-strong')}>
+                  {isDone ? <CheckCircle2 className="h-3 w-3 shrink-0 text-sd-mint" /> : null}
+                  <span>{s.name}</span>
+                  {isDone ? <span className="rounded bg-sd-mint/20 px-1 text-[8px] uppercase text-sd-mint-text">done</span> : null}
+                </button>
+              )
+            })}
           </div>
           <p className="text-[11px] leading-relaxed text-sd-sec">{scenario.brief}</p>
           <div className="rounded border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/5 px-2.5 py-1.5 text-[10.5px] font-semibold text-sd-sevhigh-text dark:text-sd-sevhigh">
@@ -260,7 +334,7 @@ export function SigmaLab() {
             <div>
               <div className="mb-1 flex items-center justify-between">
                 <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><FileCode2 className="h-3 w-3" /> sigma rule (YAML)</span>
-                <button onClick={() => { setYaml(scenario.starter); setOutcome(null) }}
+                <button type="button" onClick={() => { setYaml(scenario.starter); setOutcome(null) }}
                   className="inline-flex items-center gap-1 rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] font-bold uppercase text-sd-sec-mid hover:text-sd-sec-strong">
                   <RotateCcw className="h-2.5 w-2.5" /> reset starter
                 </button>
@@ -289,45 +363,25 @@ export function SigmaLab() {
                 <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">test run — {scenario.events.length} events</span>
                 <div className="flex items-center gap-1.5">
                   <AiButton onClick={askCoach} busy={coach.busy} label="AI rule coach" className="h-7 border-sd-cobalt/40 text-sd-cobalt-fixed-text hover:border-sd-cobalt-mid/70 hover:text-sd-cobalt-text" />
-                  <button onClick={run}
+                  <button type="button" onClick={run}
                     className="inline-flex items-center gap-1.5 rounded bg-sd-cobalt-btn-deep px-3 py-1.5 text-[11px] font-bold text-sd-on-cobalt transition-colors hover:bg-sd-cobalt-btn">
                     <Play className="h-3 w-3" /> Validate &amp; run
                   </button>
                 </div>
               </div>
+
               {outcome ? (
                 outcome.parseOk ? (
-                  <div className="space-y-2">
-                    {outcome.condError ? (
-                      <div className="rounded border border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 px-2.5 py-1.5 font-mono text-[10px] text-sd-sevcrit-soft">condition error: {outcome.condError}</div>
-                    ) : (
-                      <div className={cn('rounded border px-2.5 py-1.5 text-[11px] font-bold',
-                        outcome.pass ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-sevhigh-btn/50 bg-sd-sevhigh-btn/10 text-sd-sevhigh-text dark:text-sd-sevhigh')}>
-                        {outcome.pass ? '✓ PASS — fires exactly on the malicious set' : '○ Not there yet — compare fired vs goal'}
-                      </div>
-                    )}
-                    <div className="max-h-72 space-y-1 overflow-y-auto pr-1">
-                      {scenario.events.map((ev) => {
-                        const f = outcome.fired.find((x) => x.ev._id === ev._id)
-                        return (
-                          <div key={ev._id} className={cn('rounded border px-2.5 py-1.5 font-mono text-[10px]', f ? 'border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/[0.07]' : 'border-sd-line bg-sd-base/50')}>
-                            <div className="flex items-center gap-1.5">
-                              <span title={f ? 'rule fired' : 'silent'} className="inline-flex">{f ? <AlertTriangle className="h-3 w-3 shrink-0 text-sd-sevhigh" /> : <CheckCircle2 className="h-3 w-3 shrink-0 text-sd-sec-dim" />}</span>
-                              <span className="font-bold text-sd-sec-strong">{ev._id}</span>
-                              <span className="min-w-0 flex-1 truncate text-sd-sec">{ev._label}</span>
-                              <span className={cn('shrink-0 text-[8.5px] font-bold uppercase', f ? 'text-sd-sevcrit' : 'text-sd-sec-dim')}>{f ? 'FIRED' : 'silent'}</span>
-                            </div>
-                            {f ? <div className="mt-0.5 pl-5 text-[9px] text-sd-sec-mid">matched: {f.why.join(' + ')}</div> : null}
-                          </div>
-                        )
-                      })}
+                  outcome.condError ? (
+                    <div className="mb-2 rounded border border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 px-2.5 py-1.5 font-mono text-[10px] text-sd-sevcrit-soft">condition error: {outcome.condError}</div>
+                  ) : (
+                    <div className={cn('mb-2 rounded border px-2.5 py-1.5 text-[11px] font-bold',
+                      outcome.pass ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-sevhigh-btn/50 bg-sd-sevhigh-btn/10 text-sd-sevhigh-text dark:text-sd-sevhigh')}>
+                      {outcome.pass ? '✓ PASS — fires exactly on the malicious set' : '○ Not there yet — compare fired vs goal'}
                     </div>
-                    <p className="text-[9.5px] leading-relaxed text-sd-sec-dim">
-                      Tuning hints: value modifiers (<span className="font-mono">|contains</span>, <span className="font-mono">|endswith</span>, <span className="font-mono">|re</span>) tighten a field; lists are OR, fields are AND; <span className="font-mono">1 of sel_*</span> and <span className="font-mono">all of them</span> compose selections. A rule that fires on the benign rows needs a precondition, not a lower threshold.
-                    </p>
-                  </div>
+                  )
                 ) : (
-                  <div className="rounded border border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 p-2.5">
+                  <div className="mb-2 rounded border border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 p-2.5">
                     <div className="text-[11px] font-bold text-sd-sevcrit">YAML did not parse</div>
                     <ul className="mt-1 space-y-0.5">
                       {outcome.parseErrors.map((e, i) => <li key={i} className="font-mono text-[9.5px] text-sd-sevcrit-soft">{e}</li>)}
@@ -335,10 +389,68 @@ export function SigmaLab() {
                   </div>
                 )
               ) : (
-                <div className="rounded border border-dashed border-sd-line p-4 text-center text-[10.5px] text-sd-sec-mid">
-                  The starter rule is deliberately too broad — it fires on the benign rows too. Tighten the selection (add the discriminator field) until the run passes.
+                <div className="mb-2 rounded border border-dashed border-sd-line px-3 py-2 text-[10.5px] text-sd-sec-mid">
+                  The starter rule is deliberately too broad — expand any event row below to inspect its raw JSON field names before running.
                 </div>
               )}
+
+              <div className="max-h-72 space-y-1 overflow-y-auto pr-1">
+                {scenario.events.map((ev) => {
+                  const hasRun = !!outcome?.parseOk
+                  const f = hasRun ? outcome.fired.find((x) => x.ev._id === ev._id) : undefined
+                  const isExpanded = expandedEventIds.has(ev._id)
+                  return (
+                    <div
+                      key={ev._id}
+                      className={cn(
+                        'rounded border font-mono text-[10px]',
+                        hasRun && f ? 'border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/[0.07]' : 'border-sd-line bg-sd-base/50',
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleEventJson(ev._id)}
+                        aria-expanded={isExpanded}
+                        className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left hover:bg-sd-surface/50"
+                      >
+                        {isExpanded
+                          ? <ChevronDown className="h-3 w-3 shrink-0 text-sd-sec-dim" />
+                          : <ChevronRight className="h-3 w-3 shrink-0 text-sd-sec-dim" />}
+                        {hasRun ? (
+                          <span title={f ? 'rule fired' : 'silent'} className="inline-flex">
+                            {f
+                              ? <AlertTriangle className="h-3 w-3 shrink-0 text-sd-sevhigh" />
+                              : <CheckCircle2 className="h-3 w-3 shrink-0 text-sd-sec-dim" />}
+                          </span>
+                        ) : null}
+                        <span className="font-bold text-sd-sec-strong">{ev._id}</span>
+                        <span className="min-w-0 flex-1 truncate text-sd-sec">{ev._label}</span>
+                        {hasRun ? (
+                          <span className={cn('shrink-0 text-[8.5px] font-bold uppercase', f ? 'text-sd-sevcrit' : 'text-sd-sec-dim')}>
+                            {f ? 'FIRED' : 'silent'}
+                          </span>
+                        ) : (
+                          <span className="shrink-0 text-[8.5px] uppercase text-sd-sec-dim">json</span>
+                        )}
+                      </button>
+                      {hasRun && f ? (
+                        <div className="border-t border-sd-sevcrit-btn/20 px-2.5 py-1 pl-7 text-[9px] text-sd-sec-mid">
+                          matched: {f.why.join(' + ')}
+                        </div>
+                      ) : null}
+                      {isExpanded ? (
+                        <pre className="overflow-x-auto border-t border-sd-line/80 bg-sd-base/90 p-2 text-[9.5px] leading-relaxed text-sd-ink-2">
+                          {JSON.stringify(eventPayload(ev), null, 2)}
+                        </pre>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
+
+              <p className="mt-2 text-[9.5px] leading-relaxed text-sd-sec-dim">
+                Tuning hints: value modifiers (<span className="font-mono">|contains</span>, <span className="font-mono">|endswith</span>, <span className="font-mono">|re</span>) tighten a field; lists are OR, fields are AND; <span className="font-mono">1 of sel_*</span> and <span className="font-mono">all of them</span> compose selections. A rule that fires on the benign rows needs a precondition, not a lower threshold.
+              </p>
 
               {coach.data || coach.error ? (
                 <AiPanel

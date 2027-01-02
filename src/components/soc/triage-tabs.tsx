@@ -8,6 +8,8 @@
 // ============================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { useSoc } from '@/store/soc-client'
 import type { AlertView } from '@/lib/soc/store'
 import type {
   CloudMeta, EmailMeta, EndpointMeta, IdentityMeta, NetworkMeta,
@@ -25,7 +27,7 @@ import {
   Globe, ShieldAlert, Fingerprint, GitBranch, Clock, FolderOpen, Server,
   KeyRound, Smartphone, ShieldCheck, Link2, AlertTriangle, CircleCheck, CircleX,
   Mail, Network, FileWarning, Trophy, Scale, ExternalLink, Layers, Crosshair, Bot,
-  Cloud, Search, ChevronLeft, ChevronRight, SlidersHorizontal,
+  Cloud, Search, ChevronLeft, ChevronRight, SlidersHorizontal, Terminal,
   Briefcase, TicketCheck, History, Users, Lock, ClipboardList, Copy, Check, WrapText,
 } from 'lucide-react'
 
@@ -1006,9 +1008,12 @@ export function ChecklistPanel({ a, onToggle }: { a: AlertView; onToggle: (item:
                 'flex cursor-pointer items-start gap-2 rounded border px-2 py-1.5 text-[11px] leading-snug transition-colors',
                 done ? 'border-sd-mint/30 bg-sd-mint/5 text-sd-mint-text dark:text-sd-mint-text' : 'border-sd-line bg-sd-surface/50 text-sd-sec hover:border-sd-sec-dim',
               )}
-              onClick={() => onToggle(item)}
             >
-              <Checkbox checked={done} className="mt-0.5 data-[state=checked]:border-sd-mint data-[state=checked]:bg-sd-mint" />
+              <Checkbox
+                checked={done}
+                onCheckedChange={() => onToggle(item)}
+                className="mt-0.5 data-[state=checked]:border-sd-mint data-[state=checked]:bg-sd-mint"
+              />
               <span className={done ? 'line-through opacity-80' : ''}>{item}</span>
             </label>
           )
@@ -1037,14 +1042,40 @@ const ENTITY_COLOR: Record<string, string> = {
   mailbox: 'text-sd-mint-text', 'cloud-account': 'text-sd-mint-text', container: 'text-sd-sec-strong',
 }
 
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function matchesIp(text: string, ip: string): boolean {
+  if (!ip) return false
+  const boundary = ip.includes(':') ? '[^0-9a-fA-F:]' : '[^0-9.]'
+  return new RegExp(`(^|${boundary})${escapeRegExp(ip)}($|${boundary})`, 'i').test(text)
+}
+
+function matchesDomain(text: string, domain: string): boolean {
+  if (!domain) return false
+  return new RegExp(`(^|[^a-zA-Z0-9-])${escapeRegExp(domain)}($|[^a-zA-Z0-9.-])`, 'i').test(text)
+}
+
+function matchesToken(text: string, token: string): boolean {
+  if (!token) return false
+  return new RegExp(`(^|[^a-zA-Z0-9._-])${escapeRegExp(token)}($|[^a-zA-Z0-9._-])`, 'i').test(text)
+}
+
 function entityMatches(a: AlertView, type: string, value: string): boolean {
   const v = value.toLowerCase()
+  if (!v) return false
+  if ((a.entities ?? []).some((e) => e.type === type && e.value.toLowerCase() === v)) return true
+  const raw = a.rawLog ?? ''
   if (type === 'account') return a.username.toLowerCase() === v || (a.relatedUsers ?? []).some((u) => u.toLowerCase() === v)
   if (type === 'host') return a.hostname.toLowerCase() === v || (a.relatedAssets ?? []).some((x) => x.toLowerCase() === v)
-  if (type === 'ip') return a.srcIP === value || a.dstIP === value
-  if (type === 'domain') return a.rawLog.toLowerCase().includes(v)
-  if (type === 'file' || type === 'process') return a.rawLog.toLowerCase().includes(v)
-  return a.rawLog.toLowerCase().includes(v)
+  if (type === 'ip') {
+    if (a.srcIP === value || a.dstIP === value) return true
+    return matchesIp(raw, value)
+  }
+  if (type === 'domain') return matchesDomain(raw, value)
+  if (type === 'file' || type === 'process') return matchesToken(raw, value)
+  return matchesToken(raw, value)
 }
 
 export function EntitiesTab({ a, all, onPivot }: { a: AlertView; all: AlertView[]; onPivot: (value: string) => void }) {
@@ -1106,9 +1137,16 @@ const ENGINE_BADGE: Record<string, string> = {
 }
 
 export function HuntTab({ a }: { a: AlertView }) {
+  const { setView, pushNotif } = useSoc(useShallow((s) => ({ setView: s.setView, pushNotif: s.pushNotif })))
   const [copied, setCopied] = useState<string | null>(null)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const queries = a.huntQueries?.length ? a.huntQueries : huntQueriesFor(a)
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+    }
+  }, [])
 
   async function copy(q: HuntQuery) {
     try {
@@ -1117,6 +1155,27 @@ export function HuntTab({ a }: { a: AlertView }) {
       if (copiedTimer.current) clearTimeout(copiedTimer.current)
       copiedTimer.current = setTimeout(() => setCopied(null), 1600)
     } catch { /* clipboard unavailable */ }
+  }
+
+  async function runInTerminal(q: HuntQuery) {
+    const cmd = q.engine === 'Sentinel KQL'
+      ? `kql ${q.query.replace(/\s+/g, ' ').trim()}`
+      : q.engine === 'Splunk SPL'
+        ? `query ${q.query.replace(/\s+/g, ' ').trim()}`
+        : q.query.replace(/\s+/g, ' ').trim()
+    let clipboardOk = false
+    try {
+      await navigator.clipboard.writeText(cmd)
+      clipboardOk = true
+    } catch { /* clipboard unavailable */ }
+    pushNotif(
+      'info',
+      'Opened SIEM Terminal',
+      clipboardOk
+        ? `"${q.label}" copied (${q.engine}). Paste (Ctrl/Cmd+V) in the console to run.`
+        : `Ready to run "${q.label}" (${q.engine}) — copy the query from Hunt if clipboard is unavailable.`,
+    )
+    setView('terminal')
   }
 
   return (
@@ -1134,10 +1193,21 @@ export function HuntTab({ a }: { a: AlertView }) {
           <div className="flex flex-wrap items-center gap-2 border-b border-sd-line bg-sd-surface px-2.5 py-1.5">
             <span className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide', ENGINE_BADGE[q.engine] ?? 'border-sd-line-soft bg-sd-line text-sd-sec')}>{q.engine}</span>
             <span className="text-[11px] font-semibold text-sd-sec-strong">{q.label}</span>
-            <button
-              onClick={() => void copy(q)}
-              className="ml-auto rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh"
-            >{copied === q.label ? 'copied ✓' : 'copy'}</button>
+            <div className="ml-auto flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void runInTerminal(q)}
+                title="Copy query command and open the SIEM Terminal"
+                className="inline-flex items-center gap-1 rounded border border-sd-cobalt/40 bg-sd-cobalt-wash px-1.5 py-0.5 text-[9px] font-semibold text-sd-cobalt-text hover:border-sd-cobalt"
+              >
+                <Terminal className="h-2.5 w-2.5" aria-hidden /> Run in SIEM Terminal
+              </button>
+              <button
+                type="button"
+                onClick={() => void copy(q)}
+                className="rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh"
+              >{copied === q.label ? 'copied ✓' : 'copy'}</button>
+            </div>
           </div>
           <pre className="terminal-sd overflow-x-auto whitespace-pre rounded-none border-0 p-3 text-[11px] leading-relaxed">{q.query}</pre>
           <div className="border-t border-sd-line bg-sd-surface2/55 px-3 py-1.5 text-[11px] leading-relaxed text-sd-sec-mid">
@@ -1285,6 +1355,8 @@ export function AiAnalystTab({ a, initialLevel }: { a: AlertView; initialLevel?:
  *  tuning levers an L3 is expected to justify, and the residual-risk line.
  *  Rendered exclusively by the Training workspace at level L3. */
 export function DetectionTab({ a }: { a: AlertView }) {
+  const guideMode = useSoc((s) => s.guideMode)
+  const guideOff = guideMode === 'solo' || guideMode === 'review' || guideMode === 'off' || guideMode === 'certification'
   const rule = a.detectionRule ?? 'unspecified rule'
   const levers = [
     { k: 'Threshold', d: 'the condition count that must be exceeded before the rule fires — raise only with a verified benign baseline' },
@@ -1307,7 +1379,7 @@ export function DetectionTab({ a }: { a: AlertView }) {
       <div>
         <SectionTitle icon={<AlertTriangle className="h-3 w-3" />}>What it fired on here</SectionTitle>
         <p className="rounded border border-sd-line bg-sd-surface/60 px-2.5 py-2 text-[11px] leading-relaxed text-sd-sec-strong">
-          {a.why ?? a.description}
+          {!guideOff && a.classification ? (a.why ?? a.description) : a.description}
         </p>
       </div>
 

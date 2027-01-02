@@ -56,6 +56,13 @@ interface BundleView {
 }
 interface QA { alertId: string; verdict: string; feedback: string | null }
 interface Handover { fromSeat: string; toSeat: string; items: Array<{ alertId: string; state: string; note: string; accepted: null | string }>; open?: boolean }
+interface ExpertDiffData {
+  yourPivots: string[]
+  seniorPivots: string[]
+  decisiveMissed: string[]
+  noiseTimeMin: number
+  fastestQuery: string
+}
 
 // ---------------- fetch helpers ----------------
 
@@ -78,6 +85,7 @@ const SEV_TONE: Record<string, string> = {
   Medium: 'text-sd-orange-text border-sd-orange-btn/45 bg-sd-orange-btn/10',
   Low: 'text-sd-sevlow border-sd-sevlow/40 bg-sd-surface2',
 }
+const ARCHIVE_STATUSES = ['CLOSED', 'POST_INCIDENT_REVIEW', 'L1_CLOSED_FP', 'L1_CLOSED_BTP', 'REJECTED', 'DOWNGRADED'] as const
 const statusTone = (s: string) =>
   s === 'PENDING_L2' || s === 'TRIAGING_L2' ? 'text-sd-cobalt-text border-sd-cobalt-dim/50 bg-sd-cobalt-wash'
   : s === 'CLOSED' || s === 'L1_CLOSED_FP' || s === 'L1_CLOSED_BTP' || s === 'REJECTED' || s === 'DOWNGRADED' || s === 'ACCEPTED'
@@ -91,7 +99,7 @@ const card = 'rounded-lg border border-sd-line-soft bg-sd-surface p-3.5'
 
 // ---------------- the component ----------------
 
-type Tab = 'l1' | 'l2' | 'flow'
+type Tab = 'l1' | 'l2' | 'archive' | 'flow'
 
 export function WorkflowBoard() {
   const [tab, setTab] = useState<Tab>('l1')
@@ -240,11 +248,44 @@ export function WorkflowBoard() {
   }
   const [oob, setOob] = useState('')
   const [l2note, setL2note] = useState('')
+  const [closeNotes, setCloseNotes] = useState<Record<string, string>>({})
   const [impactTarget, setImpactTarget] = useState('host')
   const [impactId, setImpactId] = useState('')
+  const [impactTier, setImpactTier] = useState<'Tier-2' | 'Tier-1' | 'Tier-0'>('Tier-2')
+  const [impactShared, setImpactShared] = useState(false)
   const [impactOut, setImpactOut] = useState<string | null>(null)
   const [containSteps, setContainSteps] = useState('')
   const [containOut, setContainOut] = useState<string | null>(null)
+  const [expandedDiffId, setExpandedDiffId] = useState<string | null>(null)
+  const [expertDiffs, setExpertDiffs] = useState<Record<string, ExpertDiffData>>({})
+  const [expertDiffErrs, setExpertDiffErrs] = useState<Record<string, string>>({})
+
+  const loadExpertDiff = async (row: QueueRow) => {
+    if (expandedDiffId === row.alertId) {
+      setExpandedDiffId(null)
+      return
+    }
+    setExpandedDiffId(row.alertId)
+    if (expertDiffs[row.alertId]) return
+    setBusy(`diff:${row.alertId}`)
+    const via = Array.isArray(row.raisePacket?.actionsTaken) ? row.raisePacket.actionsTaken as string[] : []
+    const pinnedEventIds = Array.isArray(row.raisePacket?.pinnedEventIds) ? row.raisePacket.pinnedEventIds as string[] : []
+    const { data } = await wfPost({
+      op: 'expert-diff',
+      alertId: row.alertId,
+      family: guessFamily(row.alertId),
+      seed: guessSeed(row.alertId),
+      via,
+      pinnedEventIds,
+    })
+    setBusy('')
+    if (data?.ok && data.diff) {
+      setExpertDiffs((prev) => ({ ...prev, [row.alertId]: data.diff as ExpertDiffData }))
+      setExpertDiffErrs((prev) => { const n = { ...prev }; delete n[row.alertId]; return n })
+    } else {
+      setExpertDiffErrs((prev) => ({ ...prev, [row.alertId]: String(data?.message ?? 'expert diff unavailable') }))
+    }
+  }
 
   const runOob = async (channel: 'user' | 'manager' | 'it') => {
     if (!active) return
@@ -256,11 +297,11 @@ export function WorkflowBoard() {
   }
   const runImpact = async () => {
     setBusy('impact')
-    const tier = impactTarget === 'host' ? 'Tier-0' : undefined
-    const shared = impactTarget === 'ip' ? true : undefined
+    const tier = impactTarget === 'host' ? impactTier : undefined
+    const shared = impactTarget === 'ip' ? impactShared : undefined
     const { data } = await wfPost({ op: 'impact-check', target: { kind: impactTarget, id: impactId || 'the proposed target', tier, shared } })
     setBusy('')
-    if (data?.ok) setImpactOut(data.impact.penalty ? `⚠ ${data.impact.opsAlert}` : `No business-disruption penalty for ${impactTarget} “${impactId}”.`)
+    if (data?.ok) setImpactOut(data.impact.penalty ? `⚠ ${data.impact.opsAlert}` : `No business-disruption penalty for ${impactTarget} “${impactId || 'the proposed target'}” (${impactTarget === 'host' ? impactTier : impactTarget === 'ip' ? (impactShared ? 'shared egress' : 'dedicated IP') : impactTarget}).`)
   }
   const runContainment = async () => {
     setBusy('containment')
@@ -297,6 +338,7 @@ export function WorkflowBoard() {
 
   const l1Rows = useMemo(() => queue.filter((r) => ['NEW', 'CLAIMED', 'TRIAGING_L1', 'RETURN_TO_L1', 'REQUEST_EVIDENCE'].includes(r.status)), [queue])
   const l2Rows = useMemo(() => queue.filter((r) => ['PENDING_L2', 'TRIAGING_L2', 'ACCEPTED', 'INCIDENT_L3', 'RESPONSE_ACTIVE', 'CONTAINED', 'ERADICATION', 'RECOVERY_VALIDATION', 'POST_INCIDENT_REVIEW'].includes(r.status)), [queue])
+  const archiveRows = useMemo(() => queue.filter((r) => (ARCHIVE_STATUSES as readonly string[]).includes(r.status)), [queue])
 
   return (
     <div className="min-h-screen bg-sd-base text-sd-ink">
@@ -306,7 +348,7 @@ export function WorkflowBoard() {
           <span className="h-4 w-px bg-sd-line" aria-hidden />
           <h1 className="text-[16px] font-semibold tracking-tight text-sd-ink">L1 → L2 → L3 Workflow Desk</h1>
           <nav className="ml-auto flex flex-wrap gap-0.5 rounded-md border border-sd-line bg-sd-surface2 p-0.5" aria-label="workflow desks">
-            {([['l1', 'L1 Desk'], ['l2', 'L2/L3 Desk'], ['flow', 'Handover & QA']] as Array<[Tab, string]>).map(([id, label]) => (
+            {([['l1', `L1 Desk (${l1Rows.length})`], ['l2', `L2/L3 Desk (${l2Rows.length})`], ['archive', `Archive (${archiveRows.length})`], ['flow', 'Handover & QA']] as Array<[Tab, string]>).map(([id, label]) => (
               <button key={id} onClick={() => { setTab(id); setActive(null); setBundle(null) }}
                 className={`rounded px-3 py-1 text-xs font-medium transition-colors ${tab === id ? 'bg-sd-ink text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink'}`}
                 aria-current={tab === id ? 'page' : undefined}>{label}</button>
@@ -376,11 +418,42 @@ export function WorkflowBoard() {
                         </button>
                       )}
                       {r.status === 'TRIAGING_L1' && (
-                        <>
-                          <button className={btnAct} onClick={() => void openRaiseForm(r)} disabled={busy === 'raise'}>Raise to L2…</button>
-                          <button className={btnGhost} onClick={() => void hop(r, 'classify-fp', { payload: { note: 'closed as false positive from L1' } })} disabled={busy === `classify-fp:${r.alertId}`}>Classify FP</button>
-                          <button className={btnGhost} onClick={() => void hop(r, 'classify-btp', { payload: { note: 'closed as benign true positive from L1' } })} disabled={busy === `classify-btp:${r.alertId}`}>Classify BTP</button>
-                        </>
+                        <div className="flex w-full flex-col gap-1.5">
+                          <div className="flex flex-wrap gap-1.5">
+                            <button className={btnAct} onClick={() => void openRaiseForm(r)} disabled={busy === 'raise'}>Raise to L2…</button>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <input
+                              value={closeNotes[r.alertId] ?? ''}
+                              onChange={(e) => setCloseNotes((prev) => ({ ...prev, [r.alertId]: e.target.value }))}
+                              placeholder="Closure note (required for FP/BTP)"
+                              aria-label={`Closure note for ${r.alertId}`}
+                              className="min-w-[160px] flex-1 rounded-md border border-sd-line-soft bg-sd-surface px-2 py-1 text-[11px] text-sd-sec placeholder:text-sd-sec-dim"
+                            />
+                            <button
+                              className={btnGhost}
+                              onClick={() => {
+                                const note = (closeNotes[r.alertId] ?? '').trim()
+                                if (!note) return say('err', 'Enter a short analyst note explaining why this is a false positive.')
+                                void hop(r, 'classify-fp', { payload: { note } })
+                              }}
+                              disabled={busy === `classify-fp:${r.alertId}`}
+                            >
+                              Classify FP
+                            </button>
+                            <button
+                              className={btnGhost}
+                              onClick={() => {
+                                const note = (closeNotes[r.alertId] ?? '').trim()
+                                if (!note) return say('err', 'Enter a short analyst note explaining why this is a benign true positive.')
+                                void hop(r, 'classify-btp', { payload: { note } })
+                              }}
+                              disabled={busy === `classify-btp:${r.alertId}`}
+                            >
+                              Classify BTP
+                            </button>
+                          </div>
+                        </div>
                       )}
                     </div>
                   </li>
@@ -546,6 +619,28 @@ export function WorkflowBoard() {
                     <option value="host">host</option><option value="ip">ip</option><option value="account">account</option><option value="service-account">service-account</option>
                   </select>
                   <input value={impactId} onChange={(e) => setImpactId(e.target.value)} placeholder="target id" className="w-32 rounded-md border border-sd-line-soft bg-sd-surface px-2 py-1 text-xs" />
+                  {impactTarget === 'host' && (
+                    <select
+                      value={impactTier}
+                      onChange={(e) => setImpactTier(e.target.value as 'Tier-2' | 'Tier-1' | 'Tier-0')}
+                      className="rounded-md border border-sd-line-soft bg-sd-surface px-1.5 py-1 text-xs"
+                      aria-label="host criticality tier"
+                    >
+                      <option value="Tier-2">Tier-2 (workstation)</option>
+                      <option value="Tier-1">Tier-1 (app server)</option>
+                      <option value="Tier-0">Tier-0 (DC / core DB)</option>
+                    </select>
+                  )}
+                  {impactTarget === 'ip' && (
+                    <label className="inline-flex items-center gap-1 rounded-md border border-sd-line-soft bg-sd-surface px-2 py-1 text-[11px] text-sd-sec">
+                      <input
+                        type="checkbox"
+                        checked={impactShared}
+                        onChange={(e) => setImpactShared(e.target.checked)}
+                      />
+                      shared VPN/NAT egress
+                    </label>
+                  )}
                   <button className={btnGhost} onClick={() => void runImpact()} disabled={busy === 'impact'}>Impact check</button>
                   <button className={btnGhost} onClick={() => void runContainment()} disabled={busy === 'containment'}>Check plan completeness</button>
                 </div>
@@ -568,6 +663,108 @@ export function WorkflowBoard() {
               </section>
             )}
           </div>
+        )}
+
+        {/* ---------------- ARCHIVE / CLOSED & EXPERT DIFF ---------------- */}
+        {tab === 'archive' && (
+          <section className={card} aria-label="closed and archived cases">
+            <h2 className="mb-1 text-sm font-semibold text-sd-sec">Closed &amp; archived cases</h2>
+            <p className="mb-3 text-[11px] text-sd-sec-dim">
+              Every closed, false-positive, benign-true-positive, rejected, downgraded, or post-incident-review case stays inspectable here. Expand Expert Diff to compare your pivots against the senior reference path.
+            </p>
+            {archiveRows.length === 0 ? (
+              <p className="text-xs text-sd-sec-dim">No closed or archived cases yet. Close an alert from L1 or L2/L3 to inspect it here.</p>
+            ) : (
+              <ul className="space-y-2.5">
+                {archiveRows.map((r) => {
+                  const isOpen = expandedDiffId === r.alertId
+                  const diff = expertDiffs[r.alertId]
+                  const diffErr = expertDiffErrs[r.alertId]
+                  return (
+                    <li key={r.alertId} className="rounded-md border border-sd-line-soft bg-sd-surface px-3 py-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <code className="text-[11px] text-sd-ink-2">{r.alertId}</code>
+                        <span className={`rounded border px-1.5 py-0.5 text-[10px] ${statusTone(r.status)}`}>{r.status}</span>
+                        <span className={`rounded border px-1.5 py-0.5 text-[10px] ${SEV_TONE[r.severity] ?? ''}`}>{r.severity}</span>
+                        {r.returnCount > 0 && <span className="text-[10px] text-sd-orange-text">returned {r.returnCount}×</span>}
+                        <button
+                          className={`ml-auto ${btnAct}`}
+                          onClick={() => void loadExpertDiff(r)}
+                          disabled={busy === `diff:${r.alertId}`}
+                        >
+                          {busy === `diff:${r.alertId}` ? 'Loading diff…' : isOpen ? 'Hide Expert Diff' : 'Expert Diff'}
+                        </button>
+                      </div>
+                      {r.closedReason && (
+                        <p className="mt-1.5 text-[11px] text-sd-sec-mid">Note / reason: <span className="text-sd-sec-strong">{r.closedReason}</span></p>
+                      )}
+                      {r.returnCodes.length > 0 && (
+                        <p className="mt-0.5 text-[10px] text-sd-orange-text">Return codes: {r.returnCodes.join(', ')}</p>
+                      )}
+                      {r.raisePacket && (
+                        <details className="mt-2 rounded border border-sd-line-soft bg-sd-base/40 px-2.5 py-1.5 text-[11px]">
+                          <summary className="cursor-pointer font-semibold text-sd-sec-mid">Submitted raise packet</summary>
+                          <dl className="mt-1.5 space-y-1 text-sd-sec-dim">
+                            {r.raisePacket.whySuspicious ? <><dt className="font-semibold text-sd-sec-mid">Why suspicious</dt><dd>{String(r.raisePacket.whySuspicious)}</dd></> : null}
+                            {r.raisePacket.scopeConclusion ? <><dt className="font-semibold text-sd-sec-mid">Scope</dt><dd>{String(r.raisePacket.scopeConclusion)}</dd></> : null}
+                            {Array.isArray(r.raisePacket.pinnedEventIds) && r.raisePacket.pinnedEventIds.length > 0 ? (
+                              <><dt className="font-semibold text-sd-sec-mid">Pinned events</dt><dd className="font-mono text-[10px]">{(r.raisePacket.pinnedEventIds as string[]).join(', ')}</dd></>
+                            ) : null}
+                          </dl>
+                        </details>
+                      )}
+                      {isOpen && (
+                        <div className="mt-2.5 rounded-md border border-sd-cobalt-deep/35 bg-sd-cobalt/5 p-3 text-[11px]" data-testid="expert-diff-panel">
+                          <h3 className="mb-2 text-xs font-semibold text-sd-cobalt-text">Expert Diff — {r.alertId}</h3>
+                          {diffErr ? (
+                            <p className="text-sd-orange-text">{diffErr}</p>
+                          ) : !diff ? (
+                            <p className="text-sd-sec-dim">Loading comparison against full L3 chain…</p>
+                          ) : (
+                            <div className="space-y-2">
+                              <div className="grid gap-2 md:grid-cols-3">
+                                <div className="rounded border border-sd-line-soft bg-sd-surface p-2">
+                                  <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Your pivots</div>
+                                  {diff.yourPivots.length ? (
+                                    <ul className="space-y-0.5 text-sd-sec">
+                                      {diff.yourPivots.map((p, i) => <li key={i}>• {p}</li>)}
+                                    </ul>
+                                  ) : <span className="text-sd-sec-dim">None recorded</span>}
+                                </div>
+                                <div className="rounded border border-sd-line-soft bg-sd-surface p-2">
+                                  <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sd-mint-text">Senior pivots</div>
+                                  {diff.seniorPivots.length ? (
+                                    <ul className="space-y-0.5 text-sd-sec">
+                                      {diff.seniorPivots.map((p, i) => <li key={i}>• {p}</li>)}
+                                    </ul>
+                                  ) : <span className="text-sd-sec-dim">None</span>}
+                                </div>
+                                <div className="rounded border border-sd-line-soft bg-sd-surface p-2">
+                                  <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sd-orange-text">Decisive missed</div>
+                                  {diff.decisiveMissed.length ? (
+                                    <ul className="space-y-0.5 text-sd-sec">
+                                      {diff.decisiveMissed.map((p, i) => <li key={i}>• {p}</li>)}
+                                    </ul>
+                                  ) : <span className="text-sd-mint-text">None missed</span>}
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3 text-[10.5px] text-sd-sec-mid">
+                                <span>Estimated noise time: <strong className="font-mono text-sd-ink">{diff.noiseTimeMin}m</strong></span>
+                              </div>
+                              <div className="rounded border border-sd-line-soft bg-sd-base p-2">
+                                <div className="mb-0.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Fastest query</div>
+                                <code className="block break-all font-mono text-[10.5px] text-sd-cobalt-text">{diff.fastestQuery}</code>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
         )}
 
         {/* ---------------- HANDOVER & QA ---------------- */}

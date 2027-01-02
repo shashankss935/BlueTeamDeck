@@ -25,7 +25,10 @@ export const dynamic = 'force-dynamic'
 function publicOf(a: SigmaEventSource) {
   return {
     id: a.id, title: a.title, type: a.type, source: a.source, severity: a.severity,
-    srcIP: a.srcIP, dstIP: a.dstIP, hostname: a.hostname, username: a.username,
+    srcIP: a.srcIP, dstIP: a.dstIP, dstPort: a.dstPort ?? null, protocol: a.protocol,
+    hostname: a.hostname, username: a.username,
+    category: a.category, riskScore: a.riskScore,
+    rawLog: typeof a.rawLog === 'string' ? a.rawLog.slice(0, 240) : '',
     mitreId: a.mitreId, mitreName: a.mitreName, createdAt: a.createdAt,
   }
 }
@@ -51,6 +54,7 @@ export async function POST(req: NextRequest) {
     rule: { title: parsed.rule.title, level: parsed.rule.level ?? 'unspecified' },
     fired: run.fired.slice(0, 50).map((h) => ({ alert: publicOf(h.alert), why: h.why })),
     firedCount: run.fired.length,
+    truncated: run.fired.length > 50,
     silentCount: run.silent.length,
     condError: run.condError,
     evaluatedAt: run.evaluatedAt,

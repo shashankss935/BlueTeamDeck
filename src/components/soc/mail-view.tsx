@@ -12,18 +12,19 @@
 // workspace for the graded investigation.
 // ============================================================
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Mail, Bug, Loader2, ShieldAlert, ExternalLink, Paperclip, Link2, Users, Cpu, FileWarning, Braces, Globe, Workflow, Search, Flag, ShieldQuestion, AlignLeft, ShieldBan, Undo2, Trash2, RefreshCw, CheckCircle2, Info, Copy, Check } from 'lucide-react'
+import { Mail, Bug, Loader2, ShieldAlert, ExternalLink, Paperclip, Link2, Users, Cpu, FileWarning, Braces, Globe, Workflow, Search, Flag, ShieldQuestion, AlignLeft, ShieldBan, Undo2, Trash2, RefreshCw, CheckCircle2, Info, Copy, Check, Download, ArrowRight, ShieldCheck, AlertTriangle, Code2, BookOpen, FlaskConical, EyeOff, ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { useWire, wireFailed, WireError } from './wire-gate' // v211: honest error/retry contract
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type {  MailAnalystData  } from '@/lib/soc/ai-task-types'
+import type { MailAnalystData } from '@/lib/soc/ai-task-types'
 import type { MailMessage } from '@/lib/soc/shared/mail-message'
 import { ProofBoardPanel } from './proof-board'
 import { evaluateProofGate, type ProofSubmission } from '@/lib/soc/proof-board'
+import { MALWARE_ROADMAP, ROADMAP_GAP_NOTE, roadmapFor } from '@/lib/soc/malware-roadmap'
 
 interface DetonationMini {
   deviceId: string
@@ -92,10 +93,304 @@ interface MailWire {
   stats: { messages: number; authFails: number; detonated: number; malwareCases: number; pool: number }
 }
 
+type ProcNode = { pid: number; name?: string; parent?: string; cmd?: string; verdict?: string; path?: string }
+interface FlatProcNode { proc: ProcNode; depth: number; isLast: boolean; parentLabel: string | null }
+interface ReceivedHop {
+  index: number
+  fromHost: string
+  fromIp: string | null
+  byHost: string
+  protocol: string | null
+  queueId: string | null
+  timestamp: string | null
+  delaySec: number | null
+  raw: string
+}
+
 const sevTone = (s: string) => (s === 'Critical' ? 'border-sd-sevcrit-btn/50 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : s === 'High' ? 'border-sd-orange-btn/50 text-sd-orange-ink' : 'border-sd-line-soft text-sd-sec-mid')
-const isBadVerdict = (v: string) => /malicious|ransom|crypto|phish|credential|c2/i.test(v)
+const isBadVerdict = (v: string) => /malicious|ransom|crypto|phish|credential|c2|suspicious|tamper|persist/i.test(v)
+const isAnalystQuarantined = (deliveryStatus: string) => /quarantined by analyst/i.test(deliveryStatus)
+const isAnyQuarantined = (deliveryStatus: string) => /quarantin/i.test(deliveryStatus)
 
 const domainOf = (url: string) => /(?:h?xxps?:\/\/)?([a-z0-9][a-z0-9.-]+\.[a-z]{2,})/i.exec(url)?.[1] ?? url
+const extractAddr = (raw: string): string => {
+  const m = /<([^>]+)>/.exec(raw)
+  return (m ? m[1] : raw).trim()
+}
+const extractEmailDomain = (raw: string): string => {
+  const addr = extractAddr(raw)
+  const at = /@([a-z0-9.-]+\.[a-z]{2,})/i.exec(addr)
+  return (at ? at[1] : domainOf(addr)).toLowerCase()
+}
+
+/** Defang an IOC (URL, domain, or IPv4) for safe sharing in tickets/notes. */
+function defangIndicator(value: string): string {
+  const trimmed = value.trim()
+  if (/^[a-f0-9]{32,64}$/i.test(trimmed)) return trimmed
+  return trimmed
+    .replace(/^https:\/\//i, 'hxxps://')
+    .replace(/^http:\/\//i, 'hxxp://')
+    .replace(/\./g, '[.]')
+}
+
+/** Refang a defanged IOC string. */
+function refangIndicator(value: string): string {
+  return value
+    .replace(/hxxps:\/\//gi, 'https://')
+    .replace(/hxxp:\/\//gi, 'http://')
+    .replace(/\[\.\]/g, '.')
+    .replace(/\[dot\]/gi, '.')
+}
+
+/** Pull a clean pivotable IOC (IPv4, domain, or hash) out of a free-form C2 traffic line. */
+function extractPivotFromC2(line: string): string {
+  const refanged = refangIndicator(line)
+  const ip = /\b(\d{1,3}(?:\.\d{1,3}){3})\b/.exec(refanged)
+  if (ip) return ip[1]
+  const url = /https?:\/\/([a-z0-9][a-z0-9.-]+\.[a-z]{2,})/i.exec(refanged)
+  if (url) return url[1]
+  const dom = /\b([a-z0-9][a-z0-9-]*\.(?:[a-z0-9-]+\.)*[a-z]{2,})\b/i.exec(refanged)
+  if (dom) return dom[1]
+  return line.trim()
+}
+
+/** Download raw RFC 5322 source as a real .eml file. */
+function downloadEmlFile(alertId: string, raw: string): void {
+  const safeName = `${alertId.replace(/[^a-zA-Z0-9_-]/g, '_') || 'message'}.eml`
+  const blob = new Blob([raw], { type: 'message/rfc822;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = safeName
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+/** Parse RFC 5322 Received: headers (folded lines included) into origin -> destination hops. */
+function parseReceivedHops(rawSource: string): ReceivedHop[] {
+  const head = rawSource.split(/\r?\n\r?\n/, 1)[0] ?? rawSource
+  const rawLines = head.split(/\r?\n/)
+  const unfolded: string[] = []
+  for (const line of rawLines) {
+    if (/^[ \t]+/.test(line) && unfolded.length > 0) {
+      unfolded[unfolded.length - 1] = `${unfolded[unfolded.length - 1]} ${line.trim()}`
+    } else {
+      unfolded.push(line)
+    }
+  }
+  const receivedLines = unfolded
+    .filter((l) => /^Received:/i.test(l))
+    .map((l) => l.replace(/^Received:\s*/i, '').trim())
+    // RFC 5322 prepends Received headers (top = final hop, bottom = origin)
+    .reverse()
+
+  const parsed: ReceivedHop[] = receivedLines.map((raw, idx) => {
+    const fromMatch = /\bfrom\s+([^\s(;]+)/i.exec(raw)
+    const ipMatch = /\[(\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]{3,})\]/i.exec(raw)
+    const byMatch = /\bby\s+([^\s(;]+)/i.exec(raw)
+    const protoMatch = /\bwith\s+([A-Z0-9_-]+)/i.exec(raw)
+    const idMatch = /\bid\s+([A-Za-z0-9._-]+)/i.exec(raw)
+    const semiIdx = raw.lastIndexOf(';')
+    let timestamp: string | null = null
+    if (semiIdx >= 0) {
+      const tail = raw.slice(semiIdx + 1).replace(/\([^)]*\)\s*$/, '').trim()
+      if (tail) timestamp = tail
+    }
+    return {
+      index: idx + 1,
+      fromHost: fromMatch?.[1] ?? 'unknown',
+      fromIp: ipMatch?.[1] ?? null,
+      byHost: byMatch?.[1] ?? 'unknown',
+      protocol: protoMatch?.[1] ?? null,
+      queueId: idMatch?.[1] ?? null,
+      timestamp,
+      delaySec: null,
+      raw,
+    }
+  })
+
+  for (let i = 1; i < parsed.length; i++) {
+    const prev = parsed[i - 1].timestamp ? Date.parse(parsed[i - 1].timestamp!) : NaN
+    const cur = parsed[i].timestamp ? Date.parse(parsed[i].timestamp!) : NaN
+    if (Number.isFinite(prev) && Number.isFinite(cur)) {
+      parsed[i].delaySec = Math.round((cur - prev) / 1000)
+    }
+  }
+  return parsed
+}
+
+/** Extract Return-Path address from an RFC 5322 source header block. */
+function parseReturnPath(rawSource: string): string | null {
+  const m = /^Return-Path:\s*<?([^>\r\n]+)>?/im.exec(rawSource)
+  return m ? m[1].trim() : null
+}
+
+/** Build an indented parent -> child process tree, safe against cycles and orphan parents. */
+function buildProcessHierarchy(procs: ProcNode[]): FlatProcNode[] {
+  if (!procs.length) return []
+  const byPid = new Map<number, ProcNode>()
+  const byName = new Map<string, ProcNode>()
+  for (const p of procs) {
+    byPid.set(p.pid, p)
+    if (p.name) {
+      const base = p.name.split(/[\\/]/).pop()?.toLowerCase() ?? p.name.toLowerCase()
+      if (!byName.has(base)) byName.set(base, p)
+    }
+  }
+
+  const childrenMap = new Map<number, ProcNode[]>()
+  const hasParentPid = new Set<number>()
+  for (const p of procs) {
+    if (!p.parent) continue
+    const rawParent = p.parent.trim()
+    let parentNode: ProcNode | undefined
+    const pidMatch = /^#?(\d+)$/.exec(rawParent)
+    if (pidMatch) parentNode = byPid.get(Number(pidMatch[1]))
+    if (!parentNode) {
+      const base = rawParent.split(/[\\/]/).pop()?.toLowerCase() ?? rawParent.toLowerCase()
+      parentNode = byName.get(base)
+    }
+    if (parentNode && parentNode.pid !== p.pid) {
+      const list = childrenMap.get(parentNode.pid) ?? []
+      list.push(p)
+      childrenMap.set(parentNode.pid, list)
+      hasParentPid.add(p.pid)
+    }
+  }
+
+  const roots = procs.filter((p) => !hasParentPid.has(p.pid))
+  const out: FlatProcNode[] = []
+  const visited = new Set<number>()
+
+  const walk = (node: ProcNode, depth: number, isLast: boolean, parentLabel: string | null) => {
+    if (visited.has(node.pid)) return
+    visited.add(node.pid)
+    out.push({ proc: node, depth, isLast, parentLabel })
+    const kids = childrenMap.get(node.pid) ?? []
+    kids.forEach((k, idx) => walk(k, depth + 1, idx === kids.length - 1, node.name ?? `#${node.pid}`))
+  }
+
+  roots.forEach((r, idx) => walk(r, 0, idx === roots.length - 1, r.parent ?? null))
+  // Safety net for pure cycles with no roots
+  for (const p of procs) {
+    if (!visited.has(p.pid)) walk(p, 0, true, p.parent ?? null)
+  }
+  return out
+}
+
+/** Map a MalwareCase to MALWARE_ROADMAP tags. */
+function tagsForMalwareCase(c: MalwareCase): string[] {
+  const blob = [
+    c.title, c.type, c.sandboxVerdict ?? '', c.attackName ?? '', c.detectionRule ?? '',
+    ...c.processTree.map((p) => `${p.name ?? ''} ${p.cmd ?? ''} ${p.path ?? ''}`),
+    ...c.files.map((f) => `${f.path} ${f.action}`),
+    ...c.registry.map((r) => `${r.key} ${r.value}`),
+    ...c.persistence,
+  ].join(' ').toLowerCase()
+
+  const tags = new Set<string>(['triage', 'detonation'])
+  if (/powershell|pwsh|-enc|frombase64|script|jscript|wscript|mshta|vbs/.test(blob)) tags.add('powershell').add('script-malware').add('deobfuscation')
+  if (/macro|winword|excel|docm|xlsm|onenote|\.one\b/.test(blob)) tags.add('macros').add('onenote').add('maldocs')
+  if (/\.iso\b|\.img\b|\.lnk\b|\.svg\b|clickfix/.test(blob)) tags.add('iso').add('lnk').add('svg').add('clickfix')
+  if (/stealer|infostealer|credential|lsass|wallet|cookie/.test(blob)) tags.add('infostealer')
+  if (/driver|byovd|kernel|sys\b|service/.test(blob)) tags.add('byovd').add('os-internals')
+  if (/pack|upx|anti-vm|anti-debug|sandbox|evasion|obfuscat|encrypt/.test(blob)) tags.add('packing').add('anti-vm').add('anti-analysis').add('encryption')
+  if (/memory|inject|hollow|reflective|volatility/.test(blob)) tags.add('memory-forensics').add('volatility')
+  if (/\.apk\b|android|dex|jadx/.test(blob)) tags.add('android').add('apk').add('jadx')
+  if (/\.exe\b|\.dll\b|pe\b|rundll32|regsvr32/.test(blob)) tags.add('pe-format').add('ghidra')
+  if (/yara/.test(blob)) tags.add('yara')
+  return [...tags]
+}
+
+/** Decode obfuscated strings (Base64 UTF-8 / UTF-16LE, Hex, URL, Defang/Refang). */
+function runDeobfuscator(input: string, mode: 'b64-utf8' | 'b64-utf16le' | 'hex' | 'url' | 'defang' | 'refang'): { output: string; error: string | null } {
+  const trimmed = input.trim()
+  if (!trimmed) return { output: '', error: null }
+  try {
+    if (mode === 'defang') return { output: defangIndicator(trimmed), error: null }
+    if (mode === 'refang') return { output: refangIndicator(trimmed), error: null }
+    if (mode === 'url') return { output: decodeURIComponent(trimmed), error: null }
+    if (mode === 'hex') {
+      const clean = trimmed.replace(/(?:0x|\\x|[\s,:;-])/gi, '')
+      if (!/^[0-9a-f]+$/i.test(clean) || clean.length % 2 !== 0) {
+        return { output: '', error: 'Input must contain an even number of hexadecimal digits.' }
+      }
+      const bytes = new Uint8Array(clean.length / 2)
+      for (let i = 0; i < clean.length; i += 2) bytes[i / 2] = parseInt(clean.slice(i, i + 2), 16)
+      return { output: new TextDecoder('utf-8', { fatal: false }).decode(bytes), error: null }
+    }
+    // Base64 modes
+    const cleanB64 = trimmed.replace(/\s+/g, '')
+    const bin = atob(cleanB64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    const encoding = mode === 'b64-utf16le' ? 'utf-16le' : 'utf-8'
+    return { output: new TextDecoder(encoding, { fatal: false }).decode(bytes), error: null }
+  } catch (err) {
+    return { output: '', error: err instanceof Error ? err.message : 'Decode failed — verify input encoding.' }
+  }
+}
+
+/** Extract IPv4s, domains, and SHA-256 hashes from decoded text. */
+function extractDecodedIocs(text: string): Array<{ kind: 'ip' | 'domain' | 'hash'; value: string }> {
+  const found: Array<{ kind: 'ip' | 'domain' | 'hash'; value: string }> = []
+  const seen = new Set<string>()
+  const refanged = refangIndicator(text)
+  for (const m of refanged.matchAll(/\b([a-f0-9]{64})\b/gi)) {
+    const v = m[1].toLowerCase()
+    if (!seen.has(v)) { seen.add(v); found.push({ kind: 'hash', value: v }) }
+  }
+  for (const m of refanged.matchAll(/\b(\d{1,3}(?:\.\d{1,3}){3})\b/g)) {
+    const v = m[1]
+    if (!seen.has(v)) { seen.add(v); found.push({ kind: 'ip', value: v }) }
+  }
+  for (const m of refanged.matchAll(/\b([a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|xyz|top|ru|cn|info|biz|example|local|cc|tk|pw|su|zip|mov|click|online|site))\b/gi)) {
+    const v = m[1].toLowerCase()
+    if (!seen.has(v)) { seen.add(v); found.push({ kind: 'domain', value: v }) }
+  }
+  return found.slice(0, 12)
+}
+
+/** Reusable indented process-tree view. */
+function ProcessTreeView({ procs, showVerdictPill = false }: { procs: ProcNode[]; showVerdictPill?: boolean }) {
+  const flat = useMemo(() => buildProcessHierarchy(procs), [procs])
+  if (!flat.length) return <div className="font-mono text-[10px] text-sd-sec-dim">No process events captured.</div>
+  return (
+    <div className="space-y-1">
+      {flat.map(({ proc: p, depth, isLast, parentLabel }) => {
+        const bad = Boolean(p.verdict && isBadVerdict(p.verdict))
+        return (
+          <div key={`${p.pid}-${depth}`} className="flex items-start gap-2 font-mono text-[10px] leading-relaxed" style={{ paddingLeft: `${Math.min(depth, 5) * 16}px` }}>
+            {depth > 0 ? (
+              <span className="shrink-0 select-none text-sd-sec-dim" title={parentLabel ? `child of ${parentLabel}` : 'child process'}>
+                {isLast ? '└─' : '├─'}
+              </span>
+            ) : (
+              <span className="shrink-0 select-none text-sd-cobalt-dim">●</span>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-baseline gap-1.5">
+                <span className="shrink-0 text-sd-sec-mid">#{p.pid}</span>
+                <span className={cn('shrink-0 font-bold', bad ? 'text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'text-sd-cobalt-btn-deep dark:text-sd-cobalt-pale/80')}>
+                  {p.name ?? '?'}
+                </span>
+                {depth === 0 && parentLabel ? (
+                  <span className="shrink-0 text-[9px] text-sd-sec-dim">← {parentLabel}</span>
+                ) : null}
+                {showVerdictPill && p.verdict && bad ? (
+                  <span className="ml-auto shrink-0 rounded border border-sd-sevcrit-btn/40 px-1 text-[8.5px] font-bold uppercase text-sd-sevcrit-btn dark:text-sd-sevcrit-soft">{p.verdict}</span>
+                ) : null}
+              </div>
+              {p.cmd ? (
+                <div className="truncate text-[9.5px] text-sd-sec-mid" title={p.cmd}>{p.cmd}</div>
+              ) : null}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
 /** v198: the auth-summary rows with their guide anchors — From carries
  *  mail.sender, Reply-To carries mail.reply-to (literal ids so the
@@ -114,11 +409,7 @@ function AUTH_ROWS(m: { from: string; replyTo?: string | null; messageId: string
 
 export function MailView() {
   const { setView, selectAlert, setIntelSeed, alerts, guideMode } = useSoc(useShallow((s) => ({ setView: s.setView, selectAlert: s.selectAlert, setIntelSeed: s.setIntelSeed, alerts: s.alerts, guideMode: s.guideMode })))
-  // v211: the mailbox wire moves to the shared useWire gate — the old code
-  // set `wire` only when the response was ok inside a SILENT catch, so any
-  // failure (cold serverless start, 500, dropped request) left the view on
-  // the "Pulling mailbox + sandbox records" spinner forever. useWire adds
-  // a timeout budget, an honest error card with Retry, and auto-retries.
+  // v211: the mailbox wire moves to the shared useWire gate
   const mailWire = useWire<MailWire>('/api/soc/mail', { intervalMs: 20_000, timeoutMs: 14_000 })
   const wire = mailWire.data
   const load = mailWire.refresh
@@ -138,47 +429,86 @@ export function MailView() {
   // v33: bulk gateway operations — select messages, act on all of them
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
-  // v80: the message itself — inbox-style body + raw source, fetched on
-  // demand when the analyst opens a message. The queue rows are neutral
-  // (no verdict colors) so the read happens INSIDE the message.
+  // v80: the message itself — inbox-style body + raw source, fetched on demand
   const [viewMode, setViewMode] = useState<'analysis' | 'message'>('analysis')
   const [message, setMessage] = useState<MailMessage | null>(null)
   const [msgBusy, setMsgBusy] = useState(false)
   const [msgErr, setMsgErr] = useState<string | null>(null)
-  // v81: guidance collapsed by default — the message reads like mail; the
-  // reminder is one quiet click away if you want it
+  // v81: guidance collapsed by default
   const [showHelp, setShowHelp] = useState(false)
-  const [copiedRaw, setCopiedRaw] = useState(false)
-  const copyRaw = useCallback((txt: string) => {
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  // Malware Bench: Static Triage / Deobfuscator & YARA-lite tester + Roadmap toggle
+  const [benchTool, setBenchTool] = useState<'deob' | 'yara'>('deob')
+  const [deobInput, setDeobInput] = useState('')
+  const [deobMode, setDeobMode] = useState<'b64-utf8' | 'b64-utf16le' | 'hex' | 'url' | 'defang' | 'refang'>('b64-utf16le')
+  const [yaraPatterns, setYaraPatterns] = useState('powershell\n/https?:\\/\\//i\nrun\n')
+  const [yaraMatchAll, setYaraMatchAll] = useState(false)
+  const [yaraCaseInsensitive, setYaraCaseInsensitive] = useState(true)
+  const [showRoadmapAll, setShowRoadmapAll] = useState(false)
+  const [showBenchTools, setShowBenchTools] = useState(true)
+
+  const msgAbortRef = useRef<AbortController | null>(null)
+  const msgSeqRef = useRef(0)
+
+  const copyText = useCallback((txt: string, key: string) => {
     void navigator.clipboard?.writeText(txt).then(() => {
-      setCopiedRaw(true)
-      window.setTimeout(() => setCopiedRaw(false), 1800)
+      setCopiedKey(key)
+      window.setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1800)
     }).catch(() => {})
   }, [])
-  const openMessage = useCallback(async (alertId: string) => {
-    setMsgBusy(true); setMsgErr(null); setMessage(null)
-    setViewMode('message')
+  const copyRaw = useCallback((txt: string) => copyText(txt, 'raw'), [copyText])
+
+  // Abort any in-flight message fetch on unmount
+  useEffect(() => () => { msgAbortRef.current?.abort() }, [])
+
+  // Reset transient triage state whenever selecting a new malware case
+  useEffect(() => {
+    setDispoMsg(null)
+    setProof(null)
+    setShowRaw(false)
+    setDeobInput('')
+  }, [caseId])
+
+  // Reset transient disposition state when selecting a new mail message
+  useEffect(() => {
+    setDispoMsg(null)
+    setProof(null)
+    setShowRaw(false)
+  }, [selId])
+
+  const fetchMessage = useCallback(async (alertId: string, switchToMessageTab: boolean) => {
+    msgAbortRef.current?.abort()
+    const ac = new AbortController()
+    msgAbortRef.current = ac
+    const seq = ++msgSeqRef.current
+    setMsgBusy(true)
+    setMsgErr(null)
+    setMessage(null)
+    if (switchToMessageTab) setViewMode('message')
     try {
-      const res = await fetch(`/api/soc/mail/${alertId}`, { cache: 'no-store' })
+      const res = await fetch(`/api/soc/mail/${alertId}`, { cache: 'no-store', signal: ac.signal })
       if (!res.ok) throw new Error(`render failed (${res.status})`)
-      setMessage(await res.json())
+      const data = (await res.json()) as MailMessage
+      if (seq !== msgSeqRef.current) return
+      setMessage(data)
     } catch (err) {
+      if (ac.signal.aborted || seq !== msgSeqRef.current) return
       setMsgErr(err instanceof Error ? err.message : 'message unavailable')
     } finally {
-      setMsgBusy(false)
+      if (seq === msgSeqRef.current) setMsgBusy(false)
     }
   }, [])
 
-  // v211: wire transport handled by useWire above (initial load + 20s
-  // hidden-tab-aware polling + auto-retry) — the hand-rolled loader,
-  // poll interval and silent catch are gone.
+  const openMessage = useCallback((alertId: string) => fetchMessage(alertId, true), [fetchMessage])
+
   // v42: AI email analyst — per selected message, verdict-safe by contract
   const analyst = useAiTask<MailAnalystData>('mail-analyst')
 
   const sel = useMemo(() => wire?.mail.find((m) => m.alertId === selId) ?? null, [wire, selId])
+  const selDetail = useMemo(() => (sel && message && message.alertId === sel.alertId ? message : null), [sel, message])
   const selCase = useMemo(() => wire?.malware.find((m) => m.alertId === caseId) ?? null, [wire, caseId])
 
-  // v24: filtered mailbox — the 60-row pool needs a real triage surface
+  // v24: filtered mailbox
   const mailList = useMemo(() => {
     if (!wire) return []
     const needle = q.trim().toLowerCase()
@@ -200,10 +530,68 @@ export function MailView() {
     return wire.malware.filter((c) => `${c.title} ${c.hostname ?? ''} ${c.deviceId} ${c.loggedInUser} ${c.sandboxVerdict ?? ''} ${c.attackId ?? ''} ${c.attackName ?? ''}`.toLowerCase().includes(needle))
   }, [wire, caseQ])
 
-  // v211: the honest failure branch — the old gate ONLY had a spinner, so
-  // a failed /api/soc/mail (cold start, 500) meant an eternal "Pulling
-  // mailbox + sandbox records…". The error card names the reason and
-  // offers Retry; the hook is also auto-retrying in the background.
+  const deobResult = useMemo(() => runDeobfuscator(deobInput, deobMode), [deobInput, deobMode])
+  const decodedIocs = useMemo(() => (deobResult.output ? extractDecodedIocs(deobResult.output) : []), [deobResult.output])
+
+  const caseCorpus = useMemo(() => {
+    if (!selCase) return [] as Array<{ label: string; text: string }>
+    const rows: Array<{ label: string; text: string }> = [
+      { label: 'title', text: selCase.title },
+      ...(selCase.detectionRule ? [{ label: 'rule', text: selCase.detectionRule }] : []),
+      ...selCase.processTree.map((p) => ({ label: `proc #${p.pid} ${p.name ?? ''}`.trim(), text: [p.name, p.path, p.cmd].filter(Boolean).join(' ') })),
+      ...selCase.files.map((f, i) => ({ label: `file #${i + 1}`, text: `${f.path} ${f.sha256} ${f.action} ${f.verdict}` })),
+      ...selCase.registry.map((r, i) => ({ label: `reg #${i + 1}`, text: `${r.key} = ${r.value} [${r.verdict}]` })),
+      ...selCase.persistence.map((p, i) => ({ label: `persist #${i + 1}`, text: p })),
+      ...selCase.c2.map((c, i) => ({ label: `c2 #${i + 1}`, text: c })),
+      ...selCase.iocs.hashes.map((h) => ({ label: 'ioc.hash', text: h })),
+      ...selCase.iocs.domains.map((d) => ({ label: 'ioc.domain', text: d })),
+      ...selCase.iocs.ips.map((ip) => ({ label: 'ioc.ip', text: ip })),
+    ]
+    return rows.filter((r) => r.text.trim().length > 0)
+  }, [selCase])
+
+  const yaraResults = useMemo(() => {
+    const lines = yaraPatterns.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+    if (!lines.length || !caseCorpus.length) return { matched: false, items: [] as Array<{ pattern: string; error: string | null; hits: Array<{ label: string; snippet: string }> }> }
+    const items = lines.map((pattern) => {
+      let matcher: ((text: string) => boolean) | null = null
+      let error: string | null = null
+      if (pattern.startsWith('/') && pattern.lastIndexOf('/') > 0) {
+        const lastSlash = pattern.lastIndexOf('/')
+        const body = pattern.slice(1, lastSlash)
+        const rawFlags = pattern.slice(lastSlash + 1).replace(/[^ims]/g, '')
+        const flags = yaraCaseInsensitive && !rawFlags.includes('i') ? `${rawFlags}i` : rawFlags
+        if (body.length > 160) {
+          error = 'Regex too long (max 160 chars)'
+        } else {
+          try {
+            const re = new RegExp(body, flags)
+            matcher = (text: string) => re.test(text)
+          } catch (e) {
+            error = e instanceof Error ? e.message : 'Invalid regex'
+          }
+        }
+      } else {
+        const needle = yaraCaseInsensitive ? pattern.toLowerCase() : pattern
+        matcher = (text: string) => (yaraCaseInsensitive ? text.toLowerCase() : text).includes(needle)
+      }
+      const hits: Array<{ label: string; snippet: string }> = []
+      if (matcher) {
+        for (const row of caseCorpus) {
+          if (matcher(row.text)) {
+            hits.push({ label: row.label, snippet: row.text.slice(0, 140) })
+          }
+        }
+      }
+      return { pattern, error, hits }
+    })
+    const valid = items.filter((it) => !it.error)
+    const matched = valid.length > 0 && (yaraMatchAll ? valid.every((it) => it.hits.length > 0) : valid.some((it) => it.hits.length > 0))
+    return { matched, items }
+  }, [yaraPatterns, caseCorpus, yaraMatchAll, yaraCaseInsensitive])
+
+  const caseRoadmap = useMemo(() => (selCase ? roadmapFor(tagsForMalwareCase(selCase), 3) : []), [selCase])
+
   if (wireFailed(mailWire)) {
     return (
       <WireError
@@ -298,25 +686,50 @@ export function MailView() {
   // Every message is still graded individually; the summary tells the truth.
   const bulkSeg = async (action: 'quarantine' | 'release' | 'purge') => {
     if (!wire || bulkBusy) return
-    const isQuarantined = (id: string) => {
+    const selectedIds = [...checked]
+    let skippedNotQuarantined = 0
+    let skippedAlreadyQuarantined = 0
+    let skippedUnclassified = 0
+    const targets: string[] = []
+    for (const id of selectedIds) {
       const m = wire.mail.find((x) => x.alertId === id)
-      return !!m && /quarantined by analyst/i.test(m.deliveryStatus)
+      if (!m) continue
+      if (action === 'quarantine') {
+        if (isAnalystQuarantined(m.deliveryStatus)) { skippedAlreadyQuarantined += 1; continue }
+      } else {
+        if (!isAnyQuarantined(m.deliveryStatus)) { skippedNotQuarantined += 1; continue }
+      }
+      if (!m.classification) { skippedUnclassified += 1; continue }
+      targets.push(id)
     }
-    const targets = [...checked].filter((id) => (action === 'quarantine') !== isQuarantined(id))
-    if (!targets.length) return
+    const skipParts: string[] = []
+    if (skippedNotQuarantined) skipParts.push(`${skippedNotQuarantined} not quarantined`)
+    if (skippedAlreadyQuarantined) skipParts.push(`${skippedAlreadyQuarantined} already quarantined`)
+    if (skippedUnclassified) skipParts.push(`${skippedUnclassified} unclassified (classify first)`)
+
+    if (!targets.length) {
+      setDispoMsg(`Bulk ${action} skipped — 0/${selectedIds.length} eligible${skipParts.length ? ` (${skipParts.join(', ')})` : ''}.`)
+      return
+    }
     setBulkBusy(true)
     setDispoMsg(null)
     let ok = 0
+    let failed = 0
     for (const id of targets) {
       try {
         const r = await fetch('/api/soc/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'mail-gw', alertId: id, action }) })
         const j = (await r.json()) as { ok: boolean }
         if (j.ok) ok += 1
-      } catch { /* keep sweeping — the summary reports the truth */ }
+        else failed += 1
+      } catch {
+        failed += 1
+      }
     }
     setBulkBusy(false)
     setChecked(new Set())
-    setDispoMsg(`Bulk ${action} complete — ${ok}/${targets.length} applied. Each message was graded individually; open one to read its verdict.`)
+    const notes = [...skipParts]
+    if (failed) notes.push(`${failed} rejected by gateway`)
+    setDispoMsg(`Bulk ${action} complete — ${ok}/${targets.length} applied${notes.length ? ` · skipped/failed: ${notes.join(', ')}` : ''}. Each message was graded individually; open one to read its verdict.`)
     await load()
   }
 
@@ -624,9 +1037,14 @@ export function MailView() {
                           <Braces className="h-3 w-3" /> {showRaw ? 'hide' : 'show'} original source
                         </button>
                         {showRaw ? (
-                          <button className="inline-flex items-center gap-1 text-[9.5px] font-medium text-sd-sec-mid transition-colors hover:text-sd-cobalt-btn-deep dark:hover:text-sd-cobalt-text/80" onClick={() => copyRaw(message.rawSource)}>
-                            {copiedRaw ? <Check className="h-3 w-3 text-sd-mint-text" /> : <Copy className="h-3 w-3" />} {copiedRaw ? 'copied' : 'copy .eml source'}
-                          </button>
+                          <>
+                            <button className="inline-flex items-center gap-1 text-[9.5px] font-medium text-sd-sec-mid transition-colors hover:text-sd-cobalt-btn-deep dark:hover:text-sd-cobalt-text/80" onClick={() => copyRaw(message.rawSource)}>
+                              {copiedKey === 'raw' ? <Check className="h-3 w-3 text-sd-mint-text" /> : <Copy className="h-3 w-3" />} {copiedKey === 'raw' ? 'copied' : 'copy .eml source'}
+                            </button>
+                            <button className="inline-flex items-center gap-1 text-[9.5px] font-medium text-sd-sec-mid transition-colors hover:text-sd-cobalt-btn-deep dark:hover:text-sd-cobalt-text/80" onClick={() => downloadEmlFile(message.alertId, message.rawSource)}>
+                              <Download className="h-3 w-3" /> download .eml
+                            </button>
+                          </>
                         ) : null}
                         <button className="inline-flex items-center gap-1 text-[9.5px] font-medium text-sd-sec-mid transition-colors hover:text-sd-sec-strong" onClick={() => setShowHelp((v) => !v)}>
                           <Info className="h-3 w-3" /> {showHelp ? 'hide' : 'how this view works'}
@@ -678,21 +1096,28 @@ export function MailView() {
                     {/* v25: SEG mailbox actions — the gateway state actually changes */}
                     <span className="mx-1 hidden h-4 w-px bg-sd-line-soft sm:block" />
                     {(() => {
-                      const quarantined = /quarantined by analyst/i.test(sel.deliveryStatus)
+                      const analystQuarantined = isAnalystQuarantined(sel.deliveryStatus)
+                      const anyQuarantined = isAnyQuarantined(sel.deliveryStatus)
+                      const gatewayHeld = anyQuarantined && !analystQuarantined
                       return (
                         <>
-                          <Button size="sm" variant="outline" className="h-7 border-sd-sevcrit-btn/50 px-2 text-[10px] font-bold text-sd-sevcrit-btn hover:bg-sd-sevcrit-btn/15 dark:text-sd-sevcrit-soft" disabled={dispoBusy || quarantined}
+                          <Button size="sm" variant="outline" className="h-7 border-sd-sevcrit-btn/50 px-2 text-[10px] font-bold text-sd-sevcrit-btn hover:bg-sd-sevcrit-btn/15 dark:text-sd-sevcrit-soft" disabled={dispoBusy || analystQuarantined}
                             onClick={() => void segAction(sel.alertId, 'quarantine')} title="Pull this message from every recipient mailbox (graded — wrong pulls cost trust/XP)">
                             <ShieldBan className="mr-1 h-3 w-3" /> Quarantine
                           </Button>
-                          <Button size="sm" variant="outline" className="h-7 border-sd-mint/50 px-2 text-[10px] font-bold text-sd-mint-text hover:bg-sd-mint/15 dark:text-sd-mint-text" disabled={dispoBusy || !quarantined}
-                            onClick={() => void segAction(sel.alertId, 'release')} title="Release held mail back to the mailbox (graded — releasing a live phish is expensive)">
+                          <Button size="sm" variant="outline" className="h-7 border-sd-mint/50 px-2 text-[10px] font-bold text-sd-mint-text hover:bg-sd-mint/15 dark:text-sd-mint-text" disabled={dispoBusy || !anyQuarantined}
+                            onClick={() => void segAction(sel.alertId, 'release')} title={gatewayHeld ? 'Release gateway-quarantined mail back to the mailbox (graded)' : 'Release held mail back to the mailbox (graded — releasing a live phish is expensive)'}>
                             <Undo2 className="mr-1 h-3 w-3" /> Release
                           </Button>
-                          <Button size="sm" variant="outline" className="h-7 border-sd-cobalt/50 px-2 text-[10px] font-bold text-sd-cobalt-dim hover:bg-sd-cobalt/15 dark:text-sd-cobalt-fixed-text" disabled={dispoBusy || !quarantined}
-                            onClick={() => void segAction(sel.alertId, 'purge')} title="Estate-wide purge of the quarantined message (graded)">
+                          <Button size="sm" variant="outline" className="h-7 border-sd-cobalt/50 px-2 text-[10px] font-bold text-sd-cobalt-dim hover:bg-sd-cobalt/15 dark:text-sd-cobalt-fixed-text" disabled={dispoBusy || !anyQuarantined}
+                            onClick={() => void segAction(sel.alertId, 'purge')} title={gatewayHeld ? 'Estate-wide purge of the gateway-quarantined message (graded)' : 'Estate-wide purge of the quarantined message (graded)'}>
                             <Trash2 className="mr-1 h-3 w-3" /> Purge
                           </Button>
+                          {gatewayHeld ? (
+                            <span className="rounded border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 px-1.5 py-0.5 font-mono text-[9px] text-sd-sevhigh-text">
+                              gateway-quarantined — Release/Purge available
+                            </span>
+                          ) : null}
                         </>
                       )
                     })()}
@@ -743,48 +1168,176 @@ export function MailView() {
                   </AiPanel>
                 ) : null}
 
-                {/* header authentication */}
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <h3 data-soc-guide="mail.spf-dkim-dmarc" className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Header authentication (RFC 7601)</h3>
-                    <button data-soc-guide="mail.headers" className="inline-flex items-center gap-1 text-[10px] font-semibold text-sd-cobalt-btn-deep hover:text-sd-cobalt-btn dark:text-sd-cobalt-text/80" onClick={() => setShowRaw((v) => !v)}>
-                      <Braces className="h-3 w-3" /> {showRaw ? 'hide' : 'show'} raw headers (RFC 5322)
-                    </button>
-                  </div>
-                  <div className="grid gap-1.5 sm:grid-cols-2">
-                    {/* v198: literal anchors for the two dynamic rows so the
-                        registry↔render contract stays statically checkable. */}
-                    <span data-soc-guide="mail.sender" className="hidden" aria-hidden="true" />
-                    <span data-soc-guide="mail.reply-to" className="hidden" aria-hidden="true" />
-                    {AUTH_ROWS(sel).map(([k, guide, v]) => (
-                      <div key={k} {...(guide ? { 'data-soc-guide': guide } : {})} className="rounded border border-sd-line bg-sd-base/50 px-2.5 py-1.5 dark:border-sd-line">
-                        <div className="font-mono text-[8px] uppercase tracking-wider text-sd-sec-mid">{k}</div>
-                        <div className={cn('truncate font-mono text-[11px]', /fail|none/i.test(v) && k !== 'Reply-To' ? 'text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'text-sd-sec-strong')} title={v}>{v}</div>
+                {/* header authentication + spoofing alignment + Received hop chain */}
+                {(() => {
+                  const effectiveRaw = selDetail?.rawSource ?? rawHeaders(sel)
+                  const isServerSource = Boolean(selDetail?.rawSource)
+                  const fromAddr = extractAddr(sel.from)
+                  const fromDom = extractEmailDomain(sel.from)
+                  const replyAddr = sel.replyTo ? extractAddr(sel.replyTo) : null
+                  const replyDom = replyAddr ? extractEmailDomain(replyAddr) : null
+                  const returnPathAddr = selDetail?.returnPath ? extractAddr(selDetail.returnPath) : parseReturnPath(effectiveRaw)
+                  const returnPathDom = returnPathAddr ? extractEmailDomain(returnPathAddr) : null
+                  const replyMismatch = Boolean(replyDom && replyDom !== fromDom)
+                  const returnPathMismatch = Boolean(returnPathDom && returnPathDom !== fromDom)
+                  const hops = parseReceivedHops(effectiveRaw)
+                  const spfPass = /^pass/i.test(sel.spf.trim())
+                  const dkimPass = /^pass/i.test(sel.dkim.trim())
+                  const dmarcPass = /^pass/i.test(sel.dmarc.trim())
+                  const signals: Array<{ good: boolean; text: string }> = []
+                  signals.push(spfPass
+                    ? { good: true, text: `SPF pass — the sending IP is authorized by ${fromDom} (or a forwarder added it).` }
+                    : { good: false, text: `SPF ${sel.spf.split(' ')[0]} — sending IP not authorized for ${fromDom}. Legitimate on forwarded mail; damning on direct delivery (${sel.deliveryStatus}).` })
+                  signals.push(dkimPass
+                    ? { good: true, text: 'DKIM pass — valid cryptographic signature; the message was not modified in transit.' }
+                    : { good: false, text: 'DKIM fail/missing — no verifiable signature. Normal for spoofed mail; legitimate bulk mail almost always signs.' })
+                  signals.push(dmarcPass
+                    ? { good: true, text: 'DMARC pass — SPF or DKIM aligned with the From domain. Authentication alone is still not a verdict — lookalike domains pass everything.' }
+                    : { good: false, text: `DMARC ${sel.dmarc.split(' ')[0]} — neither mechanism aligned with ${fromDom}. Policy: ${/p=reject/i.test(sel.dmarc) ? 'p=reject — the gateway should refuse delivery' : /p=quarantine/i.test(sel.dmarc) ? 'p=quarantine — spam folder, not inbox' : 'monitor-only — reaching the inbox is NOT a safety signal'}.` })
+                  if (replyMismatch) signals.push({ good: false, text: `Reply-To mismatch — replies go to ${replyDom}, not ${fromDom}. Classic reply-to swap for BEC payoff.` })
+                  else signals.push({ good: true, text: 'Reply-To aligned with From (or absent) — no reply-to hijack on this message.' })
+                  if (returnPathMismatch) signals.push({ good: false, text: `Return-Path mismatch — bounce envelope ${returnPathDom} differs from header From ${fromDom} (SPF checks Return-Path, not From).` })
+                  if (sel.recipients.length >= 3) signals.push({ good: false, text: `Blast radius — ${sel.recipients.length} recipients${sel.peers.length ? ` + ${sel.peers.length} campaign peers` : ''}: this is a spray, not correspondence.` })
+
+                  return (
+                    <div className="space-y-3">
+                      <div>
+                        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <h3 data-soc-guide="mail.spf-dkim-dmarc" className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Header authentication (RFC 7601)</h3>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {!isServerSource ? (
+                              <button
+                                disabled={msgBusy}
+                                className="inline-flex items-center gap-1 rounded border border-sd-line-soft px-1.5 py-0.5 font-mono text-[9px] text-sd-sec-mid transition-colors hover:border-sd-cobalt/50 hover:text-sd-cobalt-btn-deep disabled:opacity-40 dark:hover:text-sd-cobalt-text"
+                                onClick={() => void fetchMessage(sel.alertId, false)}
+                                title="Fetch the full server-rendered RFC 5322 + MIME source without leaving Analysis"
+                              >
+                                {msgBusy ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <RefreshCw className="h-2.5 w-2.5" />}
+                                load full MIME
+                              </button>
+                            ) : (
+                              <span className="rounded border border-sd-mint/40 bg-sd-mint/10 px-1.5 py-0.5 font-mono text-[8.5px] font-bold uppercase text-sd-mint-text">server MIME</span>
+                            )}
+                            <button className="inline-flex items-center gap-1 text-[10px] font-medium text-sd-sec-mid transition-colors hover:text-sd-cobalt-btn-deep dark:hover:text-sd-cobalt-text/80" onClick={() => copyText(effectiveRaw, 'analysis-raw')}>
+                              {copiedKey === 'analysis-raw' ? <Check className="h-3 w-3 text-sd-mint-text" /> : <Copy className="h-3 w-3" />} {copiedKey === 'analysis-raw' ? 'copied' : 'copy'}
+                            </button>
+                            <button className="inline-flex items-center gap-1 text-[10px] font-semibold text-sd-cobalt-btn-deep transition-colors hover:text-sd-cobalt-btn dark:text-sd-cobalt-text/80" onClick={() => downloadEmlFile(sel.alertId, effectiveRaw)}>
+                              <Download className="h-3 w-3" /> .eml
+                            </button>
+                            <button data-soc-guide="mail.headers" className="inline-flex items-center gap-1 text-[10px] font-semibold text-sd-cobalt-btn-deep hover:text-sd-cobalt-btn dark:text-sd-cobalt-text/80" onClick={() => setShowRaw((v) => !v)}>
+                              <Braces className="h-3 w-3" /> {showRaw ? 'hide' : 'show'} raw headers (RFC 5322)
+                            </button>
+                          </div>
+                        </div>
+                        <div className="grid gap-1.5 sm:grid-cols-2">
+                          {/* v198: literal anchors for the two dynamic rows so the
+                              registry↔render contract stays statically checkable. */}
+                          <span data-soc-guide="mail.sender" className="hidden" aria-hidden="true" />
+                          <span data-soc-guide="mail.reply-to" className="hidden" aria-hidden="true" />
+                          {AUTH_ROWS(sel).map(([k, guide, v]) => (
+                            <div key={k} {...(guide ? { 'data-soc-guide': guide } : {})} className="rounded border border-sd-line bg-sd-base/50 px-2.5 py-1.5 dark:border-sd-line">
+                              <div className="font-mono text-[8px] uppercase tracking-wider text-sd-sec-mid">{k}</div>
+                              <div className={cn('truncate font-mono text-[11px]', /fail|none/i.test(v) && k !== 'Reply-To' ? 'text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'text-sd-sec-strong')} title={v}>{v}</div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    ))}
-                  </div>
-                  {(() => {
-                    // v24: computed auth drill-down — per-message signals, not static prose
-                    const fromDom = domainOf(sel.from).toLowerCase()
-                    const replyDom = sel.replyTo ? domainOf(sel.replyTo).toLowerCase() : null
-                    const spfPass = /^pass/i.test(sel.spf.trim())
-                    const dkimPass = /^pass/i.test(sel.dkim.trim())
-                    const dmarcPass = /^pass/i.test(sel.dmarc.trim())
-                    const signals: Array<{ good: boolean; text: string }> = []
-                    signals.push(spfPass
-                      ? { good: true, text: `SPF pass — the sending IP is authorized by ${fromDom} (or a forwarder added it).` }
-                      : { good: false, text: `SPF ${sel.spf.split(' ')[0]} — sending IP not authorized for ${fromDom}. Legitimate on forwarded mail; damning on direct delivery (${sel.deliveryStatus}).` })
-                    signals.push(dkimPass
-                      ? { good: true, text: 'DKIM pass — valid cryptographic signature; the message was not modified in transit.' }
-                      : { good: false, text: 'DKIM fail/missing — no verifiable signature. Normal for spoofed mail; legitimate bulk mail almost always signs.' })
-                    signals.push(dmarcPass
-                      ? { good: true, text: 'DMARC pass — SPF or DKIM aligned with the From domain. Authentication alone is still not a verdict — lookalike domains pass everything.' }
-                      : { good: false, text: `DMARC ${sel.dmarc.split(' ')[0]} — neither mechanism aligned with ${fromDom}. Policy: ${/p=reject/i.test(sel.dmarc) ? 'p=reject — the gateway should refuse delivery' : /p=quarantine/i.test(sel.dmarc) ? 'p=quarantine — spam folder, not inbox' : 'monitor-only — reaching the inbox is NOT a safety signal'}.` })
-                    if (replyDom && replyDom !== fromDom) signals.push({ good: false, text: `Reply-To mismatch — replies go to ${replyDom}, not ${fromDom}. Classic reply-to swap for BEC payoff.` })
-                    else signals.push({ good: true, text: 'Reply-To aligned with From (or absent) — no reply-to hijack on this message.' })
-                    if (sel.recipients.length >= 3) signals.push({ good: false, text: `Blast radius — ${sel.recipients.length} recipients${sel.peers.length ? ` + ${sel.peers.length} campaign peers` : ''}: this is a spray, not correspondence.` })
-                    return (
-                      <div className="mt-2 rounded border border-sd-cobalt/25 bg-sd-cobalt/[0.04] p-2.5">
+
+                      {/* Spoofing Alignment Diff (From vs Reply-To vs Return-Path) */}
+                      <div className="rounded-lg border border-sd-line bg-sd-base/40 p-3">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <span className="flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-wider text-sd-sec-mid">
+                            {replyMismatch || returnPathMismatch ? (
+                              <AlertTriangle className="h-3.5 w-3.5 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft" />
+                            ) : (
+                              <ShieldCheck className="h-3.5 w-3.5 text-sd-mint-text" />
+                            )}
+                            Spoofing alignment — From vs Reply-To vs Return-Path
+                          </span>
+                          <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[8.5px] font-bold uppercase',
+                            replyMismatch || returnPathMismatch
+                              ? 'border-sd-sevcrit-btn/50 bg-sd-sevcrit-btn/10 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft'
+                              : 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text')}>
+                            {replyMismatch || returnPathMismatch ? 'domain mismatch' : 'aligned'}
+                          </span>
+                        </div>
+                        <div className="grid gap-1.5 sm:grid-cols-3">
+                          {[
+                            { label: 'Header From', addr: fromAddr, dom: fromDom, status: 'anchor' as const },
+                            { label: 'Reply-To', addr: replyAddr ?? '— (none set)', dom: replyDom, status: !replyDom ? ('absent' as const) : replyMismatch ? ('mismatch' as const) : ('match' as const) },
+                            { label: 'Return-Path (Envelope)', addr: returnPathAddr ?? '— (not parsed)', dom: returnPathDom, status: !returnPathDom ? ('absent' as const) : returnPathMismatch ? ('mismatch' as const) : ('match' as const) },
+                          ].map((row) => (
+                            <div key={row.label} className={cn('rounded border px-2.5 py-2',
+                              row.status === 'mismatch' ? 'border-sd-sevcrit-btn/50 bg-sd-sevcrit-btn/10' : 'border-sd-line-soft bg-sd-surface/60')}>
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-mono text-[8px] uppercase tracking-wider text-sd-sec-mid">{row.label}</span>
+                                <span className={cn('font-mono text-[8px] font-bold uppercase',
+                                  row.status === 'mismatch' ? 'text-sd-sevcrit-btn dark:text-sd-sevcrit-soft'
+                                    : row.status === 'match' ? 'text-sd-mint-text'
+                                      : 'text-sd-sec-dim')}>
+                                  {row.status === 'anchor' ? 'baseline' : row.status === 'match' ? 'aligned' : row.status === 'mismatch' ? 'mismatch' : 'none'}
+                                </span>
+                              </div>
+                              <div className="mt-1 truncate font-mono text-[10px] text-sd-ink-2" title={row.addr}>{row.addr}</div>
+                              {row.dom ? <div className="mt-0.5 font-mono text-[9px] text-sd-sec-mid">@{row.dom}</div> : null}
+                            </div>
+                          ))}
+                        </div>
+                        {!isServerSource ? (
+                          <p className="mt-1.5 text-[9px] text-sd-sec-dim">Using synthesized header preview until full server MIME is loaded — click <span className="font-semibold">load full MIME</span> to verify the envelope Return-Path.</p>
+                        ) : null}
+                      </div>
+
+                      {/* Received-Hop Chain Visualizer */}
+                      {hops.length > 0 ? (
+                        <div className="rounded-lg border border-sd-line bg-sd-base/40 p-3">
+                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-wider text-sd-sec-mid">
+                              <Workflow className="h-3.5 w-3.5 text-sd-cobalt-btn-deep dark:text-sd-cobalt-text" />
+                              Received-hop chain ({hops.length} {hops.length === 1 ? 'hop' : 'hops'} · origin → mailbox)
+                            </span>
+                            <span className="font-mono text-[8.5px] text-sd-sec-dim">{isServerSource ? 'parsed from server rawSource' : 'parsed from preview headers'}</span>
+                          </div>
+                          <div className="space-y-1.5">
+                            {hops.map((h) => (
+                              <div key={h.index} className="relative flex items-start gap-2.5 rounded border border-sd-line-soft bg-sd-surface/60 px-2.5 py-1.5">
+                                <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-sd-cobalt/40 bg-sd-cobalt/10 font-mono text-[9px] font-bold text-sd-cobalt-btn-deep dark:text-sd-cobalt-text">
+                                  {h.index}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                                    <span className="font-semibold text-sd-ink-2">{h.fromHost}</span>
+                                    {h.fromIp ? (
+                                      <button
+                                        onClick={() => pivotIntel(h.fromIp!)}
+                                        className="rounded border border-sd-cobalt/35 bg-sd-cobalt/10 px-1 py-0 text-[9px] text-sd-cobalt-btn-deep transition-colors hover:bg-sd-cobalt/20 dark:text-sd-cobalt-text"
+                                        title="Pivot sender IP in Threat Intel"
+                                      >
+                                        [{h.fromIp}]
+                                      </button>
+                                    ) : null}
+                                    <ArrowRight className="h-3 w-3 shrink-0 text-sd-sec-dim" />
+                                    <span className="text-sd-sec-strong">{h.byHost}</span>
+                                    {h.protocol ? <span className="rounded bg-sd-line/60 px-1 py-0 text-[8.5px] text-sd-sec-mid">{h.protocol}</span> : null}
+                                    {h.delaySec !== null ? (
+                                      <span className={cn('ml-auto rounded px-1 py-0 text-[8.5px] font-bold',
+                                        h.delaySec > 300 || h.delaySec < 0 ? 'bg-sd-sevhigh-btn/15 text-sd-sevhigh-text' : 'bg-sd-line/50 text-sd-sec-mid')}>
+                                        {h.delaySec >= 0 ? `+${h.delaySec}s` : `${h.delaySec}s skew`}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-x-3 font-mono text-[9px] text-sd-sec-dim">
+                                    {h.timestamp ? <span>{h.timestamp}</span> : null}
+                                    {h.queueId ? <span>id {h.queueId}</span> : null}
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div className="rounded border border-sd-cobalt/25 bg-sd-cobalt/[0.04] p-2.5">
                         <div className="mb-1 flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-sd-cobalt-btn-deep dark:text-sd-cobalt-text"><AlignLeft className="h-3 w-3" /> auth analysis — this message</div>
                         <ul className="space-y-1">
                           {signals.map((s, i) => (
@@ -795,15 +1348,23 @@ export function MailView() {
                           ))}
                         </ul>
                       </div>
-                    )
-                  })()}
-                  <p className="mt-1.5 text-[9.5px] leading-relaxed text-sd-sec-dim">
-                    SPF fails when the sending IP is not authorized for the From domain; DKIM missing means no cryptographic signature to verify; DMARC is the policy that ties both — fail + p=quarantine/reject is the gateway&apos;s strongest signal, yet none of it is proof: lookalike domains pass everything, and forwarded mail fails SPF legitimately. Align the verdict with the payload and URL evidence below.
-                  </p>
-                  {showRaw ? (
-                    <pre className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap rounded border border-sd-line bg-sd-base/70 p-3 font-mono text-[9.5px] leading-relaxed text-sd-sec dark:border-sd-line">{rawHeaders(sel)}</pre>
-                  ) : null}
-                </div>
+                      <p className="text-[9.5px] leading-relaxed text-sd-sec-dim">
+                        SPF fails when the sending IP is not authorized for the From domain; DKIM missing means no cryptographic signature to verify; DMARC is the policy that ties both — fail + p=quarantine/reject is the gateway&apos;s strongest signal, yet none of it is proof: lookalike domains pass everything, and forwarded mail fails SPF legitimately. Align the verdict with the payload and URL evidence below.
+                      </p>
+                      {showRaw ? (
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between font-mono text-[9px] text-sd-sec-dim">
+                            <span>{isServerSource ? 'Showing full server RFC 5322 + MIME source' : 'Showing synthetic header preview (load full MIME for server source)'}</span>
+                            <button className="inline-flex items-center gap-1 text-sd-cobalt-btn-deep hover:underline dark:text-sd-cobalt-text" onClick={() => downloadEmlFile(sel.alertId, effectiveRaw)}>
+                              <Download className="h-2.5 w-2.5" /> download .eml
+                            </button>
+                          </div>
+                          <pre className="max-h-60 overflow-auto whitespace-pre-wrap rounded border border-sd-line bg-sd-base/70 p-3 font-mono text-[9.5px] leading-relaxed text-sd-sec dark:border-sd-line">{effectiveRaw}</pre>
+                        </div>
+                      ) : null}
+                    </div>
+                  )
+                })()}
 
                 {/* attachments — detonation */}
                 {sel.attachments.length > 0 && (
@@ -834,15 +1395,9 @@ export function MailView() {
                         open full sandbox case →
                       </button>
                     </div>
-                    <div className="space-y-1 rounded border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/5 p-2.5">
+                    <div className="space-y-1.5 rounded border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/5 p-2.5">
                       <div className="font-mono text-[9px] text-sd-sec-mid">{sel.detonation.deviceId} ({sel.detonation.os}) · verdict {sel.detonation.sandboxVerdict ?? 'pending'}</div>
-                      {sel.detonation.processTree.map((p) => (
-                        <div key={p.pid} className="flex items-baseline gap-2 font-mono text-[10px] leading-relaxed">
-                          <span className="w-10 shrink-0 text-sd-sec-mid">#{p.pid}</span>
-                          <span className={cn('shrink-0 font-bold', p.verdict && isBadVerdict(p.verdict) ? 'text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'text-sd-cobalt-btn-deep dark:text-sd-cobalt-pale/80')}>{p.name ?? '?'}</span>
-                          {p.cmd ? <span className="truncate text-sd-sec-mid" title={p.cmd}>{p.cmd}</span> : null}
-                        </div>
-                      ))}
+                      <ProcessTreeView procs={sel.detonation.processTree} />
                     </div>
                   </div>
                 ) : null}
@@ -978,82 +1533,405 @@ export function MailView() {
                   {dispoMsg ? <p className="mt-1 text-[10px] font-semibold text-sd-cobalt-btn-deep dark:text-sd-cobalt-text">{dispoMsg}</p> : null}
                 </div>
 
-                {/* process tree */}
+                {/* process tree — indented parent → child hierarchy */}
                 <div>
-                  <h3 data-soc-guide="malware.process-tree" className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><Cpu className="h-3 w-3" /> Process tree (detonation timeline)</h3>
-                  <div className="space-y-1 rounded border border-sd-line bg-sd-base/50 p-2.5 dark:border-sd-line">
-                    {selCase.processTree.map((p) => (
-                      <div key={p.pid} className="flex items-baseline gap-2 font-mono text-[10px] leading-relaxed">
-                        <span className="w-10 shrink-0 text-sd-sec-mid">#{p.pid}</span>
-                        <span className={cn('shrink-0 font-bold', p.verdict && isBadVerdict(p.verdict) ? 'text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'text-sd-cobalt-btn-deep dark:text-sd-cobalt-pale/80')}>{p.name ?? '?'}</span>
-                        {p.cmd ? <span className="truncate text-sd-sec-mid" title={p.cmd}>{p.cmd}</span> : null}
-                        {p.verdict && isBadVerdict(p.verdict) ? <span className="ml-auto shrink-0 rounded border border-sd-sevcrit-btn/40 px-1 font-bold uppercase text-sd-sevcrit-btn dark:text-sd-sevcrit-soft">{p.verdict}</span> : null}
-                      </div>
-                    ))}
+                  <h3 data-soc-guide="malware.process-tree" className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><Cpu className="h-3 w-3" /> Process tree (parent → child hierarchy)</h3>
+                  <div className="rounded border border-sd-line bg-sd-base/50 p-2.5 dark:border-sd-line">
+                    <ProcessTreeView procs={selCase.processTree} showVerdictPill />
                   </div>
                 </div>
 
-                {/* C2 / network indicators */}
+                {/* C2 / network indicators — clickable pivots + copy/defang */}
                 {selCase.c2.length > 0 && (
                   <div>
                     <h3 data-soc-guide="malware.network" className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><Globe className="h-3 w-3" /> Network indicators (sandbox traffic)</h3>
                     <div className="space-y-1">
-                      {selCase.c2.map((c, i) => <div key={i} className="rounded border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/5 px-2 py-1 font-mono text-[9.5px] text-sd-sevcrit-btn dark:text-sd-sevcrit-soft/90">{c}</div>)}
+                      {selCase.c2.map((c, i) => {
+                        const pivotVal = extractPivotFromC2(c)
+                        const copyId = `c2-${i}`
+                        const defangId = `c2-df-${i}`
+                        return (
+                          <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/5 px-2.5 py-1.5">
+                            <button
+                              onClick={() => pivotIntel(pivotVal)}
+                              className="min-w-0 flex-1 truncate text-left font-mono text-[9.5px] text-sd-sevcrit-btn hover:underline dark:text-sd-sevcrit-soft/90"
+                              title={`Pivot ${pivotVal} in Threat Intel`}
+                            >
+                              {c}
+                            </button>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                onClick={() => pivotIntel(pivotVal)}
+                                className="rounded border border-sd-cobalt/35 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[8.5px] font-bold uppercase text-sd-cobalt-btn-deep hover:bg-sd-cobalt/20 dark:text-sd-cobalt-text"
+                                title={`Open ${pivotVal} in Threat Intel`}
+                              >
+                                intel
+                              </button>
+                              <button
+                                onClick={() => copyText(c, copyId)}
+                                className="inline-flex items-center gap-0.5 rounded border border-sd-line-soft bg-sd-surface/70 px-1.5 py-0.5 font-mono text-[8.5px] text-sd-sec-mid hover:text-sd-ink-2"
+                                title="Copy raw indicator"
+                              >
+                                {copiedKey === copyId ? <Check className="h-2.5 w-2.5 text-sd-mint-text" /> : <Copy className="h-2.5 w-2.5" />}
+                                copy
+                              </button>
+                              <button
+                                onClick={() => copyText(defangIndicator(pivotVal), defangId)}
+                                className="inline-flex items-center gap-0.5 rounded border border-sd-line-soft bg-sd-surface/70 px-1.5 py-0.5 font-mono text-[8.5px] text-sd-sec-mid hover:text-sd-ink-2"
+                                title={`Copy defanged: ${defangIndicator(pivotVal)}`}
+                              >
+                                {copiedKey === defangId ? <Check className="h-2.5 w-2.5 text-sd-mint-text" /> : <EyeOff className="h-2.5 w-2.5" />}
+                                defang
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      })}
                     </div>
                   </div>
                 )}
 
-                {/* dropped files */}
+                {/* dropped files — clickable sha256 pivot + copy */}
                 {selCase.files.length > 0 && (
                   <div>
                     <h3 data-soc-guide="malware.file-metadata" className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Dropped files & actions</h3>
                     <div className="space-y-1">
-                      {selCase.files.map((f, i) => (
-                        <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded border border-sd-line bg-sd-base/50 px-2.5 py-1.5 dark:border-sd-line">
-                          <span className="truncate font-mono text-[10px] text-sd-sec-strong">{f.path}</span>
-                          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                            <span className="break-all font-mono text-[9px] text-sd-sec-mid">{f.sha256}</span>
-                            {f.verdict ? <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase', isBadVerdict(f.verdict) ? 'border-sd-sevcrit-btn/40 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'border-sd-line-soft text-sd-sec-mid')}>{f.verdict}</span> : null}
-                            <span className="rounded bg-sd-line px-1.5 py-0.5 font-mono text-[8px] text-sd-sec">{f.action}</span>
-                          </span>
-                        </div>
-                      ))}
+                      {selCase.files.map((f, i) => {
+                        const copyId = `file-sha-${i}`
+                        return (
+                          <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded border border-sd-line bg-sd-base/50 px-2.5 py-1.5 dark:border-sd-line">
+                            <span className="truncate font-mono text-[10px] text-sd-sec-strong" title={f.path}>{f.path}</span>
+                            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                              {f.sha256 ? (
+                                <>
+                                  <button
+                                    onClick={() => pivotIntel(f.sha256)}
+                                    className="break-all text-left font-mono text-[9px] text-sd-cobalt-dim hover:underline dark:text-sd-cobalt-text/85"
+                                    title="Pivot file SHA-256 in Threat Intel"
+                                  >
+                                    {f.sha256}
+                                  </button>
+                                  <button
+                                    onClick={() => copyText(f.sha256, copyId)}
+                                    className="inline-flex items-center gap-0.5 rounded border border-sd-line-soft bg-sd-surface/70 px-1 py-0.5 font-mono text-[8px] text-sd-sec-mid hover:text-sd-ink-2"
+                                    title="Copy SHA-256"
+                                  >
+                                    {copiedKey === copyId ? <Check className="h-2.5 w-2.5 text-sd-mint-text" /> : <Copy className="h-2.5 w-2.5" />}
+                                  </button>
+                                </>
+                              ) : null}
+                              {f.verdict ? <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase', isBadVerdict(f.verdict) ? 'border-sd-sevcrit-btn/40 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'border-sd-line-soft text-sd-sec-mid')}>{f.verdict}</span> : null}
+                              <span className="rounded bg-sd-line px-1.5 py-0.5 font-mono text-[8px] text-sd-sec">{f.action}</span>
+                            </span>
+                          </div>
+                        )
+                      })}
                     </div>
                   </div>
                 )}
 
-                {/* persistence + IOCs */}
+                {/* persistence + registry verdicts */}
                 {(selCase.persistence.length > 0 || selCase.registry.length > 0) && (
                   <div>
                     <h3 data-soc-guide="malware.registry" className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Persistence established</h3>
                     <ul className="space-y-1 text-[11px] text-sd-sec-strong">
                       {selCase.persistence.map((p, i) => <li key={i} className="rounded border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/5 px-2 py-1">⚓ {p}</li>)}
-                      {selCase.registry.map((r, i) => <li key={i} className="rounded border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/5 px-2 py-1 font-mono text-[10px]">⚓ {r.key} = {r.value}</li>)}
+                      {selCase.registry.map((r, i) => (
+                        <li key={i} className="flex flex-wrap items-center justify-between gap-2 rounded border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/5 px-2 py-1 font-mono text-[10px]">
+                          <span className="min-w-0 break-all">⚓ {r.key} = {r.value}</span>
+                          {r.verdict ? (
+                            <span className={cn('shrink-0 rounded border px-1.5 py-0.5 text-[8px] font-bold uppercase',
+                              isBadVerdict(r.verdict)
+                                ? 'border-sd-sevcrit-btn/45 bg-sd-sevcrit-btn/10 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft'
+                                : 'border-sd-line-soft bg-sd-surface/60 text-sd-sec-mid')}>
+                              {r.verdict}
+                            </span>
+                          ) : null}
+                        </li>
+                      ))}
                     </ul>
                   </div>
                 )}
+
+                {/* Extracted IOCs — pivot + copy/defang */}
                 <div>
-                  <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Extracted IOCs — click to pivot in Threat Intel</h3>
+                  <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Extracted IOCs — pivot in Threat Intel, copy, or defang</h3>
                   <div className="space-y-1.5">
                     {selCase.iocs.hashes.map((h) => (
-                      <button key={h} className="block w-full truncate rounded border border-sd-line bg-sd-base/50 px-2 py-1 text-left font-mono text-[9.5px] text-sd-cobalt-dim transition-colors hover:border-sd-cobalt/50 dark:border-sd-line dark:text-sd-cobalt-text/80" onClick={() => pivotIntel(h)}>
-                        sha256 · {h}
-                      </button>
+                      <div key={h} className="flex items-center justify-between gap-2 rounded border border-sd-line bg-sd-base/50 px-2 py-1 dark:border-sd-line">
+                        <button className="min-w-0 flex-1 truncate text-left font-mono text-[9.5px] text-sd-cobalt-dim hover:underline dark:text-sd-cobalt-text/80" onClick={() => pivotIntel(h)}>
+                          sha256 · {h}
+                        </button>
+                        <button className="inline-flex shrink-0 items-center gap-0.5 rounded border border-sd-line-soft px-1.5 py-0.5 font-mono text-[8px] text-sd-sec-mid hover:text-sd-ink-2" onClick={() => copyText(h, `ioc-h-${h}`)}>
+                          {copiedKey === `ioc-h-${h}` ? <Check className="h-2.5 w-2.5 text-sd-mint-text" /> : <Copy className="h-2.5 w-2.5" />} copy
+                        </button>
+                      </div>
                     ))}
                     {selCase.iocs.domains.map((d) => (
-                      <button key={d} className="block w-full rounded border border-sd-line bg-sd-base/50 px-2 py-1 text-left font-mono text-[9.5px] text-sd-cobalt-btn-deep transition-colors hover:border-sd-cobalt/50 dark:border-sd-line dark:text-sd-cobalt-pale/80" onClick={() => pivotIntel(d)}>
-                        domain · {d}
-                      </button>
+                      <div key={d} className="flex items-center justify-between gap-2 rounded border border-sd-line bg-sd-base/50 px-2 py-1 dark:border-sd-line">
+                        <button className="min-w-0 flex-1 truncate text-left font-mono text-[9.5px] text-sd-cobalt-btn-deep hover:underline dark:text-sd-cobalt-pale/80" onClick={() => pivotIntel(d)}>
+                          domain · {d}
+                        </button>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button className="inline-flex items-center gap-0.5 rounded border border-sd-line-soft px-1.5 py-0.5 font-mono text-[8px] text-sd-sec-mid hover:text-sd-ink-2" onClick={() => copyText(d, `ioc-d-${d}`)}>
+                            {copiedKey === `ioc-d-${d}` ? <Check className="h-2.5 w-2.5 text-sd-mint-text" /> : <Copy className="h-2.5 w-2.5" />} copy
+                          </button>
+                          <button className="inline-flex items-center gap-0.5 rounded border border-sd-line-soft px-1.5 py-0.5 font-mono text-[8px] text-sd-sec-mid hover:text-sd-ink-2" onClick={() => copyText(defangIndicator(d), `ioc-dd-${d}`)}>
+                            {copiedKey === `ioc-dd-${d}` ? <Check className="h-2.5 w-2.5 text-sd-mint-text" /> : <EyeOff className="h-2.5 w-2.5" />} defang
+                          </button>
+                        </div>
+                      </div>
                     ))}
                     {selCase.iocs.ips.map((ip) => (
-                      <button key={ip} className="block w-full rounded border border-sd-line bg-sd-base/50 px-2 py-1 text-left font-mono text-[9.5px] text-sd-sevhigh-text transition-colors hover:border-sd-sevhigh-btn/50 dark:border-sd-line dark:text-sd-sevhigh-text/80" onClick={() => pivotIntel(ip)}>
-                        ip · {ip}
-                      </button>
+                      <div key={ip} className="flex items-center justify-between gap-2 rounded border border-sd-line bg-sd-base/50 px-2 py-1 dark:border-sd-line">
+                        <button className="min-w-0 flex-1 truncate text-left font-mono text-[9.5px] text-sd-sevhigh-text hover:underline dark:text-sd-sevhigh-text/80" onClick={() => pivotIntel(ip)}>
+                          ip · {ip}
+                        </button>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button className="inline-flex items-center gap-0.5 rounded border border-sd-line-soft px-1.5 py-0.5 font-mono text-[8px] text-sd-sec-mid hover:text-sd-ink-2" onClick={() => copyText(ip, `ioc-ip-${ip}`)}>
+                            {copiedKey === `ioc-ip-${ip}` ? <Check className="h-2.5 w-2.5 text-sd-mint-text" /> : <Copy className="h-2.5 w-2.5" />} copy
+                          </button>
+                          <button className="inline-flex items-center gap-0.5 rounded border border-sd-line-soft px-1.5 py-0.5 font-mono text-[8px] text-sd-sec-mid hover:text-sd-ink-2" onClick={() => copyText(defangIndicator(ip), `ioc-ipd-${ip}`)}>
+                            {copiedKey === `ioc-ipd-${ip}` ? <Check className="h-2.5 w-2.5 text-sd-mint-text" /> : <EyeOff className="h-2.5 w-2.5" />} defang
+                          </button>
+                        </div>
+                      </div>
                     ))}
                     {selCase.iocs.hashes.length + selCase.iocs.domains.length + selCase.iocs.ips.length === 0 ? (
                       <p className="text-[11px] italic text-sd-sec-mid">No well-formed IOCs extracted from this case — check the process tree and network evidence manually.</p>
                     ) : null}
                   </div>
+                </div>
+
+                {/* Static Triage: Deobfuscator & YARA-lite Pattern Tester */}
+                <div className="rounded-lg border border-sd-line bg-sd-base/40">
+                  <button
+                    onClick={() => setShowBenchTools((v) => !v)}
+                    className="flex w-full items-center justify-between px-3 py-2 text-left"
+                  >
+                    <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">
+                      <FlaskConical className="h-3.5 w-3.5 text-sd-cobalt-btn-deep dark:text-sd-cobalt-text" />
+                      Static Triage — Deobfuscator & YARA-lite Pattern Tester
+                    </span>
+                    {showBenchTools ? <ChevronDown className="h-3.5 w-3.5 text-sd-sec-dim" /> : <ChevronRight className="h-3.5 w-3.5 text-sd-sec-dim" />}
+                  </button>
+                  {showBenchTools ? (
+                    <div className="space-y-3 border-t border-sd-line-soft p-3">
+                      <div className="flex flex-wrap items-center gap-1">
+                        {([['deob', 'Deobfuscator', Code2], ['yara', 'YARA-lite Tester', Search]] as const).map(([id, label, Icon]) => (
+                          <button
+                            key={id}
+                            onClick={() => setBenchTool(id)}
+                            className={cn('inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors',
+                              benchTool === id
+                                ? 'border-sd-cobalt bg-sd-cobalt/15 text-sd-cobalt-btn-deep dark:text-sd-cobalt-pale'
+                                : 'border-sd-line-soft text-sd-sec-mid hover:text-sd-ink-2')}
+                          >
+                            <Icon className="h-3 w-3" /> {label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {benchTool === 'deob' ? (
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap gap-1">
+                            {([
+                              ['b64-utf16le', 'Base64 → UTF-16LE (-enc)'],
+                              ['b64-utf8', 'Base64 → UTF-8'],
+                              ['hex', 'Hex → ASCII'],
+                              ['url', 'URL Decode'],
+                              ['defang', 'Defang IOC'],
+                              ['refang', 'Refang IOC'],
+                            ] as const).map(([m, label]) => (
+                              <button
+                                key={m}
+                                onClick={() => setDeobMode(m)}
+                                className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] transition-colors',
+                                  deobMode === m
+                                    ? 'border-sd-cobalt/60 bg-sd-cobalt/15 font-bold text-sd-cobalt-btn-deep dark:text-sd-cobalt-text'
+                                    : 'border-sd-line-soft bg-sd-surface/60 text-sd-sec-mid hover:text-sd-ink-2')}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                          {(() => {
+                            const candidates: Array<{ label: string; value: string; mode: 'b64-utf16le' | 'b64-utf8' | 'hex' | 'url' | 'defang' | 'refang' }> = []
+                            for (const p of selCase.processTree) {
+                              if (!p.cmd) continue
+                              const encMatch = /-(?:e|en|enc|encodedcommand)\s+([A-Za-z0-9+/=]{12,})/i.exec(p.cmd)
+                              if (encMatch) candidates.push({ label: `proc #${p.pid} -enc`, value: encMatch[1], mode: 'b64-utf16le' })
+                              const b64Call = /FromBase64String\(\s*['"]([A-Za-z0-9+/=]{12,})['"]\s*\)/i.exec(p.cmd)
+                              if (b64Call) candidates.push({ label: `proc #${p.pid} FromBase64`, value: b64Call[1], mode: 'b64-utf8' })
+                            }
+                            if (selCase.c2[0]) candidates.push({ label: 'first C2 (defang)', value: selCase.c2[0], mode: 'defang' })
+                            if (!candidates.length) return null
+                            return (
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span className="font-mono text-[8.5px] uppercase text-sd-sec-dim">Load from case:</span>
+                                {candidates.slice(0, 4).map((cand, idx) => (
+                                  <button
+                                    key={idx}
+                                    onClick={() => { setDeobInput(cand.value); setDeobMode(cand.mode) }}
+                                    className="rounded border border-sd-cobalt/35 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[8.5px] text-sd-cobalt-btn-deep hover:bg-sd-cobalt/20 dark:text-sd-cobalt-text"
+                                  >
+                                    {cand.label}
+                                  </button>
+                                ))}
+                              </div>
+                            )
+                          })()}
+                          <textarea
+                            value={deobInput}
+                            onChange={(e) => setDeobInput(e.target.value)}
+                            placeholder="Paste Base64 (e.g. PowerShell -enc payload), hex bytes, URL-encoded string, or IOC to defang/refang…"
+                            className="h-20 w-full rounded border border-sd-line-soft bg-sd-surface p-2 font-mono text-[10px] text-sd-ink-2 placeholder:text-sd-sec-dim focus:border-sd-cobalt/60 focus:outline-none"
+                          />
+                          {deobResult.error ? (
+                            <p className="rounded border border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 px-2 py-1 font-mono text-[9.5px] text-sd-sevcrit-btn dark:text-sd-sevcrit-soft">{deobResult.error}</p>
+                          ) : deobResult.output ? (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between font-mono text-[9px] text-sd-sec-dim">
+                                <span>Decoded output ({deobResult.output.length} chars)</span>
+                                <button
+                                  onClick={() => copyText(deobResult.output, 'deob-out')}
+                                  className="inline-flex items-center gap-0.5 text-sd-cobalt-btn-deep hover:underline dark:text-sd-cobalt-text"
+                                >
+                                  {copiedKey === 'deob-out' ? <Check className="h-2.5 w-2.5 text-sd-mint-text" /> : <Copy className="h-2.5 w-2.5" />}
+                                  {copiedKey === 'deob-out' ? 'copied' : 'copy output'}
+                                </button>
+                              </div>
+                              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded border border-sd-line bg-sd-surface p-2 font-mono text-[9.5px] text-sd-ink-2">{deobResult.output}</pre>
+                              {decodedIocs.length > 0 ? (
+                                <div className="flex flex-wrap items-center gap-1">
+                                  <span className="font-mono text-[8.5px] uppercase text-sd-sec-dim">Extracted IOCs:</span>
+                                  {decodedIocs.map((ioc) => (
+                                    <button
+                                      key={ioc.value}
+                                      onClick={() => pivotIntel(ioc.value)}
+                                      className="rounded border border-sd-cobalt/35 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[8.5px] text-sd-cobalt-btn-deep hover:bg-sd-cobalt/20 dark:text-sd-cobalt-text"
+                                      title={`Pivot ${ioc.kind}: ${ioc.value} in Threat Intel`}
+                                    >
+                                      {ioc.kind}: {ioc.value.slice(0, 32)}{ioc.value.length > 32 ? '…' : ''}
+                                    </button>
+                                  ))}
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-mono text-[9px] text-sd-sec-dim">One literal substring or <span className="text-sd-sec">/regex/flags</span> per line — scans {caseCorpus.length} case artifact{caseCorpus.length === 1 ? '' : 's'}</span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => setYaraMatchAll((v) => !v)}
+                                className={cn('rounded border px-1.5 py-0.5 font-mono text-[8.5px] font-bold uppercase',
+                                  yaraMatchAll ? 'border-sd-cobalt/60 bg-sd-cobalt/15 text-sd-cobalt-btn-deep dark:text-sd-cobalt-text' : 'border-sd-line-soft text-sd-sec-mid')}
+                              >
+                                {yaraMatchAll ? 'all (AND)' : 'any (OR)'}
+                              </button>
+                              <button
+                                onClick={() => setYaraCaseInsensitive((v) => !v)}
+                                className={cn('rounded border px-1.5 py-0.5 font-mono text-[8.5px] font-bold uppercase',
+                                  yaraCaseInsensitive ? 'border-sd-cobalt/60 bg-sd-cobalt/15 text-sd-cobalt-btn-deep dark:text-sd-cobalt-text' : 'border-sd-line-soft text-sd-sec-mid')}
+                              >
+                                nocase {yaraCaseInsensitive ? 'on' : 'off'}
+                              </button>
+                            </div>
+                          </div>
+                          <textarea
+                            value={yaraPatterns}
+                            onChange={(e) => setYaraPatterns(e.target.value)}
+                            placeholder={'powershell\n/https?:\\/\\//i\nVirtualAlloc'}
+                            className="h-20 w-full rounded border border-sd-line-soft bg-sd-surface p-2 font-mono text-[10px] text-sd-ink-2 placeholder:text-sd-sec-dim focus:border-sd-cobalt/60 focus:outline-none"
+                          />
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className={cn('rounded border px-2 py-0.5 font-mono text-[9px] font-bold uppercase',
+                              yaraResults.matched
+                                ? 'border-sd-sevcrit-btn/50 bg-sd-sevcrit-btn/10 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft'
+                                : 'border-sd-line-soft bg-sd-surface text-sd-sec-mid')}>
+                              {yaraResults.matched ? 'rule match' : 'no match'}
+                            </span>
+                            <button
+                              onClick={() => {
+                                const ruleName = `btd_${selCase.alertId.replace(/[^a-zA-Z0-9]/g, '_')}`
+                                const strings = yaraResults.items
+                                  .filter((it) => !it.error)
+                                  .map((it, idx) => `    $s${idx + 1} = ${it.pattern.startsWith('/') ? it.pattern : `"${it.pattern.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`}${!it.pattern.startsWith('/') && yaraCaseInsensitive ? ' nocase' : ''}`)
+                                  .join('\n')
+                                const stub = `rule ${ruleName} {\n  meta:\n    case_id = "${selCase.alertId}"\n    description = "${selCase.title.replace(/"/g, '\\"')}"\n  strings:\n${strings || '    $s1 = "replace_me" nocase'}\n  condition:\n    ${yaraMatchAll ? 'all of them' : 'any of them'}\n}`
+                                copyText(stub, 'yara-stub')
+                              }}
+                              className="inline-flex items-center gap-1 rounded border border-sd-cobalt/35 bg-sd-cobalt/10 px-2 py-0.5 font-mono text-[9px] font-bold text-sd-cobalt-btn-deep hover:bg-sd-cobalt/20 dark:text-sd-cobalt-text"
+                            >
+                              {copiedKey === 'yara-stub' ? <Check className="h-2.5 w-2.5 text-sd-mint-text" /> : <Copy className="h-2.5 w-2.5" />}
+                              {copiedKey === 'yara-stub' ? 'copied YARA rule' : 'copy starter YARA'}
+                            </button>
+                          </div>
+                          <div className="space-y-1">
+                            {yaraResults.items.map((it, idx) => (
+                              <div key={idx} className="rounded border border-sd-line-soft bg-sd-surface/70 px-2 py-1.5">
+                                <div className="flex items-center justify-between gap-2 font-mono text-[9.5px]">
+                                  <span className="truncate font-semibold text-sd-ink-2">{it.pattern}</span>
+                                  {it.error ? (
+                                    <span className="text-sd-sevcrit-btn dark:text-sd-sevcrit-soft">{it.error}</span>
+                                  ) : (
+                                    <span className={cn('shrink-0 rounded px-1.5 py-0 text-[8.5px] font-bold uppercase',
+                                      it.hits.length ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-line/50 text-sd-sec-dim')}>
+                                      {it.hits.length} hit{it.hits.length === 1 ? '' : 's'}
+                                    </span>
+                                  )}
+                                </div>
+                                {it.hits.slice(0, 3).map((hit, hi) => (
+                                  <div key={hi} className="mt-1 truncate font-mono text-[8.5px] text-sd-sec-mid" title={hit.snippet}>
+                                    <span className="text-sd-cobalt-dim dark:text-sd-cobalt-text">[{hit.label}]</span> {hit.snippet}
+                                  </div>
+                                ))}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* MALWARE_ROADMAP curated learning recommendations */}
+                <div className="rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/[0.03] p-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-btn-deep dark:text-sd-cobalt-text">
+                      <BookOpen className="h-3.5 w-3.5" /> Malware Analysis Roadmap — matched to this case
+                    </span>
+                    <button
+                      onClick={() => setShowRoadmapAll((v) => !v)}
+                      className="font-mono text-[9px] font-semibold text-sd-cobalt-btn-deep hover:underline dark:text-sd-cobalt-text"
+                    >
+                      {showRoadmapAll ? 'show matched only' : `view all ${MALWARE_ROADMAP.length} resources`}
+                    </button>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {(showRoadmapAll ? MALWARE_ROADMAP : caseRoadmap).map((res) => (
+                      <div key={res.key} className="rounded border border-sd-line-soft bg-sd-surface/70 p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[8.5px] font-bold text-sd-cobalt-btn-deep dark:text-sd-cobalt-text">
+                            #{String(res.order).padStart(2, '0')} · {res.key}
+                          </span>
+                          <span className="truncate font-mono text-[8.5px] text-sd-sec-dim">{res.provider}</span>
+                        </div>
+                        <div className="mt-1 text-[11px] font-semibold text-sd-ink-2">{res.title}</div>
+                        <div className="mt-0.5 text-[9.5px] text-sd-sec-mid">Free: {res.freePart}</div>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {res.youLearn.slice(0, 4).map((topic) => (
+                            <span key={topic} className="rounded bg-sd-line/60 px-1.5 py-0.5 font-mono text-[8px] text-sd-sec">{topic}</span>
+                          ))}
+                        </div>
+                        <div className="mt-1 text-[9px] italic text-sd-sec-dim">Catch: {res.catch}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-[9px] text-sd-sec-dim">{ROADMAP_GAP_NOTE}</p>
                 </div>
               </div>
             ) : (

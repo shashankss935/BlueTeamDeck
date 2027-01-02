@@ -29,7 +29,7 @@ function caller(req: NextRequest, actorRole?: 'ADMIN' | 'LEARNER'): { role: Sess
 export async function POST(req: NextRequest) {
   try {
   // v223 AUTH WALL: the session gate is the default path.
-  const g = await guard(req, { route: 'export', auth: 'admin' })
+  const g = await guard(req, { route: 'export', auth: 'user' })
   if (!g.ok) return g.response!
     const body = (g.body ?? {}) as { caseId?: string; format?: string; seed?: number }
     const { role, analystToken } = caller(req, g.actor?.role)
@@ -51,8 +51,9 @@ export async function POST(req: NextRequest) {
     const world = deriveWorld(row.scenarioKey, exportSeed) ?? []
     // ExportEvent projection: public fields only (decoy flags and stage
     // markers stripped — the debrief view of the case)
+    const baseMs = row.openedAt.getTime()
     const events: ExportEvent[] = world.map((e) => ({
-      ts: new Date(Date.now() + e.tsOffsetSec * 1000).toISOString(),
+      ts: new Date(baseMs + e.tsOffsetSec * 1000).toISOString(),
       source: e.source,
       host: e.host ?? '',
       action: String(e.fields.action ?? e.fields.event ?? 'event'),
@@ -72,7 +73,7 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   // v223 AUTH WALL: the session gate is the default path.
-  const g = await guard(req, { route: 'export', auth: 'admin' })
+  const g = await guard(req, { route: 'export', auth: 'user' })
   if (!g.ok) return g.response!
 
   void req

@@ -82,6 +82,9 @@ export function SignalHeadsUp({ focusMode }: { focusMode: boolean }) {
   useEffect(() => {
     const read = () => {
       const raw = readStored(HEADSUP_KEY, '')
+      // v242: popups are strictly opt-in (tests/v221-live-ops.test.ts L5 &
+      // settings-drawer.tsx pin default OFF). LEARN_VIEWS stays quiet too.
+      if (raw !== 'on' && LEARN_VIEWS.has(view)) { setEnabled(false); return }
       setEnabled(raw === 'on') // v242: popups hidden by default, opt-in only
     }
     read()
@@ -189,7 +192,7 @@ export function SignalHeadsUp({ focusMode }: { focusMode: boolean }) {
           key={c.key}
           role="status"
           aria-label={`Live ${c.alert.severity} signal: ${c.alert.title}`}
-          className="hs-card pointer-events-none relative overflow-hidden rounded-md border bg-sd-surface shadow-[var(--glass-shadow-pop)]"
+          className="hs-card pointer-events-auto relative overflow-hidden rounded-md border bg-sd-surface shadow-[var(--glass-shadow-pop)]"
           data-sev={c.alert.severity}
           onMouseEnter={() => {
             if (hovered.current.has(c.key)) return

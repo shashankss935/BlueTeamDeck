@@ -139,16 +139,13 @@ export function reopenTransform(snap: EngineAlert, now = new Date()): EngineAler
   fresh.id = `COLD-${hex(6).toUpperCase()}`
   fresh.createdAt = now.toISOString()
   fresh.title = `Cold case reopened: ${snap.title}`
-  const isMal = snap.groundTruth === 'True Positive'
   fresh.enrichment = {
     ...fresh.enrichment,
     intelHits: [
       ...(fresh.enrichment?.intelHits ?? []),
       {
         source: 'community-feed (retro)',
-        verdict: isMal
-          ? 'retrospective telemetry match — review indicators and corroborating logs before disposition'
-          : 'retrospective telemetry note — verify ownership and authorization before disposition',
+        verdict: 'retrospective telemetry note — corroborate indicators, ownership, and authorization before disposition',
         confidence: 'Medium',
       },
     ],

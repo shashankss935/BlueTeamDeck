@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   FRESHER_LESSONS, FRESHER_LEVEL_ORDER, LEVEL_LABELS, VISUAL_GLOSSARY, ALERT_PLAYBOOKS,
   FADING_STAGES, NOTE_PRACTICE, MISTAKE_NOTEBOOK_RULES, masteryMap, weakTopics,
@@ -7,8 +7,8 @@ import {
   type CalibrationStats,
 } from '@/lib/soc/training/fresher-path'
 
-// hydration-safe lazy reads (same pattern as readVoiceSettings in tutor-voice.ts):
-// SSR renders defaults; the client picks up saved progress on first paint.
+// Hydration-safe reads: SSR and first client render use matching defaults;
+// saved browser progress loads after mount inside useEffect.
 function readJson<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback
   try {
@@ -17,6 +17,7 @@ function readJson<T>(key: string, fallback: T): T {
   } catch { return fallback }
 }
 function writeJson(key: string, value: unknown) {
+  if (typeof window === 'undefined') return
   try { window.localStorage.setItem(key, JSON.stringify(value)) } catch { /* private mode */ }
 }
 
@@ -27,14 +28,24 @@ const CONFIDENCE_PICKS = [
 ]
 
 export function FresherPath() {
-  const [done, setDone] = useState<string[]>(() => readJson('btd-fresher-done', []))
-  const [picked, setPicked] = useState<Record<string, number>>(() => readJson('btd-fresher-picked', {}))
-  const [conf, setConf] = useState<Record<string, number>>(() => readJson('btd-fresher-conf', {}))
-  const [wrong, setWrong] = useState<Record<string, number>>(() => readJson('btd-fresher-wrong', {}))
-  const [cal, setCal] = useState<CalibrationStats>(() => readJson('btd-fresher-cal', EMPTY_CALIBRATION))
-  const [guideOff, setGuideOff] = useState<boolean>(() => readJson('btd-fresher-guide-off', false))
-  const [lastId, setLastId] = useState<string>(() => readJson('btd-fresher-last', ''))
+  const [done, setDone] = useState<string[]>([])
+  const [picked, setPicked] = useState<Record<string, number>>({})
+  const [conf, setConf] = useState<Record<string, number>>({})
+  const [wrong, setWrong] = useState<Record<string, number>>({})
+  const [cal, setCal] = useState<CalibrationStats>(EMPTY_CALIBRATION)
+  const [guideOff, setGuideOff] = useState<boolean>(false)
+  const [lastId, setLastId] = useState<string>('')
   const [note, setNote] = useState('')
+
+  useEffect(() => {
+    setDone(readJson('btd-fresher-done', []))
+    setPicked(readJson('btd-fresher-picked', {}))
+    setConf(readJson('btd-fresher-conf', {}))
+    setWrong(readJson('btd-fresher-wrong', {}))
+    setCal(readJson('btd-fresher-cal', EMPTY_CALIBRATION))
+    setGuideOff(readJson('btd-fresher-guide-off', false))
+    setLastId(readJson('btd-fresher-last', ''))
+  }, [])
 
   const toggleDone = (id: string) => {
     const next = done.includes(id) ? done.filter((x) => x !== id) : [...done, id]
@@ -110,7 +121,7 @@ export function FresherPath() {
           {CONFIDENCE_PICKS.map((c) => <button type="button" key={c.value} onClick={() => answerWithConfidence(l.id, c.value)} className="min-h-11 rounded border border-sd-cobalt/40 px-3 py-2 text-xs font-semibold text-sd-cobalt-text">{c.label}</button>)}
         </div> : null}
         {answered ? <div className="mt-1 text-[11px] text-sd-sec-mid">
-          <p>{correct ? 'Correct. ' : 'Try again. '}{guideOff ? '' : l.check.explain}</p>
+          <p>{correct ? 'Correct. ' : 'Try again. '}{l.check.explain}</p>
           <p className="mt-1 text-sd-sec-strong">{expertDebrief(l, correct)}</p>
         </div> : null}
        </fieldset>

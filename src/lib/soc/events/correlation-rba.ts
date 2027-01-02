@@ -135,9 +135,10 @@ function entityOf(e: NormalizedEvent, kind: RbaEntityKind): string | null {
  *  exp-decay over ingest time. Fully explainable: every score lists
  *  its contributions. Deterministic for a fixed pool. */
 export function computeRba(pool: NormalizedEvent[], kinds: RbaEntityKind[] = ['user', 'host', 'ip', 'service-account']): RbaScore[] {
-  const latest = pool.length ? Date.parse(pool[pool.length - 1]!.ingest_ts) : Date.now()
+  const ordered = [...pool].sort((a, b) => Date.parse(a.ingest_ts) - Date.parse(b.ingest_ts))
+  const latest = ordered.length ? Date.parse(ordered[ordered.length - 1]!.ingest_ts) : Date.now()
   const per = new Map<string, RbaScore>()
-  for (const e of pool) {
+  for (const e of ordered) {
     for (const kind of kinds) {
       const ent = entityOf(e, kind)
       if (!ent) continue
@@ -149,7 +150,7 @@ export function computeRba(pool: NormalizedEvent[], kinds: RbaEntityKind[] = ['u
       }
       const w = riskWeight(e)
       if (w === 0) continue
-      const age = latest - Date.parse(e.ingest_ts)
+      const age = Math.max(0, latest - Date.parse(e.ingest_ts))
       const decayed = w * Math.pow(0.5, age / HALF_LIFE_MS)
       rec.score += decayed
       if (rec.contributions.length < 12) {
@@ -239,6 +240,41 @@ export interface TuningOutcome {
   credit: number
 }
 
+function ipv4ToInt(ip: string): number | null {
+  const parts = ip.trim().split('.')
+  if (parts.length !== 4) return null
+  let n = 0
+  for (const p of parts) {
+    if (!/^\d{1,3}$/.test(p)) return null
+    const octet = Number(p)
+    if (octet < 0 || octet > 255) return null
+    n = ((n << 8) | octet) >>> 0
+  }
+  return n
+}
+
+function matchIpv4Cidr(ipStr: string, cidr: string): boolean {
+  const [netStr, prefixStr] = cidr.trim().split('/')
+  if (!netStr || prefixStr === undefined) return false
+  const ip = ipv4ToInt(ipStr)
+  const net = ipv4ToInt(netStr)
+  if (ip === null || net === null) return false
+  const prefix = Number(prefixStr)
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) return false
+  if (prefix === 0) return true
+  const mask = (0xffffffff << (32 - prefix)) >>> 0
+  return (ip & mask) === (net & mask)
+}
+
+function matchesSuppressionScope(value: unknown, scope: SuppressionScope): boolean {
+  if (value == null) return false
+  const s = String(value)
+  if (scope.field === 'src_ip' && scope.value.includes('/')) {
+    return matchIpv4Cidr(s, scope.value)
+  }
+  return scope.exact ? s === scope.value : s.startsWith(scope.value.split('*')[0]!)
+}
+
 /** Tuning a rule's suppression: a SCOPED suppression (one process, one
  *  /32) removes noise for full credit. An overly BROAD suppression
  *  (all powershell.exe, a whole subnet, an entire index) removes the
@@ -248,9 +284,7 @@ export function evaluateSuppression(scope: SuppressionScope, pool: NormalizedEve
   let noiseRemoved = 0
   for (const e of pool) {
     const v = (e as unknown as Record<string, unknown>)[scope.field]
-    if (v == null) continue
-    const hit = scope.exact ? String(v) === scope.value : String(v).startsWith(scope.value.split('*')[0]!)
-    if (hit) noiseRemoved++
+    if (matchesSuppressionScope(v, scope)) noiseRemoved++
   }
   let blindSpotOpened = false
   let blindSpotDetail: string | null = null
@@ -276,14 +310,10 @@ export function evaluateSuppression(scope: SuppressionScope, pool: NormalizedEve
 /** The adversary exploit: after a broad suppression, does a later
  *  stage slip past the rule set? (Tests pin this.) */
 export function adversarySlipsThrough(scope: SuppressionScope, pool: NormalizedEvent[]): { slips: string[]; suppressedIds: string[] } {
-  const slips: string[][] = []
-  void slips
   const suppressedIds: string[] = []
   for (const e of pool) {
     const v = (e as unknown as Record<string, unknown>)[scope.field]
-    if (v == null) continue
-    const hit = scope.exact ? String(v) === scope.value : String(v).startsWith(scope.value.split('*')[0]!)
-    if (hit) suppressedIds.push(e.event_id)
+    if (matchesSuppressionScope(v, scope)) suppressedIds.push(e.event_id)
   }
   // a BROAD suppression silences the first stage but the chain's LATER
   // stages (different process, same host) sail through unsuppressed —

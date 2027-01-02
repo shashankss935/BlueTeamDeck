@@ -11,24 +11,26 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
-import { Panel, KpiCard, SeverityBadge, EmptyState, timeAgo, fmtClock } from './bits'
+import { Panel, SeverityBadge, EmptyState, timeAgo, fmtClock } from './bits'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { csvRow } from '@/lib/soc/shared/csv'
+import type { AlertView } from '@/lib/soc/store'
 import {
   evaluateIoa, matchId, loadRuleConfigs, saveRuleConfigs, loadMatchStates, saveMatchState,
   recordIoaFires, computeRuleTelemetry, type RuleTelemetry,
   IOA_RULES, ruleWindowMs, ruleMinEvents,
   type IoaMatch, type IoaConfigs, type RuleMode, type MatchState, type StoredMatchState, type IoaRule,
 } from '@/lib/soc/ioa'
-import { HUNT_HYPOTHESES, huntForRule, rulesForHunt } from '@/lib/soc/hunt'
+import { huntForRule, rulesForHunt, HUNT_HYPOTHESES } from '@/lib/soc/hunt'
 import { SigmaLab } from './sigma-lab'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type {  IoaTuningData  } from '@/lib/soc/ai-task-types'
+import type { IoaTuningData } from '@/lib/soc/ai-task-types'
 import type { IoaFocus } from '@/store/soc-client'
 import {
   ScanSearch, Crosshair, ShieldCheck, X, ChevronDown, ChevronRight, Radar,
-  Activity, Target, Zap, Download, ExternalLink, BookOpen, Wrench, Eye, EyeOff,
-  CircleCheck, CircleX, Layers, ListChecks, Flame,
+  Activity, Target, Zap, Download, ExternalLink, Wrench, Eye, EyeOff,
+  CircleX, ListChecks, Flame, Search, ShieldAlert, RotateCcw, Code2, Globe, Trash2,
 } from 'lucide-react'
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -41,6 +43,220 @@ const MODES: Array<{ key: RuleMode; label: string; hint: string }> = [
 ]
 
 const SEV_FILTERS = ['All', 'Critical', 'High', 'Medium'] as const
+const RULE_STATUS_FILTERS = ['All', 'Armed', 'Disabled'] as const
+const DISMISS_TTL_MS = 24 * 3600 * 1000
+
+// ---- Client-safe explainable RBA (mirrors correlation-rba.ts, zero server-only imports) ----
+type RbaKind = 'user' | 'host' | 'ip' | 'service-account'
+interface RbaContribution {
+  id: string
+  at: string
+  rawWeight: number
+  decayedWeight: number
+  freshness: number
+  why: string
+  source: 'alert' | 'ioa'
+  alertId?: string
+}
+interface RbaEntityScore {
+  key: string
+  entity: string
+  kind: RbaKind
+  score: number
+  rawTotal: number
+  notable: boolean
+  halfLife: string
+  contributions: RbaContribution[]
+  timeline: Array<{ id: string; at: string; kind: 'alert' | 'ioa'; label: string; severity: string; risk: number; alertId?: string }>
+}
+
+const RBA_THRESHOLD = 70
+const RBA_HALF_LIFE_MS = 24 * 3600 * 1000
+
+function alertRiskWeight(a: AlertView): { weight: number; reason: string } {
+  const sevBase = a.severity === 'Critical' ? 30 : a.severity === 'High' ? 22 : a.severity === 'Medium' ? 12 : a.severity === 'Low' ? 5 : 2
+  const raw = `${a.title} ${a.type} ${a.rawLog ?? ''}`.toLowerCase()
+  let bonus = 0
+  const cues: string[] = []
+  if (raw.includes('delete shadows')) { bonus += 24; cues.push('shadow-copy delete') }
+  if (raw.includes('-enc ') || raw.includes('frombase64')) { bonus += 14; cues.push('encoded cmd') }
+  if (raw.includes('lsass')) { bonus += 20; cues.push('LSASS access') }
+  if (raw.includes('kerberos') && raw.includes('rc4')) { bonus += 14; cues.push('Kerberos RC4') }
+  if (raw.includes('oauth') || raw.includes('consent')) { bonus += 12; cues.push('OAuth consent') }
+  if (raw.includes('mfa') && raw.includes('change')) { bonus += 16; cues.push('MFA change') }
+  if (raw.includes('secret')) { bonus += 18; cues.push('secret access') }
+  if (raw.includes('bulk') || raw.includes('mass')) { bonus += 14; cues.push('bulk activity') }
+  if (raw.includes('unverified')) { bonus += 16; cues.push('unverified principal') }
+  const weight = sevBase + Math.min(35, bonus)
+  const reason = cues.length ? `${a.type} (${cues.slice(0, 2).join(', ')})` : `${a.type} (${a.severity})`
+  return { weight, reason }
+}
+
+function parseEntityTarget(entityKey: string, entityLabel: string, sampleAlert?: AlertView): { kind: 'ip' | 'host' | 'user' | 'domain' | 'hash'; value: string } {
+  const idx = entityKey.indexOf(':')
+  if (idx > 0) {
+    const prefix = entityKey.slice(0, idx).toLowerCase()
+    const val = entityKey.slice(idx + 1).trim()
+    if (val) {
+      if (prefix === 'src' || prefix === 'ip' || prefix === 'dst') return { kind: 'ip', value: val }
+      if (prefix === 'host' || prefix === 'hostname' || prefix === 'device') return { kind: 'host', value: val }
+      if (prefix === 'user' || prefix === 'account') return { kind: 'user', value: val }
+      if (prefix === 'domain') return { kind: 'domain', value: val }
+      if (prefix === 'hash') return { kind: 'hash', value: val }
+    }
+  }
+  const ip = /\b(\d{1,3}(?:\.\d{1,3}){3})\b/.exec(entityLabel)
+  if (ip) return { kind: 'ip', value: ip[1] }
+  if (sampleAlert?.srcIP && sampleAlert.srcIP !== 'unknown') return { kind: 'ip', value: sampleAlert.srcIP }
+  if (sampleAlert?.hostname && sampleAlert.hostname !== 'unknown') return { kind: 'host', value: sampleAlert.hostname }
+  return { kind: 'user', value: sampleAlert?.username || entityLabel }
+}
+
+function computeClientRba(alerts: AlertView[], matches: IoaMatch[], states: Record<string, StoredMatchState>): RbaEntityScore[] {
+  const timestamps = [
+    ...alerts.map((a) => Date.parse(a.createdAt)),
+    ...matches.map((m) => Date.parse(m.lastSeen)),
+  ].filter((t) => Number.isFinite(t))
+  const anchorMs = timestamps.length ? Math.max(...timestamps) : Date.now()
+
+  const map = new Map<string, RbaEntityScore>()
+  const ensure = (kind: RbaKind, entity: string): RbaEntityScore => {
+    const key = `${kind}:${entity}`
+    let rec = map.get(key)
+    if (!rec) {
+      rec = {
+        key, entity, kind, score: 0, rawTotal: 0, notable: false,
+        halfLife: '24h exp-decay',
+        contributions: [],
+        timeline: [],
+      }
+      map.set(key, rec)
+    }
+    return rec
+  }
+
+  // Open alerts contribute weighted, time-decayed risk
+  for (const a of alerts) {
+    if (a.status === 'Resolved' && a.classification === 'False Positive') continue
+    const ts = Date.parse(a.createdAt)
+    const age = Number.isFinite(ts) ? Math.max(0, anchorMs - ts) : 0
+    const freshness = Math.pow(0.5, age / RBA_HALF_LIFE_MS)
+    const { weight, reason } = alertRiskWeight(a)
+    const decayed = weight * freshness
+
+    const targets: Array<[RbaKind, string]> = []
+    if (a.username && a.username !== 'unknown') {
+      targets.push([a.username.startsWith('svc-') ? 'service-account' : 'user', a.username])
+    }
+    if (a.hostname && a.hostname !== 'unknown') targets.push(['host', a.hostname])
+    if (a.srcIP && a.srcIP !== 'unknown') targets.push(['ip', a.srcIP])
+
+    for (const [kind, ent] of targets) {
+      const rec = ensure(kind, ent)
+      rec.rawTotal += weight
+      rec.score += decayed
+      rec.contributions.push({
+        id: `a:${a.id}`,
+        at: a.createdAt,
+        rawWeight: weight,
+        decayedWeight: Math.round(decayed * 10) / 10,
+        freshness,
+        why: reason,
+        source: 'alert',
+        alertId: a.id,
+      })
+      rec.timeline.push({
+        id: `a:${a.id}`,
+        at: a.createdAt,
+        kind: 'alert',
+        label: a.title,
+        severity: a.severity,
+        risk: Math.round(decayed * 10) / 10,
+        alertId: a.id,
+      })
+    }
+  }
+
+  // Live open/confirmed IOA matches amplify entity risk
+  for (const m of matches) {
+    const st = states[matchId(m.ruleId, m.entityKey)]?.state ?? 'open'
+    if (st === 'dismissed') continue
+    const ts = Date.parse(m.lastSeen)
+    const age = Number.isFinite(ts) ? Math.max(0, anchorMs - ts) : 0
+    const freshness = Math.pow(0.5, age / RBA_HALF_LIFE_MS)
+    const weight = Math.round(m.score * 0.6)
+    const decayed = weight * freshness
+    const pivot = parseEntityTarget(m.entityKey, m.entity, m.events[0]?.alert)
+    const kind: RbaKind = pivot.kind === 'ip' ? 'ip' : pivot.kind === 'host' ? 'host' : pivot.value.startsWith('svc-') ? 'service-account' : 'user'
+    const rec = ensure(kind, pivot.value)
+    rec.rawTotal += weight
+    rec.score += decayed
+    rec.contributions.push({
+      id: `m:${m.ruleId}:${m.entityKey}`,
+      at: m.lastSeen,
+      rawWeight: weight,
+      decayedWeight: Math.round(decayed * 10) / 10,
+      freshness,
+      why: `IOA ${m.ruleId} (${m.events.length} events${st === 'confirmed' ? ', confirmed' : ''})`,
+      source: 'ioa',
+      alertId: m.events[0]?.alert.id,
+    })
+    rec.timeline.push({
+      id: `m:${m.ruleId}:${m.entityKey}`,
+      at: m.lastSeen,
+      kind: 'ioa',
+      label: `${m.ruleName} — ${m.detail ?? `${m.events.length} correlated events`}`,
+      severity: m.severity,
+      risk: Math.round(decayed * 10) / 10,
+      alertId: m.events[0]?.alert.id,
+    })
+  }
+
+  return [...map.values()]
+    .map((r) => ({
+      ...r,
+      score: Math.round(r.score),
+      rawTotal: Math.round(r.rawTotal),
+      notable: r.score >= RBA_THRESHOLD,
+      contributions: r.contributions.sort((a, b) => b.decayedWeight - a.decayedWeight).slice(0, 8),
+      timeline: r.timeline.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-20),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 12)
+}
+
+function buildStarterSigmaYaml(m: IoaMatch, rule?: IoaRule): string {
+  const tacticTag = `attack.${m.mitre.tactic.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`
+  const techTag = `attack.${m.mitre.id.toLowerCase()}`
+  const types = [...new Set(m.events.map((e) => e.alert.type).filter(Boolean))].slice(0, 4)
+  const level = m.severity.toLowerCase() === 'critical' ? 'critical' : m.severity.toLowerCase() === 'high' ? 'high' : 'medium'
+  const selectionLines = [
+    `  selection:`,
+    types.length ? `    type:\n${types.map((t) => `      - '${t.replace(/'/g, "''")}'`).join('\n')}` : `    mitreId: '${m.mitre.id}'`,
+  ]
+  const pivot = parseEntityTarget(m.entityKey, m.entity, m.events[0]?.alert)
+  const commentEntity = pivot.kind === 'ip' ? `srcIP: '${pivot.value}'` : pivot.kind === 'host' ? `hostname: '${pivot.value}'` : `username: '${pivot.value}'`
+  return [
+    `title: ${m.ruleName}`,
+    `id: ${m.ruleId}-${m.mitre.id.toLowerCase().replace(/[^a-z0-9]/g, '')}`,
+    `status: experimental`,
+    `description: '${(rule?.intent ?? m.detail ?? `Behavioral sequence matching ${m.ruleName}`).replace(/'/g, "''")}'`,
+    `tags:`,
+    `  - ${tacticTag}`,
+    `  - ${techTag}`,
+    `logsource:`,
+    `  category: security_alerts`,
+    `  product: siem`,
+    `detection:`,
+    ...selectionLines,
+    `  # Observed entity example: ${commentEntity}`,
+    `  timeframe: ${m.windowMin}m`,
+    `  condition: selection`,
+    `falsepositives:`,
+    `  - Authorized administrative activity or scheduled automation`,
+    `level: ${level}`,
+  ].join('\n')
+}
 
 /** v33: per-rule performance readout — the numbers a detection engineer
  *  tunes against: lifetime fires, 24h fires, and the analyst confirm rate. */
@@ -69,17 +285,40 @@ function tacticChipLabel(t: string): string {
 }
 
 export function DetectionsView() {
-  const { alerts, ready, setView, selectAlert, pushNotif, setHuntSeed, ioaFocus, setIoaFocus, act } = useSoc(
-    useShallow((s) => ({ alerts: s.alerts, ready: s.ready, setView: s.setView, selectAlert: s.selectAlert, pushNotif: s.pushNotif, setHuntSeed: s.setHuntSeed, ioaFocus: s.ioaFocus, setIoaFocus: s.setIoaFocus, act: s.act })),
+  const { alerts, incidents, ready, setView, selectAlert, pushNotif, setHuntSeed, setIntelSeed, openEntityPivot, ioaFocus, setIoaFocus, act } = useSoc(
+    useShallow((s) => ({
+      alerts: s.alerts,
+      incidents: s.incidents,
+      ready: s.ready,
+      setView: s.setView,
+      selectAlert: s.selectAlert,
+      pushNotif: s.pushNotif,
+      setHuntSeed: s.setHuntSeed,
+      setIntelSeed: s.setIntelSeed,
+      openEntityPivot: s.openEntityPivot,
+      ioaFocus: s.ioaFocus,
+      setIoaFocus: s.setIoaFocus,
+      act: s.act,
+    })),
   )
   // v42: AI rule-pack tuner — reviews modes + telemetry + confirm rates
   const tuner = useAiTask<IoaTuningData>('ioa-tuning')
 
   const [configs, setConfigs] = useState<IoaConfigs>({})
   const [states, setStates] = useState<Record<string, StoredMatchState>>({})
+  const [telemetry, setTelemetry] = useState<Record<string, RuleTelemetry>>({})
   const [sevFilter, setSevFilter] = useState<(typeof SEV_FILTERS)[number]>('All')
   const [expanded, setExpanded] = useState<string | null>(null)
   const [showDismissed, setShowDismissed] = useState(false)
+  const [promotedIds, setPromotedIds] = useState<Set<string>>(new Set())
+  const [promotingId, setPromotingId] = useState<string | null>(null)
+  // Rule Pack search & filters
+  const [ruleQ, setRuleQ] = useState('')
+  const [ruleSevFilter, setRuleSevFilter] = useState<(typeof SEV_FILTERS)[number]>('All')
+  const [ruleTacticFilter, setRuleTacticFilter] = useState<string>('All')
+  const [ruleStatusFilter, setRuleStatusFilter] = useState<(typeof RULE_STATUS_FILTERS)[number]>('All')
+  // RBA Risk Board expanded entity
+  const [rbaExpanded, setRbaExpanded] = useState<string | null>(null)
   // one-shot hand-off from a closed hunt (gap outcome) — consumed from the store on mount
   const [gapFocus, setGapFocus] = useState<IoaFocus | null>(null)
 
@@ -113,9 +352,11 @@ export function DetectionsView() {
   // ---- live correlation (pure, memoized on the alert window) ----
   const matches = useMemo(() => evaluateIoa(alerts, { configs }), [alerts, configs])
 
-  // v33: record newly-sighted matches into the fire history (rule telemetry)
-  useEffect(() => { recordIoaFires(matches) }, [matches])
-  const telemetry = useMemo(() => computeRuleTelemetry(), [states, matches])
+  // Record newly-sighted matches FIRST, then compute telemetry from fresh localStorage (zero lag)
+  useEffect(() => {
+    recordIoaFires(matches)
+    setTelemetry(computeRuleTelemetry())
+  }, [matches, states])
 
   const visible = useMemo(
     () => matches.filter((m) => {
@@ -150,6 +391,47 @@ export function DetectionsView() {
     return Array.from(c.entries()).sort((a, b) => b[1] - a[1])
   }, [configs])
 
+  // Rule pack tactic list + filtered rule pack
+  const allTactics = useMemo(() => [...new Set(IOA_RULES.map((r) => r.mitre.tactic))].sort(), [])
+  const filteredRules = useMemo(() => {
+    const needle = ruleQ.trim().toLowerCase()
+    return IOA_RULES.filter((r) => {
+      const enabled = configs[r.id]?.enabled !== false
+      if (ruleStatusFilter === 'Armed' && !enabled) return false
+      if (ruleStatusFilter === 'Disabled' && enabled) return false
+      if (ruleSevFilter !== 'All' && r.severity !== ruleSevFilter) return false
+      if (ruleTacticFilter !== 'All' && r.mitre.tactic !== ruleTacticFilter) return false
+      if (needle && !`${r.name} ${r.intent} ${r.behavior} ${r.mitre.id} ${r.mitre.tactic} ${r.tags.join(' ')}`.toLowerCase().includes(needle)) return false
+      return true
+    })
+  }, [configs, ruleQ, ruleSevFilter, ruleTacticFilter, ruleStatusFilter])
+
+  // Suppressed / allowlisted matchIds from localStorage
+  const suppressedEntries = useMemo(() => {
+    const now = Date.now()
+    return Object.entries(states)
+      .filter(([, v]) => v.state === 'dismissed')
+      .map(([id, v]) => {
+        const [ruleId, ...rest] = id.split('|')
+        const rule = IOA_RULES.find((r) => r.id === ruleId)
+        const remainingMs = Math.max(0, DISMISS_TTL_MS - (now - v.t))
+        const remainingHrs = Math.ceil(remainingMs / 3_600_000)
+        return {
+          id,
+          ruleId,
+          ruleName: rule?.name ?? ruleId,
+          entityKey: rest.join('|') || 'unknown',
+          dismissedAt: v.t,
+          remainingHrs,
+        }
+      })
+      .sort((a, b) => b.dismissedAt - a.dismissedAt)
+  }, [states])
+
+  // Client-safe RBA Risk Board
+  const rbaEntities = useMemo(() => computeClientRba(alerts, matches, states), [alerts, matches, states])
+  const notableEntities = useMemo(() => rbaEntities.filter((e) => e.notable).length, [rbaEntities])
+
   // detections-per-10min activity (first-seen of each match), last 60 min
   const activity = useMemo(() => {
     const now = Date.now()
@@ -177,8 +459,6 @@ export function DetectionsView() {
   }
 
   // v42: build the tuner payload from the analyst's live rule-pack state
-  // (localStorage-backed configs + fire telemetry + open matches — none of
-  // it is secret; the server adds the rule metadata itself)
   const askTuner = () => {
     const modes: Record<string, string> = {}
     for (const r of IOA_RULES) modes[r.id] = configs[r.id]?.mode ?? 'balanced'
@@ -205,16 +485,65 @@ export function DetectionsView() {
     }
   }
 
-  /** v33: promote a confirmed behavioral match into a real incident —
-   *  the detection-engineering → IR handoff every SOC platform has. */
+  function restoreSuppressed(id: string) {
+    saveMatchState(id, 'open')
+    setStates(loadMatchStates())
+    pushNotif('info', 'Suppression cleared', `${id} is visible again in the live detection feed.`)
+  }
+
+  function clearAllSuppressed() {
+    if (!suppressedEntries.length) return
+    for (const entry of suppressedEntries) saveMatchState(entry.id, 'open')
+    setStates(loadMatchStates())
+    pushNotif('info', `Cleared ${suppressedEntries.length} suppressions`, 'All dismissed IOA matchIds were restored to open.')
+  }
+
+  const incidentTitleFor = (m: IoaMatch) => `IOA: ${m.ruleName} — ${m.entity}`
+  const isPromoted = (m: IoaMatch) => {
+    const id = matchId(m.ruleId, m.entityKey)
+    const title = incidentTitleFor(m)
+    return promotedIds.has(id) || incidents.some((inc) => inc.title === title)
+  }
+
+  /** v33: promote a confirmed behavioral match into a real incident (duplicate-guarded). */
   async function promoteToIncident(m: IoaMatch) {
-    const r = await act({
-      type: 'incident-create',
-      title: `IOA: ${m.ruleName} — ${m.entity}`,
-      severity: m.severity,
-      alertIds: m.events.map((e) => e.alert.id),
-    })
-    if (r?.ok) pushNotif('ok', 'IOA match promoted to incident', `${m.ruleName} on ${m.entity} — run the NIST phases in the Incidents module.`)
+    const id = matchId(m.ruleId, m.entityKey)
+    const title = incidentTitleFor(m)
+    if (promotingId === id || isPromoted(m)) {
+      pushNotif('info', 'Incident already exists', `${title} is already tracked in Incidents.`)
+      return
+    }
+    setPromotingId(id)
+    try {
+      const r = await act({
+        type: 'incident-create',
+        title,
+        severity: m.severity,
+        alertIds: m.events.map((e) => e.alert.id),
+      })
+      if (r?.ok) {
+        setPromotedIds((cur) => {
+          const next = new Set(cur)
+          next.add(id)
+          return next
+        })
+        pushNotif('ok', 'IOA match promoted to incident', `${m.ruleName} on ${m.entity} — run the NIST phases in the Incidents module.`)
+      }
+    } finally {
+      setPromotingId(null)
+    }
+  }
+
+  function pivotToIntel(value: string, source: string) {
+    setIntelSeed({ value, from: source })
+    setView('intel')
+  }
+
+  function pivotToSigma(m: IoaMatch, rule?: IoaRule) {
+    const yaml = buildStarterSigmaYaml(m, rule)
+    void navigator.clipboard?.writeText(yaml).catch(() => {})
+    pushNotif('ok', 'Starter Sigma rule copied', `Paste into Sigma Console to test against the live pool (${m.ruleId}).`)
+    setView('sigma')
   }
 
   function openInTriage(alertId: string) {
@@ -233,8 +562,8 @@ export function DetectionsView() {
         ]
       }),
     ]
-    const csv = rows.map((r) => r.map((c) => `"${String(c).replaceAll('"', '""')}"`).join(',')).join('\n')
-    const blob = new Blob([csv], { type: 'text/csv' })
+    const csv = rows.map((r) => csvRow(r)).join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -447,10 +776,32 @@ export function DetectionsView() {
                               <CircleX className="h-3.5 w-3.5" /> {st === 'dismissed' ? 'Undo dismiss' : 'Dismiss'}
                             </Button>
                             {st === 'confirmed' ? (
-                              <Button size="sm" variant="outline" className="h-7 gap-1.5 border-sd-line bg-sd-surface text-xs text-sd-cobalt-text" onClick={() => void promoteToIncident(m)}>
-                                <Flame className="h-3.5 w-3.5" /> Promote to incident
-                              </Button>
+                              isPromoted(m) ? (
+                                <Button size="sm" variant="outline" className="h-7 gap-1.5 border-sd-mint/40 bg-sd-mint/10 text-xs text-sd-mint-text" onClick={() => setView('incidents')}>
+                                  <Flame className="h-3.5 w-3.5" /> Promoted — view incident
+                                </Button>
+                              ) : (
+                                <Button size="sm" variant="outline" disabled={promotingId === id} className="h-7 gap-1.5 border-sd-line bg-sd-surface text-xs text-sd-cobalt-text disabled:opacity-50" onClick={() => void promoteToIncident(m)}>
+                                  <Flame className="h-3.5 w-3.5" /> {promotingId === id ? 'Promoting…' : 'Promote to incident'}
+                                </Button>
+                              )
                             ) : null}
+                            {(() => {
+                              const pivot = parseEntityTarget(m.entityKey, m.entity, m.events[0]?.alert)
+                              return (
+                                <>
+                                  <Button size="sm" variant="outline" className="h-7 gap-1.5 border-sd-line bg-sd-surface text-xs" onClick={() => pivotToIntel(pivot.value, m.ruleId)} title={`Lookup ${pivot.value} in Threat Intel`}>
+                                    <Globe className="h-3.5 w-3.5" /> Intel
+                                  </Button>
+                                  <Button size="sm" variant="outline" className="h-7 gap-1.5 border-sd-line bg-sd-surface text-xs" onClick={() => openEntityPivot(pivot)} title={`Open entity pivot drawer for ${pivot.kind}:${pivot.value}`}>
+                                    <Search className="h-3.5 w-3.5" /> Entity pivot
+                                  </Button>
+                                </>
+                              )
+                            })()}
+                            <Button size="sm" variant="outline" className="h-7 gap-1.5 border-sd-line bg-sd-surface text-xs" onClick={() => pivotToSigma(m, rule)} title="Copy starter Sigma YAML rule and open Sigma Console">
+                              <Code2 className="h-3.5 w-3.5" /> Sigma Console
+                            </Button>
                             {(() => {
                               const hyp = rule ? huntForRule(rule) : null
                               return hyp ? (
@@ -525,11 +876,165 @@ export function DetectionsView() {
         </div>
       </div>
 
-      {/* Full-width Detection Rule Pack — spacious 2-col grid so ZERO titles or toggles clip */}
+      {/* RBA Risk Board & Entity Timeline (client-safe explainable scoring) */}
+      <Panel
+        title={<span className="flex items-center gap-2"><ShieldAlert className="h-4 w-4 text-sd-sevhigh" /> Risk-Based Alerting (RBA) board & entity timelines</span>}
+        right={<span className="font-mono text-[10.5px] text-sd-sec-dim">{notableEntities} notable (≥{RBA_THRESHOLD}) · 24h half-life exp-decay</span>}
+      >
+        {rbaEntities.length === 0 ? (
+          <EmptyState icon={<ShieldAlert className="h-7 w-7" />} title="No entity risk accumulated yet" hint="Weighted alert behaviors and open IOA matches roll up per user, host, IP, and service account." />
+        ) : (
+          <div className="space-y-2">
+            {rbaEntities.map((ent) => {
+              const isOpen = rbaExpanded === ent.key
+              const decayRatio = ent.rawTotal > 0 ? Math.min(100, Math.round((ent.score / ent.rawTotal) * 100)) : 0
+              const scorePct = Math.min(100, Math.round((ent.score / Math.max(RBA_THRESHOLD, 120)) * 100))
+              const rawPct = Math.min(100, Math.round((ent.rawTotal / Math.max(RBA_THRESHOLD, 120)) * 100))
+              const pivotKind: 'ip' | 'host' | 'user' = ent.kind === 'ip' ? 'ip' : ent.kind === 'host' ? 'host' : 'user'
+              return (
+                <div key={ent.key} className={cn('rounded-md border transition-colors', ent.notable ? 'border-sd-sevcrit-btn/45 bg-sd-sevcrit-btn/[0.04]' : 'border-sd-line bg-sd-surface')}>
+                  <button
+                    onClick={() => setRbaExpanded(isOpen ? null : ent.key)}
+                    className="flex w-full flex-wrap items-center gap-3 px-3.5 py-2.5 text-left hover:bg-sd-surface2/40"
+                  >
+                    {isOpen ? <ChevronDown className="h-3.5 w-3.5 shrink-0 text-sd-sec-dim" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0 text-sd-sec-dim" />}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded border border-sd-line-soft bg-sd-surface2 px-1.5 py-0 font-mono text-[9.5px] uppercase text-sd-sec-mid">{ent.kind}</span>
+                        <span className="truncate font-mono text-[12.5px] font-semibold text-sd-ink">{ent.entity}</span>
+                        {ent.notable ? (
+                          <span className="rounded bg-sd-sevcrit-btn/15 px-1.5 py-0 font-mono text-[9.5px] font-bold uppercase text-sd-sevcrit">notable</span>
+                        ) : null}
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-2">
+                        {/* Decay bar: translucent track = raw accumulated weight, solid fill = decayed live score */}
+                        <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-sd-surface2" title={`Raw accumulated ${ent.rawTotal} → decayed ${ent.score} (${decayRatio}% fresh)`}>
+                          <div className="absolute inset-y-0 left-0 rounded-full bg-sd-sec-dim/25" style={{ width: `${rawPct}%` }} />
+                          <div className={cn('absolute inset-y-0 left-0 rounded-full', ent.notable ? 'bg-sd-sevcrit-btn' : ent.score >= 45 ? 'bg-sd-sevhigh-btn' : 'bg-sd-cobalt')} style={{ width: `${scorePct}%` }} />
+                        </div>
+                        <span className="shrink-0 font-mono text-[9.5px] text-sd-sec-dim">{decayRatio}% fresh</span>
+                      </div>
+                    </div>
+                    <div className="w-20 shrink-0 text-right">
+                      <div className={cn('font-mono text-[16px] font-semibold tabular-nums', ent.notable ? 'text-sd-sevcrit' : ent.score >= 45 ? 'text-sd-sevhigh' : 'text-sd-ink')}>{ent.score}</div>
+                      <div className="font-mono text-[9px] text-sd-sec-dim">raw {ent.rawTotal}</div>
+                    </div>
+                  </button>
+
+                  {isOpen ? (
+                    <div className="space-y-3 border-t border-sd-line-soft bg-sd-surface2/30 px-3.5 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[9.5px] text-sd-sec-dim">Explainable contributions ({ent.halfLife}, computed on read from open alerts + IOAs)</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Button size="sm" variant="outline" className="h-6 gap-1 border-sd-line bg-sd-surface px-2 text-[10px]" onClick={() => pivotToIntel(ent.entity, 'rba-board')}>
+                            <Globe className="h-3 w-3" /> Intel lookup
+                          </Button>
+                          <Button size="sm" variant="outline" className="h-6 gap-1 border-sd-line bg-sd-surface px-2 text-[10px]" onClick={() => openEntityPivot({ kind: pivotKind, value: ent.entity })}>
+                            <Search className="h-3 w-3" /> Entity pivot
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-3 lg:grid-cols-2">
+                        <div className="space-y-1">
+                          <div className="font-mono text-[9.5px] font-medium uppercase tracking-wider text-sd-sec-dim">Top risk contributions</div>
+                          <div className="divide-y divide-sd-line-soft rounded-md border border-sd-line bg-sd-surface">
+                            {ent.contributions.map((c) => (
+                              <div key={c.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]">
+                                <span className="min-w-0 truncate text-sd-ink-2">
+                                  <span className={cn('mr-1.5 rounded px-1 py-0 font-mono text-[8.5px] uppercase', c.source === 'ioa' ? 'bg-sd-cobalt/15 text-sd-cobalt-text' : 'bg-sd-surface2 text-sd-sec-mid')}>{c.source}</span>
+                                  {c.why}
+                                </span>
+                                <span className="shrink-0 font-mono text-[10px] tabular-nums text-sd-sec-mid" title={`Raw +${c.rawWeight} · ${Math.round(c.freshness * 100)}% fresh`}>
+                                  +{c.decayedWeight}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="font-mono text-[9.5px] font-medium uppercase tracking-wider text-sd-sec-dim">Entity timeline ({ent.timeline.length} events)</div>
+                          <div className="max-h-48 divide-y divide-sd-line-soft overflow-y-auto rounded-md border border-sd-line bg-sd-surface">
+                            {ent.timeline.map((t) => (
+                              <div key={t.id} className="flex items-center gap-2 px-2.5 py-1.5 text-[11px]">
+                                <span className="shrink-0 font-mono text-[9.5px] text-sd-sec-dim">{fmtClock(t.at)}</span>
+                                <span className={cn('shrink-0 rounded px-1 py-0 font-mono text-[8px] font-bold uppercase', t.kind === 'ioa' ? 'bg-sd-sevhigh-btn/15 text-sd-sevhigh' : 'bg-sd-surface2 text-sd-sec-mid')}>{t.kind}</span>
+                                <span className="min-w-0 flex-1 truncate text-sd-ink-2" title={t.label}>{t.label}</span>
+                                <span className="shrink-0 font-mono text-[9.5px] text-sd-sec-dim">+{t.risk}</span>
+                                {t.alertId ? (
+                                  <button className="shrink-0 text-sd-sec-dim hover:text-sd-ink" title="Open alert in Triage" onClick={() => openInTriage(t.alertId!)}>
+                                    <ExternalLink className="h-3 w-3" />
+                                  </button>
+                                ) : null}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </Panel>
+
+      {/* Full-width Detection Rule Pack — searchable, filterable, 2-col grid */}
       <Panel title={<span data-soc-guide="ioa.rules" className="flex items-center gap-2"><ListChecks className="h-4 w-4 text-sd-sec-mid" /> Detection rule pack</span>}
-        right={<span className="font-mono text-[10.5px] text-sd-sec-dim">{armedRules} of {IOA_RULES.length} armed · click any rule to tune</span>}>
+        right={<span className="font-mono text-[10.5px] text-sd-sec-dim">{filteredRules.length}/{IOA_RULES.length} shown · {armedRules} armed</span>}>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sd-sec-dim" />
+            <input
+              value={ruleQ}
+              onChange={(e) => setRuleQ(e.target.value)}
+              placeholder="Search rule name, ATT&CK ID, tactic, tag…"
+              className="h-8 w-full rounded-md border border-sd-line bg-sd-surface pl-8 pr-2.5 text-xs text-sd-ink-2 placeholder:text-sd-sec-dim focus:border-sd-cobalt/60 focus:outline-none"
+            />
+          </div>
+          <select
+            value={ruleTacticFilter}
+            onChange={(e) => setRuleTacticFilter(e.target.value)}
+            aria-label="Filter rules by ATT&CK tactic"
+            className="h-8 rounded-md border border-sd-line bg-sd-surface px-2 text-xs text-sd-ink-2 focus:border-sd-cobalt/60 focus:outline-none"
+          >
+            <option value="All">All tactics</option>
+            {allTactics.map((t) => <option key={t} value={t}>{tacticChipLabel(t)}</option>)}
+          </select>
+          <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface2 p-0.5">
+            {SEV_FILTERS.map((f) => (
+              <button key={f} onClick={() => setRuleSevFilter(f)}
+                className={cn('rounded px-2 py-1 text-[10.5px] font-medium transition-colors',
+                  ruleSevFilter === f ? 'bg-sd-ink text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink')}>
+                {f}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface2 p-0.5">
+            {RULE_STATUS_FILTERS.map((f) => (
+              <button key={f} onClick={() => setRuleStatusFilter(f)}
+                className={cn('rounded px-2 py-1 text-[10.5px] font-medium transition-colors',
+                  ruleStatusFilter === f ? 'bg-sd-ink text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink')}>
+                {f}
+              </button>
+            ))}
+          </div>
+          {(ruleQ || ruleSevFilter !== 'All' || ruleTacticFilter !== 'All' || ruleStatusFilter !== 'All') ? (
+            <button
+              onClick={() => { setRuleQ(''); setRuleSevFilter('All'); setRuleTacticFilter('All'); setRuleStatusFilter('All') }}
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-sd-line px-2 text-[10.5px] text-sd-sec-mid hover:text-sd-ink"
+            >
+              <RotateCcw className="h-3 w-3" /> Reset
+            </button>
+          ) : null}
+        </div>
+        {filteredRules.length === 0 ? (
+          <EmptyState icon={<Search className="h-6 w-6" />} title="No rules match the current filters" hint="Clear search or change tactic/severity/status filters." />
+        ) : (
         <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
-          {IOA_RULES.map((r) => {
+          {filteredRules.map((r) => {
             const cfg = configs[r.id] ?? {}
             const enabled = cfg.enabled !== false
             const mode = cfg.mode ?? 'balanced'
@@ -605,6 +1110,47 @@ export function DetectionsView() {
             )
           })}
         </div>
+        )}
+      </Panel>
+
+      {/* IOA Allowlist / Suppression list viewer */}
+      <Panel
+        title={<span className="flex items-center gap-2"><EyeOff className="h-4 w-4 text-sd-sec-mid" /> IOA allowlist & suppression list</span>}
+        right={
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[10.5px] text-sd-sec-dim">{suppressedEntries.length} suppressed (24h TTL)</span>
+            {suppressedEntries.length > 0 ? (
+              <Button size="sm" variant="outline" className="h-7 gap-1 border-sd-line bg-sd-surface text-[11px]" onClick={clearAllSuppressed}>
+                <Trash2 className="h-3 w-3" /> Clear all
+              </Button>
+            ) : null}
+          </div>
+        }
+      >
+        {suppressedEntries.length === 0 ? (
+          <div className="rounded-md border border-dashed border-sd-line bg-sd-surface2/30 px-4 py-4 text-center text-xs text-sd-sec-mid">
+            No matchIds are currently suppressed. Dismissing a live detection hides it here for 24h so recurring noise does not mask real attacks permanently.
+          </div>
+        ) : (
+          <div className="divide-y divide-sd-line rounded-md border border-sd-line bg-sd-surface">
+            {suppressedEntries.map((entry) => (
+              <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-sd-ink">{entry.ruleName}</span>
+                    <span className="rounded bg-sd-surface2 px-1.5 py-0 font-mono text-[10px] text-sd-sec-mid">{entry.entityKey}</span>
+                  </div>
+                  <div className="mt-0.5 font-mono text-[9.5px] text-sd-sec-dim">
+                    matchId: {entry.id} · suppressed {timeAgo(new Date(entry.dismissedAt).toISOString())} · expires in ~{entry.remainingHrs}h
+                  </div>
+                </div>
+                <Button size="sm" variant="outline" className="h-7 gap-1 border-sd-line bg-sd-surface text-[11px]" onClick={() => restoreSuppressed(entry.id)}>
+                  <RotateCcw className="h-3 w-3" /> Restore
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
       </Panel>
 
       {/* v25 — Sigma Lab: the interactive rule-writing bench (DET-401 companion) */}

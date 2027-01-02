@@ -50,7 +50,9 @@ export const dynamic = 'force-dynamic'
 async function audit(adminUserId: string, action: string, targetUserId: string | null, detail: string) {
   await db.adminAudit.create({
     data: { id: randomUUID(), adminUserId, action, targetUserId, detail },
-  }).catch(() => { /* the ledger is best-effort, never blocks the action */ })
+  }).catch((err) => {
+    console.error('[admin/console audit]', action, targetUserId, err)
+  })
 }
 
 export async function GET(req: NextRequest) {
@@ -156,8 +158,9 @@ export async function GET(req: NextRequest) {
 
   if (view === 'system') {
     let engineReachable = false
+    const engineUrl = (process.env.ENGINE_URL?.trim() || 'http://localhost:3004').replace(/\/+$/, '')
     try {
-      const r = await fetch('http://localhost:3004/metrics', { signal: AbortSignal.timeout(2500) })
+      const r = await fetch(`${engineUrl}/metrics`, { signal: AbortSignal.timeout(2500) })
       engineReachable = r.ok
     } catch { /* unreachable */ }
     return NextResponse.json({ ok: true, system: await systemStatus(engineReachable) })
@@ -235,7 +238,12 @@ export async function POST(req: NextRequest) {
     case 'invite-create': {
       const r = await createInvite(admin.id, b.email)
       if (!r.ok) return NextResponse.json({ ok: false, message: r.error }, { status: 400 })
-      await audit(admin.id, 'invite-create', null, `invite for ${r.url ? 'a learner' : '?'} (copyable link; no email service configured)`)
+      const rawEmail = typeof b.email === 'string' ? b.email.trim().toLowerCase() : ''
+      const atIdx = rawEmail.indexOf('@')
+      const maskedEmail = atIdx > 0
+        ? `${rawEmail.slice(0, Math.min(2, atIdx))}***${rawEmail.slice(atIdx)}`.slice(0, 80)
+        : rawEmail.slice(0, 40) || 'unknown'
+      await audit(admin.id, 'invite-create', null, `invite for ${maskedEmail} (copyable link; no email service configured)`)
       return NextResponse.json({ ok: true, url: r.url, expiresAt: r.expiresAt })
     }
     case 'invite-revoke': {

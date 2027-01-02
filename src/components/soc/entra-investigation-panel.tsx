@@ -10,7 +10,7 @@
 // travel notes, and playbook checks while keeping raw telemetry.
 // ============================================================
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Activity, AlertTriangle, CheckCircle2, ChevronDown, ChevronRight,
   Clock, Download, FileText, Fingerprint, GitCompare, Globe,
@@ -56,6 +56,58 @@ type SubTab =
 
 type SignInFilter = 'all' | 'interactive' | 'noninteractive' | 'failures' | 'alert'
 
+type PinnedEvidence = { id: string; label: string; stance: EvidenceStance }
+
+const pinsStorageKey = (alertId: string) => `soc-entra-pins-v1:${alertId}`
+const containStorageKey = (alertId: string) => `soc-entra-contain-v1:${alertId}`
+
+function loadEntraPins(alertId: string): PinnedEvidence[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(pinsStorageKey(alertId))
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (p): p is PinnedEvidence =>
+        !!p &&
+        typeof p === 'object' &&
+        typeof (p as PinnedEvidence).id === 'string' &&
+        typeof (p as PinnedEvidence).label === 'string' &&
+        ((p as PinnedEvidence).stance === 'FOR' || (p as PinnedEvidence).stance === 'AGAINST' || (p as PinnedEvidence).stance === 'UNKNOWN'),
+    )
+  } catch {
+    return []
+  }
+}
+
+function saveEntraPins(alertId: string, pins: PinnedEvidence[]): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(pinsStorageKey(alertId), JSON.stringify(pins))
+  } catch { /* quota / private mode */ }
+}
+
+function loadEntraContain(alertId: string): Set<string> {
+  if (typeof window === 'undefined') return new Set()
+  try {
+    const raw = window.localStorage.getItem(containStorageKey(alertId))
+    if (!raw) return new Set()
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return new Set()
+    return new Set(parsed.filter((x): x is string => typeof x === 'string'))
+  } catch {
+    return new Set()
+  }
+}
+
+function saveEntraContain(alertId: string, items: Set<string>): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(containStorageKey(alertId), JSON.stringify([...items]))
+  } catch { /* quota / private mode */ }
+}
+
 interface QueueAlertLite extends EntraAlertInput {
   title: string
   status?: string
@@ -82,9 +134,14 @@ export function EntraInvestigationPanel({
   const [siemId, setSiemId] = useState<SiemPivotBlock['platformId']>('sentinel')
   const [errorQuery, setErrorQuery] = useState('')
   const [errCat, setErrCat] = useState<string>('all')
-  const [pinned, setPinned] = useState<Array<{ id: string; label: string; stance: EvidenceStance }>>([])
+  const [pinned, setPinned] = useState<PinnedEvidence[]>([])
   const [checkedContain, setCheckedContain] = useState<Set<string>>(() => new Set())
   const [mdCopied, setMdCopied] = useState(false)
+
+  useEffect(() => {
+    setPinned(loadEntraPins(alert.id))
+    setCheckedContain(loadEntraContain(alert.id))
+  }, [alert.id])
 
   const dossier = useMemo(() => buildEntraInvestigation(alert), [alert])
   const {
@@ -98,16 +155,31 @@ export function EntraInvestigationPanel({
   const pinEvidence = (label: string, stance: EvidenceStance) => {
     setPinned((prev) => {
       const idx = prev.findIndex((p) => p.label === label)
+      let next: PinnedEvidence[]
       if (idx >= 0) {
-        const next = [...prev]
+        next = [...prev]
         next[idx] = { ...next[idx]!, stance }
-        return next
+      } else {
+        next = [...prev, { id: `pin-${prev.length}-${Date.now()}`, label, stance }]
       }
-      return [...prev, { id: `pin-${prev.length}-${Date.now()}`, label, stance }]
+      saveEntraPins(alert.id, next)
+      return next
     })
   }
 
-  const removePin = (id: string) => setPinned((prev) => prev.filter((p) => p.id !== id))
+  const removePin = (id: string) => setPinned((prev) => {
+    const next = prev.filter((p) => p.id !== id)
+    saveEntraPins(alert.id, next)
+    return next
+  })
+
+  const toggleContain = (id: string) => setCheckedContain((prev) => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    saveEntraContain(alert.id, next)
+    return next
+  })
 
   const filteredSignIns = useMemo(() => {
     const q = signInSearch.trim().toLowerCase()
@@ -839,12 +911,7 @@ export function EntraInvestigationPanel({
                   <input
                     type="checkbox"
                     checked={checked}
-                    onChange={() => setCheckedContain((prev) => {
-                      const next = new Set(prev)
-                      if (next.has(c.id)) next.delete(c.id)
-                      else next.add(c.id)
-                      return next
-                    })}
+                    onChange={() => toggleContain(c.id)}
                     className="mt-0.5 h-3.5 w-3.5"
                   />
                   <div className="min-w-0 flex-1">

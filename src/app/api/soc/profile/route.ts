@@ -79,6 +79,57 @@ export async function POST(req: NextRequest) {
       if (!r.ok) return NextResponse.json({ ok: false, message: r.error }, { status: 400 })
       return NextResponse.json({ ok: true })
     }
+    case 'identity': {
+      const avatarInput = (b.avatar && typeof b.avatar === 'object' ? b.avatar : {}) as Record<string, unknown>
+      const hasName = 'displayName' in b && b.displayName !== undefined
+      const hasAvatar = 'initials' in avatarInput || 'color' in avatarInput
+      if (!hasName && !hasAvatar) {
+        return NextResponse.json({ ok: false, message: 'provide displayName and/or avatar fields to update' }, { status: 400 })
+      }
+      const { db } = await import('@/lib/db')
+      const { validateDisplayName, AVATAR_COLORS } = await import('@/lib/soc/profile-shared')
+      let nextName: string | undefined
+      if (hasName) {
+        const v = validateDisplayName(b.displayName)
+        if (!v.ok) return NextResponse.json({ ok: false, message: v.error }, { status: 400 })
+        nextName = v.value
+      }
+      let nextInitials: string | null | undefined
+      if ('initials' in avatarInput && avatarInput.initials !== undefined) {
+        if (typeof avatarInput.initials !== 'string') return NextResponse.json({ ok: false, message: 'initials must be text' }, { status: 400 })
+        const t = avatarInput.initials.trim()
+        if (t.length > 3) return NextResponse.json({ ok: false, message: 'initials must be at most 3 characters' }, { status: 400 })
+        if (t && /[<>]/.test(t)) return NextResponse.json({ ok: false, message: 'initials cannot contain markup characters' }, { status: 400 })
+        nextInitials = t || null
+      }
+      let nextColor: string | undefined
+      if ('color' in avatarInput && avatarInput.color !== undefined) {
+        if (typeof avatarInput.color !== 'string' || !AVATAR_COLORS.includes(avatarInput.color as never)) {
+          return NextResponse.json({ ok: false, message: 'unknown color token' }, { status: 400 })
+        }
+        nextColor = avatarInput.color
+      }
+      await db.$transaction(async (tx) => {
+        if (nextName !== undefined) {
+          await tx.user.update({ where: { id: actor.id }, data: { displayName: nextName } })
+        }
+        if (nextInitials !== undefined || nextColor !== undefined) {
+          const metaData = {
+            ...(nextInitials !== undefined ? { avatarInitials: nextInitials } : {}),
+            ...(nextColor !== undefined ? { avatarColor: nextColor } : {}),
+          }
+          await tx.profileMeta.upsert({
+            where: { id: actor.id },
+            create: { id: actor.id, ...metaData },
+            update: metaData,
+          })
+        }
+      })
+      return NextResponse.json({
+        ok: true,
+        ...(nextName !== undefined ? { displayName: nextName } : {}),
+      })
+    }
     case 'social-upsert': {
       const r = await upsertSocialLink(actor.id, b.provider, b.url)
       if (!r.ok) return NextResponse.json({ ok: false, message: r.error }, { status: 400 })
@@ -166,7 +217,7 @@ export async function POST(req: NextRequest) {
       }
       const del = await deleteAccount(actor.id)
       if (!del.ok) return NextResponse.json({ ok: false, message: del.error }, { status: del.status ?? 400 })
-      await authEvent('session', { userId: actor.id, ipHash: ip, ok: true, detail: 'account deleted (self-service)' })
+      await authEvent('session', { userId: null, ipHash: ip, ok: true, detail: 'account deleted (self-service)' })
       const res = NextResponse.json({ ok: true, message: 'Account deleted. Progress, sessions and personal rows are gone; the audit trail keeps anonymised event rows.' })
       res.cookies.set(SESSION_COOKIE, '', { ...sessionCookieOptions(), expires: new Date(0) })
       return res

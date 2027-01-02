@@ -16,9 +16,33 @@ export function AnalystWorkbench() {
   const [csv, setCsv] = useState(SCENARIO_SAMPLE_CSV)
   const [reopened, setReopened] = useState<string[]>([])
   const [started] = useState(() => Date.now())
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [])
 
   useEffect(() => { try { const saved = JSON.parse(localStorage.getItem(KEY) || '{}'); if (saved.note) setNote(saved.note); if (saved.csv) setCsv(saved.csv); if (saved.reopened) setReopened(saved.reopened) } catch {} }, [])
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify({ note, csv, reopened })) } catch {} }, [note, csv, reopened])
+
+  const noiseRows = useMemo<WorkbenchLog[]>(() => {
+    const base = Date.now()
+    return Array.from({ length: 24 }, (_, i) => ({
+      id: `NOISE-${i + 1}`,
+      ts: new Date(base - i * 60000).toISOString(),
+      source: ['Windows Security', 'DNSMonitor', 'WebProxy', 'ChangeMgmt'][i % 4]!,
+      level: 'Info',
+      host: `ws-${10 + i}`,
+      user: ['a.sharma', 'm.patel', 'j.lee'][i % 3]!,
+      src: `10.0.1.${20 + i}`,
+      dst: '10.0.0.53',
+      eventId: ['4624', '4688', 'DNS-A', 'CHG-DEMO-114'][i % 4]!,
+      message: 'Benign background activity — baseline noise',
+      raw: `baseline event ${i + 1} result=success`,
+      noise: true,
+    }))
+  }, [])
 
   const logs = useMemo<WorkbenchLog[]>(() => {
     const live = alerts.slice(0, 80).map((a, i) => ({
@@ -27,18 +51,16 @@ export function AnalystWorkbench() {
       src: s(a.srcIp, s(a.sourceIp, '-')), dst: s(a.dstIp, s(a.destinationIp, '-')), eventId: s(a.eventId, s(a.type, 'SOC')),
       message: s(a.title, 'Neutral SIEM event'), raw: s(a.rawLog, JSON.stringify(a, null, 2)),
     }))
-    const noise: WorkbenchLog[] = Array.from({ length: 24 }, (_, i) => ({
-      id: `NOISE-${i + 1}`, ts: new Date(Date.now() - i * 60000).toISOString(), source: ['Windows Security', 'DNSMonitor', 'WebProxy', 'ChangeMgmt'][i % 4],
-      level: 'Info', host: `ws-${10 + i}`, user: ['a.sharma', 'm.patel', 'j.lee'][i % 3], src: `10.0.1.${20 + i}`, dst: '10.0.0.53',
-      eventId: ['4624', '4688', 'DNS-A', 'CHG-DEMO-114'][i % 4], message: 'Benign background activity — baseline noise', raw: `baseline event ${i + 1} result=success`, noise: true,
-    }))
-    return [...live, ...noise]
-  }, [alerts])
-  const shown = searchLogs(logs, query).slice(0, 40)
+    return [...live, ...noiseRows]
+  }, [alerts, noiseRows])
+  const shown = useMemo(() => searchLogs(logs, query).slice(0, 40), [logs, query])
   const decoded = useMemo(() => { try { return input.trim() ? decodeBase64(input) : null } catch { return null } }, [input])
   const headers = useMemo(() => input.includes('Authentication-Results') || input.includes('Return-Path') ? analyzeEmailHeaders(input) : null, [input])
   const iocs = useMemo(() => extractIocs(input), [input])
-  const grade = useMemo(() => gradeEscalationNote(note, Math.round((Date.now() - started) / 60000)), [note, started])
+  const elapsedSeconds = Math.max(0, Math.floor((now - started) / 1000))
+  const elapsedMinutes = Math.round(elapsedSeconds / 60)
+  const elapsedLabel = `${Math.floor(elapsedSeconds / 60)}m ${String(elapsedSeconds % 60).padStart(2, '0')}s`
+  const grade = useMemo(() => gradeEscalationNote(note, elapsedMinutes), [note, elapsedMinutes])
   const scenarios = useMemo(() => { try { return parseScenarioCsv(csv) } catch { return [] } }, [csv])
 
   const btn = (id: typeof tab, label: string) => <button key={id} onClick={() => setTab(id)} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === id ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'border border-sd-line text-sd-sec-strong'}`}>{label}</button>
@@ -71,7 +93,7 @@ export function AnalystWorkbench() {
 
     {tab === 'notes' && <div className="mt-4 grid gap-3 lg:grid-cols-2">
       <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={10} placeholder="Write L1 → L2 escalation note: asset, IOC, evidence, baseline/scope, next step" className="rounded-md border border-sd-line bg-transparent p-3 text-sm text-sd-ink" />
-      <div className="rounded-lg border border-sd-line p-3 text-xs text-sd-sec-strong"><p className="text-2xl font-bold text-sd-ink">{grade.score}/100</p><p>Elapsed triage: {grade.elapsedMinutes} min · draft autosaved</p>
+      <div className="rounded-lg border border-sd-line p-3 text-xs text-sd-sec-strong"><p className="text-2xl font-bold text-sd-ink">{grade.score}/100</p><p className="tabular-nums">Elapsed triage: {elapsedLabel} ({grade.elapsedMinutes} min) · draft autosaved</p>
       {grade.parts.map((p) => <p key={p.name}>{p.ok ? '✓' : '○'} {p.name} ({p.points})</p>)}{grade.tips.map((t) => <p key={t} className="text-sd-orange-ink">{t}</p>)}
       <p className="mt-3"><b>Example Tier-2 handoff:</b> {grade.example}</p></div>
     </div>}

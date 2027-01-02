@@ -24,19 +24,20 @@
 // Pure graph model: lib/soc/entity-graph-model.ts (tested).
 // ============================================================
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AlertView } from '@/lib/soc/store'
 import {
   buildEntityIndex, buildGraphModel, buildInvestigation, findEntityPath,
   type EntityRecord, type PathStep,
 } from '@/lib/soc/entity-graph-model'
 import type {  GraphCorrelatorData  } from '@/lib/soc/ai-task-types'
+import { downloadText } from '@/lib/soc/report-export'
 import { useAiTask, AiPanel } from '../ai/ai-kit'
 import { GraphCanvas, type Selection } from './graph-canvas'
 import { EntityRail, type RailSort } from './entity-rail'
 import { Inspector } from './inspector'
-import { SEV_ORDER, sevColor, entityColor, IN_INCIDENT, PATH_COLOR, ENTITY_LEGEND, shapeGlyph, entityShape } from './palette'
-import { Crosshair, Link2, Sparkles, X, ListTree, ArrowRightLeft, Network } from 'lucide-react'
+import { SEV_ORDER, sevColor, entityColor, IN_INCIDENT, PATH_COLOR, STRENGTH_COLOR, ENTITY_LEGEND, shapeGlyph, entityShape } from './palette'
+import { Crosshair, Link2, Sparkles, X, ListTree, ArrowRightLeft, Network, Download, FileJson } from 'lucide-react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 
@@ -66,6 +67,7 @@ export function LinkAnalysis({
   alerts, onPivotEntity, onOpenAlert, incidentAlertIds, height = 480, scope,
 }: LinkAnalysisProps) {
   const resolvedScope: LinkAnalysisScope = scope ?? { kind: 'pool' }
+  const rootRef = useRef<HTMLDivElement>(null)
 
   /* ---------------- workbench state ---------------- */
   const [mode, setMode] = useState<'overview' | 'investigate'>('overview')
@@ -85,6 +87,20 @@ export function LinkAnalysis({
   const [aiOpen, setAiOpen] = useState(false)
 
   const ai = useAiTask<GraphCorrelatorData>('graph-correlator')
+
+  /* ---------------- Esc closes overlays ---------------- */
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (pathPanel) { setPathPanel(false); return }
+      if (aiOpen) { setAiOpen(false); return }
+      if (legendOpen) { setLegendOpen(false); return }
+      if (railOpen) { setRailOpen(false); return }
+      if (selected) { setSelected(null) }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [pathPanel, aiOpen, legendOpen, railOpen, selected])
 
   /* ---------------- derived data ---------------- */
   const index = useMemo(() => buildEntityIndex(alerts, incidentAlertIds), [alerts, incidentAlertIds])
@@ -198,13 +214,57 @@ export function LinkAnalysis({
     })
   }
 
+  function exportSlug(): string {
+    const base = resolvedScope.kind === 'incident' && resolvedScope.id ? resolvedScope.id : 'queue'
+    return base.replace(/[^A-Za-z0-9-]/g, '') || 'graph'
+  }
+
+  function exportJson() {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      scope: resolvedScope,
+      mode,
+      focusKey,
+      counts: model.counts,
+      nodes: model.nodes,
+      edges: model.edges,
+      path: pathResult ?? null,
+    }
+    downloadText(`link-graph-${exportSlug()}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8')
+  }
+
+  function exportSvg() {
+    const svgEl = rootRef.current?.querySelector('[data-link-graph] svg') as SVGSVGElement | null
+    if (!svgEl || typeof XMLSerializer === 'undefined') return
+    const clone = svgEl.cloneNode(true) as SVGSVGElement
+    const styles = getComputedStyle(svgEl)
+    const bg = styles.getPropertyValue('--la-bg').trim() || getComputedStyle(rootRef.current!).backgroundColor || 'white'
+    const w = Math.max(1, svgEl.clientWidth || 800)
+    const h = Math.max(1, svgEl.clientHeight || 400)
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    clone.setAttribute('width', String(w))
+    clone.setAttribute('height', String(h))
+    clone.setAttribute('viewBox', `0 0 ${w} ${h}`)
+    const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    bgRect.setAttribute('width', '100%')
+    bgRect.setAttribute('height', '100%')
+    bgRect.setAttribute('fill', bg)
+    clone.insertBefore(bgRect, clone.firstChild)
+    let serialized = new XMLSerializer().serializeToString(clone)
+    serialized = serialized.replace(/var\((--[a-zA-Z0-9-]+)\)/g, (full, name: string) => {
+      const val = styles.getPropertyValue(name).trim()
+      return val || full
+    })
+    downloadText(`link-graph-${exportSlug()}.svg`, serialized, 'image/svg+xml;charset=utf-8')
+  }
+
   const focusRecord: EntityRecord | null = focusKey ? index.byKey.get(focusKey) ?? null : null
   const resetKey = `${mode}:${focusKey ?? ''}`
   const selectEntities = index.records.slice(0, MAX_SELECT_ENTITIES)
 
   /* ---------------- render ---------------- */
   return (
-    <div className="overflow-hidden rounded-lg border border-sd-line bg-sd-base/60" style={{ height }} data-link-workbench>
+    <div ref={rootRef} className="overflow-hidden rounded-lg border border-sd-line bg-sd-base/60" style={{ height }} data-link-workbench>
       {/* ---- toolbar ---- */}
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-sd-line px-2">
         <div className="flex overflow-hidden rounded border border-sd-line-soft" data-mode-segment>
@@ -235,6 +295,22 @@ export function LinkAnalysis({
 
         <span className="flex-1" />
 
+        <button
+          onClick={exportSvg}
+          title="Export graph as SVG"
+          disabled={!model.nodes.length}
+          className="press inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[10px] font-semibold text-sd-sec-strong transition-colors hover:border-sd-cobalt/50 hover:text-sd-cobalt-text disabled:opacity-40"
+        >
+          <Download className="h-3 w-3" />SVG
+        </button>
+        <button
+          onClick={exportJson}
+          title="Export graph nodes, edges, and active path as JSON"
+          disabled={!model.nodes.length}
+          className="press inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[10px] font-semibold text-sd-sec-strong transition-colors hover:border-sd-cobalt/50 hover:text-sd-cobalt-text disabled:opacity-40"
+        >
+          <FileJson className="h-3 w-3" />JSON
+        </button>
         <button
           onClick={() => (pathPanel ? setPathPanel(false) : openPathPanel())}
           title="Find how two entities connect through shared alerts"
@@ -399,7 +475,7 @@ export function LinkAnalysis({
                         <button
                           onClick={() => setSelected({ kind: 'alert', key: s.alertId })}
                           className="press rounded border px-1.5 py-0.5 font-mono text-[9.5px]"
-                          style={{ borderColor: `${sevColor(a?.severity)}55`, color: sevColor(a?.severity) }}
+                          style={{ borderColor: `color-mix(in srgb, ${sevColor(a?.severity)} 35%, transparent)`, color: sevColor(a?.severity) }}
                           title={a?.title ?? s.alertId}
                         >
                           {s.alertId.split('-').pop()}
@@ -432,7 +508,7 @@ export function LinkAnalysis({
                     {ai.data.clusters.map((c, i) => (
                       <div key={i} className="rounded border border-sd-line bg-sd-surface/50 p-2">
                         <div className="flex items-center gap-1.5">
-                          <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: c.strength === 'high' ? '#F87171' : c.strength === 'medium' ? '#FBBF24' : '#7E93A8' }} />
+                          <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: STRENGTH_COLOR[c.strength] ?? STRENGTH_COLOR.low }} />
                           <span className="break-all font-mono text-[10.5px] font-bold text-sd-ink">{c.entities}</span>
                           <span className="ml-auto shrink-0 rounded border border-sd-line-soft px-1 text-[8.5px] font-bold uppercase text-sd-sec">{c.strength}</span>
                         </div>

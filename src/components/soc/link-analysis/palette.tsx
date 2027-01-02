@@ -8,44 +8,48 @@ import type { ReactNode } from 'react'
 // ============================================================
 
 export const ENTITY_COLOR: Record<string, string> = {
-  host: '#4D9FFF',
-  account: '#9BB8FF',
-  user: '#9BB8FF',
-  ip: '#FBBF24',
-  domain: '#E879F9',
-  hash: '#34D399',
-  file: '#34D399',
-  url: '#A78BFA',
-  process: '#FB923C',
-  device: '#94A3B8',
-  mailbox: '#F472B6',
-  'cloud-account': '#22D3EE',
+  host: 'var(--color-sd-cobalt-text)',
+  account: 'var(--color-sd-cobalt-mid)',
+  user: 'var(--color-sd-cobalt-mid)',
+  ip: 'var(--sev-high)',
+  domain: 'var(--color-sd-cobalt-fixed-text)',
+  hash: 'var(--mint)',
+  file: 'var(--mint)',
+  url: 'var(--chart-1)',
+  process: 'var(--color-sd-sevhigh-btn-yellow)',
+  device: 'var(--sev-low)',
+  mailbox: 'var(--color-sd-sevcrit)',
+  'cloud-account': 'var(--la-expand)',
 }
 
 export const SEV_COLOR: Record<string, string> = {
-  Critical: '#F87171', High: '#FB923C', Medium: '#FBBF24', Low: '#7DB5FF', Info: '#93C5FD',
+  Critical: 'var(--sev-critical)',
+  High: 'var(--sev-high)',
+  Medium: 'var(--color-sd-sevhigh-btn-yellow)',
+  Low: 'var(--sev-low)',
+  Info: 'var(--color-sd-cobalt-text)',
 }
 
 /** severity display order for the status-bar legend */
 export const SEV_ORDER = ['Critical', 'High', 'Medium', 'Low', 'Info'] as const
 
-/** the "already reported" marker — dashed ring on alerts, cyan everywhere */
-export const IN_INCIDENT = '#22D3EE'
+/** the "already reported" marker — dashed ring on alerts */
+export const IN_INCIDENT = 'var(--la-expand)'
 /** find-path highlight */
-export const PATH_COLOR = '#F59E0B'
+export const PATH_COLOR = 'var(--sev-high)'
 
 export function entityColor(type: string | undefined): string {
-  return (type && ENTITY_COLOR[type]) || '#94A3B8'
+  return (type && ENTITY_COLOR[type]) || 'var(--sev-low)'
 }
 
 export function sevColor(sev: string | undefined): string {
-  return (sev && SEV_COLOR[sev]) || '#7E93A8'
+  return (sev && SEV_COLOR[sev]) || 'var(--sev-low)'
 }
 
 export const STRENGTH_COLOR: Record<string, string> = {
-  high: '#F87171',
-  medium: '#FBBF24',
-  low: '#7E93A8',
+  high: 'var(--sev-critical)',
+  medium: 'var(--sev-high)',
+  low: 'var(--sev-low)',
 }
 
 /* ---------------- v216 BATCH 4: one visual grammar, shape + colour ----------------

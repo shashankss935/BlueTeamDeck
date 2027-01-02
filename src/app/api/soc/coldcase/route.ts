@@ -29,6 +29,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, message: 'type and id are required' }, { status: 400 })
     }
     const r = await reopenColdCase(body.id, ingestAlert)
+    if (!r.ok) {
+      const status = /not found/i.test(r.message) ? 404
+        : /already (open|resolved)/i.test(r.message) ? 409
+        : /corrupted|re-ingest/i.test(r.message) ? 422
+        : 400
+      return NextResponse.json(r, { status })
+    }
     return NextResponse.json(r)
   } catch (e) {
     console.error('[api/soc/coldcase POST]', e)

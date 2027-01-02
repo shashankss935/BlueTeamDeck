@@ -15,6 +15,8 @@ export async function GET(req: Request) {
   try {
     const today = localDateStr()
     const spec = dailySpec(today)
+    // NOTE: model DailyRun in prisma/schema.prisma has no userId column (date is @unique),
+    // so daily completion history is currently shared at the instance level. Schema left intact.
     const rows = await db.dailyRun.findMany({ orderBy: { date: 'desc' }, take: 60 }).catch(() => [])
     const runs: DailyRunLite[] = rows.map((r) => ({
       date: r.date, pct: r.maxScore ? Math.round((r.score / r.maxScore) * 100) : 0,
