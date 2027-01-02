@@ -7,7 +7,7 @@
 // exam blurbs advertising 10 investigation cases while the actual
 // papers carry 15. This suite pins the REAL numbers so they can
 // never silently drift again:
-//   7 career paths · 7 courses · 175 lessons · 92 modules
+//   7 career paths · 7 courses · 202 lessons · 100 modules
 //   7 exams · 850 questions · 305 glossary terms
 //   difficulty: easy='Easy', the six tier/specialist gates='Hard'
 //   medium/hard caseCount = 15 and their blurbs say 15
@@ -21,13 +21,13 @@ import { SOC_EXAMS, TOTAL_EXAM_QUESTIONS } from '../src/lib/soc/academy-exams'
 import { FIELD_GLOSSARY } from '../src/lib/soc/academy-glossary'
 
 describe('U4 canonical counts', () => {
-  test('7 career paths · 7 courses · 175 lessons', () => {
+  test('7 career paths · 7 courses · 202 lessons', () => {
     expect(CAREER_PATHS.length).toBe(7)
     expect(ACADEMY_TRACKS.length).toBe(7)
-    expect(TOTAL_LESSONS).toBe(175)
+    expect(TOTAL_LESSONS).toBe(202)
   })
-  test('92 modules across the 7 courses', () => {
-    expect(ACADEMY_TRACKS.reduce((s, t) => s + trackExtras(t.code).modules.length, 0)).toBe(92)
+  test('100 modules across the 7 courses', () => {
+    expect(ACADEMY_TRACKS.reduce((s, t) => s + trackExtras(t.code).modules.length, 0)).toBe(100)
   })
   test('7 exams · 850 questions', () => {
     expect(ACADEMY_EXAM_META.length).toBe(7)
