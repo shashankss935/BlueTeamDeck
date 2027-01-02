@@ -19,7 +19,7 @@ for (const entry of [...UPGRADE_QUIZZES, ...UPGRADE_REWINDS]) {
 for (const t of WALKTHROUGH_TOPICS) {
   needles.push(walkthroughCheck(t.id, 1, 'ALR-1').explain.slice(0, 60))
 }
-// U3 follow-up: the 7 exam banks (850 questions) also leaked via the
+// U3 follow-up: the 7 exam banks (1550 questions) also leaked via the
 // cert-drills wing — their explanations must stay out of client chunks.
 // (caseFile text is NOT a needle: it legitimately ships with GET exam.)
 for (const exam of SOC_EXAMS) {
@@ -53,6 +53,6 @@ const raw = needles.length
 const unique = [...new Set(needles)]
 const kept = unique.filter((n) => !contentBlob.includes(n))
 console.log(`raw needles: ${raw}, unique: ${unique.length}, after lesson-content overlap filter: ${kept.length}`)
-const header = `# U3 answer-key bundle-scan needles — DO NOT hand-edit (regenerate:\n# bun /home/z/my-project/scripts/gen-u3-needles.ts)\n# One distinctive 60-char slice of every answer-key explanation:\n# upgrade-lesson KC banks + module assessments + guided-walk checks\n# + the 7 exam banks (850 questions) that leaked via cert-drills\n# + the PBQ banks' rubric mid-slices + explanations (v213 A1).\n# Needles that verbatim-duplicate client-visible LESSON CONTENT are\n# filtered out (not leaks — see the generator header).\n`
+const header = `# U3 answer-key bundle-scan needles — DO NOT hand-edit (regenerate:\n# bun /home/z/my-project/scripts/gen-u3-needles.ts)\n# One distinctive 60-char slice of every answer-key explanation:\n# upgrade-lesson KC banks + module assessments + guided-walk checks\n# + the 7 exam banks (1550 questions) that leaked via cert-drills\n# + the PBQ banks' rubric mid-slices + explanations (v213 A1).\n# Needles that verbatim-duplicate client-visible LESSON CONTENT are\n# filtered out (not leaks — see the generator header).\n`
 writeFileSync('/home/z/my-project/scripts/u3-answer-needles.txt', header + kept.join('\n') + '\n')
 console.log(`wrote ${kept.length} needles`)

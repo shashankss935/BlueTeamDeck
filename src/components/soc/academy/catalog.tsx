@@ -560,19 +560,19 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
               Practice vs cert pool audit (60-Q target paper)
             </span>
             <span className="font-mono text-[10px] text-sd-sec-dim">
-              Shared pool disclosed until bank ≥ 220 MCQs per exam
+              Disjoint pools: practice and certification never share a question
             </span>
           </div>
           <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">
             {EXAMS_BY_TIER.map((exam) => {
               const half = Math.floor(exam.count / 2)
-              const need = Math.max(0, 120 - exam.count)
+              const need = Math.max(0, 220 - exam.count)
               return (
                 <div key={exam.id} className="rounded border border-sd-line-soft bg-sd-surface2/60 px-2.5 py-1.5 font-mono text-[10px]">
                   <div className="font-semibold uppercase text-sd-ink">{exam.id}</div>
                   <div className="tabular-nums text-sd-sec-strong">{exam.count} MCQs</div>
                   <div className="text-[9.5px] text-sd-sec-dim">
-                    {need === 0 ? `split ${half}/${half}` : `+${need} for 0% @60`}
+                    {need === 0 ? `disjoint split ${exam.count - half}/${half}` : `+${need} for disjoint pools`}
                   </div>
                 </div>
               )

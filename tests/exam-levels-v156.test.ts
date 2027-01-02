@@ -161,15 +161,15 @@ describe('v156: L2/L3 papers carry the heavier investigation part', () => {
     }
   })
 
-  test('the L2/L3 tier gates themselves carry 15 cases (125-question papers)', () => {
+  test('the L2/L3 tier gates themselves carry 15 cases (225-question papers)', () => {
     const medium = SOC_EXAMS.find((e) => e.id === 'medium')!
     const hard = SOC_EXAMS.find((e) => e.id === 'hard')!
     expect(medium.questions.filter((q) => q.caseFile).length).toBe(15)
     expect(hard.questions.filter((q) => q.caseFile).length).toBe(15)
-    expect(medium.questions.length).toBe(125)
-    expect(hard.questions.length).toBe(125)
-    expect(ACADEMY_EXAM_META.find((m) => m.id === 'medium')!.count).toBe(125)
-    expect(ACADEMY_EXAM_META.find((m) => m.id === 'hard')!.count).toBe(125)
+    expect(medium.questions.length).toBe(225)
+    expect(hard.questions.length).toBe(225)
+    expect(ACADEMY_EXAM_META.find((m) => m.id === 'medium')!.count).toBe(225)
+    expect(ACADEMY_EXAM_META.find((m) => m.id === 'hard')!.count).toBe(225)
   })
 
   test('case files are complete and carry no grading data', () => {
@@ -227,11 +227,11 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
     expect(shippedCases).toBe(10)
   })
 
-  test('GET ?id=wire&level=L3 — 104 questions, 15 cases, hard-for-L3', async () => {
+  test('GET ?id=wire&level=L3 — 115 questions, 15 cases, hard-for-L3', async () => {
     const req = new NextRequest(`${EXAM_URL}?id=wire&level=L3`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
     const res = await GET(req)
     const json = await res.json() as { total: number; questions: Array<{ caseFile?: unknown }> }
-    expect(json.total).toBe(104)
+    expect(json.total).toBe(115)
     expect(json.questions.filter((q) => q.caseFile).length).toBe(15)
   })
 
@@ -244,13 +244,13 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
     expect(json.questions.filter((q) => q.caseFile).length).toBe(15)
   })
 
-  test('level is ignored for tier gates (easy stays the 120-question base paper)', async () => {
+  test('level is ignored for tier gates (easy stays the 220-question base paper)', async () => {
     const req = new NextRequest(`${EXAM_URL}?id=easy&level=L1`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
     const res = await GET(req)
     expect(res.status).toBe(200)
     const json = await res.json() as { id: string; total: number }
     expect(json.id).toBe('easy')
-    expect(json.total).toBe(120)
+    expect(json.total).toBe(220)
   })
 
   test('invalid combos: unknown exam / direct gate@level / invalid @ref 404; a nonsense level string is ignored', async () => {
@@ -297,9 +297,9 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
 
   test('pass marks follow the level counts (registry helpers)', () => {
     expect(passMarkAt('wire', 'L1')).toBe(Math.ceil(36 * 0.7)) // 26 (v197 mix)
-    expect(passMarkAt('wire', 'L3')).toBe(Math.ceil(104 * 0.7)) // 73
+    expect(passMarkAt('wire', 'L3')).toBe(Math.ceil(115 * 0.7)) // 81
     expect(passMarkAt('cloud', 'L2')).toBe(Math.ceil(88 * 0.7)) // 62 (v197 mix)
-    expect(passMarkAt('wire', null)).toBe(Math.ceil(120 * 0.7)) // base paper
+    expect(passMarkAt('wire', null)).toBe(Math.ceil(220 * 0.7)) // base paper
   })
 })
 
@@ -332,9 +332,9 @@ describe('v156: level certifications, wallets and completion semantics', () => {
   test('isLevelPaperPassed reads the level counts, not the base counts', () => {
     expect(isLevelPaperPassed('wire', 'L1', 26)).toBeTrue() // v197: 36 q, mark 26
     expect(isLevelPaperPassed('wire', 'L1', 25)).toBeFalse()
-    // the base-paper pass mark must NOT certify the L1 paper (120 vs 31 counts)
+    // the base-paper pass mark must NOT certify the L1 paper (220 vs 36 counts)
     expect(isLevelPaperPassed('wire', 'L1', 36)).toBeTrue() // perfect score still passes through L1's own mark
-    expect(isLevelPaperPassed('wire', 'L3', 65)).toBeFalse() // need 73
+    expect(isLevelPaperPassed('wire', 'L3', 65)).toBeFalse() // need 81
   })
 
   test('course completion accepts a level paper (academy-progress examPassed)', () => {
@@ -362,8 +362,8 @@ describe('v156: the exam catalog surfaces the level program', () => {
   })
 
   test('case counts by level: registry helpers mirror the level blueprint', () => {
-    expect(examCountAt('medium', null)).toBe(125)
-    expect(examCountAt('hard', null)).toBe(125)
-    expect(examCountAt('easy', null)).toBe(120)
+    expect(examCountAt('medium', null)).toBe(225)
+    expect(examCountAt('hard', null)).toBe(225)
+    expect(examCountAt('easy', null)).toBe(220)
   })
 })

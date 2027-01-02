@@ -125,7 +125,8 @@ describe('AG2 Item 2: exam banner honesty matches real bank separation', () => {
   test('exam-runner removes unconditional Separate questions claim', () => {
     const runner = read('src/components/soc/academy/exam-runner.tsx')
     expect(runner).not.toContain('Separate questions.')
-    expect(runner).toContain('same question pool')
+    expect(runner).toContain('separate question banks')
+    expect(runner).not.toContain('same question pool')
     expect(runner).toContain('modeSeparated')
   })
 

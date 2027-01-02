@@ -49,27 +49,27 @@ describe('v55: career track curriculum integrity', () => {
 })
 
 describe('v55: exam counts in copy match the real meta', () => {
-  test('career-gate exams are 120/125 questions (stale "100" copy is gone)', () => {
-    // depth wave: L1 gate 120; L2/L3 gates 125 (15 cases)
+  test('career-gate exams are 220/225 questions (stale "100" copy is gone)', () => {
+    // separation wave: L1 gate 220; L2/L3 gates 225 (15 cases)
     const careerCounts = ACADEMY_EXAM_META.filter((e) => ['easy', 'medium', 'hard'].includes(e.id)).map((e) => e.count)
-    for (const c of careerCounts) expect([120, 125]).toContain(c)
-    expect(careerCounts[0]).toBe(120) // easy (L1)
+    for (const c of careerCounts) expect([220, 225]).toContain(c)
+    expect(careerCounts[0]).toBe(220) // easy (L1)
     const coursesText = JSON.stringify(CAREER_TRACKS.flatMap((t) => trackCourses(t.id)))
     expect(coursesText).not.toContain('100 questions')
   })
 
-  test('advanced certifications (NET/CLOUD/DET/CTI) are 120 questions', () => {
+  test('advanced certifications (NET/CLOUD/DET/CTI) are 220 questions', () => {
     for (const e of ACADEMY_EXAM_META.filter((x) => ['wire', 'cloud', 'det', 'cti'].includes(x.id))) {
-      expect(e.count).toBe(120)
+      expect(e.count).toBe(220)
     }
   })
 
   test('achievement descriptions carry the current counts', () => {
-    expect(ACHIEVEMENTS.find((a) => a.id === 'scholar-l1')?.desc).toContain('120 questions')
+    expect(ACHIEVEMENTS.find((a) => a.id === 'scholar-l1')?.desc).toContain('220 questions')
     for (const id of ['scholar-l2', 'scholar-l3']) {
-      expect(ACHIEVEMENTS.find((a) => a.id === id)?.desc).toContain('125 questions')
+      expect(ACHIEVEMENTS.find((a) => a.id === id)?.desc).toContain('225 questions')
     }
-    expect(ACHIEVEMENTS.find((a) => a.id === 'scholar-net')?.desc).toContain('120 questions')
+    expect(ACHIEVEMENTS.find((a) => a.id === 'scholar-net')?.desc).toContain('220 questions')
     expect(ACHIEVEMENTS.find((a) => a.id === 'scholar-net')?.desc).not.toContain('45 questions')
   })
 })
