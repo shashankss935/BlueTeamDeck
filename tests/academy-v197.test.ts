@@ -23,8 +23,8 @@ describe('v197: 100% certification coverage closed', () => {
     }
   })
 
-  test('30 new depth lessons exist (175 (current)), each in its deepened module', () => {
-    expect(TOTAL_LESSONS).toBe(175)
+  test('30 new depth lessons exist (202 (current)), each in its deepened module', () => {
+    expect(TOTAL_LESSONS).toBe(202)
     // Dec-12: depth lessons folded into the main corpus — every
     // course carries at least 18 lessons of depth now
     expect(ACADEMY_TRACKS.every((t) => t.lessons.length >= 18)).toBeTrue()
@@ -90,7 +90,7 @@ describe('v197: 100% certification coverage closed', () => {
 
   test('the seven courses and their module map stay intact', () => {
     expect(ACADEMY_TRACKS.length).toBe(7)
-    expect(Object.values(ACADEMY_MODULES).reduce((s, t) => s + t.modules.length, 0)).toBe(92) // 91 + the v93 M0 module
+    expect(Object.values(ACADEMY_MODULES).reduce((s, t) => s + t.modules.length, 0)).toBe(100) // 92 + 8 Batch B depth modules
     // every lesson in a module (the v55/v56 invariant at 211)
     for (const t of ACADEMY_TRACKS) {
       const slots = new Set((ACADEMY_MODULES[t.code]?.modules ?? []).flatMap((m) => m.lessonIds))

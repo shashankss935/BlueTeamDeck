@@ -21,13 +21,13 @@ const newIds = UPGRADES.flatMap((u) => u.newLessons.map((l) => l.id))
 const baseCount = 161 // the v55 lesson inventory + the v134 DET bridge
 
 describe('v56: academy currency upgrade — coverage', () => {
-  test('TOTAL_LESSONS is 175 (161 base incl. M0 on-ramp + the DET bridge + 14 upgrade lessons)', () => {
-    expect(TOTAL_LESSONS).toBe(baseCount + 14)
+  test('TOTAL_LESSONS is 202 (161 base incl. M0 on-ramp + the DET bridge + 14 upgrade + 27 depth lessons)', () => {
+    expect(TOTAL_LESSONS).toBe(baseCount + 14 + 27)
   })
 
   test('every pre-existing lesson carries a substantive "2026 reality check" section', () => {
     for (const t of ACADEMY_TRACKS) {
-      for (const l of t.lessons.filter((x) => !newIds.includes(x.id))) {
+      for (const l of t.lessons.filter((x) => !newIds.includes(x.id) && !/^d(101|201|301|cloud|net|cti)-/.test(x.id))) {
         const last = l.sections[l.sections.length - 1]
         expect(last.h).toBe('2026 reality check')
         expect(last.md.length).toBeGreaterThanOrEqual(400)
@@ -44,7 +44,7 @@ describe('v56: academy currency upgrade — coverage', () => {
 describe('v56: upgrade lesson structure', () => {
   test('14 new lessons, ids globally unique, no collision with v55 ids', () => {
     const all = ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => l.id))
-    expect(all.length).toBe(baseCount + 14)
+    expect(all.length).toBe(baseCount + 14 + 27)
     expect(new Set(all).size).toBe(all.length)
     expect(new Set(newIds).size).toBe(14)
     for (const id of newIds) expect(id).toMatch(/u-\d\d$/)
