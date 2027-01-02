@@ -133,8 +133,8 @@ describe('BATCH 9 — Academy leftovers', () => {
     expect(out).toContain('0 problems found')
     expect(out).toContain('ALL ACADEMY DATA VALID')
     // the counts it verified are the composed-curriculum counts
-    expect(out).toContain('QUIZZES: 175 knowledge checks')
-    expect(out).toContain('152/152 intros (23 bridge/orientation lessons use the lab model)')
+    expect(out).toContain('QUIZZES: 202 knowledge checks')
+    expect(out).toContain('179/179 intros (23 bridge/orientation lessons use the lab model)')
   })
 
   test('B9.6 source pin: the audit reads the composed tracks, not raw base tracks', () => {
@@ -144,7 +144,7 @@ describe('BATCH 9 — Academy leftovers', () => {
     expect(src).not.toContain("from '../src/lib/soc/academy-curriculum-l1'")
     expect(src).not.toContain("from '../src/lib/soc/academy-curriculum-l2'")
     expect(src).not.toContain("from '../src/lib/soc/academy-curriculum-cti'")
-    // all 92 modules (including soc101-m0 via M0_REWIND) carry a live assessment — zero exemptions
+    // all 100 modules (including soc101-m0 via M0_REWIND) carry a live assessment — zero exemptions
     expect(src).toContain('NO_REWIND_MODULES = new Set<string>()')
     expect(src).toContain('isBridgeLesson')
   })
