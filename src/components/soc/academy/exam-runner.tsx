@@ -337,7 +337,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
       <div className="fixed inset-0 z-50 overflow-y-auto bg-sd-base p-4 sm:p-8" role="dialog" aria-modal="true" aria-label="Certification exam entry check">
         <div className="mx-auto max-w-2xl rounded-2xl border border-sd-sevhigh-btn/40 bg-sd-surface p-6 shadow-2xl">
           <h2 className="flex items-center gap-2 text-lg font-bold text-sd-ink"><ShieldCheck className="h-5 w-5 text-sd-sevhigh" /> Certification exam — secure entry</h2>
-          <p className="mt-2 text-[13px] leading-relaxed text-sd-sec-mid">Timed 90 minutes (enforced by the server). Fresh shuffled paper every attempt from the current shared question pool. Guide, hints, voice, and AI are locked until you submit. Answers autosave.</p>
+          <p className="mt-2 text-[13px] leading-relaxed text-sd-sec-mid">Timed 90 minutes (enforced by the server). {examId.includes('@') ? 'Fresh shuffled paper every attempt; smaller specialist level variants draw from a shared pool (disjoint practice/cert pools apply on the 7 core exams).' : 'Fresh shuffled paper every attempt from the certification-only question pool — practice questions never appear here.'} Guide, hints, voice, and AI are locked until you submit. Answers autosave.</p>
           <div className="mt-4 space-y-3 text-[13px] text-sd-sec-strong">
             <label className="flex gap-2"><input type="checkbox" checked={certChecks.identity} onChange={(e) => setCertChecks((c) => ({ ...c, identity: e.target.checked }))} /> This is my account and my attempt.</label>
             <label className="flex gap-2"><input type="checkbox" checked={certChecks.rules} onChange={(e) => setCertChecks((c) => ({ ...c, rules: e.target.checked }))} /> I understand the 90-minute server timer and cooldown rules.</label>
@@ -369,9 +369,11 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
             {best != null ? <Badge className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">best {best}%</Badge> : null}
           </div>
           <p className="mt-2 max-w-3xl text-[12px] leading-relaxed text-sd-sec-mid">
-            Every attempt gives you {examId === 'easy' ? '4' : '5–6'} hands-on tasks first, then 60 scenario MCQs (multiple-choice questions) in a fresh shuffled order — questions and choices shuffle every time.
-            Right now, practice and certification draw from the same question pool (not yet separate question banks); consecutive attempts avoid repeating your last paper where the pool allows.
-            To pass, you need both the overall score (L1: 70% · L2: 60% · L3: 50%) and at least 60% on the hands-on tasks. Scores are shown on a 100–900 scale where 750 is a pass.
+            Every attempt gives you {examId === 'easy' ? '4' : '5–6'} hands-on tasks first, then {examId.includes('@') ? 'up to 60' : '60'} scenario MCQs (multiple-choice questions) in a fresh shuffled order — questions and choices shuffle every time.
+            {examId.includes('@')
+              ? ' Note: smaller specialist level variants draw practice and certification from a shared shuffled pool; the 7 core exams keep disjoint 0%-overlap pools.'
+              : ' Practice and certification draw from separate question banks: the two pools are disjoint, so no practice question can appear on your certification paper; consecutive attempts also avoid repeating your last paper where the pool allows.'}
+            {' '}To pass, you need both the overall score (L1: 70% · L2: 60% · L3: 50%) and at least 60% on the hands-on tasks. Scores are shown on a 100–900 scale where 750 is a pass.
           </p>
 
           {cooldownUntil ? (
@@ -514,7 +516,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
               </div>
             </div>
             {failedGateOnly && pbqGateOk ? (
-              <p className="mt-3 text-[11.5px] text-sd-sec">Overall {Math.round(overallPct * 100)}% — the pass line is 70%.</p>
+              <p className="mt-3 text-[11.5px] text-sd-sec">Overall {Math.round(overallPct * 100)}% — the pass line is {Math.round((result.passPct ?? 0.7) * 100)}%.</p>
             ) : null}
             <p className="mt-3 text-[11px] text-sd-sec-dim">{result.message}</p>
           </div>

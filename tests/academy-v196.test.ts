@@ -75,6 +75,6 @@ describe('v196: the Cert Drills wing renders the full catalog', () => {
 
   test('the seven courses stay intact around the new wing', () => {
     expect(ACADEMY_TRACKS.length).toBe(7)
-    expect(TOTAL_LESSONS).toBe(175)
+    expect(TOTAL_LESSONS).toBe(214)
   })
 })

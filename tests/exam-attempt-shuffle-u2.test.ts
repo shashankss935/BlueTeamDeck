@@ -19,14 +19,14 @@ import { GET as examGET, POST as examPOST } from '../src/app/api/soc/academy/exa
 import { GET as quizGET, POST as quizPOST } from '../src/app/api/soc/academy/quiz/route'
 import { SOC_EXAMS } from '../src/lib/soc/academy-exams'
 import { lessonQuiz } from '../src/lib/soc/academy-quiz-bank'
-import { TEST_COOKIE, fixtureUserId } from './authed'
+import { ADMIN_COOKIE, TEST_COOKIE, fixtureUserId } from './authed'
 
 type RouteReq = Parameters<typeof examGET>[0]
-function getReq(url: string): RouteReq {
-  return new Request(url, { method: 'GET', headers: { cookie: TEST_COOKIE } }) as unknown as RouteReq
+function getReq(url: string, cookie: string = TEST_COOKIE): RouteReq {
+  return new Request(url, { method: 'GET', headers: { cookie } }) as unknown as RouteReq
 }
-function postReq(url: string, body: unknown): RouteReq {
-  return new Request(url, { method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE }, body: JSON.stringify(body) }) as unknown as RouteReq
+function postReq(url: string, body: unknown, cookie: string = TEST_COOKIE): RouteReq {
+  return new Request(url, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body) }) as unknown as RouteReq
 }
 
 const easy = SOC_EXAMS.find((e) => e.id === 'easy')!
@@ -101,9 +101,9 @@ describe('U2 attempt-order helpers', () => {
 })
 
 // ---------- 2. exam route ----------
-describe('U2 exam route: served attempts differ, grading stays exact', () => {
+describe('U2 exam route: served attempts differ, grading stays exact (admin legacy contract)', () => {
   test('GET mints a seed and serves permuted, stripped questions', async () => {
-    const r1 = await examGET(getReq('http://localhost/api/soc/academy/exam?id=easy'))
+    const r1 = await examGET(getReq('http://localhost/api/soc/academy/exam?id=easy', ADMIN_COOKIE))
     const j1 = await r1.json()
     expect(r1.status).toBe(200)
     expect(j1.ok).toBe(true)
@@ -117,8 +117,8 @@ describe('U2 exam route: served attempts differ, grading stays exact', () => {
   })
   test('two consecutive GETs serve visibly different papers', async () => {
     const [j1, j2] = await Promise.all([
-      (await examGET(getReq('http://localhost/api/soc/academy/exam?id=easy'))).json(),
-      (await examGET(getReq('http://localhost/api/soc/academy/exam?id=easy'))).json(),
+      (await examGET(getReq('http://localhost/api/soc/academy/exam?id=easy', ADMIN_COOKIE))).json(),
+      (await examGET(getReq('http://localhost/api/soc/academy/exam?id=easy', ADMIN_COOKIE))).json(),
     ])
     expect(j1.seed).not.toBe(j2.seed)
     const t1 = j1.questions.map((q: { q: string }) => q.q).join('|')
@@ -130,31 +130,31 @@ describe('U2 exam route: served attempts differ, grading stays exact', () => {
     expect(optDiffers).toBe(true)
   })
   test('POST with the seed grades a perfect permuted attempt at full score', async () => {
-    const g = await (await examGET(getReq('http://localhost/api/soc/academy/exam?id=easy'))).json()
+    const g = await (await examGET(getReq('http://localhost/api/soc/academy/exam?id=easy', ADMIN_COOKIE))).json()
     const answers = displayedCorrect(g.seed)
-    const r = await examPOST(postReq('http://localhost/api/soc/academy/exam', { id: 'easy', answers, seed: g.seed }))
+    const r = await examPOST(postReq('http://localhost/api/soc/academy/exam', { id: 'easy', answers, seed: g.seed }, ADMIN_COOKIE))
     const j = await r.json()
     expect(j.ok).toBe(true)
     expect(j.score).toBe(j.total)
     expect(j.passed).toBe(true)
   })
   test('POST with the seed grades an all-wrong permuted attempt at zero', async () => {
-    const g = await (await examGET(getReq('http://localhost/api/soc/academy/exam?id=easy'))).json()
+    const g = await (await examGET(getReq('http://localhost/api/soc/academy/exam?id=easy', ADMIN_COOKIE))).json()
     const answers = displayedWrong(g.seed)
-    const r = await examPOST(postReq('http://localhost/api/soc/academy/exam', { id: 'easy', answers, seed: g.seed }))
+    const r = await examPOST(postReq('http://localhost/api/soc/academy/exam', { id: 'easy', answers, seed: g.seed }, ADMIN_COOKIE))
     const j = await r.json()
     expect(j.ok).toBe(true)
     expect(j.score).toBe(0)
     expect(j.passed).toBe(false)
   })
-  test('POST WITHOUT the seed still grades the canonical layout (programmatic contract)', async () => {
-    const r = await examPOST(postReq('http://localhost/api/soc/academy/exam', { id: 'easy', answers: canonicalCorrect }))
+  test('POST WITHOUT the seed still grades the canonical layout (admin contract)', async () => {
+    const r = await examPOST(postReq('http://localhost/api/soc/academy/exam', { id: 'easy', answers: canonicalCorrect }, ADMIN_COOKIE))
     const j = await r.json()
     expect(j.ok).toBe(true)
     expect(j.score).toBe(j.total)
   })
   test('a malformed seed degrades to canonical grading, never a 500', async () => {
-    const r = await examPOST(postReq('http://localhost/api/soc/academy/exam', { id: 'easy', answers: canonicalCorrect, seed: 'not-a-seed' }))
+    const r = await examPOST(postReq('http://localhost/api/soc/academy/exam', { id: 'easy', answers: canonicalCorrect, seed: 'not-a-seed' }, ADMIN_COOKIE))
     expect(r.status).toBe(200)
     const j = await r.json()
     expect(j.score).toBe(j.total)

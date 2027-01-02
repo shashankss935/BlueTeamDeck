@@ -30,7 +30,7 @@ import type {
 import type { AcademyModule, TrackExtras } from '@/lib/soc/academy-modules'
 import type { ExamId } from '@/lib/soc/academy-exam-registry'
 import { examMetaById, passMarkById } from '@/lib/soc/academy-exam-registry'
-import type { TrackBenchmark } from '@/lib/soc/academy-cert-benchmarks'
+import { domainAllocatedHours, parseDomainWeight, type TrackBenchmark } from '@/lib/soc/academy-cert-benchmarks'
 import { modeSpec } from '@/lib/soc/training/types'
 import { REWIND_QUESTIONS } from '@/lib/soc/academy-quiz-types'
 import { Button } from '@/components/ui/button'
@@ -597,16 +597,69 @@ export function CertBenchmarkPanel({ benchmark, defaultOpen = false }: { benchma
         </div>
       </summary>
       <div className="space-y-4 border-t border-sd-line px-4 py-4">
-        <div className="grid gap-2 sm:grid-cols-2">
-          {benchmark.domains.map((d) => (
-            <div key={d.name} className="rounded-md border border-sd-line bg-sd-base/50 p-2.5">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[12px] font-semibold text-sd-ink">{d.name}</span>
-                <span className="font-mono text-[10px] font-bold text-sd-cobalt-text">{d.weight}</span>
-              </div>
-              <p className="mt-1 text-[11px] leading-snug text-sd-sec-mid">{d.focus}</p>
+        <div className="rounded-md border border-sd-line bg-sd-base/50 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-sd-ink">
+              Syllabus Time &amp; Lab Budget
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded border border-sd-cobalt/35 bg-sd-cobalt-wash px-1.5 py-0.5 font-mono text-[9.5px] text-sd-cobalt-text">
+                {benchmark.syllabusHours.vmLabCount} VM lab{benchmark.syllabusHours.vmLabCount === 1 ? '' : 's'}
+                {benchmark.syllabusHours.artifactPackCount > 0 ? ` · ${benchmark.syllabusHours.artifactPackCount} pack${benchmark.syllabusHours.artifactPackCount === 1 ? '' : 's'} (${benchmark.syllabusHours.artifactTaskCount} tasks)` : ''}
+                {` · ${benchmark.syllabusHours.capstoneCount} capstone`}
+              </span>
+              <span className="rounded border border-sd-mint/35 bg-sd-mint/10 px-1.5 py-0.5 font-mono text-[9.5px] text-sd-mint-text">
+                {benchmark.examPool.mcqPool} MCQ · {benchmark.examPool.pbqPool} PBQ · {benchmark.examPool.overlap} overlap
+              </span>
             </div>
-          ))}
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              { label: 'Reading & Worked', val: `${benchmark.syllabusHours.theoryHours.toFixed(1)}h` },
+              { label: 'Hands-on Labs', val: `${benchmark.syllabusHours.labHours.toFixed(1)}h` },
+              { label: 'Exam Prep', val: `${benchmark.syllabusHours.examPrepHours.toFixed(1)}h` },
+              { label: 'Total Study', val: `${benchmark.syllabusHours.totalHours.toFixed(1)}h` },
+            ].map((item) => (
+              <div key={item.label} className="rounded border border-sd-line-soft bg-sd-surface px-2.5 py-1.5">
+                <div className="font-mono text-[9px] uppercase tracking-[0.06em] text-sd-sec-dim">{item.label}</div>
+                <div className="font-mono text-[13px] font-bold tabular-nums text-sd-ink">{item.val}</div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] leading-snug text-sd-sec-mid">{benchmark.syllabusHours.labBreakdown}</p>
+        </div>
+
+        <div className="space-y-2">
+          <div
+            role="img"
+            aria-label={`Domain weights: ${benchmark.domains.map((d) => `${d.name} ${d.weight}`).join(', ')}`}
+            className="flex h-2 w-full overflow-hidden rounded-full bg-sd-surface2"
+          >
+            {benchmark.domains.map((d, i) => {
+              const barColors = ['bg-sd-cobalt', 'bg-sd-mint', 'bg-sd-accent', 'bg-sd-sec-mid']
+              return (
+                <div
+                  key={d.name}
+                  style={{ width: `${parseDomainWeight(d.weight)}%` }}
+                  className={cn(barColors[i % barColors.length], 'h-full')}
+                  title={`${d.name}: ${d.weight}`}
+                />
+              )
+            })}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {benchmark.domains.map((d) => (
+              <div key={d.name} className="rounded-md border border-sd-line bg-sd-base/50 p-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[12px] font-semibold text-sd-ink">{d.name}</span>
+                  <span className="shrink-0 font-mono text-[10px] font-bold tabular-nums text-sd-cobalt-text">
+                    {d.weight} · ~{domainAllocatedHours(benchmark.syllabusHours.totalHours, d.weight).toFixed(1)}h
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] leading-snug text-sd-sec-mid">{d.focus}</p>
+              </div>
+            ))}
+          </div>
         </div>
 
         <div>

@@ -4,7 +4,7 @@
 // v3.6 curriculum (5 tier tracks SOC-100→SOC-501, 22 lessons, 66
 // lesson-quiz questions, 30 exam questions, 28 glossary terms). Those
 // counts describe THAT legacy import — NOT the current Academy, which
-// ships 7 career paths · 175 lessons in 92 modules · 7 exams (780
+// ships 7 career paths · 202 lessons in 100 modules · 7 exams (780
 // questions) · a 305-term glossary (see academy-curriculum.ts and
 // academy-exam-meta.ts). Nothing imports this file; it stays for
 // provenance.

@@ -1097,7 +1097,7 @@ export function CareerView() {
               ))}
             </div>
             <p className="mt-2 text-[10px] leading-relaxed text-sd-sec-dim">
-              Exams are 60 MCQs + 4–6 hands-on PBQ labs in the Academy Exam Center — level-relative pass marks L1 70% / L2 60% / L3 50% (plus ≥60% on PBQs). Certified exams stay on your record.
+              Each exam draws 60 MCQs + hands-on PBQ labs from a separate 220-question bank (225 for L2/L3 gates; practice and certification pools are disjoint) — level-relative pass marks L1 70% / L2 60% / L3 50% (plus ≥60% on PBQs). Certified exams stay on your record.
             </p>
           </Panel>
         </div>

@@ -43,6 +43,7 @@ import { CourseCard, ExamCenter, Glossary, PathConsole, PathsTab } from './acade
 import { CourseMap } from './academy/course-map'
 import { CertPrep } from './academy/cert-prep'
 import { AcademyAccountBar } from './academy/account-bar'
+import { AcademyLabsPanel } from './academy/labs-panel'
 import { KC_PASS, REWIND_PASS, pathStatus, moduleOfLesson, type PathStatus } from './academy/bits'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
 import type {  StudyPlanData  } from '@/lib/soc/ai-task-types'
@@ -55,12 +56,12 @@ import { cn } from '@/lib/utils'
 // scripts/export/generate_book.py — rerun that script after lesson edits).
 // One volume covering all seven Academy courses on equal footing: the three
 // tier courses (SOC-101 · SOC-201 · SOC-301) and the four advanced courses
-// (NET-401 · CLOUD-401 · DET-401 · CTI-401) — 175 lessons, one PDF.
+// (NET-401 · CLOUD-401 · DET-401 · CTI-401) — 214 lessons, one PDF.
 const COURSE_BOOK = {
   file: 'CyberRange-SOC-Academy-Complete-Coursework.pdf',
 }
 
-type AcademyTab = 'paths' | 'courses' | 'map' | 'cert-prep' | 'exams' | 'glossary'
+type AcademyTab = 'paths' | 'courses' | 'labs' | 'map' | 'cert-prep' | 'exams' | 'glossary'
 
 interface CertSummaryRow {
   id: string
@@ -217,6 +218,7 @@ export function AcademyView() {
   const TABS = [
     { key: 'paths', label: 'Paths', desc: 'Career Paths' },
     { key: 'courses', label: 'Courses', desc: 'Course catalog' },
+    { key: 'labs', label: 'Labs & Capstones', desc: 'VM-like hands-on labs' },
     { key: 'map', label: 'Course Map', desc: 'Chapter-by-chapter map' },
     { key: 'cert-prep', label: 'Cert Prep', desc: 'External exam blueprints' },
     { key: 'exams', label: 'Exams', desc: 'Certification Exams' },
@@ -377,6 +379,8 @@ export function AcademyView() {
           </div>
         </>
       ) : null}
+
+      {tab === 'labs' ? <AcademyLabsPanel /> : null}
 
       {tab === 'map' && mapTrack ? (
         <div className="space-y-4">

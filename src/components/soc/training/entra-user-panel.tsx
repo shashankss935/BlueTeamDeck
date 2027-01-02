@@ -122,7 +122,7 @@ export function EntraUserPanel({ username, entity, identity, hr, onClose }: Entr
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="truncate text-sm font-bold text-sd-ink">{me.display}</span>
-                <span className="flex items-center gap-1 rounded border border-sd-sevlow/30 bg-sd-sevlow/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sd-sevlow"><BadgeCheck className="h-3 w-3" /> Entra ID · directory</span>
+                <span className="flex items-center gap-1 rounded border border-sd-sevlow/30 bg-sd-sevlow/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sd-sevlow"><BadgeCheck className="h-3 w-3" /> Identity Vault · directory</span>
               </div>
               <div className="truncate text-[11px] text-sd-sec">{hr?.title ?? identity?.accountType ?? 'user'}{hr?.department ? ` · ${hr.department}` : ''}</div>
               <div className="truncate font-mono text-[10px] text-sd-sec-dim">{me.upn}</div>

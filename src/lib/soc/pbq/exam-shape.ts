@@ -58,6 +58,29 @@ export function isLiveCertAttempt(
   return (nowMs - startedMs) / 1000 <= CERT_TIME_LIMIT_SEC + CERT_DEADLINE_GRACE_SEC
 }
 
+/** Is this attempt a LIVE timed capstone gate window right now? */
+export function isLiveCapstoneAttempt(
+  row: { mode: string; status: string; startedAt: Date | string | number; served?: string | null },
+  nowMs: number = Date.now(),
+): { live: boolean; remainingSec: number } {
+  if (row.mode !== 'capstone' || row.status !== 'open') return { live: false, remainingSec: 0 }
+  const startedMs = row.startedAt instanceof Date ? row.startedAt.getTime() : new Date(row.startedAt).getTime()
+  if (!Number.isFinite(startedMs)) return { live: false, remainingSec: 0 }
+  let timedMinutes = 120
+  if (row.served) {
+    try {
+      const parsed = JSON.parse(row.served) as { timedMinutes?: unknown }
+      if (typeof parsed.timedMinutes === 'number' && Number.isFinite(parsed.timedMinutes) && parsed.timedMinutes > 0) {
+        timedMinutes = parsed.timedMinutes
+      }
+    } catch { /* fallback to default */ }
+  }
+  const limitSec = timedMinutes * 60
+  const elapsedSec = (nowMs - startedMs) / 1000
+  const live = elapsedSec <= limitSec + CERT_DEADLINE_GRACE_SEC
+  return { live, remainingSec: Math.max(0, Math.round(limitSec - elapsedSec)) }
+}
+
 /** C2: consecutive failed certification attempts before the cooldown. */
 export const CERT_FAILS_BEFORE_COOLDOWN = 2
 

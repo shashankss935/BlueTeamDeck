@@ -111,6 +111,11 @@ export const TOPIC_LEVELS: Record<string, Record<string, ExamLevel>> = {
     'Flow Analytics & NDR': 'L3',
     'Incident Reconstruction': 'L3',
     'Cloud & Container Networking': 'L3',
+    'Packet Evidence Craft': 'L3',
+    'DNS & Egress Analysis': 'L3',
+    'Encrypted Traffic Craft': 'L3',
+    'IDS & Flow Analytics': 'L3',
+    'Lateral Movement on the Wire': 'L3',
   },
   // CLOUD-401 — m1/m2/m3/m5 (L2): the tenant/identity core ·
   // m4/m6–m11 (L3): control plane, containers, supply chain
@@ -131,6 +136,11 @@ export const TOPIC_LEVELS: Record<string, Record<string, ExamLevel>> = {
     'AI & SaaS Supply Chain': 'L3',
     'Data Exposure': 'L3',
     'Hybrid Identity': 'L3',
+    'Entra & Identity Evidence': 'L3',
+    'M365 & BEC Investigation': 'L3',
+    'AWS Investigation Craft': 'L3',
+    'Azure & GCP Control Plane': 'L3',
+    'Containers & Supply Chain': 'L3',
   },
   // DET-401 — m0/m1/m2/m5 (L2): the craft foundation ·
   // m3/m4/m6/m7/m8 (L3): efficacy, scale, governance
@@ -151,6 +161,11 @@ export const TOPIC_LEVELS: Record<string, Record<string, ExamLevel>> = {
     'Lifecycle Governance': 'L3',
     'ATT&CK & Content Standards': 'L3',
     'AI-Era Detections': 'L3',
+    'Detection Lifecycle Craft': 'L3',
+    'Sigma & Query Authoring': 'L3',
+    'Telemetry Internals Craft': 'L3',
+    'Tuning & Exclusions Craft': 'L3',
+    'Efficacy & Purple Team Craft': 'L3',
   },
   // CTI-401 — m1/m2/m4/m5 (L2): the analyst foundation ·
   // m3/m6/m7/m8 (L3): operationalization, statecraft, sharing
@@ -173,6 +188,11 @@ export const TOPIC_LEVELS: Record<string, Record<string, ExamLevel>> = {
     'AI in the Cycle': 'L3',
     'Sharing Communities': 'L3',
     'Estimative Language': 'L3',
+    'Intel Lifecycle & PIRs': 'L3',
+    'Actor & Campaign Analysis': 'L3',
+    'Infrastructure & Malware Intel': 'L3',
+    'Sharing & Standards Craft': 'L3',
+    'Operationalisation Craft': 'L3',
   },
 }
 
@@ -186,7 +206,8 @@ export const TOPIC_LEVELS: Record<string, Record<string, ExamLevel>> = {
  * all mid-to-high (L2+L3 topics) and stay unchanged:
  *   wire@L1   21 L1 + 5 L2-pitch knowledge + 10 cases  = 36
  *   wire@L2   68 + 17 L3-pitch knowledge + 15 cases      = 100
- *   wire@L3   79 knowledge + 15 cases                   = 94
+ *   wire@L3  100 knowledge + 15 cases                   = 115
+ *             (separation wave: +100 L3-pitch MCQs fill the cap)
  *   cloud@L2  59 + 14 L3-pitch + 15 cases               = 88
  *   cloud@L3 100 knowledge + 15 cases                   = 115
  *   det@L2    47 + 11 L3-pitch + 15 cases               = 73
@@ -195,7 +216,7 @@ export const TOPIC_LEVELS: Record<string, Record<string, ExamLevel>> = {
  *   cti@L3   100 knowledge + 15 cases                   = 115
  */
 export const EXAM_VARIANT_COUNTS: Record<string, number> = {
-  'wire@L1': 36, 'wire@L2': 100, 'wire@L3': 94,
+  'wire@L1': 36, 'wire@L2': 100, 'wire@L3': 115,
   'cloud@L2': 88, 'cloud@L3': 115,
   'det@L2': 73, 'det@L3': 115,
   'cti@L2': 97, 'cti@L3': 115,

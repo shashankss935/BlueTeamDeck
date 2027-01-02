@@ -125,8 +125,8 @@ describe('v195: the readiness drills (39 papers)', () => {
 
 describe('v195: exam papers and level variants', () => {
   test('base paper counts match the banks', () => {
-    // v156: medium/hard grew to 115 (15 hands-on cases); the rest stay 110
-    const counts: Record<string, number> = { easy: 110, medium: 115, hard: 115, wire: 110, cloud: 110, det: 110, cti: 110 }
+    // separation wave (+100/bank): medium/hard 225 (15 cases); the rest 220
+    const counts: Record<string, number> = { easy: 220, medium: 225, hard: 225, wire: 220, cloud: 220, det: 220, cti: 220 }
     for (const [id, want] of Object.entries(counts)) {
       expect((BASE_BANKS as Record<string, { questions: unknown[] }>)[id]!.questions.length, `${id} bank size`).toBe(want)
     }
@@ -147,8 +147,8 @@ describe('v195: exam papers and level variants', () => {
     }
   })
 
-  test('the seven courses stay the learn model (7 tracks / 175 lessons)', () => {
+  test('the seven courses stay the learn model (7 tracks / 214 lessons)', () => {
     expect(ACADEMY_TRACKS.length).toBe(7)
-    expect(TOTAL_LESSONS).toBe(175)
+    expect(TOTAL_LESSONS).toBe(214)
   })
 })

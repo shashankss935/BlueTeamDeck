@@ -68,7 +68,7 @@ function audit(items: McqLike[], opts?: { allowSingleDLiteral?: boolean }) {
 }
 
 describe('exam quality & psychometric regression gate', () => {
-  test('all 7 certification exams (780 MCQs) have balanced options and clean ATT&CK v20.2 hygiene', () => {
+  test('all 7 certification exams (1550 MCQs) have balanced options and clean ATT&CK v20.2 hygiene', () => {
     let total = 0
     for (const exam of SOC_EXAMS) {
       total += exam.questions.length
@@ -84,7 +84,7 @@ describe('exam quality & psychometric regression gate', () => {
       expect(s.ratio).toBeGreaterThanOrEqual(0.92)
       expect(s.ratio).toBeLessThanOrEqual(1.08)
     }
-    expect(total).toBe(780)
+    expect(total).toBe(1550)
   })
 
   test('all 130 investigation case-file questions are balanced and free of retired IDs', () => {
@@ -173,7 +173,7 @@ describe('exam quality & psychometric regression gate', () => {
     }
   })
 
-  test('all 175 academy lessons across 7 tracks carry 100% Academy 5.0/6.0 study dimensions', () => {
+  test('all 214 academy lessons across 7 tracks carry 100% Academy 5.0/6.0 study dimensions', () => {
     expect(ACADEMY_TRACKS.length).toBe(7)
     let total = 0
     for (const track of ACADEMY_TRACKS) {
@@ -191,7 +191,7 @@ describe('exam quality & psychometric regression gate', () => {
         expect(lesson.takeaway?.length).toBeGreaterThan(20)
       }
     }
-    expect(total).toBe(175)
+    expect(total).toBe(214)
   })
 
   test('all 7 market cert benchmarks and 70 SC-200 / CySA+ V4 exam upgrades are wired cleanly', () => {

@@ -83,8 +83,8 @@ describe('BATCH 9 — Academy leftovers', () => {
     expect(html).toContain('awarded to')
     expect(html).toContain('Kim Analyst')
     expect(html).toContain('passed with')
-    expect(html).toContain('90/110 correct') // 82% of the 110-question bank
-    expect(html).toContain('pass mark 77')
+    expect(html).toContain('180/220 correct') // 82% of the current 220-question bank
+    expect(html).toContain('pass mark 154')
     // the verification id is deterministic for the same exam+score+date
     const again = await certGET(req(certUrl('easy'), kim.cookie) as never)
     const html2 = await again.text()
@@ -133,8 +133,8 @@ describe('BATCH 9 — Academy leftovers', () => {
     expect(out).toContain('0 problems found')
     expect(out).toContain('ALL ACADEMY DATA VALID')
     // the counts it verified are the composed-curriculum counts
-    expect(out).toContain('QUIZZES: 175 knowledge checks')
-    expect(out).toContain('152/152 intros (23 bridge/orientation lessons use the lab model)')
+    expect(out).toContain('QUIZZES: 214 knowledge checks')
+    expect(out).toContain('191/191 intros (23 bridge/orientation lessons use the lab model)')
   })
 
   test('B9.6 source pin: the audit reads the composed tracks, not raw base tracks', () => {
@@ -144,7 +144,7 @@ describe('BATCH 9 — Academy leftovers', () => {
     expect(src).not.toContain("from '../src/lib/soc/academy-curriculum-l1'")
     expect(src).not.toContain("from '../src/lib/soc/academy-curriculum-l2'")
     expect(src).not.toContain("from '../src/lib/soc/academy-curriculum-cti'")
-    // all 92 modules (including soc101-m0 via M0_REWIND) carry a live assessment — zero exemptions
+    // all 104 modules (including soc101-m0 via M0_REWIND) carry a live assessment — zero exemptions
     expect(src).toContain('NO_REWIND_MODULES = new Set<string>()')
     expect(src).toContain('isBridgeLesson')
   })

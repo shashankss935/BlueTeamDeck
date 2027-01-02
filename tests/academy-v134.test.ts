@@ -160,7 +160,7 @@ describe('v134: DET-401 bridge', () => {
     const det = ACADEMY_TRACKS.find((t) => t.code === 'DET-401')!
     // applyUpgrades appends the upgrade's own newLessons (detu-*) after the base
     // lessons — currency covers base lessons only, so compare the pre-upgrade ids.
-    const baseIds = det.lessons.filter((l) => !l.id.startsWith('detu-')).map((l) => l.id)
+    const baseIds = det.lessons.filter((l) => !l.id.startsWith('detu-') && !l.id.startsWith('ddet-')).map((l) => l.id)
     const currencyIds = Object.keys(DET401_UPGRADE.currency)
     expect(currencyIds.sort()).toEqual(baseIds.sort())
     expect(currencyIds).toContain('det-bridge-01')

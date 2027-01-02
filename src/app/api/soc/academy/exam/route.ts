@@ -11,7 +11,7 @@ import { userForRequest } from '@/lib/soc/auth'
 import { createExamAttempt, finishExamAttempt, examAttemptsFor, academySliceOf, issueCertificateFor } from '@/lib/soc/academy-user'
 // v213 (A1): the PBQ engine + the exam shape
 import { pbqBankFor } from '@/lib/soc/pbq'
-import { pbqToView, gradePbq } from '@/lib/soc/pbq/engine'
+import { pbqToView, gradePbq, canonicalizePbqAnswer } from '@/lib/soc/pbq/engine'
 import { buildServedPaper, mcqWire, mcqCanonical, modeSeparation, type ServedPaper } from '@/lib/soc/pbq/serve'
 import { passedExam, scaledScoreOf, cooldownState, CERT_TIME_LIMIT_SEC, PBQ_SECTION_PASS_PCT, passPctForLevel, paperLevel } from '@/lib/soc/pbq/exam-shape'
 import type { PbqGrade } from '@/lib/soc/pbq/types'
@@ -88,8 +88,17 @@ export async function GET(req: NextRequest) {
   if (!resolved) return NextResponse.json({ ok: false, message: 'exam not found' }, { status: 404 })
   const { exam, level: lvl } = resolved
 
-  // ---- legacy contract: the full bank, stripped (unchanged) ----
+  // ---- legacy contract: ADMIN ONLY (closes the full-bank answer-key oracle
+  // that bypassed practice/cert separation for learners and guests) ----
+  const actor = await userForRequest(req)
   if (mode !== 'practice' && mode !== 'cert') {
+    if (!actor || actor.role !== 'ADMIN') {
+      return NextResponse.json({
+        ok: false,
+        code: 'mode-required',
+        message: 'Specify mode=practice or mode=cert. Unscoped full-bank access is restricted to administrators.',
+      }, { status: 403 })
+    }
     const seed = newAttemptSeed()
     const order = attemptQuestionOrder(exam.questions.length, seed)
     const questions = order.map((qi) => {
@@ -111,7 +120,6 @@ export async function GET(req: NextRequest) {
   }
 
   // ---- v213 paper: C4 sampling + C2 mode gates ----
-  const actor = await userForRequest(req)
   if (mode === 'cert' && !actor) {
     return NextResponse.json({ ok: false, message: 'Sign in to take a certification attempt — practice mode is open to everyone.', needAuth: true }, { status: 401 })
   }
@@ -226,7 +234,7 @@ export async function GET(req: NextRequest) {
     total: served.mcq.length + pbqPoints,
     mcqCount: served.mcq.length,
     pbqPoints,
-    pbq: servedPbqs.map(pbqToView),
+    pbq: servedPbqs.map((p) => pbqToView(p, seed)),
     topics: Array.from(new Set(exam.questions.map((q) => q.topic))),
     seed,
     questions: questions.map(({ view }) => view),
@@ -249,8 +257,16 @@ export async function POST(req: NextRequest) {
   const { exam, level } = resolved
   const mode = body.mode === 'cert' ? 'cert' : body.mode === 'practice' ? 'practice' : null
 
-  // ---- legacy grading: full bank, canonical layout (unchanged) ----
+  const actor = await userForRequest(req)
+  // ---- legacy grading: ADMIN ONLY (closes full-bank answerIndex/explain oracle) ----
   if (!mode) {
+    if (!actor || actor.role !== 'ADMIN') {
+      return NextResponse.json({
+        ok: false,
+        code: 'mode-required',
+        message: 'Specify mode=practice or mode=cert. Unscoped full-bank grading is restricted to administrators.',
+      }, { status: 403 })
+    }
     const total = exam.questions.length
     const optionCount = exam.questions[0]?.options.length ?? 0
     // -1 = unanswered (counts as wrong); valid picks are 0..optionCount-1
@@ -273,7 +289,6 @@ export async function POST(req: NextRequest) {
     const score = results.filter((r) => r.correct).length
     const need = level ? passMarkAt(parseExamRef(exam.id).examId as never, level) : passMark(exam)
     const storageKey = `exam:${exam.id}`
-    const actor = await userForRequest(req)
     const r = await completeQuiz(storageKey, score, total, exam.xpPerCorrect, actor)
     const topics = new Map<string, { got: number; total: number }>()
     exam.questions.forEach((q, i) => {
@@ -290,7 +305,6 @@ export async function POST(req: NextRequest) {
   }
 
   // ---- v213 grading: PBQ (partial credit) + 60 MCQ, C3 pass, G4 scaled ----
-  const actor = await userForRequest(req)
   if (mode === 'cert' && !actor) {
     return NextResponse.json({ ok: false, message: 'certification attempts require a signed-in learner', needAuth: true }, { status: 401 })
   }
@@ -361,9 +375,12 @@ export async function POST(req: NextRequest) {
   })
   const mcqGot = mcqResults.filter((r) => r.correct).length
 
-  // PBQ: per-rubric partial credit (A1)
+  // PBQ: per-rubric partial credit (A1), inverting opaque attempt IDs first
   const pbqAnswers = (body.pbq ?? {}) as Record<string, unknown>
-  const pbqGrades: PbqGrade[] = servedPbqs.map((p) => gradePbq(p, (pbqAnswers[p.id] ?? null) as never))
+  const pbqGrades: PbqGrade[] = servedPbqs.map((p) => {
+    const raw = (pbqAnswers[p.id] ?? null) as never
+    return gradePbq(p, canonicalizePbqAnswer(p, seed, raw))
+  })
   const pbqEarned = pbqGrades.reduce((s, g) => s + g.earned, 0)
 
   const total = served.mcq.length + pbqPoints

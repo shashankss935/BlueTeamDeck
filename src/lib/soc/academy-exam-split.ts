@@ -1,8 +1,10 @@
 // ============================================================
 // Academy Exam Bank Split & Overlap Audit helper.
 // Provides honest, deterministic accounting of practice vs
-// certification MCQ pools across all 7 exams (never claims
-// full 60-Q separation when a bank holds fewer than 120 items).
+// certification MCQ pools across all 7 exams. Since the
+// separation wave every bank holds 220+ MCQs, so each mode half
+// clears the serving contract (half >= 110: the 60-question paper
+// plus the C4 no-repeat margin) and the pools are truly disjoint.
 // ============================================================
 import { SOC_EXAMS } from './academy-exams'
 
@@ -21,6 +23,12 @@ export interface ExamBankSplitReport {
   minOverlapPctAtTarget: number
   /** Additional unique MCQs needed to reach 0% overlap at `targetPaperSize`. */
   mcqsNeededForZeroOverlap: number
+  /** Slots in the smaller mode half (even = practice, odd = certification). */
+  halfSize: number
+  /** True when each half can serve the paper plus the C4 no-repeat margin
+   *  (half >= 110, mirroring MCQ_MODE_SPLIT_MIN in pbq/serve.ts) — the
+   *  condition under which serving actually splits the pools. */
+  servingContractMet: boolean
 }
 
 const DEFAULT_PAPER_SIZE = 60
@@ -52,6 +60,8 @@ export function computeExamBankSplit(examId: string, totalMcqs: number, targetPa
     minOverlapCountAtTarget,
     minOverlapPctAtTarget,
     mcqsNeededForZeroOverlap,
+    halfSize: disjointCapacityPerMode,
+    servingContractMet: disjointCapacityPerMode >= 110,
   }
 }
 

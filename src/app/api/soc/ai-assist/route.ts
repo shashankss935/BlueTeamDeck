@@ -203,6 +203,7 @@ Rules:
     const gate = await serverGuideGate({
       clientMode: guideMode,
       actor: g.actor ?? null,
+      requireSignal: true,
       alertId: body.alertId,
       alertClassified: async (id) => {
         const row = await getAlertById(id).catch(() => null)

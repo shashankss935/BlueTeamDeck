@@ -33,7 +33,7 @@ import {
   examScoreKeys, isLevelPaperPassed,
 } from '../src/lib/soc/academy-exam-registry'
 import { examPassed } from '../src/lib/soc/academy-progress'
-import { TEST_COOKIE } from './authed'
+import { ADMIN_COOKIE } from './authed'
 
 /* ---------------- 1. Hard at its level (Easy reads Easy — U4) ---------------- */
 
@@ -161,15 +161,15 @@ describe('v156: L2/L3 papers carry the heavier investigation part', () => {
     }
   })
 
-  test('the L2/L3 tier gates themselves carry 15 cases (115-question papers)', () => {
+  test('the L2/L3 tier gates themselves carry 15 cases (225-question papers)', () => {
     const medium = SOC_EXAMS.find((e) => e.id === 'medium')!
     const hard = SOC_EXAMS.find((e) => e.id === 'hard')!
     expect(medium.questions.filter((q) => q.caseFile).length).toBe(15)
     expect(hard.questions.filter((q) => q.caseFile).length).toBe(15)
-    expect(medium.questions.length).toBe(115)
-    expect(hard.questions.length).toBe(115)
-    expect(ACADEMY_EXAM_META.find((m) => m.id === 'medium')!.count).toBe(115)
-    expect(ACADEMY_EXAM_META.find((m) => m.id === 'hard')!.count).toBe(115)
+    expect(medium.questions.length).toBe(225)
+    expect(hard.questions.length).toBe(225)
+    expect(ACADEMY_EXAM_META.find((m) => m.id === 'medium')!.count).toBe(225)
+    expect(ACADEMY_EXAM_META.find((m) => m.id === 'hard')!.count).toBe(225)
   })
 
   test('case files are complete and carry no grading data', () => {
@@ -206,7 +206,7 @@ const EXAM_URL = 'http://localhost:3000/api/soc/academy/exam'
 
 describe('v156: the exam API serves level papers stripped, grades them server-side', () => {
   test('GET ?id=wire&level=L1 — the L1 paper, answers stripped, 10 cases', async () => {
-    const req = new NextRequest(`${EXAM_URL}?id=wire&level=L1`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
+    const req = new NextRequest(`${EXAM_URL}?id=wire&level=L1`, { headers: { cookie: ADMIN_COOKIE } }) as NextRequest
     const res = await GET(req)
     expect(res.status).toBe(200)
     const json = await res.json() as {
@@ -227,16 +227,16 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
     expect(shippedCases).toBe(10)
   })
 
-  test('GET ?id=wire&level=L3 — 94 questions, 15 cases, hard-for-L3', async () => {
-    const req = new NextRequest(`${EXAM_URL}?id=wire&level=L3`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
+  test('GET ?id=wire&level=L3 — 115 questions, 15 cases, hard-for-L3', async () => {
+    const req = new NextRequest(`${EXAM_URL}?id=wire&level=L3`, { headers: { cookie: ADMIN_COOKIE } }) as NextRequest
     const res = await GET(req)
     const json = await res.json() as { total: number; questions: Array<{ caseFile?: unknown }> }
-    expect(json.total).toBe(94)
+    expect(json.total).toBe(115)
     expect(json.questions.filter((q) => q.caseFile).length).toBe(15)
   })
 
   test('GET ?id=cloud&level=L2 — the L2 paper (74 questions, 15 cases)', async () => {
-    const req = new NextRequest(`${EXAM_URL}?id=cloud&level=L2`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
+    const req = new NextRequest(`${EXAM_URL}?id=cloud&level=L2`, { headers: { cookie: ADMIN_COOKIE } }) as NextRequest
     const res = await GET(req)
     const json = await res.json() as { id: string; total: number; questions: Array<{ caseFile?: unknown }> }
     expect(json.id).toBe('cloud@L2')
@@ -244,37 +244,37 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
     expect(json.questions.filter((q) => q.caseFile).length).toBe(15)
   })
 
-  test('level is ignored for tier gates (easy stays the 110-question base paper)', async () => {
-    const req = new NextRequest(`${EXAM_URL}?id=easy&level=L1`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
+  test('level is ignored for tier gates (easy stays the 220-question base paper)', async () => {
+    const req = new NextRequest(`${EXAM_URL}?id=easy&level=L1`, { headers: { cookie: ADMIN_COOKIE } }) as NextRequest
     const res = await GET(req)
     expect(res.status).toBe(200)
     const json = await res.json() as { id: string; total: number }
     expect(json.id).toBe('easy')
-    expect(json.total).toBe(110)
+    expect(json.total).toBe(220)
   })
 
   test('invalid combos: unknown exam / direct gate@level / invalid @ref 404; a nonsense level string is ignored', async () => {
     for (const url of [
       `${EXAM_URL}?id=nope`, `${EXAM_URL}?id=easy@L1`, `${EXAM_URL}?id=wire@L9`,
     ]) {
-      const res = await GET(new NextRequest(url, { headers: { cookie: TEST_COOKIE } }) as NextRequest)
+      const res = await GET(new NextRequest(url, { headers: { cookie: ADMIN_COOKIE } }) as NextRequest)
       expect(res.status).toBe(404)
     }
     // 'L9' is not a level at all → treated as "no level" → the base paper
     // (never a different paper than the id asks for)
-    const res = await GET(new NextRequest(`${EXAM_URL}?id=wire&level=L9`, { headers: { cookie: TEST_COOKIE } }) as NextRequest)
+    const res = await GET(new NextRequest(`${EXAM_URL}?id=wire&level=L9`, { headers: { cookie: ADMIN_COOKIE } }) as NextRequest)
     expect(res.status).toBe(200)
     const json = await res.json() as { id: string }
     expect(json.id).toBe('wire')
     // a REAL level the specialist does not offer → 404 (no silent substitution)
-    const res2 = await GET(new NextRequest(`${EXAM_URL}?id=cloud&level=L1`, { headers: { cookie: TEST_COOKIE } }) as NextRequest)
+    const res2 = await GET(new NextRequest(`${EXAM_URL}?id=cloud&level=L1`, { headers: { cookie: ADMIN_COOKIE } }) as NextRequest)
     expect(res2.status).toBe(404)
   })
 
   test('POST { id: "wire@L1" } grades the level paper: 31 slots, persisting under exam:wire@L1', async () => {
     const exam = examVariant('wire', 'L1')!
-    const req = new NextRequest(EXAM_URL, { headers: { cookie: TEST_COOKIE },
-      method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
+    const req = new NextRequest(EXAM_URL, { headers: { cookie: ADMIN_COOKIE },
+      method: 'POST', headers: { 'content-type': 'application/json', cookie: ADMIN_COOKIE },
       body: JSON.stringify({ id: 'wire@L1', answers: new Array(exam.questions.length).fill(-1) }),
     }) as NextRequest
     const res = await POST(req)
@@ -287,8 +287,8 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
   })
 
   test('POST rejects a wrong-length answers array for a level paper', async () => {
-    const req = new NextRequest(EXAM_URL, { headers: { cookie: TEST_COOKIE },
-      method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
+    const req = new NextRequest(EXAM_URL, { headers: { cookie: ADMIN_COOKIE },
+      method: 'POST', headers: { 'content-type': 'application/json', cookie: ADMIN_COOKIE },
       body: JSON.stringify({ id: 'wire@L1', answers: new Array(40).fill(0) }),
     }) as NextRequest
     const res = await POST(req)
@@ -297,9 +297,9 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
 
   test('pass marks follow the level counts (registry helpers)', () => {
     expect(passMarkAt('wire', 'L1')).toBe(Math.ceil(36 * 0.7)) // 26 (v197 mix)
-    expect(passMarkAt('wire', 'L3')).toBe(Math.ceil(94 * 0.7)) // 66
+    expect(passMarkAt('wire', 'L3')).toBe(Math.ceil(115 * 0.7)) // 81
     expect(passMarkAt('cloud', 'L2')).toBe(Math.ceil(88 * 0.7)) // 62 (v197 mix)
-    expect(passMarkAt('wire', null)).toBe(Math.ceil(110 * 0.7)) // base paper
+    expect(passMarkAt('wire', null)).toBe(Math.ceil(220 * 0.7)) // base paper
   })
 })
 
@@ -332,9 +332,9 @@ describe('v156: level certifications, wallets and completion semantics', () => {
   test('isLevelPaperPassed reads the level counts, not the base counts', () => {
     expect(isLevelPaperPassed('wire', 'L1', 26)).toBeTrue() // v197: 36 q, mark 26
     expect(isLevelPaperPassed('wire', 'L1', 25)).toBeFalse()
-    // the base-paper pass mark must NOT certify the L1 paper (110 vs 31 counts)
+    // the base-paper pass mark must NOT certify the L1 paper (220 vs 36 counts)
     expect(isLevelPaperPassed('wire', 'L1', 36)).toBeTrue() // perfect score still passes through L1's own mark
-    expect(isLevelPaperPassed('wire', 'L3', 65)).toBeFalse() // need 66
+    expect(isLevelPaperPassed('wire', 'L3', 65)).toBeFalse() // need 81
   })
 
   test('course completion accepts a level paper (academy-progress examPassed)', () => {
@@ -362,8 +362,8 @@ describe('v156: the exam catalog surfaces the level program', () => {
   })
 
   test('case counts by level: registry helpers mirror the level blueprint', () => {
-    expect(examCountAt('medium', null)).toBe(115)
-    expect(examCountAt('hard', null)).toBe(115)
-    expect(examCountAt('easy', null)).toBe(110)
+    expect(examCountAt('medium', null)).toBe(225)
+    expect(examCountAt('hard', null)).toBe(225)
+    expect(examCountAt('easy', null)).toBe(220)
   })
 })

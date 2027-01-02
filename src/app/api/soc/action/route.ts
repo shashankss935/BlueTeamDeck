@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
   // Deleting alerts, purging mail, closing incidents and deleting
   // playbooks affect every account on the floor — learner workflows keep
   // them, guests do not.
-  if (actor?.isGuest && ['alert-delete', 'mail-gw', 'incident-close', 'playbook-delete', 'playbook-remove-step'].includes(String((body as { type?: unknown }).type ?? ''))) {
+  if (actor?.isGuest && ['alert-delete', 'mail-gw', 'incident-close', 'playbook-delete', 'playbook-remove-step', 'new-shift-queue'].includes(String((body as { type?: unknown }).type ?? ''))) {
     return NextResponse.json({ ok: false, kind: 'bad', message: 'Guest links cannot delete shared-floor content (alerts, mail, incidents, playbooks). Ask the admin who shared the link for a learner account.' }, { status: 403 })
   }
   try {

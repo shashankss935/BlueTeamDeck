@@ -221,6 +221,17 @@ export function resolveKimiConfig(): PartnerRouteConfig {
   const kimiVal = process.env.KIMI_API_KEY?.trim()
   const kimiIsNvidia = isNvidiaBuildKey(kimiVal)
   if (!kimiVal) {
+    // Graceful fallback: the NVIDIA gateway serves the pinned Kimi
+    // model with NVIDIA_API_KEY alone, so the fallback leg still
+    // engages when KIMI_API_KEY is absent from the deployment env.
+    if (hasNvidia) {
+      return {
+        provider: 'kimi', configured: true, route: 'nvidia',
+        model: process.env.KIMI_MODEL?.trim() || NVIDIA_PINNED.kimi,
+        baseUrl: nvidiaUrl, authEnv: 'NVIDIA_API_KEY', partnerKeyIsNvidiaBuild: false,
+        note: 'KIMI_API_KEY not set — routed via NVIDIA_API_KEY gateway',
+      }
+    }
     return {
       provider: 'kimi', configured: false, route: 'unset',
       model: process.env.KIMI_MODEL?.trim() || NVIDIA_PINNED.kimi,
@@ -262,6 +273,16 @@ export function resolveMinimaxConfig(): PartnerRouteConfig {
   const mmVal = process.env.MINIMAX_API_KEY?.trim()
   const mmIsNvidia = isNvidiaBuildKey(mmVal)
   if (!mmVal) {
+    // Graceful fallback: the NVIDIA gateway serves the pinned
+    // MiniMax model with NVIDIA_API_KEY alone (see Kimi above).
+    if (hasNvidia) {
+      return {
+        provider: 'minimax', configured: true, route: 'nvidia',
+        model: process.env.MINIMAX_MODEL?.trim() || NVIDIA_PINNED.minimax,
+        baseUrl: nvidiaUrl, authEnv: 'NVIDIA_API_KEY', partnerKeyIsNvidiaBuild: false,
+        note: 'MINIMAX_API_KEY not set — routed via NVIDIA_API_KEY gateway',
+      }
+    }
     return {
       provider: 'minimax', configured: false, route: 'unset',
       model: process.env.MINIMAX_MODEL?.trim() || NVIDIA_PINNED.minimax,
@@ -364,4 +385,23 @@ export function nvidiaChainStatus(): {
     tts: resolveTtsModel(),
     broken,
   }
+}
+
+/** Deployment env names the AI/auth routing reads, presence only.
+ *  Server-only status surfaces use this to tell the operator exactly
+ *  which names to add in the hosting env store — values are never
+ *  returned, logged, or committed. Missing names degrade gracefully:
+ *  Kimi/MiniMax fall back to the NVIDIA gateway, GLM/ZAI falls back
+ *  to NVIDIA + partners, and the IP hash uses its default salt. */
+export const AI_ENV_NAMES = [
+  'NVIDIA_API_KEY',
+  'ZAI_API_KEY',
+  'GLM_API_KEY',
+  'KIMI_API_KEY',
+  'MINIMAX_API_KEY',
+  'SOC_SESSION_SALT',
+] as const
+
+export function aiEnvStatus(): Array<{ name: (typeof AI_ENV_NAMES)[number]; present: boolean }> {
+  return AI_ENV_NAMES.map((name) => ({ name, present: Boolean(process.env[name]?.trim()) }))
 }

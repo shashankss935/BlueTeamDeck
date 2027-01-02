@@ -1,13 +1,17 @@
 /* Audit Academy 2.0 data integrity — lessons, exams, glossary, modules, quiz banks, cross-references.
  * BATCH 9 (v219): audits the COMPOSED tracks (ACADEMY_TRACKS — base +
  * enrich + applyUpgrades), i.e. exactly what the app ships. */
-import { EASY_EXAM } from '../src/lib/soc/academy-exam-easy'
-import { MEDIUM_EXAM } from '../src/lib/soc/academy-exam-medium'
-import { HARD_EXAM } from '../src/lib/soc/academy-exam-hard'
-import { WIRE_EXAM } from '../src/lib/soc/academy-exam-wire'
-import { CLOUD_EXAM } from '../src/lib/soc/academy-exam-cloud'
-import { DET_EXAM } from '../src/lib/soc/academy-exam-det'
-import { CTI_EXAM } from '../src/lib/soc/academy-exam-cti'
+// Composed banks exactly as shipped (SC-200 overlay + depth wave),
+// not the raw per-file banks — meta counts describe the composed pool.
+import { SOC_EXAMS } from '../src/lib/soc/academy-exams'
+const examById = (id: string) => SOC_EXAMS.find((e) => e.id === id)!
+const EASY_EXAM = examById('easy')
+const MEDIUM_EXAM = examById('medium')
+const HARD_EXAM = examById('hard')
+const WIRE_EXAM = examById('wire')
+const CLOUD_EXAM = examById('cloud')
+const DET_EXAM = examById('det')
+const CTI_EXAM = examById('cti')
 import { FIELD_GLOSSARY } from '../src/lib/soc/academy-glossary'
 import { ACADEMY_MODULES } from '../src/lib/soc/academy-modules'
 import { LESSON_QUIZZES, REWIND_QUIZZES } from '../src/lib/soc/academy-quiz-bank'
@@ -40,8 +44,8 @@ const TRACK_SHORT: Record<string, string> = {
   'NET-401': 'NET', 'CLOUD-401': 'CLOUD', 'DET-401': 'DET', 'CTI-401': 'CTI',
 }
 const EXPECT_LESSONS: Record<string, number> = {
-  'SOC-101': 36, 'SOC-201': 26, 'SOC-301': 26,
-  'NET-401': 30, 'CLOUD-401': 20, 'DET-401': 19, 'CTI-401': 18,
+  'SOC-101': 42, 'SOC-201': 31, 'SOC-301': 35,
+  'NET-401': 32, 'CLOUD-401': 29, 'DET-401': 22, 'CTI-401': 23,
 }
 const tracks = ACADEMY_TRACKS.map((t) => ({ name: TRACK_SHORT[t.code] ?? t.code, track: t, expect: EXPECT_LESSONS[t.code] ?? t.lessons.length }))
 const allLessonIds: string[] = []
@@ -91,16 +95,15 @@ check(dupTitles.length === 0, `duplicate lesson titles: ${[...new Set(dupTitles)
 
 // --- Exams ---
 const exams = [
-  // v72 blueprint: 100 knowledge + 10 investigation cases per cert.
-  // BATCH 9 audit sync: MEDIUM and HARD carry 15 cases (115 questions)
-  // since the v197 banking pass; the other five papers stay 110/10.
-  { name: 'EASY', exam: EASY_EXAM, expect: 110, expectCases: 10 },
-  { name: 'MEDIUM', exam: MEDIUM_EXAM, expect: 115, expectCases: 15 },
-  { name: 'HARD', exam: HARD_EXAM, expect: 115, expectCases: 15 },
-  { name: 'WIRE', exam: WIRE_EXAM, expect: 110, expectCases: 10 },
-  { name: 'CLOUD', exam: CLOUD_EXAM, expect: 110, expectCases: 10 },
-  { name: 'DET', exam: DET_EXAM, expect: 110, expectCases: 10 },
-  { name: 'CTI', exam: CTI_EXAM, expect: 110, expectCases: 10 },
+  // Depth wave: +10 MCQs per bank on the composed pool.
+  // MEDIUM and HARD carry 15 cases (225 questions); the rest 220/10.
+  { name: 'EASY', exam: EASY_EXAM, expect: 220, expectCases: 10 },
+  { name: 'MEDIUM', exam: MEDIUM_EXAM, expect: 225, expectCases: 15 },
+  { name: 'HARD', exam: HARD_EXAM, expect: 225, expectCases: 15 },
+  { name: 'WIRE', exam: WIRE_EXAM, expect: 220, expectCases: 10 },
+  { name: 'CLOUD', exam: CLOUD_EXAM, expect: 220, expectCases: 10 },
+  { name: 'DET', exam: DET_EXAM, expect: 220, expectCases: 10 },
+  { name: 'CTI', exam: CTI_EXAM, expect: 220, expectCases: 10 },
 ]
 const allQTexts: string[] = []
 for (const e of exams) {
@@ -186,7 +189,7 @@ const tracksForModules = ACADEMY_TRACKS.map((t) => ({ name: TRACK_SHORT[t.code] 
 // BATCH 9 audit sync: the v53-era module counts (14/16/14/14/9/8/8)
 // drifted behind the shipped module structure (m0 + bridges + course
 // growth). Current verified: 16/17/15/15/10/10/9.
-const expectedModules: Record<string, number> = { 'SOC-101': 16, 'SOC-201': 17, 'SOC-301': 15, 'NET-401': 15, 'CLOUD-401': 10, 'DET-401': 10, 'CTI-401': 9 }
+const expectedModules: Record<string, number> = { 'SOC-101': 18, 'SOC-201': 19, 'SOC-301': 17, 'NET-401': 16, 'CLOUD-401': 12, 'DET-401': 11, 'CTI-401': 11 }
 const allModuleIds: string[] = []
 const moduleLessonRefs: Array<{ mod: string; lessonId: string }> = []
 const rewindIds: string[] = []
@@ -263,7 +266,7 @@ for (const e of REWIND_QUIZZES) {
     check(!!q.hint && q.hint.length > 10, `module assessment ${e.id} q${i + 1}: missing hint`)
   }
 }
-// All 92 modules across all 7 courses (including soc101-m0 via hardened
+// All 104 modules across all 7 courses (including soc101-m0 via hardened
 // M0_REWIND) carry a live module assessment — zero exemptions.
 const NO_REWIND_MODULES = new Set<string>()
 const rewindExpectedIds = allModuleIds.filter((id) => !NO_REWIND_MODULES.has(id))

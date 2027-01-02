@@ -7,8 +7,8 @@
 // exam blurbs advertising 10 investigation cases while the actual
 // papers carry 15. This suite pins the REAL numbers so they can
 // never silently drift again:
-//   7 career paths · 7 courses · 175 lessons · 92 modules
-//   7 exams · 780 questions · 305 glossary terms
+//   7 career paths · 7 courses · 214 lessons · 104 modules
+//   7 exams · 1550 questions · 305 glossary terms
 //   difficulty: easy='Easy', the six tier/specialist gates='Hard'
 //   medium/hard caseCount = 15 and their blurbs say 15
 // ============================================================
@@ -21,20 +21,20 @@ import { SOC_EXAMS, TOTAL_EXAM_QUESTIONS } from '../src/lib/soc/academy-exams'
 import { FIELD_GLOSSARY } from '../src/lib/soc/academy-glossary'
 
 describe('U4 canonical counts', () => {
-  test('7 career paths · 7 courses · 175 lessons', () => {
+  test('7 career paths · 7 courses · 214 lessons', () => {
     expect(CAREER_PATHS.length).toBe(7)
     expect(ACADEMY_TRACKS.length).toBe(7)
-    expect(TOTAL_LESSONS).toBe(175)
+    expect(TOTAL_LESSONS).toBe(214)
   })
-  test('92 modules across the 7 courses', () => {
-    expect(ACADEMY_TRACKS.reduce((s, t) => s + trackExtras(t.code).modules.length, 0)).toBe(92)
+  test('104 modules across the 7 courses', () => {
+    expect(ACADEMY_TRACKS.reduce((s, t) => s + trackExtras(t.code).modules.length, 0)).toBe(104)
   })
-  test('7 exams · 780 questions', () => {
+  test('7 exams · 1550 questions', () => {
     expect(ACADEMY_EXAM_META.length).toBe(7)
     expect(SOC_EXAMS.length).toBe(7)
-    expect(ACADEMY_EXAM_META.reduce((s, m) => s + m.count, 0)).toBe(780)
-    expect(TOTAL_EXAM_QUESTIONS).toBe(780)
-    expect(SOC_EXAMS.reduce((s, e) => s + e.questions.length, 0)).toBe(780)
+    expect(ACADEMY_EXAM_META.reduce((s, m) => s + m.count, 0)).toBe(1550)
+    expect(TOTAL_EXAM_QUESTIONS).toBe(1550)
+    expect(SOC_EXAMS.reduce((s, e) => s + e.questions.length, 0)).toBe(1550)
   })
   test('305 glossary terms', () => {
     expect(FIELD_GLOSSARY.length).toBe(305)

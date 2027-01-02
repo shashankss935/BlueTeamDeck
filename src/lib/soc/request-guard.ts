@@ -79,7 +79,7 @@ export const GUEST_MODULE_OF_ROUTE: Record<string, string> = {
   // Academy — lessons, quizzes, exams, attempts, certificate data
   exam: 'academy', 'exam-post': 'academy', 'exam-attempt': 'academy',
   quiz: 'academy', 'quiz-post': 'academy', 'lessons-index': 'academy',
-  taskroom: 'academy', certificate: 'academy', certificates: 'academy',
+  taskroom: 'academy', certificate: 'academy', certificates: 'academy', 'academy-labs': 'academy',
   // Training Lab — scenarios, drills, module labs
   training: 'training', 'training-post': 'training', 'lab-run': 'training',
   // Interview Room
@@ -102,7 +102,7 @@ export const GUEST_MODULE_OF_ROUTE: Record<string, string> = {
   // Threat Intel watchlists + lookup
   'intel-keys': 'intel', 'intel-keys-post': 'intel', 'intel-keys-put': 'intel', 'intel-lookup': 'intel',
   // Vulnerabilities export
-  'vuln-export': 'vulns',
+  'vuln-export': 'vulns', 'vuln-id': 'vulns', catalogue: 'frameworks', insights: 'career', leaderboard: 'career',
   // After-Action Report
   aar: 'aar',
   // triage workbench investigation sessions

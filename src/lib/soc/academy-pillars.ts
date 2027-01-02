@@ -14,7 +14,7 @@
 // "Don't just learn security tools — learn to investigate like
 //  a SOC analyst."
 //
-// This module maps the EXISTING 174-lesson curriculum onto those
+// This module maps the full Academy curriculum onto those
 // pillars (no lesson content is added or moved — the catalogue
 // already teaches all three; the framework makes it visible and
 // measurable). Each module belongs to exactly ONE pillar; the
@@ -179,6 +179,20 @@ const MODULE_PILLAR: Record<string, PillarId> = {
   'cti401-m7': 'alert-investigation', // Collection Operations
   'cti401-m8': 'alert-investigation', // Sharing Communities and CTI Value
   'cti401-m9': 'alert-investigation', // The 2026 Intelligence Cycle
+  // Batch B content-depth modules
+  'soc101-m16': 'it-fundamentals', // Security+ Foundations: Crypto, Architecture and Governance
+  'soc101-m17': 'alert-investigation', // Phishing Artifact Pack and Vulnerability Language
+  'soc201-m18': 'alert-investigation', // Active Directory Attack Detection Sequence
+  'soc201-m19': 'alert-investigation', // Vulnerability Management: Prioritisation and SBOM
+  'soc301-m16': 'alert-investigation', // DFIR and Malware Analysis Depth
+  'cloud401-m11': 'log-analysis', // SC-200 Track: Sentinel and Defender Operations
+  'net401-m16': 'log-analysis', // PCAP Depth: Reconstruction, Tunnelling and Exfiltration
+  'cti401-m10': 'alert-investigation', // CTI Product Labs: MISP and OpenCTI
+  // Batch D depth-2 modules
+  'soc301-m17': 'alert-investigation', // Hunt, Ransomware and Linux DFIR Depth
+  'cloud401-m12': 'alert-investigation', // Identity, AWS and Container IR Depth
+  'det401-m10': 'log-analysis', // Detection Engineering Depth: Code, Telemetry, Efficacy
+  'cti401-m11': 'alert-investigation', // Analysis, Pivoting and Ecosystem Depth
 }
 
 /** pillar of a module. Unknown ids default to pillar 3 (investigation is

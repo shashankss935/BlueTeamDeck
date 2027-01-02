@@ -1,0 +1,594 @@
+'use client'
+
+// ============================================================
+// Academy Labs & Capstones — visible entry inside Academy.
+// VM-like, honestly simulated: terminal + datasets + executable
+// SPL / KQL / tshark / Sigma / YARA / DFIR labs, graded on the
+// server. Guide ON (learn/guided): hints + AI feedback.
+// Guide OFF (solo/review, or a live certification attempt):
+// zero hints, zero AI coaching — enforced again server-side.
+// Best scores are kept on this device (localStorage) and are
+// labelled as such; grading itself is server-side.
+// ============================================================
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { useSoc } from '@/store/soc-client'
+import { ACADEMY_CAPSTONES, ACADEMY_LABS, LAB_TOTALS, SYLLABUS, type AcademyCapstone, type AcademyLab } from '@/lib/soc/academy-labs/catalog'
+import { ARTIFACT_PACKS } from '@/lib/soc/academy-artifact-packs'
+import { LAB_DATASETS, convertSigmaToQuery, runLabTool, runShell, type RunResult, type VmState } from '@/lib/soc/academy-labs/engine'
+import { cn } from '@/lib/utils'
+import { ArtifactPackRunner, ArtifactPacksSection, loadPackBest } from './artifact-packs-panel'
+import { Panel } from '../bits'
+import {
+  Award, CheckCircle2, ChevronLeft, Clock, FlaskConical, Lightbulb,
+  Play, Send, ShieldAlert, TerminalSquare, XCircle,
+} from 'lucide-react'
+
+interface GradeResponse {
+  ok: boolean
+  error?: string
+  score: number
+  passed: boolean
+  checks: Array<{ id: string; label: string; weight: number; passed: boolean }>
+  feedback: string
+  feedbackSource: string
+  guideOff?: boolean
+  integrity?: { words: number; uniqueRatio: number; semanticRatio: number; briefOverlap?: number; tooFast?: boolean; stuffing: boolean; reasons: string[] }
+  certGate?: { trackCode: string; timedMinutes: number; elapsedSec: number | null; withinWindow: boolean }
+  aiJudge?: { adjustment: number; source: string; verdict: string }
+}
+
+const BEST_KEY = 'btd-academy-labs-best'
+
+function loadBest(): Record<string, number> {
+  try { return JSON.parse(localStorage.getItem(BEST_KEY) ?? '{}') as Record<string, number> } catch { return {} }
+}
+function saveBest(id: string, score: number) {
+  try {
+    const best = loadBest()
+    if ((best[id] ?? -1) < score) { best[id] = score; localStorage.setItem(BEST_KEY, JSON.stringify(best)) }
+  } catch { /* device-local only */ }
+}
+
+async function postLabs(body: Record<string, unknown>, guideMode: string): Promise<GradeResponse> {
+  const res = await fetch('/api/soc/academy/labs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-btd-guide-mode': guideMode },
+    body: JSON.stringify(body),
+  })
+  return (await res.json()) as GradeResponse
+}
+
+function ResultTable({ run }: { run: RunResult }) {
+  if (!run.ok) return <p className="rounded-lg border border-sd-line bg-sd-base/60 px-3 py-2 font-mono text-[12px] text-sd-sec">{run.error}</p>
+  if (!run.rows.length) return <p className="font-mono text-[12px] text-sd-sec-mid">0 results — the query ran, nothing matched. Loosen a filter.</p>
+  const cols = run.columns.slice(0, 6)
+  return (
+    <div className="overflow-x-auto rounded-lg border border-sd-line">
+      <table className="w-full text-left font-mono text-[11px]">
+        <thead><tr className="border-b border-sd-line bg-sd-base/60">{cols.map((c) => <th key={c} className="px-2.5 py-1.5 font-semibold text-sd-sec">{c}</th>)}</tr></thead>
+        <tbody>
+          {run.rows.slice(0, 25).map((r, i) => (
+            <tr key={i} className="border-b border-sd-line/50 last:border-0">
+              {cols.map((c) => <td key={c} className="max-w-[280px] truncate px-2.5 py-1.5 text-sd-ink-2" title={String(r[c] ?? '')}>{String(r[c] ?? '')}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {run.rows.length > 25 ? <p className="px-2.5 py-1.5 text-[11px] text-sd-sec-mid">Showing 25 of {run.rows.length} rows.</p> : null}
+    </div>
+  )
+}
+
+function GradeBlock({ grade }: { grade: GradeResponse }) {
+  return (
+    <div className="space-y-3 rounded-lg border border-sd-line bg-sd-base/50 p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className={`font-mono text-[26px] font-bold ${grade.passed ? 'text-sd-mint-text' : 'text-sd-ink'}`}>{grade.score}/100</span>
+        <span className="text-[12.5px] font-semibold text-sd-ink">{grade.passed ? 'Passed' : 'Not yet — keep going'}</span>
+        <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">feedback: {grade.feedbackSource}</span>
+      </div>
+      <ul className="space-y-1.5">
+        {grade.checks.map((chk) => (
+          <li key={chk.id} className="flex items-start gap-2 text-[12.5px] text-sd-sec">
+            {chk.passed
+              ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-sd-mint-text" />
+              : <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-sd-sec-dim" />}
+            <span>{chk.label} <span className="text-sd-sec-dim">({chk.weight} pts)</span></span>
+          </li>
+        ))}
+      </ul>
+      {grade.integrity ? (
+        <p className="text-[11.5px] text-sd-sec-mid">
+          Integrity: {grade.integrity.words} words · unique-word ratio {grade.integrity.uniqueRatio} · semantic backing {Math.round(grade.integrity.semanticRatio * 100)}%
+          {typeof grade.integrity.briefOverlap === 'number' && grade.integrity.briefOverlap > 0 ? ` · brief echo ${Math.round(grade.integrity.briefOverlap * 100)}%` : ''}
+          {grade.integrity.tooFast ? ' · speed review flag' : ''}
+          {grade.integrity.stuffing ? ` · flagged (${grade.integrity.reasons.join('; ')})` : ' · no stuffing flagged'}
+          {grade.certGate ? ` · timed ${grade.certGate.trackCode} gate (${grade.certGate.withinWindow ? 'inside' : 'outside'} the ${grade.certGate.timedMinutes}-minute window)` : ''}
+          {grade.aiJudge ? ` · AI semantic judge ${grade.aiJudge.adjustment >= 0 ? '+' : ''}${grade.aiJudge.adjustment}` : ''}
+        </p>
+      ) : null}
+      <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-sd-sec">{grade.feedback}</p>
+    </div>
+  )
+}
+
+function LabRunner({ lab, guideOff, guideMode, onBack }: { lab: AcademyLab; guideOff: boolean; guideMode: string; onBack: () => void }) {
+  const isShell = lab.tool === 'terminal' || lab.tool === 'dfir'
+  const [input, setInput] = useState(() => (guideOff ? '' : lab.starter))
+  const [findings, setFindings] = useState('')
+  const [run, setRun] = useState<RunResult | null>(null)
+  const [transpiled, setTranspiled] = useState<{ label: string; text: string } | null>(null)
+  const [grade, setGrade] = useState<GradeResponse | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [hints, setHints] = useState<string[]>([])
+  const [vm, setVm] = useState<VmState>({ cwd: '/home/analyst', history: [] })
+  const [termLines, setTermLines] = useState<string[]>(['BlueTeamDeck lab VM (simulated). Type "help". Evidence is under /cases.'])
+  const [termCmd, setTermCmd] = useState('')
+  const termRef = useRef<HTMLDivElement>(null)
+  const dataset = LAB_DATASETS[lab.datasetId]
+
+  useEffect(() => { termRef.current?.scrollTo({ top: termRef.current.scrollHeight }) }, [termLines])
+
+  const execTerm = () => {
+    const cmd = termCmd.trim()
+    if (!cmd) return
+    const r = runShell(cmd, vm)
+    setVm(r.state)
+    setTermLines((lines) => r.clear ? [] : [...lines, `analyst@lab-vm:${vm.cwd}$ ${cmd}`, ...(r.output ? [r.output] : [])])
+    setInput((prev) => (prev.trim() ? `${prev.trim()}\n${cmd}` : cmd))
+    setTermCmd('')
+  }
+
+  const submit = async () => {
+    setBusy(true)
+    try {
+      const g = await postLabs(
+        { action: 'grade-lab', labId: lab.id, input, findings, aiFeedback: !guideOff },
+        guideMode,
+      )
+      setGrade(g)
+      if (g.ok) saveBest(lab.id, g.score)
+    } finally { setBusy(false) }
+  }
+
+  const nextHint = async () => {
+    const res = await fetch('/api/soc/academy/labs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-btd-guide-mode': guideMode },
+      body: JSON.stringify({ action: 'hint', labId: lab.id, hintIndex: hints.length }),
+    })
+    const data = (await res.json()) as { ok: boolean; hint?: string; error?: string }
+    setHints((h) => [...h, data.ok && data.hint ? data.hint : (data.error ?? 'No hint available.')])
+  }
+
+  return (
+    <div className="space-y-4">
+      <button onClick={onBack} className="flex items-center gap-1 text-[12px] font-semibold text-sd-cobalt-text">
+        <ChevronLeft className="h-4 w-4" /> All labs &amp; capstones
+      </button>
+      <Panel title={`${lab.title} · ${lab.toolLabel}`}>
+        <div className="space-y-3">
+          <p className="flex flex-wrap items-center gap-2 text-[11.5px] text-sd-sec-mid">
+            <span>{lab.course}</span><span>·</span><span>{lab.level}</span><span>·</span>
+            <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> ~{lab.minutes} min</span><span>·</span>
+            <span>Dataset: {dataset.label} — {dataset.rows.length} records, simulated</span>
+          </p>
+          <p className="text-[13px] leading-relaxed text-sd-ink-2">{lab.brief}</p>
+          <ul className="list-disc space-y-1 pl-5 text-[12.5px] text-sd-sec">
+            {lab.objectives.map((o) => <li key={o}>{o}</li>)}
+          </ul>
+          {guideOff ? (
+            <p className="flex items-start gap-2 rounded-lg border border-sd-line bg-sd-base/60 px-3 py-2 text-[12px] text-sd-sec">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              Guide is OFF: starter query/command, hints, and AI coaching are hidden in this lab. You still get your score and check debrief after submitting.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {hints.map((h, i) => (
+                <p key={i} className="flex items-start gap-2 rounded-lg border border-sd-line bg-sd-base/60 px-3 py-2 text-[12px] text-sd-sec">
+                  <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-sd-cobalt-text" /> {h}
+                </p>
+              ))}
+              {hints.length < 3 ? (
+                <button onClick={() => void nextHint()} className="flex items-center gap-1.5 rounded-lg border border-sd-line px-3 py-1.5 text-[12px] font-semibold text-sd-ink hover:border-sd-cobalt/60">
+                  <Lightbulb className="h-3.5 w-3.5 text-sd-cobalt-text" /> {hints.length ? 'Next hint' : 'Get a hint'}
+                </button>
+              ) : null}
+            </div>
+          )}
+        </div>
+      </Panel>
+
+      {isShell ? (
+        <Panel title="Lab VM terminal (simulated)">
+          <div ref={termRef} className="max-h-72 overflow-y-auto rounded-lg bg-sd-base p-3 font-mono text-[12px] leading-relaxed text-sd-ink-2">
+            {termLines.map((l, i) => <div key={i} className="whitespace-pre-wrap">{l}</div>)}
+          </div>
+          <div className="mt-2 flex gap-2">
+            <span className="flex items-center font-mono text-[12px] text-sd-sec-mid">{vm.cwd}$</span>
+            <input
+              value={termCmd} onChange={(e) => setTermCmd(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') execTerm() }}
+              placeholder="ls /cases" aria-label="Terminal command"
+              className="min-w-0 flex-1 rounded-lg border border-sd-line bg-sd-surface px-3 py-2 font-mono text-[12.5px] text-sd-ink outline-none focus:border-sd-cobalt/60"
+            />
+            <button onClick={execTerm} className="flex items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-3 py-2 text-[12px] font-semibold text-sd-on-cobalt">
+              <TerminalSquare className="h-4 w-4" /> Run
+            </button>
+          </div>
+          <p className="mt-2 text-[11.5px] text-sd-sec-mid">Commands you run are collected below as your submission transcript — edit it before submitting if needed.</p>
+        </Panel>
+      ) : null}
+
+      <Panel title={isShell ? 'Submission transcript' : 'Your query / rule'}>
+        <textarea
+          value={input} onChange={(e) => setInput(e.target.value)} rows={isShell ? 5 : 8} spellCheck={false}
+          aria-label="Lab submission"
+          className="w-full rounded-lg border border-sd-line bg-sd-surface px-3 py-2 font-mono text-[12.5px] leading-relaxed text-sd-ink outline-none focus:border-sd-cobalt/60"
+        />
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button
+            onClick={() => setRun(runLabTool(lab.tool, input, lab.datasetId))}
+            className="flex items-center gap-1.5 rounded-lg border border-sd-line px-3 py-2 text-[12px] font-semibold text-sd-ink hover:border-sd-cobalt/60"
+          >
+            <Play className="h-4 w-4 text-sd-cobalt-text" /> Run in lab VM
+          </button>
+          {lab.tool === 'sigma' ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const res = convertSigmaToQuery(input, 'spl')
+                  setTranspiled({ label: 'Transpiled Splunk SPL', text: res.ok ? res.query : res.error })
+                }}
+                className="rounded-lg border border-sd-line px-3 py-2 text-[12px] font-semibold text-sd-sec hover:border-sd-cobalt/60 hover:text-sd-ink"
+              >
+                Convert → SPL
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const res = convertSigmaToQuery(input, 'kql')
+                  setTranspiled({ label: 'Transpiled Sentinel KQL', text: res.ok ? res.query : res.error })
+                }}
+                className="rounded-lg border border-sd-line px-3 py-2 text-[12px] font-semibold text-sd-sec hover:border-sd-cobalt/60 hover:text-sd-ink"
+              >
+                Convert → KQL
+              </button>
+            </>
+          ) : null}
+        </div>
+        {transpiled ? (
+          <div className="mt-3 rounded-lg border border-sd-line bg-sd-base/60 p-3">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="font-mono text-[10.5px] font-bold uppercase tracking-wide text-sd-cobalt-text">{transpiled.label}</span>
+              <button type="button" onClick={() => setTranspiled(null)} className="text-[11px] text-sd-sec-mid hover:text-sd-ink">Hide</button>
+            </div>
+            <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed text-sd-ink-2">{transpiled.text}</pre>
+          </div>
+        ) : null}
+        {run ? <div className="mt-3 space-y-2"><p className="font-mono text-[11.5px] text-sd-sec-mid">{run.summary}</p><ResultTable run={run} /></div> : null}
+      </Panel>
+
+      <Panel title="Findings">
+        <p className="mb-2 text-[12.5px] text-sd-sec">{lab.findingsPrompt}</p>
+        <textarea
+          value={findings} onChange={(e) => setFindings(e.target.value)} rows={5}
+          aria-label="Lab findings" placeholder="Write what you found, with the evidence…"
+          className="w-full rounded-lg border border-sd-line bg-sd-surface px-3 py-2 text-[13px] leading-relaxed text-sd-ink outline-none focus:border-sd-cobalt/60"
+        />
+        <button
+          onClick={() => void submit()} disabled={busy}
+          className="mt-3 flex items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-4 py-2 text-[12.5px] font-semibold text-sd-on-cobalt disabled:opacity-50"
+        >
+          <Send className="h-4 w-4" /> {busy ? 'Grading…' : 'Submit for grading'}
+        </button>
+        {grade ? <div className="mt-4"><GradeBlock grade={grade} /></div> : null}
+      </Panel>
+    </div>
+  )
+}
+
+function CapstoneRunner({ capstone, guideOff, guideMode, onBack }: { capstone: AcademyCapstone; guideOff: boolean; guideMode: string; onBack: () => void }) {
+  const [report, setReport] = useState('')
+  const [grade, setGrade] = useState<GradeResponse | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [certMode, setCertMode] = useState(false)
+  const [attemptToken, setAttemptToken] = useState<string | null>(null)
+  const [deadlineAt, setDeadlineAt] = useState<number | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const [attemptError, setAttemptError] = useState('')
+  const words = useMemo(() => report.trim().split(/\s+/).filter(Boolean).length, [report])
+  useEffect(() => {
+    if (!deadlineAt) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [deadlineAt])
+  const remainingSec = deadlineAt ? Math.max(0, Math.round((deadlineAt - now) / 1000)) : null
+  const startTimed = async () => {
+    setBusy(true); setAttemptError('')
+    try {
+      const res = await fetch('/api/soc/academy/labs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-btd-guide-mode': 'off' },
+        body: JSON.stringify({ action: 'start-capstone', capstoneId: capstone.id }),
+      })
+      const data = (await res.json()) as { ok: boolean; attemptToken?: string; deadlineAt?: number; error?: string }
+      if (data.ok && data.attemptToken && data.deadlineAt) {
+        setAttemptToken(data.attemptToken); setDeadlineAt(data.deadlineAt); setCertMode(true); setGrade(null)
+      } else setAttemptError(data.error ?? 'Could not start the timed attempt.')
+    } finally { setBusy(false) }
+  }
+  const submit = async () => {
+    setBusy(true)
+    try {
+      const g = await postLabs(
+        certMode
+          ? { action: 'grade-capstone', capstoneId: capstone.id, report, certGate: true, attemptToken: attemptToken ?? '' }
+          : { action: 'grade-capstone', capstoneId: capstone.id, report, aiFeedback: !guideOff },
+        certMode ? 'off' : guideMode,
+      )
+      setGrade(g)
+      if (g.ok) saveBest(capstone.id, g.score)
+      if (certMode && g.ok) {
+        // Token is single-use server-side; clear client handle after submit.
+        setCertMode(false)
+        setAttemptToken(null)
+        setDeadlineAt(null)
+      }
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className="space-y-4">
+      <button onClick={onBack} className="flex items-center gap-1 text-[12px] font-semibold text-sd-cobalt-text">
+        <ChevronLeft className="h-4 w-4" /> All labs &amp; capstones
+      </button>
+      <Panel title={capstone.title}>
+        <div className="space-y-3">
+          <p className="text-[11.5px] text-sd-sec-mid">{capstone.course} · {capstone.level} · ~{capstone.hours} hours practice · timed gate {capstone.timedMinutes} minutes · pass mark {capstone.passMark}/100 · simulated evidence</p>
+          <p className="text-[13px] leading-relaxed text-sd-ink-2">{capstone.brief}</p>
+          {capstone.stages?.length ? (
+            <div>
+              <h4 className="mb-1.5 text-[12px] font-bold text-sd-ink">Investigation stages ({capstone.stages.length})</h4>
+              <ol className="grid gap-2 sm:grid-cols-2">
+                {capstone.stages.map((st, idx) => (
+                  <li key={st.id} className="rounded-lg border border-sd-line bg-sd-surface px-3 py-2">
+                    <div className="font-mono text-[10.5px] font-bold text-sd-cobalt-text">STAGE {idx + 1}</div>
+                    <div className="text-[12.5px] font-semibold text-sd-ink">{st.title.replace(/^Stage\s+\d+:\s*/i, '')}</div>
+                    {!certMode && !guideOff ? <p className="mt-0.5 text-[11.5px] leading-snug text-sd-sec">{st.focus}</p> : null}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
+          <div className="grid gap-3 md:grid-cols-2">
+            <div>
+              <h4 className="mb-1.5 text-[12px] font-bold text-sd-ink">Evidence pack</h4>
+              <ul className="list-disc space-y-1 pl-5 text-[12.5px] text-sd-sec">{capstone.evidence.map((e) => <li key={e}>{e}</li>)}</ul>
+            </div>
+            <div>
+              <h4 className="mb-1.5 text-[12px] font-bold text-sd-ink">Deliverable sections</h4>
+              <ul className="list-disc space-y-1 pl-5 text-[12.5px] text-sd-sec">{capstone.deliverable.map((d) => <li key={d}>{d}</li>)}</ul>
+            </div>
+          </div>
+          <div>
+            <h4 className="mb-1.5 text-[12px] font-bold text-sd-ink">Grading rubric</h4>
+            <ul className="space-y-1.5">
+              {capstone.rubric.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-baseline gap-2 text-[12.5px] text-sd-sec">
+                  <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10.5px] font-bold text-sd-ink">{r.weight}%</span>
+                  <span className="font-semibold text-sd-ink-2">{r.label}</span>
+                  {!certMode && !guideOff ? <span className="text-sd-sec-mid">{r.guidance}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="rounded-lg border border-sd-line bg-sd-base/60 px-3 py-3">
+            <p className="text-[12.5px] font-semibold text-sd-ink">Certification gate — timed practical</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-sd-sec">
+              Passing this capstone in a timed, Guide-OFF attempt ({capstone.timedMinutes} minutes, minimum 300 words,
+              semantic rubric grading with keyword-stuffing detection) satisfies the {capstone.trackCode} course capstone
+              requirement for certification. Practice submissions below do not count toward the gate.
+            </p>
+            {certMode && remainingSec !== null ? (
+              <p className="mt-2 font-mono text-[13px] font-bold text-sd-ink">
+                Timed attempt running — {Math.floor(remainingSec / 60)}:{String(remainingSec % 60).padStart(2, '0')} remaining · Guide OFF
+              </p>
+            ) : (
+              <button onClick={() => void startTimed()} disabled={busy}
+                className="mt-2 flex items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-3 py-2 text-[12px] font-semibold text-sd-on-cobalt disabled:opacity-50">
+                <Clock className="h-4 w-4" /> Start timed certification attempt
+              </button>
+            )}
+            {attemptError ? <p className="mt-2 text-[12px] text-sd-sec">{attemptError}</p> : null}
+          </div>
+          {guideOff && !certMode ? (
+            <p className="flex items-start gap-2 rounded-lg border border-sd-line bg-sd-base/60 px-3 py-2 text-[12px] text-sd-sec">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              Guide is OFF: no AI coaching on this capstone. Rubric scoring and the check debrief still run after you submit.
+            </p>
+          ) : null}
+        </div>
+      </Panel>
+      <Panel title={certMode ? 'Your timed certification report' : 'Your report (practice)'}>
+        <textarea
+          value={report} onChange={(e) => setReport(e.target.value)} rows={16}
+          aria-label="Capstone report"
+          placeholder={'Executive summary\n…\n\nTimeline\n…\n\nEvidence\n…'}
+          className="w-full rounded-lg border border-sd-line bg-sd-surface px-3 py-2 text-[13px] leading-relaxed text-sd-ink outline-none focus:border-sd-cobalt/60"
+        />
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <button
+            onClick={() => void submit()} disabled={busy}
+            className="flex items-center gap-1.5 rounded-lg bg-sd-cobalt-btn px-4 py-2 text-[12.5px] font-semibold text-sd-on-cobalt disabled:opacity-50"
+          >
+            <Send className="h-4 w-4" /> {busy ? 'Grading…' : certMode ? 'Submit timed attempt for grading' : 'Submit report for grading'}
+          </button>
+          <span className="text-[11.5px] text-sd-sec-mid">{words} words (minimum {certMode ? 300 : 150} for evidence scoring)</span>
+        </div>
+        {grade ? <div className="mt-4"><GradeBlock grade={grade} /></div> : null}
+      </Panel>
+    </div>
+  )
+}
+
+export function AcademyLabsPanel() {
+  const { guideMode } = useSoc(useShallow((s) => ({ guideMode: s.guideMode })))
+  const guideOff = guideMode === 'solo' || guideMode === 'review'
+  const [labId, setLabId] = useState<string | null>(null)
+  const [packId, setPackId] = useState<string | null>(null)
+  const [capstoneId, setCapstoneId] = useState<string | null>(null)
+  const [section, setSection] = useState<'all' | 'labs' | 'packs' | 'capstones'>('all')
+  const [best, setBest] = useState<Record<string, number>>(() => (typeof window === 'undefined' ? {} : loadBest()))
+  const [packBest, setPackBest] = useState<Record<string, number>>(() => (typeof window === 'undefined' ? {} : loadPackBest()))
+  const [courseFilter, setCourseFilter] = useState('All courses')
+  const [labSearch, setLabSearch] = useState('')
+
+  const lab = ACADEMY_LABS.find((l) => l.id === labId)
+  if (lab) return <LabRunner key={`${lab.id}:${guideOff}`} lab={lab} guideOff={guideOff} guideMode={guideMode} onBack={() => { setLabId(null); setBest(loadBest()) }} />
+  const pack = ARTIFACT_PACKS.find((p) => p.id === packId)
+  if (pack) return <ArtifactPackRunner pack={pack} guideMode={guideMode} onBack={() => { setPackId(null); setPackBest(loadPackBest()) }} />
+  const capstone = ACADEMY_CAPSTONES.find((c) => c.id === capstoneId)
+  if (capstone) return <CapstoneRunner capstone={capstone} guideOff={guideOff} guideMode={guideMode} onBack={() => { setCapstoneId(null); setBest(loadBest()) }} />
+
+  const totalPackTasks = ARTIFACT_PACKS.reduce((s, p) => s + p.tasks.length, 0)
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-lg border border-sd-line bg-sd-surface px-4 py-3.5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-[15px] font-bold text-sd-ink">
+              <FlaskConical className="h-4.5 w-4.5 text-sd-cobalt-text" /> Labs, Artifact Packs &amp; Capstones
+            </h2>
+            <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-sd-sec-mid">
+              {LAB_TOTALS.labs} executable VM labs ({Math.round(LAB_TOTALS.labMinutes / 60 * 10) / 10} hours),{' '}
+              {ARTIFACT_PACKS.length} forensic artifact packs ({totalPackTasks} graded tasks across simulated evidence files),
+              and {LAB_TOTALS.capstones} timed practical capstones gating certification ({LAB_TOTALS.capstoneHours} hours practice).
+              Everything is simulated training data — no real host, network or SIEM is touched.{' '}
+              {guideOff
+                ? 'Guide is OFF: zero hints and zero AI coaching; grading debrief only after you submit.'
+                : 'Guide is ON: hints and AI feedback are available inside VM labs (artifact packs are always Guide OFF).'}
+              {' '}Best scores are kept on this device.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1" role="tablist" aria-label="Labs section filter">
+            {([
+              ['all', 'All'],
+              ['labs', `VM Labs (${ACADEMY_LABS.length})`],
+              ['packs', `Artifact Packs (${ARTIFACT_PACKS.length})`],
+              ['capstones', `Capstones (${ACADEMY_CAPSTONES.length})`],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={section === key}
+                onClick={() => setSection(key)}
+                className={cn(
+                  'rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  section === key
+                    ? 'border-sd-cobalt bg-sd-cobalt/12 font-semibold text-sd-cobalt-text'
+                    : 'border-sd-line bg-sd-base text-sd-sec hover:text-sd-ink',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {section === 'all' || section === 'labs' ? (
+        <div>
+          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-sd-ink"><TerminalSquare className="h-4 w-4 text-sd-cobalt-text" /> Hands-on labs</h3>
+          <div className="mb-3 flex flex-wrap gap-2">
+            <select value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)} aria-label="Filter labs by course"
+              className="rounded-lg border border-sd-line bg-sd-surface px-3 py-2 text-[12.5px] text-sd-ink outline-none focus:border-sd-cobalt/60">
+              {['All courses', ...Array.from(new Set(ACADEMY_LABS.map((l) => l.course)))].map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <input value={labSearch} onChange={(e) => setLabSearch(e.target.value)} placeholder="Search labs (tool, topic…)" aria-label="Search labs"
+              className="min-w-48 flex-1 rounded-lg border border-sd-line bg-sd-surface px-3 py-2 text-[12.5px] text-sd-ink outline-none focus:border-sd-cobalt/60" />
+          </div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {ACADEMY_LABS.filter((l) => (courseFilter === 'All courses' || l.course === courseFilter)
+              && (!labSearch.trim() || `${l.title} ${l.toolLabel} ${l.brief}`.toLowerCase().includes(labSearch.trim().toLowerCase()))).map((l) => (
+              <button key={l.id} onClick={() => setLabId(l.id)} className="rounded-lg border border-sd-line bg-sd-surface p-4 text-left transition-colors hover:border-sd-cobalt/60">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-sd-cobalt-btn px-1.5 py-px font-mono text-[10px] font-bold uppercase text-sd-on-cobalt">{l.toolLabel}</span>
+                  <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">{l.level}</span>
+                  {best[l.id] !== undefined ? <span className="rounded bg-sd-mint/10 px-1.5 py-px font-mono text-[10px] font-bold text-sd-mint-text">best {best[l.id]}/100</span> : null}
+                </div>
+                <div className="mt-2 text-[13.5px] font-semibold text-sd-ink">{l.title}</div>
+                <p className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-sd-sec-mid">{l.brief}</p>
+                <p className="mt-2 flex items-center gap-1 text-[11px] text-sd-sec-dim"><Clock className="h-3.5 w-3.5" /> ~{l.minutes} min · {l.course}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {section === 'all' || section === 'packs' ? (
+        <ArtifactPacksSection onSelectPack={setPackId} best={packBest} />
+      ) : null}
+
+      {section === 'all' || section === 'capstones' ? (
+        <div>
+          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-sd-ink"><Award className="h-4 w-4 text-sd-cobalt-text" /> Practical capstones (timed certification gate)</h3>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {ACADEMY_CAPSTONES.map((cap) => (
+              <button key={cap.id} onClick={() => setCapstoneId(cap.id)} className="rounded-lg border border-sd-line bg-sd-surface p-4 text-left transition-colors hover:border-sd-cobalt/60">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">{cap.level}</span>
+                  <span className="rounded bg-sd-line/70 px-1.5 py-px font-mono text-[10px] uppercase text-sd-sec">pass {cap.passMark}/100 · timed {cap.timedMinutes} min · {cap.trackCode} gate</span>
+                  {best[cap.id] !== undefined ? <span className="rounded bg-sd-mint/10 px-1.5 py-px font-mono text-[10px] font-bold text-sd-mint-text">best {best[cap.id]}/100</span> : null}
+                </div>
+                <div className="mt-2 text-[13.5px] font-semibold text-sd-ink">{cap.title}</div>
+                <p className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-sd-sec-mid">{cap.brief}</p>
+                <p className="mt-2 flex items-center gap-1 text-[11px] text-sd-sec-dim"><Clock className="h-3.5 w-3.5" /> ~{cap.hours} hours · {cap.course}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <Panel title="Syllabus weights, lab hours and certification mapping">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-[12px]">
+            <thead>
+              <tr className="border-b border-sd-line text-sd-sec-mid">
+                <th className="px-2 py-1.5 font-semibold">Course</th>
+                <th className="px-2 py-1.5 font-semibold">Lessons</th>
+                <th className="px-2 py-1.5 font-semibold">Labs</th>
+                <th className="px-2 py-1.5 font-semibold">Capstone</th>
+                <th className="px-2 py-1.5 font-semibold">Exam</th>
+                <th className="px-2 py-1.5 font-semibold">Lab hours</th>
+                <th className="px-2 py-1.5 font-semibold">Certification mapping</th>
+              </tr>
+            </thead>
+            <tbody>
+              {SYLLABUS.map((row) => (
+                <tr key={row.course} className="border-b border-sd-line/50 last:border-0">
+                  <td className="px-2 py-2 font-medium text-sd-ink-2">{row.course}</td>
+                  <td className="px-2 py-2 font-mono text-sd-sec">{row.lessonWeight}%</td>
+                  <td className="px-2 py-2 font-mono text-sd-sec">{row.labWeight}%</td>
+                  <td className="px-2 py-2 font-mono text-sd-sec">{row.capstoneWeight}%</td>
+                  <td className="px-2 py-2 font-mono text-sd-sec">{row.examWeight}%</td>
+                  <td className="px-2 py-2 font-mono text-sd-sec">{row.labHours}h + {row.capstoneHours}h capstone</td>
+                  <td className="px-2 py-2 text-sd-sec">{row.certMapping.join(' · ')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-[11px] leading-relaxed text-sd-sec-dim">
+          Weights show how each course grade is composed across lessons, labs, capstone and exam. Certification mapping is
+          aligned practice against published exam objectives — BlueTeamDeck is not the exam vendor and passing here does not
+          award any external certification.
+        </p>
+      </Panel>
+    </div>
+  )
+}
