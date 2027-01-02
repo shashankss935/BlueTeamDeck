@@ -1,11 +1,26 @@
 # BlueTeamDeck — Blue-Team SOC Analyst Training Platform
 
+**Live demo:** https://blueteamdeck.vercel.app
+
+A hands-on training platform that teaches a complete fresher to work a real SOC shift: triage live alerts, search for proof, decide true/false positive, and escalate like an L1 analyst — then grow toward L2.
+
+## Highlights
+
+- **21 analyst modules** — Alert Triage, Incidents, Cold Cases, Threat Hunt, Mail & Malware, SIEM Terminal, Academy, Interview Room, and more (names-only navigation, no module numbers)
+- **1,135 alert templates** across L1/L2, each with its own detection logic, telemetry, and investigation pivots — not copies renamed
+- **Search-and-find investigation** — Identity Vault directory search by name or employee ID, filtered by date, time, and location; proof is found by the learner, never handed over in the alert
+- **FOR / AGAINST / UNKNOWN proof board** — verdicts are proof-gated, with a falsification check before any conclusion unlocks
+- **Guide Mode hard rule** — Guide ON teaches with a Socratic ladder; Guide OFF (Solo/Certification) gives zero hints, coaching, or AI help
+- **Academy** — 7 courses (SOC-101/201/301, NET-401, CLOUD-401, DET-401, CTI-401), 175 lessons, scenario-based hands-on certification exams with PBQs and staged cases
+- **Voice AI teacher** — ask SOC questions by voice in any module; env-gated NVIDIA Nemotron with honest browser-speech fallback
+- **Sole-admin access model** — one admin, everyone else learner; expiring guest invite links; no public guest button
+
 > The product name **BlueTeamDeck** is used everywhere the user can see it:
 > the browser tab, the app shell, exports, transcripts, verification pages, and AI prompts.
 
 Full-stack blue-team / SOC analyst training platform built with **Next.js 16**, **React 19**, **TypeScript**, **Tailwind CSS 4**, **Prisma** (PostgreSQL in production, SQLite locally), **Socket.IO**, and a companion detection engine (`mini-services/soc-engine/` locally; deterministic serverless auto-feed on Vercel).
 
-The Signal Desk analyst workspace ships **21 modules** (plus `Home` overview), numbered sequentially in the sidebar: Command Center, Alert Triage, Incidents, Cold Cases, Network Monitor, Threat Intel, Threat Hunt, Mail & Malware, IOA Detections, Sigma Console, Vulnerabilities, Playbooks, SIEM Terminal, After-Action Report, Administration, My Profile, Frameworks, Training Lab, Academy, Interview Room, and Career Progress.
+The Signal Desk analyst workspace ships **21 modules** (plus `Home` overview), shown by name only in the sidebar (no module numbers): Command Center, Alert Triage, Incidents, Cold Cases, Network Monitor, Threat Intel, Threat Hunt, Mail & Malware, IOA Detections, Sigma Console, Vulnerabilities, Playbooks, SIEM Terminal, After-Action Report, Administration, My Profile, Frameworks, Training Lab, Academy, Interview Room, and Career Progress. Identity Vault opens as a search-first drawer from the Alert Triage header and sidebar.
 
 ## Security, Auth & Access Model
 
